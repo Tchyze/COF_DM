@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Tchyze/cof_dm/internal/agenda"
 	"github.com/Tchyze/cof_dm/internal/fiches"
 	"github.com/Tchyze/cof_dm/internal/modele"
 	"github.com/Tchyze/cof_dm/internal/reference"
@@ -39,6 +40,12 @@ func normaliserDoc(coll string, data []byte) ([]byte, error) {
 			return nil, err
 		}
 		return p.JSON(), nil
+	case "sondages":
+		x, err := agenda.NormaliserSondage(data)
+		if err != nil {
+			return nil, err
+		}
+		return x.JSON(), nil
 	}
 	return nil, fmt.Errorf("collection inconnue")
 }

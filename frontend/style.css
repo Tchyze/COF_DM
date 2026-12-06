@@ -912,6 +912,52 @@ button.fp-vcase.acquise{background:color-mix(in srgb,var(--accent) 18%,transpare
 .abonnement-qr[hidden]{display:none}
 .abonnement-qr img{display:block;width:256px;max-width:100%;height:auto;background:#fff;padding:8px;border-radius:6px}
 .abonnement input[readonly]{font-family:var(--f-mono);font-size:.8rem}
+/* sondages de dates (dans l'agenda) */
+.sondages{display:flex;flex-direction:column;gap:10px;margin-bottom:18px}
+.sondages[hidden]{display:none}
+.sondages-titre{font:600 1.15rem var(--f-display);color:var(--gold);margin:4px 0 0}
+.sondage-carte{display:flex;flex-direction:column;gap:8px;padding:12px 14px;background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--gold);border-radius:10px;min-width:0}
+.sondage-tete{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}
+.sondage-nom{font-weight:600}
+.sondage-tete .sp,.sondage-ligne .sp{flex:1}
+.sondage-texte{margin:0;white-space:pre-line}
+.sondage-hote{overflow-x:auto;max-width:100%}
+.sondage-tableau{border-collapse:collapse;font-size:.88rem;min-width:100%}
+.sondage-tableau th,.sondage-tableau td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:center;vertical-align:middle}
+.sondage-tableau thead th{font-weight:400;white-space:nowrap}
+.sondage-tableau thead th b{display:block;font-weight:600}
+.sondage-tableau thead th b::first-letter{text-transform:uppercase}
+.sondage-tableau thead th span{display:block;color:var(--muted);font-size:.8rem;font-variant-numeric:tabular-nums}
+.sondage-tableau tbody th,.sondage-tableau tfoot th{text-align:left;font-weight:500;white-space:nowrap}
+.sondage-coin{color:var(--faint);font-size:.78rem;text-align:left!important}
+.sondage-tableau tbody th,.sondage-tableau tfoot th,.sondage-tableau .sondage-coin{position:sticky;left:0;z-index:1;background:var(--surface)}
+.sondage-tableau .meilleur{background:color-mix(in srgb,var(--ok) 9%,transparent)}
+.sondage-tableau thead th.a-conflit span.sondage-alerte{color:var(--warn);font-size:.9rem}
+.sondage-tableau tfoot td{vertical-align:top}
+.sondage-tableau tfoot td button{margin-top:4px}
+.sondage-compte{display:block;white-space:nowrap;font-size:.8rem}
+.vote{display:inline-flex;align-items:center;justify-content:center;width:34px;min-height:30px;padding:0;font-weight:700;color:var(--faint)}
+button.vote{border-style:dashed;background:transparent}
+.vote-oui{color:var(--ok)} .vote-peutetre{color:var(--warn)} .vote-non{color:var(--mort)}
+button.vote.vote-oui{border:1px solid var(--ok);background:color-mix(in srgb,var(--ok) 14%,transparent)}
+button.vote.vote-peutetre{border:1px solid var(--warn);background:color-mix(in srgb,var(--warn) 14%,transparent)}
+button.vote.vote-non{border:1px solid var(--mort);background:color-mix(in srgb,var(--mort) 12%,transparent)}
+button.vote.par-mj{border-style:dotted}
+.sondage-conflit{display:flex;flex-direction:column;gap:4px;font-size:.88rem}
+.sondage-conflit b::first-letter{text-transform:uppercase}
+.sondage-actions{display:flex;flex-wrap:wrap;gap:6px}
+.sondages-clos summary{cursor:pointer;color:var(--muted)}
+.sondage-ligne{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid var(--line);font-size:.9rem}
+.formulaire fieldset.sondage-creneaux{display:block;border:1px solid var(--line);border-radius:8px;padding:8px 12px 12px;min-width:0}
+.sondage-creneaux > div{margin-top:8px}
+.sondage-creneaux legend{padding:0 4px;color:var(--muted)}
+.sondage-creneaux .liste{display:flex;flex-direction:column;gap:8px;width:100%}
+.sondage-creneau-champs{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr) auto;gap:8px;align-items:end}
+.sondage-verif:empty{display:none}
+@media (max-width:520px){
+  .sondage-creneau-champs{grid-template-columns:1fr 1fr auto}
+  .sondage-creneau-champs .champ:first-child{grid-column:1 / -1}
+}
 .boite.agenda .agenda-carte{grid-template-columns:1fr;border-left-width:3px}
 .boite.agenda .agenda-actions{flex-direction:row;flex-wrap:wrap}
 @media (max-width:700px){

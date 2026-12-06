@@ -455,20 +455,23 @@ func (s *Serveur) conflitsAgenda(w http.ResponseWriter, r *http.Request) {
 		erreurStore(w, err)
 		return
 	}
-	// la séance essayée : les personnes de sa campagne, prises dans une séance de la même campagne
-	// si elle en a, sinon recalculées
-	essai := &seanceAgenda{ID: -1, debut: debut, fin: fin, JourEntier: entier, personnes: map[string]string{personneMJ: "le MJ"}}
+	pers := map[string]string{}
 	if c := entierParam(r, "campagne"); c != 0 {
-		pers, err := s.personnesDeCampagne(c)
-		if err != nil {
+		if pers, err = s.personnesDeCampagne(c); err != nil {
 			erreurStore(w, err)
 			return
 		}
-		for k, v := range pers {
-			essai.personnes[k] = v
-		}
 	}
-	sauf := entierParam(r, "seance")
+	repondre(w, 200, conflitsEssai(l, debut, fin, entier, pers, entierParam(r, "seance"), s.creneauxAilleurs(), s.comptesMJ))
+}
+
+// conflitsEssai : les conflits qu'aurait une séance placée là, attendant ces personnes (et le MJ),
+// parmi les séances l (sauf : celle qu'on déplace, mise de côté) et les créneaux des autres univers.
+func conflitsEssai(l []*seanceAgenda, debut, fin time.Time, entier bool, pers map[string]string, sauf int64, ext []creneauExterne, mjs func() []string) []conflitAffiche {
+	essai := &seanceAgenda{ID: -1, debut: debut, fin: fin, JourEntier: entier, personnes: map[string]string{personneMJ: "le MJ"}}
+	for k, v := range pers {
+		essai.personnes[k] = v
+	}
 	creneaux := []agenda.Creneau{essai.creneau()}
 	parID := map[int64]*seanceAgenda{}
 	for _, x := range l {
@@ -482,12 +485,12 @@ func (s *Serveur) conflitsAgenda(w http.ResponseWriter, r *http.Request) {
 	for _, c := range agenda.Conflits(creneaux)[-1] {
 		out = append(out, parID[c.Autre].conflitPour(essai, c))
 	}
-	if ext := s.creneauxAilleurs(); len(ext) > 0 {
-		if c, ok := essai.conflitAilleurs(s.comptesMJ(), ext); ok {
+	if len(ext) > 0 {
+		if c, ok := essai.conflitAilleurs(mjs(), ext); ok {
 			out = append(out, c)
 		}
 	}
-	repondre(w, 200, out)
+	return out
 }
 
 // personnesDeCampagne : les personnes attendues à une séance de cette campagne (hors MJ).

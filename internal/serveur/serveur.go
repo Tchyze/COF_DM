@@ -86,21 +86,22 @@ type Options struct {
 }
 
 type Serveur struct {
-	opt     Options
-	store   *store.Store
-	reg     Reglages
-	mux     *http.ServeMux
-	acces   *acces
-	joueur  *http.ServeMux // mode serveur : les seules routes ouvertes au rôle « joueur »
-	salles  *salles        // combats suivis ou joués
-	joueurs *diffusion     // appareils qui suivent la page des joueurs
-	libre   *http.ServeMux // à la maison : les seules routes de la page des joueurs, sans mot de passe
-	jets    *tableJets     // lanceur de dés : les derniers jets de la partie
-	montre  *tableMontre   // afficheur de table : ce que le MJ montre à la table
-	debit   debitJets      // … et ce qu'il reste à chaque lanceur
-	potMu   sync.Mutex     // les écritures du pot commun, l'une après l'autre (butin.go)
-	envoi   sync.Mutex     // un seul fichier reçu à la fois dans cet univers (limites sur un serveur)
-	pushMu  sync.Mutex     // une seule relève des notifications à envoyer aux appareils à la fois
+	opt       Options
+	store     *store.Store
+	reg       Reglages
+	mux       *http.ServeMux
+	acces     *acces
+	joueur    *http.ServeMux // mode serveur : les seules routes ouvertes au rôle « joueur »
+	salles    *salles        // combats suivis ou joués
+	joueurs   *diffusion     // appareils qui suivent la page des joueurs
+	libre     *http.ServeMux // à la maison : les seules routes de la page des joueurs, sans mot de passe
+	jets      *tableJets     // lanceur de dés : les derniers jets de la partie
+	montre    *tableMontre   // afficheur de table : ce que le MJ montre à la table
+	debit     debitJets      // … et ce qu'il reste à chaque lanceur
+	potMu     sync.Mutex     // les écritures du pot commun, l'une après l'autre (butin.go)
+	sondageMu sync.Mutex     // les écritures des sondages de dates, l'une après l'autre (sondages.go)
+	envoi     sync.Mutex     // un seul fichier reçu à la fois dans cet univers (limites sur un serveur)
+	pushMu    sync.Mutex     // une seule relève des notifications à envoyer aux appareils à la fois
 
 	intervalleDroits atomic.Int64 // écrans en direct : tous les combien leurs droits sont revus (suivi.go)
 }
@@ -289,6 +290,7 @@ func (s *Serveur) routes() {
 	s.routesDes()
 	s.routesAfficheur()
 	s.routesAgenda()
+	s.routesSondages()
 	s.routesNotifications()
 	s.routesPageJoueurs() // après routesAcces, qui crée la liste blanche du rôle « joueur »
 
@@ -683,6 +685,7 @@ func (s *Serveur) supprimer(w http.ResponseWriter, r *http.Request) {
 	}
 	s.objetSupprime(avant, auteurDe(r))
 	s.butinSupprime(avant, auteurDe(r))
+	s.sondagesSupprime(avant, auteurDe(r))
 	repondre(w, 200, map[string]any{"supprime": true})
 }
 

@@ -75,7 +75,7 @@ func fonctionsDeRoute(r *http.Request) []string {
 	if debut("/api/campagnes") && strings.Contains(p, "/pot") || fiche("verser-butin") || debut("/api/joueur/pot") {
 		f = append(f, "butin")
 	}
-	if debut("/api/agenda", "/api/joueur/agenda") {
+	if debut("/api/agenda", "/api/joueur/agenda", "/api/sondages", "/api/joueur/sondages") {
 		f = append(f, "agenda")
 	}
 	switch {
