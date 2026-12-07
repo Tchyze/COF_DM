@@ -2,7 +2,7 @@
 
 Gestionnaire de monde et de campagnes pour **Chroniques Oubliées Fantasy** : PNJ, lieux, factions, objets, lore, quêtes, rencontres, séances, PJ, secrets et règles, reliés entre eux, avec recherche, graphe, chronologie, « qui sait quoi » et une API complète pour qu'un programme (ou Claude) puisse tenir le monde à jour.
 
-Application de bureau Windows / Linux (la version Mac est mise de côté depuis la 1.6.2), données locales, sans compte ni service payant. Le bestiaire, les feuilles de personnage, les voies et capacités, les rencontres et le combat sont dans l'application. Pour jouer à plusieurs, une **édition serveur** (image Docker) héberge les univers avec un compte par personne ; chaque joueur suit la partie sur son téléphone, et l'application de bureau du MJ s'y synchronise, même hors ligne.
+Application de bureau Windows / Linux (la version Mac est mise de côté depuis la 1.6.3), données locales, sans compte ni service payant. Le bestiaire, les feuilles de personnage, les voies et capacités, les rencontres et le combat sont dans l'application. Pour jouer à plusieurs, une **édition serveur** (image Docker) héberge les univers avec un compte par personne ; chaque joueur suit la partie sur son téléphone, et l'application de bureau du MJ s'y synchronise, même hors ligne.
 
 Le monde est **unique et persistant** : il n'y a pas d'état par campagne. Un PNJ tué dans une campagne reste mort partout ; chaque événement a des conséquences sur la suite.
 
@@ -649,7 +649,7 @@ Pour un serveur distant : `COF_DM_URL` (son adresse, en HTTPS), `COF_DM_JETON` (
 Les versions publiées (onglet *Releases*) fournissent un programme à lancer.
 
 - **Windows** : `COF-DM.exe` (WebView2, déjà présent sous Windows 10 et 11). **Il s'installe seul au premier lancement**, sans droits d'administrateur : le programme va dans `%LOCALAPPDATA%\Programs\COF DM`, un raccourci « COF DM » est créé sur le Bureau et dans le menu Démarrer, et COF DM apparaît dans « Applications installées » (d'où il se désinstalle). L'exe téléchargé, s'il était sur le Bureau ou dans les Téléchargements, est ensuite retiré. Relancer un exe plus ancien que la version installée ouvre simplement la version installée.
-- **Mac** : mis de côté depuis la 1.6.2, faute de besoin (seule la 1.6.1 a été publiée pour Mac, sans mise à jour depuis). Le code reste dans le dépôt et se compile sur un Mac (`go build -tags sqlite_fts5`).
+- **Mac** : mis de côté depuis la 1.6.3, faute de besoin (seule la 1.6.1 a été publiée pour Mac, sans mise à jour depuis). Le code reste dans le dépôt et se compile sur un Mac (`go build -tags sqlite_fts5`).
 - **Linux** : `COF-DM-x.y.z-x86_64.AppImage` ; le rendre exécutable (`chmod +x`) puis le lancer. Il faut WebKitGTK 4.1 sur le système (`libwebkit2gtk-4.1-0` sur Debian / Ubuntu, `webkit2gtk4.1` sur Fedora).
 
 Au lancement, l'application ouvre sa fenêtre ; ses données sont dans :
@@ -733,7 +733,7 @@ go build -tags sqlite_fts5 -o cof-dm .                  # application de bureau
 go build -tags "sqlite_fts5 nogui serveur" -o cof-dm-serveur .   # édition serveur (celle de l'image Docker)
 ```
 
-La fenêtre native utilise WebView2 sous Windows, WebKit (WKWebView) sur Mac, GTK 3 et WebKitGTK 4.1 sous Linux. Le bureau Mac ne se compile que sur un Mac (Objective-C pour sa barre de menus, `gui_darwin.go`) ; l'application (`COF DM.app`, `build/macos/Info.plist`) n'est plus publiée depuis la 1.6.2 : le job qui l'assemblait se retrouve dans l'historique du workflow *Release* (version 1.6.1).
+La fenêtre native utilise WebView2 sous Windows, WebKit (WKWebView) sur Mac, GTK 3 et WebKitGTK 4.1 sous Linux. Le bureau Mac ne se compile que sur un Mac (Objective-C pour sa barre de menus, `gui_darwin.go`) ; l'application (`COF DM.app`, `build/macos/Info.plist`) n'est plus publiée depuis la 1.6.3 : le job qui l'assemblait se retrouve dans l'historique du workflow *Release* (version 1.6.1).
 
 | Dossier | Contenu |
 |---|---|

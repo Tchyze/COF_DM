@@ -1,6 +1,6 @@
 # CLAUDE.md — COF DM
 
-Gestionnaire de monde et de campagnes pour Chroniques Oubliées Fantasy. Application de bureau Windows / Linux (Mac mis de côté depuis la 1.6.2 ; fenêtre native autour d'une interface web embarquée), un fichier SQLite `.cofdm` par univers. Une édition serveur (image Docker) héberge plusieurs univers avec des comptes ; le bureau s'y synchronise. Le projet frère tracker_COF (bestiaire, feuilles, rencontres, combat) y est entièrement fusionné.
+Gestionnaire de monde et de campagnes pour Chroniques Oubliées Fantasy. Application de bureau Windows / Linux (Mac mis de côté depuis la 1.6.3 ; fenêtre native autour d'une interface web embarquée), un fichier SQLite `.cofdm` par univers. Une édition serveur (image Docker) héberge plusieurs univers avec des comptes ; le bureau s'y synchronise. Le projet frère tracker_COF (bestiaire, feuilles, rencontres, combat) y est entièrement fusionné.
 
 - **Tout en français** : code, identifiants, commentaires, commits, docs.
 - **Avant de reprendre** : lire `SUIVI.md` (état, consignes du MJ, décisions), `PROJETS.md` (chantiers et priorités) et, s'il existe, `LOCAL.md` (installation du MJ, hors dépôt). Pour un gros chantier, poser les questions de fond au MJ avant de coder.
