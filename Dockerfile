@@ -17,6 +17,9 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
     CGO_ENABLED=1 go build -trimpath -buildvcs=false -tags "sqlite_fts5 nogui serveur" -ldflags "-s -w -X main.version=${v:-docker}" -o /out/cof-dm .
 
 FROM debian:bookworm-slim
+# correctifs de sécurité de Debian parus depuis l'image de base (l'analyse de l'image, dans Release,
+# refuse toute faille corrigeable haute ou critique)
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
 RUN useradd --system --uid 1000 --home-dir /data cof && mkdir -p /data && chown cof /data
 COPY --from=build /out/cof-dm /usr/local/bin/cof-dm
 # les certificats racines : sans eux, le serveur ne joint pas GitHub pour chercher les versions publiées
