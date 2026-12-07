@@ -7,7 +7,7 @@ name: Release
 # - Windows : COF-DM.exe (aussi en zip), qui s'installe seul au premier lancement pour l'utilisateur ;
 #   WebView2 est déjà présent sous Windows 10 et 11.
 # - Linux : AppImage ; demande WebKitGTK 4.1 sur le système (libwebkit2gtk-4.1-0).
-# - macOS : mis de côté depuis la 1.6.2, à la demande du MJ (le code reste ; le job « macos » qui
+# - macOS : mis de côté depuis la 1.6.3, à la demande du MJ (le code reste ; le job « macos » qui
 #   assemblait COF DM.app, .dmg et -macOS.zip se retrouve dans l'historique, version 1.6.1).
 # Chaque Release porte SHA256SUMS, les empreintes de ses fichiers, et SHA256SUMS.sig, leur signature
 # Ed25519 (base64) par la clé de publication (secret COF_DM_SIGNATURE, au format PEM) : l'application
