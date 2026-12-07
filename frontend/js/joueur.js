@@ -352,15 +352,23 @@ async function vuePot() {
 /* ---------------------------------------------------------- agenda */
 // Les prochaines séances de ses campagnes (dates réelles), en lecture ; un fichier .ics les ajoute à
 // son propre agenda (Google, Apple, Proton, Outlook…).
-async function vueAgenda() {
+async function vueAgenda(focus) {
   vue.className = "combat";
   if (!vue.querySelector(".agenda-joueur")) vue.innerHTML = `<section class="panel agenda-joueur"><h1>Prochaines séances</h1><p class="hint">Chargement…</p></section>`;
-  let r;
-  try { r = await api("GET", avecPJ("/api/joueur/agenda")); }
+  let r, sondages = [];
+  try {
+    // les sondages ne gênent jamais l'agenda : sans eux, les séances s'affichent quand même
+    [r, sondages] = await Promise.all([api("GET", avecPJ("/api/joueur/agenda")),
+      api("GET", avecPJ("/api/joueur/sondages")).then(x => x.sondages, () => [])]);
+  }
   catch (e) { if (etat.vue === "agenda") vue.innerHTML = `<section class="panel agenda-joueur"><h1>Prochaines séances</h1><p class="empty">${esc(e.message)}</p></section>`; return; }
   if (etat.vue !== "agenda") return;
   const lien = s => /^https?:\/\//.test(s) ? `<a href="${esc(s)}" target="_blank" rel="noopener noreferrer">${esc(s)}</a>` : esc(s);
-  vue.innerHTML = `<section class="panel agenda-joueur">
+  vue.innerHTML = `${sondages.length ? `<section class="panel agenda-joueur sondages-joueur" aria-labelledby="titre-sondages">
+      <h1 id="titre-sondages">🗳 Sondages de dates</h1>
+      ${sondages.map(carteSondage).join("")}
+    </section>` : ""}
+    <section class="panel agenda-joueur">
       <h1>Prochaines séances</h1>
       ${r.seances.length ? r.seances.map(s => `<article class="agenda-carte${s.statut === "annulée" ? " annulee" : ""}">
           <div class="agenda-quand"><b>${esc(texteJour(s.date))}</b><span>${esc(horaires(s))}</span></div>
@@ -387,6 +395,56 @@ async function vueAgenda() {
       vueAgenda();
     } catch (e) { toast(e.message, true); }
   });
+  $$("[data-vote]", vue).forEach(b => b.onclick = async () => {
+    const actuelle = b.getAttribute("aria-pressed") === "true";
+    try {
+      await api("POST", avecPJ(`/api/joueur/sondages/${b.dataset.sondage}/vote`), { creneau: +b.dataset.creneau, reponse: actuelle ? "" : b.dataset.vote });
+      toast(actuelle ? "Réponse retirée." : "Réponse enregistrée.");
+      vueAgenda({ sondage: b.dataset.sondage, creneau: b.dataset.creneau, vote: b.dataset.vote });
+    } catch (e) { toast(e.message, true); vueAgenda(); }
+  });
+  // après un vote, le clavier reste sur le même bouton
+  if (focus) vue.querySelector(`[data-sondage="${focus.sondage}"][data-creneau="${focus.creneau}"][data-vote="${focus.vote}"]`)?.focus();
+}
+
+/* sondages de dates : chacun voit les réponses de tous, nom par nom, et répond pour son PJ */
+const VOTES = [["oui", "✓", "Oui"], ["peut-être", "?", "Peut-être"], ["non", "✗", "Non"]];
+const MARQUE_VOTE = { "oui": "✓", "peut-être": "?", "non": "✗" };
+const classeVote = r => ({ "oui": "vote-oui", "peut-être": "vote-peutetre", "non": "vote-non" })[r] || "";
+const quandCreneau = c => `${texteJour(c.date, true)}${c.jour_entier ? "" : ` · ${horaires(c)}`}`;
+
+function carteSondage(s) {
+  const moi = s.participants.find(p => p.pj === s.mon_pj);
+  const nom = p => esc(p.joueur ? `${p.joueur} (${p.nom})` : p.nom);
+  const aujourdhui = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const mesVotes = moi ? `<div class="sondage-mes-votes" role="list" aria-label="Mes réponses">
+      ${s.mon_pj !== etat.pj?.id && moi ? `<p class="hint">Vous répondez pour <b>${esc(moi.nom)}</b>, votre PJ dans cette campagne.</p>` : ""}
+      ${s.creneaux.map(c => {
+        const r = moi.votes[c.id] || "";
+        return `<div class="sondage-mon-creneau" role="listitem">
+          <div class="sondage-quand"><b>${esc(texteJour(c.date, true))}</b><span>${esc(horaires(c))}</span></div>
+          <div class="agenda-reponse" role="group" aria-label="${esc(quandCreneau(c))}">${VOTES.map(([v, m, t]) =>
+            `<button type="button" class="petit${r === v ? " primary" : " ghost"}" data-vote="${v}" data-sondage="${s.id}" data-creneau="${c.id}" aria-pressed="${r === v}">${m} ${t}</button>`).join("")}</div>
+        </div>`;
+      }).join("")}
+    </div>` : `<p class="hint">Votre PJ n'est pas un PJ actif de cette campagne : vous ne votez pas à ce sondage.</p>`;
+  return `<article class="sondage-carte">
+      <div class="ligne sondage-tete"><b class="sondage-nom">${esc(s.titre || "Sondage de dates")}</b>
+        ${s.campagne ? `<span class="badge">${esc(s.campagne)}</span>` : ""}
+        ${s.limite ? `<span class="hint">répondre avant le ${esc(texteJour(s.limite))}${s.limite < aujourdhui ? " (passé)" : ""}</span>` : ""}</div>
+      ${s.texte ? `<div class="md agenda-infos">${rendu(s.texte)}</div>` : ""}
+      ${mesVotes}
+      <details class="sondage-reponses" open><summary>Réponses de chacun</summary>
+      <div class="sondage-hote"><table class="sondage-tableau">
+        <thead><tr><th scope="col" class="sondage-coin">Joueur</th>${s.creneaux.map(c => `
+          <th scope="col"><b>${esc(texteJour(c.date, true))}</b><span>${esc(horaires(c))}</span></th>`).join("")}</tr></thead>
+        <tbody>${s.participants.map(p => `<tr${p.pj === s.mon_pj ? ` class="moi"` : ""}><th scope="row">${nom(p)}</th>${s.creneaux.map(c => {
+          const r = p.votes[c.id] || "";
+          return `<td><span class="vote ${classeVote(r)}" title="${esc(r || "pas encore répondu")}" aria-label="${esc(`${p.nom}, ${quandCreneau(c)} : ${r || "pas encore répondu"}`)}">${MARQUE_VOTE[r] || "·"}</span></td>`;
+        }).join("")}</tr>`).join("")}</tbody>
+        <tfoot><tr><th scope="row">Total</th>${s.creneaux.map(c => `<td><span class="sondage-compte"><span class="vote-oui">✓ ${c.oui}</span> <span class="vote-peutetre">? ${c.peut_etre}</span> <span class="vote-non">✗ ${c.non}</span></span></td>`).join("")}</tr></tfoot>
+      </table></div></details>
+    </article>`;
 }
 
 // Présent, peut-être, absent : la réponse du joueur pour le PJ qu'il joue dans cette campagne.

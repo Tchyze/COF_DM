@@ -44,6 +44,7 @@ func (s *Serveur) routesPageJoueurs() {
 		s.routesPotJoueurs(m)
 		s.routesMontreJoueurs(m)
 		s.routesAgendaJoueurs(m)
+		s.routesSondagesJoueurs(m)
 		s.routesNotificationsJoueurs(m)
 	}
 	if s.acces.comptes != nil {
@@ -64,6 +65,7 @@ func (s *Serveur) routesPageJoueurs() {
 	s.routesPotJoueurs(l)           // une proposition de partage du pot commun, que le MJ valide ou refuse
 	s.routesMontreJoueurs(l)        // l'image que le MJ montre à la table
 	s.routesAgendaJoueurs(l)        // les séances à venir de ses campagnes, en lecture
+	s.routesSondagesJoueurs(l)      // les sondages de dates ouverts de ses campagnes ; seule écriture : son vote
 	s.routesNotificationsJoueurs(l) // sa cloche ; seule écriture : marquer ses notifications lues
 	l.HandleFunc("GET /api/entites/{id}/feuille", s.feuilleLireLibre)
 	l.HandleFunc("PUT /api/entites/{id}/feuille", s.feuilleEcrireLibre)

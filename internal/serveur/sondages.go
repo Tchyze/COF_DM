@@ -20,6 +20,10 @@ import (
 
 const collSondages = "sondages"
 
+// errSondageAbsent : le sondage n'est pas à la portée de qui le demande (réponse : celle d'un
+// sondage qui n'existe pas).
+var errSondageAbsent = errors.New("sondage introuvable")
+
 func (s *Serveur) routesSondages() {
 	m := s.mux
 	m.HandleFunc("GET /api/sondages", s.listerSondages)
@@ -312,7 +316,9 @@ func (s *Serveur) changerSondage(w http.ResponseWriter, r *http.Request, f func(
 	journal, err := f(x, nomCamp)
 	if err != nil {
 		var ev store.ErrValidation
-		if errors.As(err, &ev) || errors.Is(err, store.ErrIntrouvable) {
+		if errors.Is(err, errSondageAbsent) {
+			erreur(w, 404, "Sondage introuvable.") // la même réponse qu'un sondage qui n'existe pas
+		} else if errors.As(err, &ev) || errors.Is(err, store.ErrIntrouvable) {
 			erreurStore(w, err)
 		} else {
 			erreur(w, 422, majuscule(err.Error())+".")
@@ -523,4 +529,178 @@ func (s *Serveur) sondagesSupprime(e store.Entite, auteur string) {
 			_, _ = s.store.MajDoc(collSondages, d.ID, x.JSON(), "", "")
 		}
 	}
+}
+
+// ---------------------------------------------------------------- page des joueurs
+
+// Un joueur voit les sondages OUVERTS de ses campagnes (celle du PJ du compte sur un serveur) : le
+// titre, le texte du MJ, la date limite, les créneaux et les réponses de chacun, nom par nom, avec le
+// total par créneau. Jamais un conflit d'agenda (il citerait une autre campagne), un lien [[Nom]], ni
+// le fait qu'une réponse a été notée par le MJ. Il répond pour le PJ qu'il joue dans la campagne du
+// sondage (sur un serveur, le PJ du compte et lui seul), s'il y est actif ; c'est sa seule écriture.
+
+func (s *Serveur) routesSondagesJoueurs(m *http.ServeMux) {
+	m.HandleFunc("GET /api/joueur/sondages", s.sondagesJoueur)
+	m.HandleFunc("POST /api/joueur/sondages/{id}/vote", s.voterSondageJoueur)
+}
+
+// sondageJoueur : un sondage tel qu'un joueur le voit (champs choisis un par un : rien de ce que le
+// MJ y voit en plus n'y passe).
+type sondageJoueur struct {
+	ID           int64           `json:"id"`
+	Campagne     string          `json:"campagne,omitempty"`
+	Titre        string          `json:"titre,omitempty"`
+	Texte        string          `json:"texte,omitempty"`
+	Limite       string          `json:"limite,omitempty"`
+	Creneaux     []creneauJoueur `json:"creneaux"`
+	Participants []votantJoueur  `json:"participants"`
+	MonPJ        int64           `json:"mon_pj"` // le PJ pour qui il répond (0 : aucun PJ actif à lui dans la campagne)
+	cree         float64
+}
+
+type creneauJoueur struct {
+	ID         int    `json:"id"`
+	Date       string `json:"date"`
+	Heure      string `json:"heure,omitempty"`
+	Duree      string `json:"duree,omitempty"`
+	Debut      string `json:"debut"`
+	Fin        string `json:"fin"`
+	JourEntier bool   `json:"jour_entier,omitempty"`
+	Oui        int    `json:"oui"`
+	PeutEtre   int    `json:"peut_etre"`
+	Non        int    `json:"non"`
+}
+
+type votantJoueur struct {
+	PJ     int64             `json:"pj"`
+	Nom    string            `json:"nom"`
+	Joueur string            `json:"joueur,omitempty"`
+	Votes  map[string]string `json:"votes"`
+}
+
+// sesPJ : le PJ visé par la requête et ceux de la même personne (voir pjsDuJoueur), dans l'ordre où
+// ils répondent pour elle.
+func (s *Serveur) sesPJ(w http.ResponseWriter, r *http.Request) ([]int64, bool) {
+	id, ok := s.pjDocuments(w, r)
+	if !ok {
+		return nil, false
+	}
+	pj, err := s.store.Lire(id)
+	if err != nil {
+		erreurStore(w, err)
+		return nil, false
+	}
+	l, err := s.pjsDuJoueur(r, pj)
+	if err != nil {
+		erreurStore(w, err)
+		return nil, false
+	}
+	ids := make([]int64, len(l))
+	for i, e := range l {
+		ids[i] = e.ID
+	}
+	return ids, true
+}
+
+// votantParmi : le premier de ses PJ qui est parmi les PJ actifs de la campagne (0 : aucun).
+func votantParmi(siens []int64, actifs []int64) int64 {
+	for _, p := range siens {
+		for _, a := range actifs {
+			if a == p {
+				return p
+			}
+		}
+	}
+	return 0
+}
+
+// sondagesJoueur : GET /api/joueur/sondages[?pj=] — les sondages ouverts de ses campagnes.
+func (s *Serveur) sondagesJoueur(w http.ResponseWriter, r *http.Request) {
+	siens, ok := s.sesPJ(w, r)
+	if !ok {
+		return
+	}
+	campagnes := map[int64]bool{}
+	for _, id := range siens {
+		if e, err := s.store.Lire(id); err == nil {
+			for _, c := range idsDe(e.Data["campagne"]) {
+				campagnes[c] = true
+			}
+		}
+	}
+	l, err := s.lireSondages(0, 0, false)
+	if err != nil {
+		erreurStore(w, err)
+		return
+	}
+	out := []sondageJoueur{}
+	for _, v := range l {
+		if v.Statut != agenda.SondageOuvert || !campagnes[v.sondage.Campagne] {
+			continue
+		}
+		x := sondageJoueur{ID: v.ID, Titre: sansLiens(v.Titre), Texte: sansLiens(v.Texte), Limite: v.Limite,
+			Creneaux: make([]creneauJoueur, 0, len(v.Creneaux)), Participants: make([]votantJoueur, 0, len(v.Participants)), cree: v.Cree}
+		if v.Campagne != nil {
+			x.Campagne = v.Campagne.Nom
+		}
+		for _, c := range v.Creneaux {
+			x.Creneaux = append(x.Creneaux, creneauJoueur{ID: c.ID, Date: c.Date, Heure: c.Heure, Duree: c.Duree, Debut: c.Debut, Fin: c.Fin,
+				JourEntier: c.JourEntier, Oui: c.Oui, PeutEtre: c.PeutEtre, Non: c.Non})
+		}
+		actifs := make([]int64, 0, len(v.Participants))
+		for _, p := range v.Participants {
+			actifs = append(actifs, p.PJ)
+			x.Participants = append(x.Participants, votantJoueur{PJ: p.PJ, Nom: p.Nom, Joueur: p.Joueur, Votes: p.Votes})
+		}
+		x.MonPJ = votantParmi(siens, actifs)
+		out = append(out, x)
+	}
+	// dans l'ordre où le MJ les a ouverts : une carte ne saute pas d'une place à chaque réponse
+	sort.SliceStable(out, func(i, j int) bool { return out[i].cree < out[j].cree })
+	repondre(w, 200, map[string]any{"fuseau": s.store.Fuseau(), "sondages": out})
+}
+
+// voterSondageJoueur : POST /api/joueur/sondages/{id}/vote[?pj=] {"creneau": n, "reponse": "oui" |
+// "peut-être" | "non" | ""} — le joueur répond à un créneau pour le PJ qu'il joue dans la campagne du
+// sondage (sur un serveur, celui du compte), s'il y est actif ; "" retire sa réponse. Un sondage d'une
+// autre campagne : 404 ; clos : 422. Ni journal ni « noté par le MJ » : c'est le joueur lui-même.
+// Réponse : ses sondages, comme GET /api/joueur/sondages.
+func (s *Serveur) voterSondageJoueur(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Creneau int    `json:"creneau"`
+		Reponse string `json:"reponse"`
+	}
+	if err := lireJSON(r, &in); err != nil {
+		erreurStore(w, err)
+		return
+	}
+	siens, ok := s.sesPJ(w, r)
+	if !ok {
+		return
+	}
+	var votant int64
+	var avant string
+	id, ok := s.changerSondage(w, r, func(x *agenda.Sondage, _ string) (bool, error) {
+		actifs, err := s.store.PJActifs(x.Campagne)
+		if err != nil {
+			return false, err
+		}
+		if votant = votantParmi(siens, actifs); votant == 0 {
+			return false, errSondageAbsent // pas sa campagne : rien n'en est dit
+		}
+		avant, err = x.Voter(in.Creneau, votant, in.Reponse, "", float64(time.Now().Unix()))
+		return false, err
+	})
+	if !ok {
+		return
+	}
+	s.apresVoteSondage(id, votant, in.Creneau, avant, in.Reponse)
+	s.sondagesJoueur(w, r)
+}
+
+// apresVoteSondage : un joueur vient de répondre à un créneau d'un sondage (avant → apres), hors du
+// verrou des sondages. Point d'accroche des notifications de l'étape S3 (chaque vote, au MJ ; tous
+// ont voté, au MJ) : rien encore.
+func (s *Serveur) apresVoteSondage(sondage, pj int64, creneau int, avant, apres string) {
+	_, _, _, _, _ = sondage, pj, creneau, avant, apres
 }
