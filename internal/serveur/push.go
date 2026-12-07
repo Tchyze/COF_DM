@@ -48,10 +48,14 @@ var textesPush = map[string]string{
 	store.NotifRelance:  "Le MJ attend votre réponse",
 	store.NotifReponse:  "Un joueur a répondu",
 	store.NotifMessage:  "Message du MJ",
+	store.NotifSondage:  "Sondage de dates",
+	store.NotifComplet:  "Tout le monde a voté",
+	store.NotifRetenue:  "Date de séance retenue",
 }
 
 // GenresPush : les genres qu'un compte peut couper sur ses appareils (l'ordre de l'écran).
-var GenresPush = []string{store.NotifRappel, store.NotifDeplacee, store.NotifAnnulee, store.NotifRelance, store.NotifReponse, store.NotifMessage}
+var GenresPush = []string{store.NotifRappel, store.NotifDeplacee, store.NotifAnnulee, store.NotifRelance, store.NotifReponse, store.NotifMessage,
+	store.NotifSondage, store.NotifRetenue, store.NotifComplet}
 
 // envoiPush : un message pour un appareil d'un compte.
 type envoiPush struct {

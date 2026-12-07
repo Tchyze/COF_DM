@@ -35,6 +35,7 @@ func (s *Serveur) routesSondages() {
 	m.HandleFunc("POST /api/sondages/{id}/choisir", s.choisirSondage)
 	m.HandleFunc("POST /api/sondages/{id}/clore", s.cloreSondage)
 	m.HandleFunc("POST /api/sondages/{id}/rouvrir", s.rouvrirSondage)
+	m.HandleFunc("POST /api/sondages/{id}/relance", s.parServeur(s.relancerSondage, true))
 }
 
 // sondageVu : un sondage tel que le MJ le voit.
@@ -50,6 +51,7 @@ type sondageVu struct {
 	Creneaux     []creneauVu     `json:"creneaux"`
 	Participants []votantSondage `json:"participants"`
 	SansReponse  int             `json:"sans_reponse"` // participants qui n'ont répondu à aucun créneau
+	Complets     int             `json:"complets"`     // participants qui ont répondu à tous les créneaux (« a voté »)
 	Cree         float64         `json:"cree"`
 	Modifie      float64         `json:"modifie"`
 	sondage      *agenda.Sondage // tel qu'il est rangé
@@ -192,6 +194,11 @@ func (s *Serveur) lireSondages(campagne, seul int64, conflits bool) ([]*sondageV
 				cv.Conflits = conflitsEssai(seances, debut, fin, entier, pers, 0, ext, s.comptesMJ)
 			}
 			v.Creneaux = append(v.Creneaux, cv)
+		}
+		for _, p := range v.Participants {
+			if v.aToutRepondu(p) {
+				v.Complets++
+			}
 		}
 		out = append(out, v)
 	}
@@ -678,29 +685,20 @@ func (s *Serveur) voterSondageJoueur(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var votant int64
-	var avant string
-	id, ok := s.changerSondage(w, r, func(x *agenda.Sondage, _ string) (bool, error) {
+	// le MJ en est prévenu par le veilleur, les réponses d'un joueur regroupées (sondages_notifs.go)
+	_, ok = s.changerSondage(w, r, func(x *agenda.Sondage, _ string) (bool, error) {
 		actifs, err := s.store.PJActifs(x.Campagne)
 		if err != nil {
 			return false, err
 		}
-		if votant = votantParmi(siens, actifs); votant == 0 {
+		votant := votantParmi(siens, actifs)
+		if votant == 0 {
 			return false, errSondageAbsent // pas sa campagne : rien n'en est dit
 		}
-		avant, err = x.Voter(in.Creneau, votant, in.Reponse, "", float64(time.Now().Unix()))
+		_, err = x.Voter(in.Creneau, votant, in.Reponse, "", float64(time.Now().Unix()))
 		return false, err
 	})
-	if !ok {
-		return
+	if ok {
+		s.sondagesJoueur(w, r)
 	}
-	s.apresVoteSondage(id, votant, in.Creneau, avant, in.Reponse)
-	s.sondagesJoueur(w, r)
-}
-
-// apresVoteSondage : un joueur vient de répondre à un créneau d'un sondage (avant → apres), hors du
-// verrou des sondages. Point d'accroche des notifications de l'étape S3 (chaque vote, au MJ ; tous
-// ont voté, au MJ) : rien encore.
-func (s *Serveur) apresVoteSondage(sondage, pj int64, creneau int, avant, apres string) {
-	_, _, _, _, _ = sondage, pj, creneau, avant, apres
 }

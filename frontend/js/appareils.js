@@ -12,12 +12,15 @@ const LIBELLES = {
   rappel: "Rappel de séance (la veille à 19 h)",
   deplacee: "Séance déplacée ou rétablie",
   annulee: "Séance annulée",
-  relance: "Le MJ attend votre réponse",
-  reponse: "Réponses des joueurs aux séances",
+  relance: "Le MJ attend votre réponse (séance ou sondage)",
+  reponse: "Réponses des joueurs (séances et sondages)",
   message: "Message du MJ",
+  sondage: "Sondage de dates : nouveau, ou nouvelles dates",
+  retenue: "Date retenue par le MJ",
+  complet: "Sondage : tout le monde a voté",
 };
 // ce que chaque rôle peut recevoir
-const POUR_ROLE = { mj: ["reponse"], joueur: ["rappel", "deplacee", "annulee", "relance", "message"] };
+const POUR_ROLE = { mj: ["reponse", "complet"], joueur: ["rappel", "deplacee", "annulee", "relance", "message", "sondage", "retenue"] };
 
 const iOS = () => /iPad|iPhone/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const installee = () => matchMedia("(display-mode: fullscreen), (display-mode: standalone)").matches || navigator.standalone === true;

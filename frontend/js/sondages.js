@@ -55,7 +55,7 @@ export function panneauSondages(el, { campagnes, apres }) {
         ${s.campagne ? `<span class="badge">${esc(s.campagne.nom)}</span>` : ""}
         ${s.limite ? `<span class="hint">répondre avant le ${esc(dateReelle(s.limite))}${s.limite < aujourdhui() ? " (passé)" : ""}</span>` : ""}
         <span class="sp"></span>
-        <span class="hint">${s.participants.length - s.sans_reponse}/${s.participants.length} ont répondu</span></div>
+        <span class="hint" title="Ont répondu à toutes les dates">${s.complets}/${s.participants.length} ont voté</span></div>
       ${s.texte ? `<p class="hint sondage-texte">${esc(s.texte)}</p>` : ""}
       <div class="sondage-hote"><table class="sondage-tableau">
         <thead><tr><th scope="col" class="sondage-coin">Joueur</th>${s.creneaux.map(c => `
@@ -75,6 +75,7 @@ export function panneauSondages(el, { campagnes, apres }) {
       ${conflits.map(c => `<div class="sondage-conflit"><b>${esc(quand(c))}</b>${texteConflits(c.conflits)}</div>`).join("")}
       ${modif ? `<div class="sondage-actions">
         <button type="button" class="petit" data-action="modifier">✎ Modifier</button>
+        ${s.participants.some(p => s.creneaux.some(c => !p.votes[c.id])) ? `<button type="button" class="petit ghost" data-action="relancer" title="Prévenir ceux qui n'ont pas répondu à toutes les dates">❓ Relancer</button>` : ""}
         <button type="button" class="petit ghost" data-action="clore" title="Fermer le sondage sans retenir de date">Clore sans choisir</button>
         <button type="button" class="petit ghost" data-action="supprimer">🗑 Supprimer</button>
       </div>` : ""}
@@ -109,6 +110,13 @@ export function panneauSondages(el, { campagnes, apres }) {
       }
       b.onclick = async () => {
         if (a === "modifier") return editer(s, campagnes, charger);
+        if (a === "relancer") {
+          try {
+            const r = await api("POST", `/api/sondages/${s.id}/relance`);
+            toast(r.relances ? `Relance envoyée à ${r.noms.join(", ")}.` : "Tout le monde a déjà répondu à toutes les dates.");
+          } catch (e) { toast(e.message, true); }
+          return;
+        }
         try {
           await api("POST", `/api/sondages/${s.id}/${a}`);
           toast(a === "clore" ? "Sondage clos, sans date retenue." : "Sondage rouvert.");

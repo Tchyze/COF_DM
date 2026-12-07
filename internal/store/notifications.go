@@ -34,6 +34,10 @@ CREATE TABLE IF NOT EXISTS notif_seances (
 	signature TEXT NOT NULL,
 	rappel TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS notif_sondages (
+	sondage INTEGER PRIMARY KEY,
+	etat TEXT NOT NULL
+);
 `
 
 // PourMJ : le destinataire « le MJ ».
@@ -47,6 +51,9 @@ const (
 	NotifRelance  = "relance"  // le MJ attend une réponse
 	NotifReponse  = "reponse"  // un joueur a répondu (pour le MJ)
 	NotifMessage  = "message"  // un mot du MJ à la campagne
+	NotifSondage  = "sondage"  // un sondage de dates s'ouvre, ou de nouvelles dates y sont proposées
+	NotifComplet  = "complet"  // tous les joueurs ont répondu à toutes les dates d'un sondage (pour le MJ)
+	NotifRetenue  = "retenue"  // le MJ a retenu une date : la séance est planifiée
 )
 
 // gardeNotifications : ce qu'on garde au plus par destinataire, les plus anciennes partent.
@@ -221,4 +228,41 @@ func (s *Store) APousser(depuis float64) ([]Notification, error) {
 		return nil, err
 	}
 	return out, tx.Commit()
+}
+
+// SuivisSondages : ce que le veilleur a retenu de chaque sondage de dates (un état en JSON, que le
+// serveur lit et écrit), par numéro de sondage. Local, comme les notifications.
+func (s *Store) SuivisSondages() (map[int64]string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	rows, err := s.db.Query(`SELECT sondage, etat FROM notif_sondages`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]string{}
+	for rows.Next() {
+		var id int64
+		var etat string
+		if err := rows.Scan(&id, &etat); err != nil {
+			return nil, err
+		}
+		out[id] = etat
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) NoterSuiviSondage(sondage int64, etat string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, err := s.db.Exec(`INSERT OR REPLACE INTO notif_sondages (sondage, etat) VALUES (?,?)`, sondage, etat)
+	return err
+}
+
+// OublierSuiviSondage : le sondage a été supprimé.
+func (s *Store) OublierSuiviSondage(sondage int64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, err := s.db.Exec(`DELETE FROM notif_sondages WHERE sondage=?`, sondage)
+	return err
 }
