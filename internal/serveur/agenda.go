@@ -455,20 +455,23 @@ func (s *Serveur) conflitsAgenda(w http.ResponseWriter, r *http.Request) {
 		erreurStore(w, err)
 		return
 	}
-	// la séance essayée : les personnes de sa campagne, prises dans une séance de la même campagne
-	// si elle en a, sinon recalculées
-	essai := &seanceAgenda{ID: -1, debut: debut, fin: fin, JourEntier: entier, personnes: map[string]string{personneMJ: "le MJ"}}
+	pers := map[string]string{}
 	if c := entierParam(r, "campagne"); c != 0 {
-		pers, err := s.personnesDeCampagne(c)
-		if err != nil {
+		if pers, err = s.personnesDeCampagne(c); err != nil {
 			erreurStore(w, err)
 			return
 		}
-		for k, v := range pers {
-			essai.personnes[k] = v
-		}
 	}
-	sauf := entierParam(r, "seance")
+	repondre(w, 200, conflitsEssai(l, debut, fin, entier, pers, entierParam(r, "seance"), s.creneauxAilleurs(), s.comptesMJ))
+}
+
+// conflitsEssai : les conflits qu'aurait une séance placée là, attendant ces personnes (et le MJ),
+// parmi les séances l (sauf : celle qu'on déplace, mise de côté) et les créneaux des autres univers.
+func conflitsEssai(l []*seanceAgenda, debut, fin time.Time, entier bool, pers map[string]string, sauf int64, ext []creneauExterne, mjs func() []string) []conflitAffiche {
+	essai := &seanceAgenda{ID: -1, debut: debut, fin: fin, JourEntier: entier, personnes: map[string]string{personneMJ: "le MJ"}}
+	for k, v := range pers {
+		essai.personnes[k] = v
+	}
 	creneaux := []agenda.Creneau{essai.creneau()}
 	parID := map[int64]*seanceAgenda{}
 	for _, x := range l {
@@ -482,12 +485,12 @@ func (s *Serveur) conflitsAgenda(w http.ResponseWriter, r *http.Request) {
 	for _, c := range agenda.Conflits(creneaux)[-1] {
 		out = append(out, parID[c.Autre].conflitPour(essai, c))
 	}
-	if ext := s.creneauxAilleurs(); len(ext) > 0 {
-		if c, ok := essai.conflitAilleurs(s.comptesMJ(), ext); ok {
+	if len(ext) > 0 {
+		if c, ok := essai.conflitAilleurs(mjs(), ext); ok {
 			out = append(out, c)
 		}
 	}
-	repondre(w, 200, out)
+	return out
 }
 
 // personnesDeCampagne : les personnes attendues à une séance de cette campagne (hors MJ).
@@ -664,25 +667,16 @@ func (s *Serveur) seancesDuJoueur(w http.ResponseWriter, r *http.Request) (l []*
 		erreurStore(w, err)
 		return nil, pj, nil, false
 	}
-	_, restreint := s.pjDuCompte(r)
-	campagnes := map[int64]int64{}
-	for _, c := range idsDe(pj.Data["campagne"]) {
-		campagnes[c] = pj.ID
+	siens, err := s.pjsDuJoueur(r, pj)
+	if err != nil {
+		erreurStore(w, err)
+		return nil, pj, nil, false
 	}
-	if joueur := cleJoueur(pj); !restreint && joueur != "" {
-		tout, err := s.store.Toutes()
-		if err != nil {
-			erreurStore(w, err)
-			return nil, pj, nil, false
-		}
-		for _, e := range tout {
-			st, _ := e.Data["statut"].(string)
-			if e.Type == "pj" && !e.Archive && (st == "" || st == "actif") && cleJoueur(e) == joueur {
-				for _, c := range idsDe(e.Data["campagne"]) {
-					if campagnes[c] == 0 {
-						campagnes[c] = e.ID
-					}
-				}
+	campagnes := map[int64]int64{}
+	for _, e := range siens {
+		for _, c := range idsDe(e.Data["campagne"]) {
+			if campagnes[c] == 0 {
+				campagnes[c] = e.ID
 			}
 		}
 	}
@@ -699,6 +693,27 @@ func (s *Serveur) seancesDuJoueur(w http.ResponseWriter, r *http.Request) (l []*
 		}
 	}
 	return l, pj, campagnes, true
+}
+
+// pjsDuJoueur : le PJ visé d'abord, puis, à la maison, les autres PJ actifs de la même personne
+// (même champ « Joueur ») ; sur un serveur, le seul PJ du compte.
+func (s *Serveur) pjsDuJoueur(r *http.Request, pj store.Entite) ([]store.Entite, error) {
+	l := []store.Entite{pj}
+	joueur := cleJoueur(pj)
+	if _, restreint := s.pjDuCompte(r); restreint || joueur == "" {
+		return l, nil
+	}
+	tout, err := s.store.Toutes()
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range tout {
+		st, _ := e.Data["statut"].(string)
+		if e.ID != pj.ID && e.Type == "pj" && !e.Archive && (st == "" || st == "actif") && cleJoueur(e) == joueur {
+			l = append(l, e)
+		}
+	}
+	return l, nil
 }
 
 func cleJoueur(pj store.Entite) string {

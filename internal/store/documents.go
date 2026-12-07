@@ -8,11 +8,12 @@ import (
 // Documents : ce que l'univers range en dehors des fiches du monde, par collection — le bestiaire
 // (« monstres »), les combats (« combats », en cours ou terminés), les profils, peuples et voies
 // (« profils », « peuples », « voies », un document par élément), le pot commun de chaque campagne
-// (« pots », internal/fiches/pot.go). Un document est un objet JSON
-// validé par son paquet (internal/fiches, internal/combat, internal/reference).
+// (« pots », internal/fiches/pot.go), les sondages de dates (« sondages », internal/agenda/sondage.go).
+// Un document est un objet JSON validé par son paquet (internal/fiches, internal/combat,
+// internal/reference, internal/agenda).
 
 // Collections de documents connues.
-var CollectionsDocs = []string{"monstres", "combats", "profils", "peuples", "voies", "pots"}
+var CollectionsDocs = []string{"monstres", "combats", "profils", "peuples", "voies", "pots", "sondages"}
 
 func collectionConnue(coll string) bool {
 	for _, c := range CollectionsDocs {

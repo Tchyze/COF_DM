@@ -3,7 +3,7 @@
 // elle renvoie (l'agenda) ; « Tout marquer comme lu » vide le compteur.
 import { esc, dialogue, toast } from "./ui.js";
 
-const ICONES = { rappel: "⏰", deplacee: "📅", annulee: "✖", relance: "❓", reponse: "✉", message: "📣" };
+const ICONES = { rappel: "⏰", deplacee: "📅", annulee: "✖", relance: "❓", reponse: "✉", message: "📣", sondage: "🗳", retenue: "📌", complet: "✅" };
 
 function quand(s) {
   const d = new Date(s * 1000), maintenant = new Date();

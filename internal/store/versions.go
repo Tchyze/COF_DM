@@ -59,9 +59,11 @@ import "strconv"
 //
 // Modèle 11 : les réponses des joueurs à une séance (« reponses », genre du même nom : présent,
 // peut-être, absent).
+//
+// Modèle 12 : les sondages de dates (collection « sondages ») : un serveur plus ancien les refuserait.
 const (
 	VersionProtocole = 1
-	VersionModele    = 11
+	VersionModele    = 12
 )
 
 // MetaModele : le modèle le plus récent qui a ouvert cet univers. Une application plus ancienne

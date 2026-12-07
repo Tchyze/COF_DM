@@ -218,6 +218,10 @@ func TestSynchronisationObjets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	sondage, err := p.copie.CreerDoc("sondages", []byte(fmt.Sprintf(`{"campagne":%d,"creneaux":[{"id":1,"date":"2027-03-06","heure":"20:00"}],"votes":[{"creneau":1,"pj":%d,"reponse":"peut-être"}]}`, pj.ID, pj.ID)), "Sondage", "copie")
+	if err != nil {
+		t.Fatal(err)
+	}
 	enCours, _ := p.serveur.CreerDoc("combats", []byte(`{"nom":"Embuscade","termine":false}`), "", "srv")
 	fini, _ := p.serveur.CreerDoc("combats", []byte(`{"nom":"Escarmouche","termine":true}`), "", "srv")
 	cal := modele.CalendrierParDefaut()
@@ -250,6 +254,9 @@ func TestSynchronisationObjets(t *testing.T) {
 	}
 	if d, err := p.serveur.LireDoc("pots", pot.ID); err != nil || !strings.Contains(string(d.Data), `"Torche"`) || !strings.Contains(string(d.Data), `"po":12`) {
 		t.Fatalf("pot commun : %v %s", err, d.Data)
+	}
+	if d, err := p.serveur.LireDoc("sondages", sondage.ID); err != nil || !strings.Contains(string(d.Data), `"2027-03-06"`) || !strings.Contains(string(d.Data), `"peut-être"`) {
+		t.Fatalf("sondage : %v %s", err, d.Data)
 	}
 	if p.serveur.Calendrier().Ere != "de la Couronne" {
 		t.Fatal("calendrier non reçu")

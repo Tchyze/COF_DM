@@ -3,6 +3,7 @@
 // conflits d'horaires en orange. Tout est rangé dans les fiches « séance ».
 import { $, $$, esc, api, toast, lien, dialogue, delai } from "../ui.js";
 import { panneauAbonnement } from "../abonnement.js";
+import { panneauSondages } from "../sondages.js";
 
 const JOURS = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."];
 const lecture = () => !!window.cofAcces?.lecture_seule;
@@ -71,11 +72,12 @@ export async function mount(el, params) {
         <div class="agenda-bascule" role="group" aria-label="Affichage">
           <button type="button" data-vue="liste">Liste</button><button type="button" data-vue="mois">Mois</button>
         </div>
-        ${lecture() ? "" : `<button class="primary" id="nouvelle">+ Planifier</button>`}
+        ${lecture() ? "" : `<button id="sonder" title="Proposer plusieurs dates aux joueurs">🗳 Sondage</button><button class="primary" id="nouvelle">+ Planifier</button>`}
       </div>
       <p class="hint agenda-aide">Les dates réelles des séances (le calendrier du monde est dans la chronologie). Heures dans le fuseau
         <b id="fuseau">${esc(reglages.fuseau)}</b>${lecture() ? "" : ` · <button type="button" class="lien-bouton" id="changer-fuseau">changer</button>`}
         · <a id="ics" download>⬇ Fichier .ics</a> à importer dans un agenda (Google, Apple, Proton, Outlook…).</p>
+      <section class="sondages" id="sondages" hidden></section>
       <div id="contenu"></div>
       ${window.cofAcces?.serveur ? `<section class="panneau abonnement" id="abonnement"></section>` : ""}
     </div>`;
@@ -185,11 +187,13 @@ export async function mount(el, params) {
       } catch (e) { toast(e.message, true); }
     });
   };
-  $("#camp", el).onchange = e => { camp = +e.target.value; majIcs(); charger(); };
+  const sondages = panneauSondages($("#sondages", el), { campagnes, apres: () => charger() });
+  if ($("#sonder", el)) $("#sonder", el).onclick = sondages.nouveau;
+  $("#camp", el).onchange = e => { camp = +e.target.value; majIcs(); charger(); sondages.campagne(camp); };
   $$("[data-vue]", el).forEach(b => b.onclick = () => { vue = b.dataset.vue; charger(); });
   if ($("#nouvelle", el)) $("#nouvelle", el).onclick = () => planifier({ campagne: camp }, charger, campagnes);
   if ($("#changer-fuseau", el)) $("#changer-fuseau", el).onclick = () => changerFuseau(() => { $("#fuseau", el).textContent = reglages.fuseau; charger(); });
-  await charger();
+  await Promise.all([charger(), sondages.campagne(camp)]);
 }
 
 /** Le numéro qui suit la dernière séance de la campagne. */

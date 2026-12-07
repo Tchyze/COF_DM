@@ -16,7 +16,9 @@ import (
 //     attendus ;
 //   - la réponse d'un joueur à une séance (présent, peut-être, absent), pour le MJ ;
 //   - la relance du MJ (bouton « Relancer »), aux attendus qui n'ont pas encore répondu ;
-//   - le message du MJ à toute une campagne, à sens unique.
+//   - le message du MJ à toute une campagne, à sens unique ;
+//   - les sondages de dates (sondages_notifs.go) : nouveau, nouvelles dates, date retenue, réponses
+//     d'un joueur regroupées, tous ont voté, relance.
 //
 // Elles naissent là où l'univers fait foi : sur un serveur, ou sur le bureau qui n'est relié à aucun
 // serveur. Une copie reliée n'en fait aucune (le serveur s'en charge, une fois les changements
@@ -205,12 +207,16 @@ var (
 
 // quand : « samedi 22 novembre à 20 h » (« à 20 h 30 » ; sans heure pour une séance sans heure).
 func (x *seanceAgenda) quand(fz *time.Location) string {
-	d := x.debut.In(fz)
+	return texteQuand(x.debut.In(fz), x.JourEntier)
+}
+
+// texteQuand : « samedi 22 novembre à 20 h » (« samedi 1er mars » ; sans l'heure pour toute la journée).
+func texteQuand(d time.Time, jourEntier bool) string {
 	t := fmt.Sprintf("%s %d %s", joursFR[d.Weekday()], d.Day(), moisFR[d.Month()-1])
 	if d.Day() == 1 {
 		t = fmt.Sprintf("%s 1er %s", joursFR[d.Weekday()], moisFR[d.Month()-1])
 	}
-	if x.JourEntier {
+	if jourEntier {
 		return t
 	}
 	return t + " à " + heureFR(d)
@@ -267,6 +273,7 @@ func (s *Serveur) veillerNotifications(maintenant time.Time) {
 	if s.estRelie() || !s.store.Active("agenda") {
 		return
 	}
+	defer s.veillerSondages(maintenant) // les sondages de dates (sondages_notifs.go)
 	l, err := s.seancesLocales()
 	if err != nil {
 		log.Printf("veilleur des notifications : %v", err)
