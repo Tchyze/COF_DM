@@ -211,6 +211,10 @@ func (s *Serveur) desLancerJoueur(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	e, err := s.store.Lire(pj)
+	if err == nil && horsJeu(e) {
+		erreur(w, 403, msgHorsJeu)
+		return
+	}
 	if err != nil || e.Type != "pj" || e.Archive || (restreint && !partagee(e)) {
 		erreurStore(w, store.ErrIntrouvable)
 		return

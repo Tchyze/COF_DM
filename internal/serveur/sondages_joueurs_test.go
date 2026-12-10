@@ -120,8 +120,8 @@ func TestSondagesJoueursLibre(t *testing.T) {
 	if c, corps := lister(vieux); c != 200 || sondagesJoueur(t, corps)["Sans Léa"]["mon_pj"].(float64) != 0 {
 		t.Fatalf("sondages de Vieux : %d %s", c, corps)
 	}
-	if c, _ := voter(vieux, sX, premierCreneau(sX), "oui"); c != 404 {
-		t.Fatalf("vote d'un PJ inactif : %d", c)
+	if c, _ := voter(vieux, sX, premierCreneau(sX), "oui"); c != 403 { // mort : lecture seule (fins.go)
+		t.Fatalf("vote d'un PJ mort : %d", c)
 	}
 	if c, _ := voter(arwen, sC, premierCreneau(sC), "oui"); c != 422 {
 		t.Fatalf("vote sur un sondage clos : %d", c)
