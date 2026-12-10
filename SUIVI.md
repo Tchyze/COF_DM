@@ -2,7 +2,7 @@
 
 Fichier de passation : où en est le projet, comment on y travaille, les décisions prises et ce qu'il reste à faire. À lire avant de reprendre le travail, et à tenir à jour à la fin de chaque lot. Ce fichier est public : rien sur l'installation du MJ (machine, chemins, fichiers, sauvegardes), qui va dans `LOCAL.md`, hors dépôt.
 
-Dernière mise à jour : 10 décembre 2026 (1.6.5 en préparation : lot « Cimetière PJ », PR 75, retours du MJ intégrés).
+Dernière mise à jour : 10 décembre 2026 (1.6.5 en préparation : lots « Cimetière PJ », PR 75, et « Avancer le temps », PR 76).
 
 ## Où on en est
 
@@ -10,7 +10,7 @@ Dernière mise à jour : 10 décembre 2026 (1.6.5 en préparation : lot « Cimet
 - **Numéros d'échange** : `VersionModele` 12 (dans la 1.6.3 : sondages de dates, voir versions.go ; 11 de la 1.5.0 à la 1.6.1 : agenda des séances ; 9 dans la 1.4.0 ; 8 de la 1.2.5 à la 1.3.2), `versionDonnees` 6, `VersionProtocole` 1. Un bureau et un serveur ne se synchronisent qu'au même modèle : ils se mettent à jour ensemble.
 - **1.6.5 en préparation** (consigne du MJ, 10 décembre 2026 : plusieurs petits lots, une branche et une PR chacun, fusionnés au fil de l'eau après son essai ; **aucune publication avant que le MJ dise que la 1.6.5 est complète**) :
   - Lots fusionnés : aucun pour l'instant.
-  - En cours : **Cimetière PJ** (PR 75, branche `feat/cimetiere-pj`), à essayer par le MJ.
+  - En cours : **Cimetière PJ** (PR 75, branche `feat/cimetiere-pj`) et **Avancer le temps** (projet 25 sans les horloges, PR 76, branche `feat/avancer-temps`), à essayer par le MJ.
   - Lots restants : à préciser par le MJ.
   - `VersionModele` visé : **13** (passé à 13 par le lot Cimetière PJ).
 - **Branches** : `main`, et `essai-complet`, qui ne sert plus que d'instance d'essai. Le dépôt supprime la branche d'une PR fusionnée.
@@ -237,6 +237,12 @@ Un PJ **mort** ou **parti** reste accessible à son joueur, en lecture seule. Re
   - `executerFin` n'a pas de message de repli si l'écriture de la fiche échoue sans texte (le partage en a un).
 - **Essayé** : tests (`TestPJHorsJeuLectureSeule`, `TestFinsJoueursLibre`, `TestFinsCompteJoueur`, `TestAnciensPJ`, `TestSynchronisationFinPJ`, `TestConditionsAffichage`), relecture par l'agent `relecteur` (fuite d'un ancien PJ vivant réattribué, noms des livres dans un test, promotion en administrateur bloquée : corrigés), écrans à 1300 et 390 px sans erreur de console. **Pas vu à l'écran** : la ligne « PJ tombés à 0 PV » du bilan des combats. **Pas essayé chez le MJ.**
 - `PROJETS.md`, projet 23 : fait le « Marquer mort » d'un PJ et sa fin ; restent seuil et règles de la mort, blessures graves et séquelles.
+
+### Avancer le temps (10 décembre 2026, projet 25, lot de la 1.6.5, PR 76)
+
+- **Périmètre** : sans les horloges de faction (projet 24, qui s'y branchera). Aucun champ nouveau : la date est `date_actuelle` de la campagne ; `VersionModele` inchangé par ce lot.
+- **Choix du MJ** : un combat de la campagne en cours demande **confirmation** (pas de refus) ; événements montrés : **ceux de la campagne et de l'histoire du monde** (sans campagne), dont la date ou la fin tombe dans l'intervalle franchi ; « ☀ Nouveau jour » proposé aux PJ **actifs et absents** qui ont une feuille, une fois, sans être imposé ; outil MCP **`avancer_temps`** (sans nouveau jour).
+- **Fait ainsi** : « +1 jour », « +1 semaine » (la semaine du calendrier du monde, 10 jours par défaut) et « +n jours » (1 à 999), sur la fiche de la campagne et sur l'écran du MJ (⏩ près de la date, dans une fenêtre). Route `POST /api/campagnes/{id}/temps`, journal « temps ». Pas d'annulation générale dans l'application : annulation propre (`…/temps/annuler`), qui ne remet l'ancienne date que si la campagne y est encore ; le nouveau jour ne s'annule pas. Sans date actuelle : message et lien vers la modification. Le dernier pas reste affiché le temps de la session, tant que la date n'a pas bougé.
 
 ### Sondage de dates (6 décembre 2026, suite des projets 45 et 29, avant le code)
 
