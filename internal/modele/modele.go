@@ -42,6 +42,28 @@ type Champ struct {
 	Fonction string `json:"fonction,omitempty"`
 	// Auto : rempli par l'application (butin versé…), absent des formulaires ; l'API l'accepte.
 	Auto bool `json:"auto,omitempty"`
+	// Si : le champ ne s'affiche (formulaire, fiche) que lorsqu'un autre champ de la fiche a l'une de
+	// ces valeurs ; sa valeur reste rangée quand la condition ne tient plus.
+	Si *Condition `json:"si,omitempty"`
+}
+
+// Condition d'affichage d'un champ : l'autre champ Champ (un choix) vaut l'une des Valeurs.
+type Condition struct {
+	Champ   string   `json:"champ"`
+	Valeurs []string `json:"valeurs"`
+}
+
+// FinsPJ : les statuts d'un PJ qui n'est plus en jeu ; sa fiche se consulte, plus rien ne s'y joue.
+var FinsPJ = []string{"mort", "parti"}
+
+// HorsJeu : ce statut de PJ est une fin (mort ou parti).
+func HorsJeu(statut any) bool {
+	for _, f := range FinsPJ {
+		if statut == f {
+			return true
+		}
+	}
+	return false
 }
 
 // Type de fiche.
@@ -267,6 +289,11 @@ var Types = []Type{
 			{Cle: "liens", Nom: "Liens & attaches", Genre: Long, Joueur: true, Aide: "Famille, amis, dettes, rivaux"},
 			{Cle: "objectifs", Nom: "Objectifs", Genre: Long, Joueur: true},
 			{Cle: "secrets", Nom: "Ce que le MJ sait", Genre: Long, Secret: true, Groupe: "MJ"},
+			// la fin d'un PJ (mort ou parti), saisie par le MJ et montrée aux joueurs (liens réduits à
+			// leur texte) : modèle 13
+			{Cle: "fin_date", Nom: "Date de la fin", Genre: DateMonde, Groupe: "Fin", Si: finPJ, Aide: "Date de la mort ou du départ, au calendrier du monde"},
+			{Cle: "fin_seance", Nom: "Séance de la fin", Genre: Ref, Cibles: []string{"seance"}, Groupe: "Fin", Si: finPJ, Aide: "La séance où c'est arrivé"},
+			{Cle: "fin_circonstance", Nom: "Circonstance", Genre: Long, Groupe: "Fin", Si: finPJ, Aide: "En une ou deux phrases, ce que les joueurs en retiendront"},
 		},
 	},
 	{
@@ -313,6 +340,9 @@ var Types = []Type{
 		},
 	},
 }
+
+// finPJ : les champs de la fin d'un PJ ne s'affichent que pour un PJ mort ou parti.
+var finPJ = &Condition{Champ: "statut", Valeurs: FinsPJ}
 
 var parCle = func() map[string]*Type {
 	m := map[string]*Type{}

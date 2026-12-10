@@ -189,6 +189,8 @@ Une fiche :
 | `adversaires` | `[{"monstre": 3, "nom": "Brigand", "qte": 4, "camp": "ennemi"}]` : monstres du bestiaire de l'univers (`monstre` : leur identifiant ; `nom` : gardé pour l'affichage) ; `qte` de 1 à 99, `camp` `ennemi` ou `allie` |
 | `butin` | `{"pieces": {"po": 30, "pa": 5, "pc": 0}, "objets": [{"fiche": 12}, {"nom": "Torche", "quantite": 4}]}` : pièces (entiers positifs) et objets, une fiche « Objet » (unique, `quantite` 1) ou un objet courant (`nom`, `quantite` de 1 à 9999, 1 par défaut). Vide : retiré de la fiche. Une fiche « Objet » effacée reste dans le butin, en objet courant (`butin_chiffre` d'une rencontre) |
 
+Un champ du schéma peut porter `"si": {"champ": "statut", "valeurs": ["mort", "parti"]}` : il ne s'affiche (formulaire, fiche) que lorsque l'autre champ a l'une de ces valeurs ; l'API l'accepte toujours, et sa valeur reste rangée quand la condition ne tient plus. Ainsi la **fin d'un PJ** (modèle 13), saisie par le MJ pour un PJ mort ou parti : `fin_date` (`date_jeu`), `fin_seance` (`ref` vers une séance) et `fin_circonstance` (`long`, liens `[[Nom]]` suivis), montrés aux joueurs (voir « Page des joueurs »).
+
 Les champs `peuple` et `profil` des PNJ et des PJ prennent les noms officiels (liste dans `/api/schema`) ; `allegeance` d'un PNJ est une faction.
 
 Toute valeur refusée est expliquée dans l'erreur `422` (champ inconnu avec la liste des champs permis, option invalide avec les options, fiche référencée inexistante ou du mauvais type…). Rien n'est enregistré si un seul champ est refusé.
