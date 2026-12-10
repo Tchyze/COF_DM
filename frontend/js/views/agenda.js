@@ -27,6 +27,30 @@ export function horaires(s) {
 
 const MARQUES = { "présent": ["✓", "présent"], "peut-être": ["?", "peut-être"], "absent": ["✗", "absent"] };
 
+/**
+ * Le rappel de la prochaine séance (tableau de bord, écran du MJ, page des joueurs), d'après
+ * GET /api/agenda/prochaine ou /api/joueur/agenda/prochaine : quand, quoi, le décompte des réponses
+ * et, pour un joueur, la sienne. Rend le contenu de l'encart, sans son cadre.
+ */
+export function encartProchaine(s, { lien = "#/agenda", texteLien = "Voir l'agenda" } = {}) {
+  const r = s.reponses || {}, total = (r.present || 0) + (r.peut_etre || 0) + (r.absent || 0) + (r.sans_reponse || 0);
+  const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? "s" : ""}`;
+  const decompte = total ? `<span class="rep-present">✓ ${pluriel(r.present || 0, "présent")}</span>
+    <span class="rep-peutetre">? ${r.peut_etre || 0} peut-être</span>
+    <span class="rep-absent-n">✗ ${pluriel(r.absent || 0, "absent")}</span>
+    <span class="hint">${r.sans_reponse || 0} sans réponse</span>` : `<span class="hint">Aucun PJ attendu</span>`;
+  const campagne = typeof s.campagne === "string" ? s.campagne : s.campagne?.nom;
+  const mienne = "mon_pj" in s ? (s.mon_pj ? `<div class="prochaine-mienne">Votre réponse : ${MARQUES[s.ma_reponse]
+    ? `<b class="${s.ma_reponse === "absent" ? "rep-absent-n" : "rep-" + esc(s.ma_reponse.replace(/[^a-z]/g, ""))}">${MARQUES[s.ma_reponse][0]} ${esc(s.ma_reponse[0].toUpperCase() + s.ma_reponse.slice(1))}</b>`
+    : `<b>pas encore répondu</b>`}</div>` : "") : "";
+  return `<div class="prochaine-tete"><span class="prochaine-titre">📅 Prochaine séance</span>${s.en_cours ? `<span class="badge prochaine-encours">en cours</span>` : ""}</div>
+    <div class="prochaine-quand"><b>${esc(texteJour(s.date))}</b> <span>${esc(horaires(s))}</span></div>
+    <div class="prochaine-quoi"><span>${esc(s.nom)}</span>${campagne ? `<span class="badge">${esc(campagne)}</span>` : ""}</div>
+    <div class="prochaine-reponses" aria-label="Réponses">${decompte}</div>
+    ${mienne}
+    <a class="prochaine-lien" href="${esc(lien)}">${esc(texteLien)} →</a>`;
+}
+
 /** Qui est attendu, avec sa réponse (✓ présent, ? peut-être, ✗ absent), et le compte des réponses. */
 export function texteParticipants(participants, { resume = true } = {}) {
   if (!participants?.length) return "";
