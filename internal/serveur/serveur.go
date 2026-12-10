@@ -290,6 +290,7 @@ func (s *Serveur) routes() {
 	s.routesDes()
 	s.routesAfficheur()
 	s.routesAgenda()
+	s.routesTemps()
 	s.routesSondages()
 	s.routesNotifications()
 	s.routesPageJoueurs() // après routesAcces, qui crée la liste blanche du rôle « joueur »

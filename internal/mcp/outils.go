@@ -476,6 +476,23 @@ func outils() []outil {
 			},
 		},
 		{
+			Nom: "avancer_temps", Titre: "Avancer le temps d'une campagne",
+			Description: "Avance de « jours » jours (1 à 999) la date actuelle (en jeu) d'une campagne, selon le calendrier du monde, et le note au journal. Rend l'ancienne et la nouvelle date, les événements du monde franchis (de la campagne et de l'histoire du monde) et les PJ à qui proposer un nouveau jour (rien n'est fait sur leurs feuilles). Refusé si la campagne n'a pas de date actuelle. Si un combat de la campagne est en cours, l'outil s'arrête et demande confirmation : ne passer confirmer: true que si le MJ le veut. À ne faire que si le MJ le demande.",
+			Proprietes: map[string]any{
+				"campagne":  entier("Identifiant de la campagne"),
+				"jours":     entier("Nombre de jours (1 à 999 ; une semaine : le nombre de jours de la semaine du calendrier)"),
+				"confirmer": booleen("true : avancer même si un combat de la campagne est en cours"),
+			},
+			Requis: []string{"campagne", "jours"},
+			Faire: func(c *Client, a arguments) (any, error) {
+				id, err := a.id("campagne")
+				if err != nil {
+					return nil, err
+				}
+				return c.appel("POST", chemin("/api/campagnes/%d/temps", id), nil, a.copier("jours", "confirmer"))
+			},
+		},
+		{
 			Nom: "partager_fiche", Titre: "Partager avec les joueurs",
 			Description: "Rend une fiche visible des joueurs (sans ses champs réservés au MJ), ou la leur retire (partage: false). Une fiche « Secret » ne se partage pas.",
 			Proprietes: map[string]any{

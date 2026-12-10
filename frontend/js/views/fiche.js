@@ -8,6 +8,7 @@ import { panneauFeuille } from "./feuille.js";
 import { organigramme } from "./organigramme.js";
 import { ouvrirMontrer } from "../montrer.js";
 import { texteConflits, horaires, texteJour } from "./agenda.js";
+import { panneauTemps } from "../temps.js";
 
 let courant = "";
 export const typeCourant = () => courant;
@@ -111,6 +112,7 @@ function lecture(el, f) {
           <h3>${esc(g || "Informations")}</h3>
           <dl class="proprietes">${cs.map(c => `<div><dt>${esc(c.nom)}</dt><dd>${f.dates?.[c.cle] ? esc(f.dates[c.cle]) : valeurCourte(f.type, c.cle, f.data[c.cle], refs)}</dd></div>`).join("")}</dl>
         </section>`).join("")}
+        ${f.type === "campagne" && !window.cofAcces?.lecture_seule && !f.archive ? `<section class="panneau" id="p-temps"></section>` : ""}
         ${feuille ? `<section class="panneau" id="p-feuille"></section>` : ""}
         ${special ? `<section class="panneau" id="p-special"></section>` : ""}
         ${etapes && f.data[etapes.cle]?.length ? `<section class="panneau"><h3>${esc(etapes.nom)} <span class="sp"></span><span class="hint" style="text-transform:none;letter-spacing:0">${f.data[etapes.cle].filter(e => e.fait).length} / ${f.data[etapes.cle].length}</span></h3>
@@ -143,6 +145,7 @@ function lecture(el, f) {
   const rafraichir = () => recharger(el, f.id);
   if (feuille) panneauFeuille($("#p-feuille", el), f, { peutEcrire: !window.cofAcces?.lecture_seule, apres: rafraichir });
   if (special) special($("#p-special", el), f, rafraichir);
+  if ($("#p-temps", el)) panneauTemps($("#p-temps", el), f, { apres: rafraichir });
   if ($("#p-secrets", el)) panneaux.secretsDe($("#p-secrets", el), f);
   const verser = $("#verser", el);
   if (verser) armer(verser, "Verser ?", async () => {

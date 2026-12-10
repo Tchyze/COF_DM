@@ -204,6 +204,15 @@ Toute valeur refusée est expliquée dans l'erreur `422` (champ inconnu avec la 
 | `DELETE /api/entites/{id}?definitif=1` | Efface la fiche, ses relations, ses images, et la retire des champs des autres fiches. |
 | `POST /api/entites/{id}/archive` `{"archive": false}` | Archive ou restaure. |
 
+## Temps en jeu
+
+Avancer la date en jeu d'une campagne (projet 25), au calendrier du monde (`GET /api/schema`, `calendrier`). Rien de nouveau n'est rangé : la date est le champ `date_actuelle` de la campagne.
+
+| Requête | Effet |
+|---|---|
+| `POST /api/campagnes/{id}/temps` `{"jours", "confirmer"?}` | Avance de `jours` jours (1 à 999) la date actuelle en jeu de la campagne (`date_actuelle`), selon le calendrier du monde (mois de longueurs différentes, changement d'année), et le note au journal (« temps », `+n jours : du … au …`). Réponse : `{"campagne", "jours", "avant", "apres", "avant_texte", "apres_texte", "evenements": [{"id", "nom", "date", "fin"?, "statut"?, "monde"?}], "pj": [{"id", "nom"}]}`. `evenements` : les fiches `evenement` de cette campagne et celles sans campagne (`monde`, histoire du monde), non archivées, dont la date (`date_jeu`) ou la fin (`date_fin`) tombe après l'ancienne date, jusqu'à la nouvelle comprise, de la plus ancienne à la plus récente. `pj` : les PJ en jeu de la campagne (ni morts ni partis) qui ont une feuille, à qui proposer un nouveau jour (`POST /api/feuilles/nouveau-jour`) ; rien n'est fait sur leurs feuilles ; vide sans la fonctionnalité « feuilles ». `404` : pas une campagne ; `422` : `jours` hors limites, ou campagne sans date actuelle valide ; `409` `{"detail", "combats": [noms]}` si un combat de la campagne est en cours, sauf avec `"confirmer": true`. MJ seulement (route d'écriture : `403` à l'auditeur, aux joueurs et à l'administrateur). Les joueurs n'en voient que la nouvelle date de leur campagne, comme avant. |
+| `POST /api/campagnes/{id}/temps/annuler` `{"avant", "apres"}` | Remet la campagne à la date `avant`, seulement si sa date actuelle est encore `apres` (sinon `409` : elle a changé depuis, rien n'est fait) ; `avant` doit être une date valide, au plus `apres` (`422`). Noté au journal (« temps », `annulé : du … au …`). Réponse : `{"campagne", "date", "date_texte"}`. Un nouveau jour donné aux feuilles ne s'annule pas avec. |
+
 ## Relations
 
 Liens libres entre deux fiches, lus dans les deux sens (`membre` : « A membre de B » / « B a pour membre A »). Les types sont dans `/api/schema` ; `autre` prend son libellé dans `note`. Un type peut borner les fiches qu'il relie (`de`, `vers` : types de A et de B, `422` sinon) ; un type `reservee` est posé par l'application et refusé ici (`recu` : l'envoi d'une aide de jeu à un PJ, voir « Aides de jeu »), y compris en changeant le type d'une relation.

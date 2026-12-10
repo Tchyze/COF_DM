@@ -416,3 +416,29 @@ func TestPotCommun(t *testing.T) {
 	}
 	b.outil("traiter_partage", map[string]any{"campagne": camp, "proposition": n, "decision": "oublier"}, true)
 }
+
+// avancer_temps : la date de la campagne avance au calendrier du monde ; sans date actuelle, un refus
+// clair ; un combat en cours de la campagne arrête l'outil tant que le MJ n'a pas confirmé.
+func TestAvancerTemps(t *testing.T) {
+	b := nouveau(t)
+	sans := b.json("creer_fiche", map[string]any{"type": "campagne", "nom": "Sans date"})["id"]
+	if txt := b.outil("avancer_temps", map[string]any{"campagne": sans, "jours": 1}, true); !strings.Contains(txt, "date actuelle") {
+		t.Fatalf("sans date : %s", txt)
+	}
+	camp := b.json("creer_fiche", map[string]any{"type": "campagne", "nom": "Les Brumes",
+		"data": map[string]any{"date_actuelle": map[string]any{"an": 1216, "mois": 1, "jour": 29}}})["id"]
+	v := b.json("avancer_temps", map[string]any{"campagne": camp, "jours": 3})
+	if d := v["apres"].(map[string]any); d["mois"] != 2.0 || d["jour"] != 2.0 {
+		t.Fatalf("avancer_temps : %v", v)
+	}
+	// un combat en cours de la campagne (aucun outil n'en lance : il est rangé directement)
+	if _, err := b.st.CreerDoc("combats", []byte(fmt.Sprintf(`{"nom":"Au gué","campagne":%v}`, camp)), "Au gué", "essai"); err != nil {
+		t.Fatal(err)
+	}
+	if txt := b.outil("avancer_temps", map[string]any{"campagne": camp, "jours": 1}, true); !strings.Contains(txt, "combat") {
+		t.Fatalf("combat en cours : %s", txt)
+	}
+	if v := b.json("avancer_temps", map[string]any{"campagne": camp, "jours": 1, "confirmer": true}); v["apres"].(map[string]any)["jour"] != 3.0 {
+		t.Fatalf("confirmé : %v", v)
+	}
+}

@@ -1,7 +1,7 @@
 // Écran du MJ : la partie en une page, sans défilement. Joueurs et scène à gauche, quête et séance
 // au centre, le combat à droite (l'écran de combat, logé dans le volet). Une fiche touchée s'ouvre dans un
 // tiroir, sans quitter l'écran.
-import { $, $$, esc, api, toast, armer } from "../ui.js";
+import { $, $$, esc, api, toast, armer, dialogue } from "../ui.js";
 import { typeDe, champDe, vignette, lienFiche, badgeType, valeurCourte, actif as fonctionActive } from "../schema.js";
 import { rendu, inline, resolveur } from "../md.js";
 import { ecran as ecranCombat, lancerCombat, ouvrirAfficheur } from "./combat.js";
@@ -11,6 +11,7 @@ import { aideEditionJoueurs } from "./comptes.js";
 import { monterNiveau } from "../niveau.js";
 import { textePieces } from "../composants.js";
 import { encartProchaine } from "./agenda.js";
+import { panneauTemps } from "../temps.js";
 
 const PREFS = "cof-table";
 const SONDE = 5000; // relecture de ce qui bouge (PV des PJ, combat en cours)
@@ -106,7 +107,12 @@ export async function mount(el, arg) {
     if (d.quete) sel.value = d.quete.id;
     const c = d.campagne;
     const lieu = c?.refs?.[c.data.lieu_groupe];
-    maj($("#t-contexte", el), c ? `${lienFiche(c)}${c.dates?.date_actuelle ? `<span class="hint">${esc(c.dates.date_actuelle)}</span>` : ""}${lieu ? `<span class="hint">📍</span>${lienFiche(lieu, false)}` : ""}` : "");
+    maj($("#t-contexte", el), c ? `${lienFiche(c)}${c.dates?.date_actuelle ? `<span class="hint">${esc(c.dates.date_actuelle)}</span>` : ""}${lecture ? "" : `<button type="button" class="petit ghost" id="t-temps" title="Avancer le temps de la campagne" aria-label="Avancer le temps de la campagne">⏩</button>`}${lieu ? `<span class="hint">📍</span>${lienFiche(lieu, false)}` : ""}` : "");
+    const t = $("#t-temps", el);
+    if (t) t.onclick = () => {
+      const { voile } = dialogue(`Temps en jeu : ${c.nom}`, `<div class="temps-dlg"></div>`, { piege: true, croix: true });
+      panneauTemps($(".temps-dlg", voile), c, { titre: false, apres: () => charger(d.quete?.id || 0) });
+    };
   }
 
   // ---------------------------------------------------------------- joueurs

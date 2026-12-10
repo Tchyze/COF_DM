@@ -85,6 +85,33 @@ func (c Calendrier) Absolu(d DateJeu) int {
 	return n + d.Jour - 1
 }
 
+// Ajouter avance la date de n jours (n ≥ 0) selon le calendrier : mois de longueurs différentes,
+// passage à l'année suivante. La date doit être valide.
+func (c Calendrier) Ajouter(d DateJeu, n int) (DateJeu, error) {
+	if err := c.VerifierDate(d); err != nil {
+		return d, err
+	}
+	if n < 0 {
+		return d, fmt.Errorf("on n'avance pas le temps de %d jours", n)
+	}
+	an := c.joursAn()
+	d.Jour += n
+	for d.Jour > c.Mois[d.Mois-1].Jours {
+		// des années entières d'un coup, depuis le premier mois
+		if d.Mois == 1 && d.Jour > an {
+			d.An += (d.Jour - 1) / an
+			d.Jour = (d.Jour-1)%an + 1
+			continue
+		}
+		d.Jour -= c.Mois[d.Mois-1].Jours
+		d.Mois++
+		if d.Mois > len(c.Mois) {
+			d.Mois, d.An = 1, d.An+1
+		}
+	}
+	return d, nil
+}
+
 // Texte écrit une date : « quintidi 5 Vendémiaire 1216 de la Couronne ».
 func (c Calendrier) Texte(d DateJeu) string {
 	if c.VerifierDate(d) != nil {

@@ -1,0 +1,168 @@
+package serveur
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/Tchyze/cof_dm/internal/comptes"
+)
+
+// Avancer le temps d'une campagne : la date suit le calendrier du monde, les événements franchis
+// (de la campagne et de l'histoire du monde) sont rendus, les PJ en jeu avec une feuille sont
+// proposés pour le Nouveau jour, un combat en cours demande confirmation, tout est noté au journal
+// et l'annulation remet l'ancienne date tant que personne n'y a touché.
+func TestAvancerTemps(t *testing.T) {
+	b := nouveau(t)
+	cal := map[string]any{"ere": "", "semaine": []any{"un", "deux", "trois"},
+		"mois": []any{map[string]any{"nom": "Givre", "jours": 10}, map[string]any{"nom": "Brume", "jours": 3}}}
+	if c, v := b.local("PUT", "/api/calendrier", cal); c != 200 {
+		t.Fatalf("calendrier : %d %v", c, v)
+	}
+	date := func(an, mois, jour int) map[string]any { return map[string]any{"an": an, "mois": mois, "jour": jour} }
+	camp := b.fiche("campagne", "Les Marches", nil)
+	autre := b.fiche("campagne", "Ailleurs", nil)
+	u := fmt.Sprintf("/api/campagnes/%v/temps", camp)
+
+	// sans date actuelle : un message clair, rien d'écrit
+	if c, v := b.local("POST", u, map[string]any{"jours": 1}); c != 422 || !strings.Contains(fmt.Sprint(v["detail"]), "date actuelle") {
+		t.Fatalf("sans date : %d %v", c, v)
+	}
+	if c, _ := b.local("POST", fmt.Sprintf("/api/campagnes/%v/temps", b.fiche("lieu", "Port", nil)), map[string]any{"jours": 1}); c != 404 {
+		t.Fatalf("un lieu n'est pas une campagne : %d", c)
+	}
+	if c, _ := b.local("PATCH", fmt.Sprintf("/api/entites/%v", camp), map[string]any{"data": map[string]any{"date_actuelle": date(5, 1, 9)}}); c != 200 {
+		t.Fatal("date de la campagne")
+	}
+	for _, n := range []int{0, -3, 1000} {
+		if c, _ := b.local("POST", u, map[string]any{"jours": n}); c != 422 {
+			t.Fatalf("%d jours acceptés : %d", n, c)
+		}
+	}
+
+	// événements : de la campagne et du monde, dans l'intervalle franchi (début exclu, fin comprise)
+	b.fiche("evenement", "Avant", map[string]any{"date_jeu": date(5, 1, 9)})
+	b.fiche("evenement", "Foire", map[string]any{"date_jeu": date(5, 2, 1), "campagne": camp})
+	b.fiche("evenement", "Éclipse", map[string]any{"date_jeu": date(5, 1, 10)})
+	b.fiche("evenement", "Siège", map[string]any{"date_jeu": date(4, 2, 1), "date_fin": date(5, 2, 2), "statut": "en cours"})
+	b.fiche("evenement", "Ailleurs", map[string]any{"date_jeu": date(5, 1, 10), "campagne": autre})
+	b.fiche("evenement", "Trop tard", map[string]any{"date_jeu": date(5, 2, 3)})
+	b.fiche("evenement", "Sans date", nil)
+
+	// PJ : en jeu et avec une feuille seulement
+	aelis := b.fiche("pj", "Aelis", map[string]any{"campagne": camp, "statut": "actif"})
+	bran := b.fiche("pj", "Bran", map[string]any{"campagne": camp, "statut": "absent"})
+	mort := b.fiche("pj", "Corin", map[string]any{"campagne": camp, "statut": "mort"})
+	b.fiche("pj", "Dame sans feuille", map[string]any{"campagne": camp})
+	loin := b.fiche("pj", "Erwan", map[string]any{"campagne": autre})
+	for _, id := range []float64{aelis, bran, mort, loin} {
+		if c, v := b.local("PUT", fmt.Sprintf("/api/entites/%v/feuille", id), map[string]any{"pv": 10}); c != 200 {
+			t.Fatalf("feuille : %d %v", c, v)
+		}
+	}
+
+	// un combat de la campagne en cours : confirmation demandée ; d'une autre campagne : rien
+	if c, _ := b.local("POST", "/api/combats", map[string]any{"nom": "Ailleurs", "campagne": autre}); c != 201 {
+		t.Fatal("combat d'une autre campagne")
+	}
+	c, v := b.local("POST", "/api/combats", map[string]any{"nom": "Au gué", "campagne": camp})
+	if c != 201 {
+		t.Fatalf("combat : %d %v", c, v)
+	}
+	combat := v["combat"].(map[string]any)["id"]
+	c, v = b.local("POST", u, map[string]any{"jours": 4})
+	if c != 409 || fmt.Sprint(v["combats"]) != "[Au gué]" {
+		t.Fatalf("combat en cours : %d %v", c, v)
+	}
+	lire := func() map[string]any {
+		_, v := b.local("GET", fmt.Sprintf("/api/entites/%v", camp), nil)
+		return v["data"].(map[string]any)["date_actuelle"].(map[string]any)
+	}
+	if d := lire(); d["jour"] != float64(9) {
+		t.Fatalf("date changée malgré le combat : %v", d)
+	}
+
+	// confirmé : 9 Givre + 4 jours = 3 Brume (mois de 10 puis de 3 jours)
+	c, v = b.local("POST", u, map[string]any{"jours": 4, "confirmer": true})
+	if c != 200 || fmt.Sprint(v["apres"]) != fmt.Sprint(map[string]any{"an": 5.0, "mois": 2.0, "jour": 3.0}) || v["apres_texte"] != "3 Brume 5" {
+		t.Fatalf("avancer : %d %v", c, v)
+	}
+	noms := []string{}
+	for _, e := range v["evenements"].([]any) {
+		noms = append(noms, e.(map[string]any)["nom"].(string))
+	}
+	if strings.Join(noms, ",") != "Éclipse,Foire,Siège,Trop tard" {
+		t.Fatalf("événements franchis : %v", noms)
+	}
+	noms = noms[:0]
+	for _, p := range v["pj"].([]any) {
+		noms = append(noms, p.(map[string]any)["nom"].(string))
+	}
+	if strings.Join(noms, ",") != "Aelis,Bran" {
+		t.Fatalf("PJ du nouveau jour : %v", noms)
+	}
+	if d := lire(); d["mois"] != float64(2) || d["jour"] != float64(3) {
+		t.Fatalf("date rangée : %v", d)
+	}
+
+	// l'année change ; le journal note chaque pas
+	if c, v := b.local("POST", fmt.Sprintf("/api/combats/%v/actions", combat), map[string]any{"type": "terminer"}); c != 200 {
+		t.Fatalf("terminer le combat : %d %v", c, v)
+	}
+	c, v = b.local("POST", u, map[string]any{"jours": 1})
+	if c != 200 || v["apres_texte"] != "1 Givre 6" {
+		t.Fatalf("année suivante : %d %v", c, v)
+	}
+	_, j := b.local("GET", "/api/journal?limite=20", nil)
+	if s := fmt.Sprint(j); !strings.Contains(s, "+1 jour : du 3 Brume 5 au 1 Givre 6") || !strings.Contains(s, "+4 jours : du 9 Givre 5 au 3 Brume 5") {
+		t.Fatalf("journal : %v", s)
+	}
+
+	// annuler : seulement si la date n'a pas bougé depuis
+	annuler := u + "/annuler"
+	if c, _ := b.local("POST", annuler, map[string]any{"avant": date(5, 2, 3), "apres": date(5, 2, 2)}); c != 409 {
+		t.Fatalf("annulation d'une date dépassée : %d", c)
+	}
+	if c, _ := b.local("POST", annuler, map[string]any{"avant": date(7, 1, 1), "apres": date(6, 1, 1)}); c != 422 {
+		t.Fatalf("annulation vers l'avenir : %d", c)
+	}
+	if c, v := b.local("POST", annuler, map[string]any{"avant": date(5, 2, 3), "apres": date(6, 1, 1)}); c != 200 || v["date_texte"] != "3 Brume 5" {
+		t.Fatalf("annuler : %d %v", c, v)
+	}
+	if d := lire(); d["an"] != float64(5) || d["jour"] != float64(3) {
+		t.Fatalf("date après annulation : %v", d)
+	}
+	_, j = b.local("GET", "/api/journal?limite=5", nil)
+	if !strings.Contains(fmt.Sprint(j), "annulé : du 1 Givre 6 au 3 Brume 5") {
+		t.Fatalf("annulation au journal : %v", j)
+	}
+}
+
+// Avancer le temps est une écriture du MJ : refusée à l'auditeur, au joueur et à l'administrateur.
+func TestAvancerTempsRoles(t *testing.T) {
+	b, reg := bancServeur(t)
+	reg.Creer("joueuse", mdpEssai("joueuse"), false)
+	reg.Modifier("joueuse", func(c *comptes.Compte) error {
+		c.Admis = append(c.Admis, b.s.store.ID())
+		c.Roles[b.s.store.ID()] = comptes.Joueur
+		return nil
+	})
+	mj := b.connecter("meneur")
+	_, v, _ := b.proxy("POST", "/api/entites", map[string]any{"type": "campagne", "nom": "Les Marches",
+		"data": map[string]any{"date_actuelle": map[string]any{"an": 1, "mois": 1, "jour": 1}}}, mj)
+	u := fmt.Sprintf("/api/campagnes/%v/temps", v["id"])
+	for _, qui := range []string{"audit", "joueuse"} {
+		if c, _, _ := b.proxy("POST", u, map[string]any{"jours": 1}, b.connecter(qui)); c != 403 {
+			t.Fatalf("%s avance le temps : %d", qui, c)
+		}
+		if c, _, _ := b.proxy("POST", u+"/annuler", map[string]any{}, b.connecter(qui)); c != 403 {
+			t.Fatalf("%s annule : %d", qui, c)
+		}
+	}
+	if c, _, _ := b.proxy("POST", u, map[string]any{"jours": 1}, b.connecterAdmin("chef", mdpEssai("chef"))); c != 403 {
+		t.Fatalf("l'administrateur avance le temps : %d", c)
+	}
+	if c, v, _ := b.proxy("POST", u, map[string]any{"jours": 2}, mj); c != 200 || v["apres_texte"] == nil {
+		t.Fatalf("MJ : %d %v", c, v)
+	}
+}
