@@ -42,6 +42,10 @@ func TestCalendrierAjouter(t *testing.T) {
 	if _, err := c.Ajouter(DateJeu{10, 1, 1}, -1); err == nil {
 		t.Error("recul accepté")
 	}
+	// très grand nombre de jours : pas de débordement, la date reste valide
+	if got, err := c.Ajouter(DateJeu{10, 3, 40}, 1<<60); err != nil || c.VerifierDate(got) != nil {
+		t.Errorf("grand saut : %v %v", got, err)
+	}
 	if got, _ := CalendrierParDefaut().Ajouter(DateJeu{1205, 13, 5}, 1); got != (DateJeu{1206, 1, 1}) {
 		t.Errorf("après les jours complémentaires : %v", got)
 	}

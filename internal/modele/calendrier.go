@@ -94,15 +94,11 @@ func (c Calendrier) Ajouter(d DateJeu, n int) (DateJeu, error) {
 	if n < 0 {
 		return d, fmt.Errorf("on n'avance pas le temps de %d jours", n)
 	}
+	// les années entières d'abord (toutes ont la même longueur), puis le reste, moins d'un an
 	an := c.joursAn()
-	d.Jour += n
+	d.An += n / an
+	d.Jour += n % an
 	for d.Jour > c.Mois[d.Mois-1].Jours {
-		// des années entières d'un coup, depuis le premier mois
-		if d.Mois == 1 && d.Jour > an {
-			d.An += (d.Jour - 1) / an
-			d.Jour = (d.Jour-1)%an + 1
-			continue
-		}
 		d.Jour -= c.Mois[d.Mois-1].Jours
 		d.Mois++
 		if d.Mois > len(c.Mois) {

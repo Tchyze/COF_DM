@@ -110,7 +110,15 @@ export async function mount(el, arg) {
     maj($("#t-contexte", el), c ? `${lienFiche(c)}${c.dates?.date_actuelle ? `<span class="hint">${esc(c.dates.date_actuelle)}</span>` : ""}${lecture ? "" : `<button type="button" class="petit ghost" id="t-temps" title="Avancer le temps de la campagne" aria-label="Avancer le temps de la campagne">⏩</button>`}${lieu ? `<span class="hint">📍</span>${lienFiche(lieu, false)}` : ""}` : "");
     const t = $("#t-temps", el);
     if (t) t.onclick = () => {
-      const { voile } = dialogue(`Temps en jeu : ${c.nom}`, `<div class="temps-dlg"></div>`, { piege: true, croix: true });
+      const { voile, fermer } = dialogue(`Temps en jeu : ${c.nom}`, `<div class="temps-dlg"></div>`, { piege: true, croix: true });
+      // un lien suivi (événement, campagne) ferme la fenêtre ; une fiche s'ouvre dans le tiroir de l'écran
+      voile.addEventListener("click", e => {
+        const a = e.target.closest("a[href^='#/f/']");
+        if (!a) return;
+        fermer();
+        const id = +a.getAttribute("href").slice(4);
+        if (id && window.cofOuvrirFiche && !a.getAttribute("href").endsWith("/modifier")) { e.preventDefault(); window.cofOuvrirFiche(id); }
+      });
       panneauTemps($(".temps-dlg", voile), c, { titre: false, apres: () => charger(d.quete?.id || 0) });
     };
   }

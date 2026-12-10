@@ -331,3 +331,29 @@ func TestEcranNeBloquePas(t *testing.T) {
 		}
 	}
 }
+
+// Copie reliée et connectée : un combat de la campagne tourne sur le serveur (il n'est pas rangé
+// ici) ; avancer le temps de la campagne demande quand même confirmation.
+func TestRelaisAvancerTemps(t *testing.T) {
+	d := nouveauBancDirect(t)
+	c, v := d.b.local("POST", "/api/entites", map[string]any{"type": "campagne", "nom": "Les Marches",
+		"data": map[string]any{"date_actuelle": map[string]any{"an": 1216, "mois": 1, "jour": 1}}})
+	if c != 201 {
+		t.Fatalf("campagne : %d %v", c, v)
+	}
+	camp := int64(v["id"].(float64))
+	c, v = d.b.local("POST", "/api/combats", map[string]any{"nom": "Au gué", "campagne": camp})
+	if c != 201 {
+		t.Fatalf("lancement : %d %v", c, v)
+	}
+	if d.combatLocalExiste(idLance(v)) {
+		t.Fatal("le combat en cours est rangé sur le client")
+	}
+	u := fmt.Sprintf("/api/campagnes/%d/temps", camp)
+	if c, v := d.b.local("POST", u, map[string]any{"jours": 1}); c != 409 || fmt.Sprint(v["combats"]) != "[Au gué]" {
+		t.Fatalf("combat du serveur ignoré : %d %v", c, v)
+	}
+	if c, v := d.b.local("POST", u, map[string]any{"jours": 1, "confirmer": true}); c != 200 {
+		t.Fatalf("confirmé : %d %v", c, v)
+	}
+}

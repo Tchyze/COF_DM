@@ -1,11 +1,14 @@
 package serveur
 
 import (
+	"errors"
 	"fmt"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/Tchyze/cof_dm/internal/comptes"
+	"github.com/Tchyze/cof_dm/internal/store"
 )
 
 // Avancer le temps d'une campagne : la date suit le calendrier du monde, les événements franchis
@@ -164,5 +167,56 @@ func TestAvancerTempsRoles(t *testing.T) {
 	}
 	if c, v, _ := b.proxy("POST", u, map[string]any{"jours": 2}, mj); c != 200 || v["apres_texte"] == nil {
 		t.Fatalf("MJ : %d %v", c, v)
+	}
+}
+
+// Une campagne changée entre la lecture et l'écriture (autre écran, Claude, synchro) : le pas est
+// refusé (conflit), rien n'est écrasé. Une campagne archivée n'avance pas.
+func TestAvancerTempsConflit(t *testing.T) {
+	b := nouveau(t)
+	camp := b.fiche("campagne", "Les Marches", map[string]any{"date_actuelle": map[string]any{"an": 1, "mois": 1, "jour": 1}})
+	lue, err := b.s.store.Lire(int64(camp))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := b.local("PATCH", fmt.Sprintf("/api/entites/%v", camp), map[string]any{"data": map[string]any{"date_actuelle": map[string]any{"an": 1, "mois": 1, "jour": 5}}}); c != 200 {
+		t.Fatal("modification")
+	}
+	cal := b.s.store.Calendrier()
+	avant, _ := dateDe(lue.Data["date_actuelle"])
+	apres, _ := cal.Ajouter(avant, 1)
+	r := httptest.NewRequest("POST", "/", nil)
+	if err := b.s.ecrireDate(r, lue, avant, apres, "+1 jour"); !errors.Is(err, store.ErrConflit) {
+		t.Fatalf("écriture sur une campagne changée : %v", err)
+	}
+	_, v := b.local("GET", fmt.Sprintf("/api/entites/%v", camp), nil)
+	if d := v["data"].(map[string]any)["date_actuelle"].(map[string]any); d["jour"] != float64(5) {
+		t.Fatalf("date écrasée : %v", d)
+	}
+
+	if c, _ := b.local("POST", fmt.Sprintf("/api/entites/%v/archive", camp), map[string]any{"archive": true}); c != 200 {
+		t.Fatal("archive")
+	}
+	if c, v := b.local("POST", fmt.Sprintf("/api/campagnes/%v/temps", camp), map[string]any{"jours": 1}); c != 422 || !strings.Contains(fmt.Sprint(v["detail"]), "archivée") {
+		t.Fatalf("campagne archivée : %d %v", c, v)
+	}
+}
+
+// La page des joueurs, ouverte sans mot de passe à la maison, n'avance pas le temps.
+func TestAvancerTempsPageLibre(t *testing.T) {
+	b, _ := bancReseau(t)
+	camp := b.fiche("campagne", "Les Marches", map[string]any{"date_actuelle": map[string]any{"an": 1, "mois": 1, "jour": 1}})
+	if c, v := b.local("POST", "/api/acces/joueurs", map[string]any{"active": true}); c != 200 {
+		t.Fatalf("ouverture : %d %v", c, v)
+	}
+	u := fmt.Sprintf("/api/campagnes/%v/temps", camp)
+	for _, x := range []string{u, u + "/annuler"} {
+		if c, _ := b.joueurLibre("POST", x, map[string]any{"jours": 1}, true); c != 401 && c != 403 {
+			t.Fatalf("page libre, POST %s : %d", x, c)
+		}
+	}
+	_, v := b.local("GET", fmt.Sprintf("/api/entites/%v", camp), nil)
+	if d := v["data"].(map[string]any)["date_actuelle"].(map[string]any); d["jour"] != float64(1) {
+		t.Fatalf("date changée par la page libre : %v", d)
 	}
 }

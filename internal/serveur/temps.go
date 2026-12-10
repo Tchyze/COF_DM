@@ -65,6 +65,10 @@ func (s *Serveur) campagneDatee(w http.ResponseWriter, r *http.Request) (store.E
 		erreur(w, 404, "Campagne introuvable.")
 		return c, modele.DateJeu{}, false
 	}
+	if c.Archive {
+		erreur(w, 422, "Cette campagne est archivée : restaurez-la pour avancer son temps.")
+		return c, modele.DateJeu{}, false
+	}
 	d, ok := dateDe(c.Data["date_actuelle"])
 	if !ok || s.store.Calendrier().VerifierDate(d) != nil {
 		erreur(w, 422, "Donnez d'abord une date actuelle (en jeu) à la campagne : le temps avance à partir d'elle.")
@@ -73,17 +77,32 @@ func (s *Serveur) campagneDatee(w http.ResponseWriter, r *http.Request) (store.E
 	return c, d, true
 }
 
-// combatsEnCours : les noms des combats non terminés de cette campagne.
+// combatsEnCours : les noms des combats non terminés de cette campagne : ceux d'ici, et sur une
+// copie reliée et connectée, ceux qui tournent sur le serveur (ils ne sont pas rangés ici, direct.go).
+// Serveur injoignable : ceux d'ici seulement.
 func (s *Serveur) combatsEnCours(campagne int64) ([]string, error) {
 	docs, err := s.store.ListerDocs(collCombats)
 	if err != nil {
 		return nil, err
 	}
-	noms := []string{}
+	noms, vus := []string{}, map[int64]bool{}
 	for _, d := range docs {
 		var st combat.Etat
 		if json.Unmarshal(d.Data, &st) == nil && !st.Termine && st.CampagneID == campagne {
 			noms = append(noms, st.Nom)
+			vus[d.ID] = true
+		}
+	}
+	if cl := s.clientDirect(); cl != nil {
+		code, rep, err := cl.Relayer(http.MethodGet, "/api/combats?en_cours=1", nil)
+		s.noterDirect(err)
+		var distants []resumeCombat
+		if err == nil && code == http.StatusOK && json.Unmarshal(rep, &distants) == nil {
+			for _, c := range distants {
+				if !c.Termine && c.Campagne == campagne && !vus[c.ID] {
+					noms = append(noms, c.Nom)
+				}
+			}
 		}
 	}
 	return noms, nil
@@ -176,9 +195,12 @@ func (s *Serveur) annulerTemps(w http.ResponseWriter, r *http.Request) {
 }
 
 // ecrireDate range la nouvelle date de la campagne, par le store, et le note au journal.
+// La campagne doit être restée telle qu'elle a été lue (c.Modifie) : sinon store.ErrConflit (409), et
+// rien n'est écrit ; deux pas simultanés, ou une annulation pendant une autre modification, ne
+// s'écrasent donc pas.
 func (s *Serveur) ecrireDate(r *http.Request, c store.Entite, de, a modele.DateJeu, quoi string) error {
 	auteur := auteurDe(r)
-	if _, err := s.store.Modifier(c.ID, store.Maj{Data: map[string]any{"date_actuelle": dateRangee(a)}}, auteur); err != nil {
+	if _, err := s.store.Modifier(c.ID, store.Maj{Data: map[string]any{"date_actuelle": dateRangee(a)}, Attendu: c.Modifie}, auteur); err != nil {
 		return err
 	}
 	cal := s.store.Calendrier()
