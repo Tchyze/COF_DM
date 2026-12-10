@@ -31,6 +31,7 @@ func (s *Serveur) routesAgenda() {
 	m := s.mux
 	m.HandleFunc("GET /api/agenda", s.lireAgenda)
 	m.HandleFunc("GET /api/agenda/conflits", s.conflitsAgenda)
+	m.HandleFunc("GET /api/agenda/prochaine", s.prochaineAgenda)
 	m.HandleFunc("GET /api/agenda/ics", s.icsAgenda)
 	m.HandleFunc("GET /api/agenda/reglages", s.lireReglagesAgenda)
 	m.HandleFunc("PUT /api/agenda/reglages", s.reglerAgenda)
@@ -409,6 +410,79 @@ func (s *Serveur) lireAgenda(w http.ResponseWriter, r *http.Request) {
 	repondre(w, 200, out)
 }
 
+// ---------------------------------------------------------------- prochaine séance
+
+// Le rappel de la prochaine séance (tableau de bord, écran du MJ, page des joueurs) : la première
+// séance qui n'est pas finie (une séance en cours compte), hors séances annulées. Une séance est finie
+// dès que son heure de fin est passée, dans le fuseau de l'univers, même sans après-séance.
+
+// comptesReponses : le décompte des réponses des participants attendus.
+type comptesReponses struct {
+	Present     int `json:"present"`
+	PeutEtre    int `json:"peut_etre"`
+	Absent      int `json:"absent"`
+	SansReponse int `json:"sans_reponse"`
+}
+
+func compterReponses(ps []participant) comptesReponses {
+	var c comptesReponses
+	for _, p := range ps {
+		switch p.Reponse {
+		case "présent":
+			c.Present++
+		case "peut-être":
+			c.PeutEtre++
+		case "absent":
+			c.Absent++
+		default:
+			c.SansReponse++
+		}
+	}
+	return c
+}
+
+// prochaineDe : la prochaine séance de la liste (déjà triée par début), parmi les campagnes retenues.
+func prochaineDe(l []*seanceAgenda, retenue func(*seanceAgenda) bool, maintenant time.Time) *seanceAgenda {
+	for _, x := range l {
+		if x.Statut != "annulée" && x.fin.After(maintenant) && retenue(x) {
+			return x
+		}
+	}
+	return nil
+}
+
+// prochaineMJ : la prochaine séance telle que le MJ la voit dans son rappel.
+type prochaineMJ struct {
+	ID         int64           `json:"id"`
+	Nom        string          `json:"nom"`
+	Campagne   *store.Resume   `json:"campagne"`
+	Date       string          `json:"date"`
+	Debut      string          `json:"debut"`
+	Fin        string          `json:"fin"`
+	JourEntier bool            `json:"jour_entier,omitempty"`
+	EnCours    bool            `json:"en_cours,omitempty"`
+	Reponses   comptesReponses `json:"reponses"`
+}
+
+// prochaineAgenda : GET /api/agenda/prochaine[?campagne=] — la prochaine séance de l'univers (ou de
+// la campagne), avec le décompte des réponses ; {"seance": null} s'il n'y en a pas.
+func (s *Serveur) prochaineAgenda(w http.ResponseWriter, r *http.Request) {
+	l, err := s.seancesLocales() // les conflits n'y servent pas : inutile d'interroger les autres univers
+	if err != nil {
+		erreurStore(w, err)
+		return
+	}
+	camp, maintenant := entierParam(r, "campagne"), time.Now()
+	x := prochaineDe(l, func(x *seanceAgenda) bool { return camp == 0 || (x.Campagne != nil && x.Campagne.ID == camp) }, maintenant)
+	if x == nil {
+		repondre(w, 200, map[string]any{"fuseau": s.store.Fuseau(), "seance": nil})
+		return
+	}
+	repondre(w, 200, map[string]any{"fuseau": s.store.Fuseau(), "seance": prochaineMJ{ID: x.ID, Nom: x.Nom, Campagne: x.Campagne,
+		Date: x.Date, Debut: x.Debut, Fin: x.Fin, JourEntier: x.JourEntier, EnCours: !x.debut.After(maintenant),
+		Reponses: compterReponses(x.Participants)}})
+}
+
 // numeroSuivant : le numéro qui suit la plus haute séance de la campagne (datée ou non).
 func (s *Serveur) numeroSuivant(campagne int64) (int, error) {
 	tout, err := s.store.Toutes()
@@ -634,6 +708,7 @@ func (s *Serveur) reglerAgenda(w http.ResponseWriter, r *http.Request) {
 func (s *Serveur) routesAgendaJoueurs(m *http.ServeMux) {
 	m.HandleFunc("GET /api/joueur/agenda", s.agendaJoueur)
 	m.HandleFunc("GET /api/joueur/agenda/ics", s.icsJoueur)
+	m.HandleFunc("GET /api/joueur/agenda/prochaine", s.prochaineJoueur)
 	m.HandleFunc("POST /api/joueur/agenda/{id}/reponse", s.repondreJoueur)
 }
 
@@ -737,6 +812,49 @@ func (s *Serveur) agendaJoueur(w http.ResponseWriter, r *http.Request) {
 		out = append(out, v)
 	}
 	repondre(w, 200, map[string]any{"fuseau": s.store.Fuseau(), "seances": out})
+}
+
+// prochaineJoueur : la prochaine séance telle qu'un joueur la voit dans son rappel : ni identifiant
+// de campagne, ni lieu, visio ou texte (ils sont dans l'onglet Agenda), seulement le décompte des
+// réponses et la sienne.
+type prochaineJoueur struct {
+	ID         int64           `json:"id"`
+	Nom        string          `json:"nom"`
+	Campagne   string          `json:"campagne,omitempty"`
+	Date       string          `json:"date"`
+	Debut      string          `json:"debut"`
+	Fin        string          `json:"fin"`
+	JourEntier bool            `json:"jour_entier,omitempty"`
+	EnCours    bool            `json:"en_cours,omitempty"`
+	Reponses   comptesReponses `json:"reponses"`
+	MonPJ      int64           `json:"mon_pj"`
+	MaReponse  string          `json:"ma_reponse,omitempty"` // vide : pas encore répondu
+}
+
+// prochaineJoueur : GET /api/joueur/agenda/prochaine[?pj=] — la prochaine séance de ses campagnes,
+// avec sa réponse ; {"seance": null} s'il n'y en a pas.
+func (s *Serveur) prochaineJoueur(w http.ResponseWriter, r *http.Request) {
+	l, _, mesPJ, ok := s.seancesDuJoueur(w, r)
+	if !ok {
+		return
+	}
+	maintenant := time.Now()
+	x := prochaineDe(l, func(*seanceAgenda) bool { return true }, maintenant) // déjà réduites à ses campagnes
+	if x == nil {
+		repondre(w, 200, map[string]any{"fuseau": s.store.Fuseau(), "seance": nil})
+		return
+	}
+	v := prochaineJoueur{ID: x.ID, Nom: x.Nom, Date: x.Date, Debut: x.Debut, Fin: x.Fin, JourEntier: x.JourEntier,
+		EnCours: !x.debut.After(maintenant), Reponses: compterReponses(x.Participants)}
+	if x.Campagne != nil {
+		v.Campagne, v.MonPJ = x.Campagne.Nom, mesPJ[x.Campagne.ID]
+	}
+	for _, p := range x.Participants {
+		if p.PJ == v.MonPJ {
+			v.MaReponse = p.Reponse
+		}
+	}
+	repondre(w, 200, map[string]any{"fuseau": s.store.Fuseau(), "seance": v})
 }
 
 // icsJoueur : GET /api/joueur/agenda/ics[?pj=] — ces mêmes séances en fichier iCalendar.
