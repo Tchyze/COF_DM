@@ -7,8 +7,8 @@ import { selecteur, selecteurMonstre, saisiePieces, editeurButin, texteButin, te
 import { lireMonstre, blocMonstre, nc } from "../monstres.js";
 import { lancerCombat } from "./combat.js";
 import { recapHTML } from "../recap.js";
-import { dialogueFin } from "../fin.js";
-import { messageFin } from "../fin-choix.js";
+import { dialogueFin, ecrituresFin } from "../fin.js";
+import { actionFin, executerFin, boutonsMort } from "../fin-choix.js";
 
 const change = () => window.dispatchEvent(new Event("cof-change"));
 const lecture = () => !!window.cofAcces?.lecture_seule;
@@ -129,7 +129,7 @@ export async function combatsSeance(box, f, apres) {
           const fi = fiches[x.ref.id], statut = fi?.data?.statut || "";
           return `<div class="rel">${fi ? lienFiche(fi) : `<span>${esc(x.nom)}</span>`}
             <span class="note" style="flex:0 0 auto;padding:0;margin:0">${esc(statut || "actif")}</span>
-            ${fi && modifiable && statut !== "mort" ? `<button class="petit danger" data-mort-pj="${fi.id}" style="opacity:1" title="Noter sa mort : date, séance, circonstance">Marquer mort…</button>
+            ${fi && modifiable && boutonsMort(statut) ? `<button class="petit danger" data-mort-pj="${fi.id}" style="opacity:1" title="Noter sa mort : date, séance, circonstance">Marquer mort…</button>
               <button class="petit ghost" data-mort-sec="${fi.id}" style="opacity:1" title="Le marquer mort tout de suite, sans rien d'autre">Marquer mort sans détails</button>` : ""}</div>`;
         }).join("")}</div>` : ""}`;
       // le butin chiffré de la rencontre jouée, et son versement au pot commun de la campagne
@@ -151,14 +151,13 @@ export async function combatsSeance(box, f, apres) {
       }
       $$("[data-mort-pj]", d).forEach(btn => btn.onclick = () => {
         const fi = fiches[btn.dataset.mortPj];
-        if (fi) dialogueFin(fi, { statut: "mort", seance: f.id, apres: () => { change(); apres(); } });
+        if (fi) dialogueFin(fi, { statut: "mort", seance: { id: f.id, nom: f.nom }, apres: () => { change(); apres(); } });
       });
+      // « Marquer mort sans détails » : le seul statut, par actionFin et executerFin (fin-choix.js)
       $$("[data-mort-sec]", d).forEach(btn => armer(btn, "Confirmer", async () => {
-        try {
-          await api("PATCH", "/api/entites/" + btn.dataset.mortSec, { data: { statut: "mort" } });
-          toast(messageFin({ statut: "mort", fin: true }));
-          change(); apres();
-        } catch (err) { toast(err.message, true); }
+        const fi = fiches[btn.dataset.mortSec];
+        const action = actionFin({ bouton: "sans-details", avant: fi?.data?.statut, statut: "mort" });
+        if (await executerFin(action, { statut: "mort", ...ecrituresFin(btn.dataset.mortSec) }) === "fait") { change(); apres(); }
       }));
       $$("[data-mort]", d).forEach(btn => armer(btn, "Confirmer", async () => {
         try {
