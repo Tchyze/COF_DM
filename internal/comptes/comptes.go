@@ -79,10 +79,13 @@ type Compte struct {
 	Roles   map[string]string `json:"roles,omitempty"`  // identifiant d'univers → rôle
 	Admis   []string          `json:"admis,omitempty"`  // univers où le MJ peut joindre ce compte comme joueur
 	Persos  map[string]int64  `json:"persos,omitempty"` // identifiant d'univers → fiche du PJ que joue ce compte
-	Jetons  []Jeton           `json:"jetons,omitempty"`
-	Version int               `json:"version"` // change avec le mot de passe : les sessions ouvertes tombent
-	Cree    float64           `json:"cree"`
-	Graine  string            `json:"graine"` // tirée à la création : une session n'ouvre que ce compte-là, pas un homonyme recréé
+	// Anciens : identifiant d'univers → les PJ qu'il a joués avant (un PJ mort ou parti remplacé par
+	// le MJ). Il en garde la lecture seule : fiche, feuille, inventaire, aides reçues.
+	Anciens map[string][]int64 `json:"anciens,omitempty"`
+	Jetons  []Jeton            `json:"jetons,omitempty"`
+	Version int                `json:"version"` // change avec le mot de passe : les sessions ouvertes tombent
+	Cree    float64            `json:"cree"`
+	Graine  string             `json:"graine"` // tirée à la création : une session n'ouvre que ce compte-là, pas un homonyme recréé
 	// DoitChanger : son mot de passe est passé par les journaux ; il n'a accès à rien d'autre qu'à son
 	// compte tant qu'il ne l'a pas changé.
 	DoitChanger bool `json:"doit_changer,omitempty"`
@@ -160,9 +163,9 @@ func reprendre(c *Compte) bool {
 		c.Graine, change = nouvelleGraine(), true
 	}
 	if c.Admin {
-		change = len(c.Roles)+len(c.Admis)+len(c.Persos)+len(c.Jetons) > 0 || change
+		change = len(c.Roles)+len(c.Admis)+len(c.Persos)+len(c.Anciens)+len(c.Jetons) > 0 || change
 		change = change || c.Agenda != nil || len(c.Appareils) > 0
-		c.Roles, c.Admis, c.Persos, c.Jetons, c.Agenda, c.Appareils = nil, nil, nil, nil, nil, nil
+		c.Roles, c.Admis, c.Persos, c.Anciens, c.Jetons, c.Agenda, c.Appareils = nil, nil, nil, nil, nil, nil, nil
 		return change
 	}
 	for u, role := range c.Roles {
@@ -200,6 +203,11 @@ func (r *Registre) ecrire() error {
 	return os.Rename(tmp, r.chemin)
 }
 
+// AJoue : ce compte joue ou a joué ce PJ dans cet univers (son PJ actuel ou l'un de ses anciens).
+func (c Compte) AJoue(univers string, pj int64) bool {
+	return pj > 0 && (c.Persos[univers] == pj || slices.Contains(c.Anciens[univers], pj))
+}
+
 // Normaliser met un nom d'utilisateur sous sa forme enregistrée.
 func Normaliser(nom string) string { return strings.ToLower(strings.TrimSpace(nom)) }
 
@@ -212,6 +220,10 @@ func copie(c *Compte) Compte {
 	x.Persos = map[string]int64{}
 	for k, v := range c.Persos {
 		x.Persos[k] = v
+	}
+	x.Anciens = map[string][]int64{}
+	for k, v := range c.Anciens {
+		x.Anciens[k] = append([]int64(nil), v...)
 	}
 	x.Admis = append([]string(nil), c.Admis...)
 	x.Jetons = append([]Jeton(nil), c.Jetons...)
@@ -462,7 +474,21 @@ func (r *Registre) Modifier(nom string, f func(*Compte) error) (Compte, error) {
 			delete(x.Persos, u)
 		}
 	}
-	if x.Admin && len(x.Roles)+len(x.Admis)+len(x.Persos)+len(x.Jetons) > 0 {
+	// le PJ qu'il jouait, remplacé ou retiré, rejoint ses anciens PJ (sans doublon, jamais l'actuel)
+	for u, pj := range avant.Persos {
+		if pj > 0 && x.Persos[u] != pj && !slices.Contains(x.Anciens[u], pj) {
+			x.Anciens[u] = append(x.Anciens[u], pj)
+		}
+	}
+	for u, l := range x.Anciens {
+		l = slices.DeleteFunc(l, func(pj int64) bool { return pj <= 0 || pj == x.Persos[u] })
+		if len(l) == 0 {
+			delete(x.Anciens, u)
+		} else {
+			x.Anciens[u] = l
+		}
+	}
+	if x.Admin && len(x.Roles)+len(x.Admis)+len(x.Persos)+len(x.Anciens)+len(x.Jetons) > 0 {
 		return Compte{}, ErrAdmin
 	}
 	if x.Admin {
@@ -552,7 +578,7 @@ func (r *Registre) Supprimer(nom string) error {
 }
 
 // OublierUnivers retire de tous les comptes ce qui tenait à un univers supprimé : rôles, admission,
-// PJ.
+// PJ, anciens PJ.
 func (r *Registre) OublierUnivers(id string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -564,6 +590,10 @@ func (r *Registre) OublierUnivers(id string) error {
 		}
 		if _, ok := c.Persos[id]; ok {
 			delete(c.Persos, id)
+			change = true
+		}
+		if _, ok := c.Anciens[id]; ok {
+			delete(c.Anciens, id)
 			change = true
 		}
 		if i := slices.Index(c.Admis, id); i >= 0 {
