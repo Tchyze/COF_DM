@@ -19,7 +19,7 @@ import { initCloche } from "./cloche.js";
 const CLE = "cof-joueur-pj";
 const etat = { serveur: false, edition: false, combat: null, pj: null, pjs: [], vue: "fiche", de: 20, jets: [], dernierJet: 0, crit: 20, docs: [], doc: 0, fonctions: {} };
 // les onglets et la fonctionnalité de l'univers dont chacun dépend (Paramètres → Fonctionnalités)
-const ONGLETS = [["fiche", "feuilles"], ["voies", "feuilles"], ["combat", "combat"], ["documents", "aides"], ["agenda", "agenda"], ["pot", "butin"], ["des", "des"], ["hauts-faits", "combat"]];
+const ONGLETS = [["fiche", "feuilles"], ["voies", "feuilles"], ["combat", "combat"], ["documents", "aides"], ["agenda", "agenda"], ["pot", "butin"], ["des", "des"], ["hauts-faits", "combat"], ["memoire", "feuilles"]];
 const fonction = cle => etat.fonctions[cle] !== false;
 const onglets = () => ONGLETS.filter(([, f]) => fonction(f)).map(([v]) => v).concat(etat.serveur ? ["compte"] : []);
 const vue = $("#vue");
@@ -27,6 +27,9 @@ const vue = $("#vue");
 const lireChoix = () => { try { return +localStorage.getItem(CLE) || 0; } catch { return 0; } };
 const garderChoix = id => { try { id ? localStorage.setItem(CLE, id) : localStorage.removeItem(CLE); } catch { /* stockage indisponible */ } };
 const moi = p => !!p && !!etat.pj && p.pj === etat.pj.id;
+// mort ou parti : sa fiche se consulte, plus rien ne s'y joue (le serveur refuse toute action, 403)
+const fige = () => !!etat.pj?.fin;
+const motFin = p => p?.statut === "parti" ? "parti" : "mort";
 
 async function copier(texte) {
   try { await navigator.clipboard.writeText(texte); return true; } catch { return false; }
@@ -38,16 +41,18 @@ function vueChoix() {
   vue.innerHTML = `<section class="panel pj-choix">
       <h1>Quel est votre personnage ?</h1>
       <p class="hint">Le choix est gardé sur cet appareil. Vous pourrez en changer.</p>
-      <div class="cartes-pj">${etat.pjs.map(p => `<button class="carte-pj${etat.pj?.id === p.id ? " sel" : ""}" data-pj="${p.id}">
+      <div class="cartes-pj">${etat.pjs.filter(p => !p.fin).map(p => `<button class="carte-pj${etat.pj?.id === p.id ? " sel" : ""}" data-pj="${p.id}">
           <span class="nom">${esc(p.nom)}</span>
           <span class="hint">${esc([p.peuple, p.profil, p.niveau ? "niveau " + p.niveau : ""].filter(Boolean).join(" · "))}</span>
           ${p.joueur ? `<span class="hint">joué par ${esc(p.joueur)}</span>` : ""}
           ${p.statut === "absent" ? `<span class="tag">absent</span>` : ""}
         </button>`).join("") || `<p class="empty">Aucun personnage pour l'instant : le MJ doit d'abord créer les PJ.</p>`}</div>
+      ${etat.pj && fige() ? `<p class="hint">${esc(etat.pj.nom)} est ${motFin(etat.pj)} : vous pouvez encore relire sa fiche.</p>` : ""}
     </section>`;
   $$("[data-pj]", vue).forEach(b => {
     b.onclick = () => {
       etat.pj = etat.pjs.find(p => p.id === +b.dataset.pj);
+      etat.memoire = null;
       garderChoix(etat.pj.id);
       etat.docs = []; chargerDocs(); cloche?.rafraichir();
       location.hash = "#/";
@@ -64,12 +69,21 @@ async function vueFiche() {
   vue.innerHTML = `<div class="pj-fiche">
       <div class="pj-tete"><h1>${esc(p.nom)}</h1>
         <span class="hint">${esc([p.peuple, p.profil, p.niveau ? "niveau " + p.niveau : ""].filter(Boolean).join(" · "))}</span>
-        <span class="badge">${etat.edition ? "🔓 feuille modifiable" : "🔒 feuille verrouillée par le MJ"}</span></div>
+        <span class="badge">${fige() ? "🕯 en lecture seule" : etat.edition ? "🔓 feuille modifiable" : "🔒 feuille verrouillée par le MJ"}</span></div>
+      ${fige() ? `<section class="panneau pj-fin">${blocFin(p)}</section>` : ""}
       <section class="panneau" id="p-feuille"></section>
       ${p.recit?.length ? `<section class="panneau" id="p-recit"></section>` : ""}
     </div>`;
   if ($("#p-recit", vue)) peindreRecit($("#p-recit", vue));
-  await panneauFeuille($("#p-feuille", vue), { id: p.id, nom: p.nom, data: { profil: p.profil } }, { peutEcrire: etat.edition, joueur: true });
+  await panneauFeuille($("#p-feuille", vue), { id: p.id, nom: p.nom, data: { profil: p.profil } }, { peutEcrire: etat.edition && !fige(), joueur: true, fige: fige() });
+}
+
+// La fin d'un PJ (mort ou parti) : date du monde, séance, circonstance ; ce que le MJ en a noté.
+function blocFin(p) {
+  const f = p.fin || {};
+  const quand = [f.date, f.seance ? `séance « ${f.seance} »` : ""].filter(Boolean).join(" · ");
+  return `<h3>${p.statut === "parti" ? "🧭 Parti" : "🕯 Mort"}${quand ? ` <span class="hint" style="text-transform:none;letter-spacing:0">${esc(quand)}</span>` : ""}</h3>
+    ${f.circonstance ? `<p class="pj-circonstance">${esc(f.circonstance)}</p>` : `<p class="hint">Le MJ n'en a rien noté.</p>`}`;
 }
 
 // Les champs de la fiche que le joueur tient lui-même (apparence…). Sur un serveur, il les modifie
@@ -105,13 +119,14 @@ function peindreRecit(box, saisie = false) {
 function rafraichirFiche() {
   if (etat.vue === "fiche" && etat.pj && !$("#fp-form", vue) && !$("#recit-form", vue)) vueFiche();
   if (etat.vue === "voies" && etat.pj) vueVoies();
+  if (etat.vue === "memoire" && etat.pj && !etat.souvenir) { etat.memoire = null; vueMemoire(); }
 }
 
 // Un niveau accordé par le MJ : l'assistant de montée s'ouvre seul. « Plus tard » le laisse fermé
 // jusqu'à la prochaine visite (le bouton « Passer au niveau » reste sur la fiche).
 const cleReport = (pj, n) => `cofdm-montee-${pj}-${n}`;
 async function proposerMontee() {
-  if (!etat.pj || !fonction("feuilles") || document.getElementById("mn")) return;
+  if (!etat.pj || fige() || !fonction("feuilles") || document.getElementById("mn")) return;
   const pj = etat.pj;
   let f;
   try { f = await api("GET", `/api/entites/${pj.id}/feuille`); } catch { return; }
@@ -125,14 +140,30 @@ async function proposerMontee() {
 
 // La fiche du PJ a pu changer (niveau, date en jeu, récit écrit sur un autre appareil).
 async function relirePJ() {
-  try { etat.pjs = await api("GET", "/api/joueur/pj"); } catch { return; }
+  try { etat.pjs = await api("GET", listePJ()); } catch { return; }
   const p = etat.pjs.find(x => x.id === etat.pj?.id);
   if (p) etat.pj = p;
   $("#pj-date").hidden = !etat.pj?.date;
   cloche?.cacher(!etat.pj || etat.vue === "choix");
   $("#pj-date").textContent = etat.pj?.date ? "📅 " + etat.pj.date : "";
+  rendreFige();
   rafraichirFiche();
   proposerMontee();
+}
+
+// la liste des PJ : ceux en jeu, et les siens morts ou partis (lecture seule)
+const listePJ = () => lien("/api/joueur/pj?fins=1" + (lireChoix() ? "&pj=" + lireChoix() : ""));
+
+// Le bandeau d'un PJ mort ou parti : il se relit, plus rien ne s'y joue.
+function rendreFige() {
+  const b = $("#pj-fige"), p = etat.pj;
+  b.hidden = !p || !fige() || etat.vue === "choix";
+  if (b.hidden) return;
+  const autres = etat.pjs.some(x => !x.fin);
+  b.innerHTML = `<span>${p.statut === "parti" ? "🧭" : "🕯"} <b>${esc(p.nom)}</b> est ${motFin(p)} : sa fiche se consulte, plus rien ne s'y joue.</span>
+    ${etat.serveur ? `<span class="hint">Le MJ peut vous confier un autre personnage.</span>` : autres ? `<button class="petit" id="pj-fige-choisir">Choisir un autre personnage</button>` : ""}`;
+  const c = $("#pj-fige-choisir", b);
+  if (c) c.onclick = () => { location.hash = "#/choix"; };
 }
 
 /* ---------------------------------------------------------- mon compte (serveur) */
@@ -319,8 +350,8 @@ async function vuePot() {
           ${p.objets.length ? `<ul class="pot-objets">${p.objets.map(o => `<li>${esc(o.nom)}${o.quantite > 1 ? ` <span class="hint">× ${o.quantite}</span>` : ""}</li>`).join("")}</ul>` : ""}`}
       ${p.propositions.length ? `<h2>En attente du MJ</h2><ul class="pot-attente">${p.propositions.map(x => `<li${x.valable ? "" : ` class="perime" title="Le pot n'a plus tout ce qu'elle demande"`}>
           <b>${esc(x.pj_nom || "PJ")}</b> : ${esc(ligneButin(x.pieces, x.objets))}${x.note ? ` <span class="hint">« ${esc(x.note)} »</span>` : ""}
-          ${x.mienne ? `<button type="button" class="ghost petit" data-retirer="${x.id}">Retirer</button>` : ""}</li>`).join("")}</ul>` : ""}
-      ${vide ? "" : `<h2>Proposer un partage pour ${esc(etat.pj.nom)}</h2>
+          ${x.mienne && !fige() ? `<button type="button" class="ghost petit" data-retirer="${x.id}">Retirer</button>` : ""}</li>`).join("")}</ul>` : ""}
+      ${vide || fige() ? "" : `<h2>Proposer un partage pour ${esc(etat.pj.nom)}</h2>
         <form class="pot-form colonne" autocomplete="off">
           <div class="pieces">${MONNAIES.map(k => `<label><input type="number" min="0" max="${p.pieces[k] || 0}" inputmode="numeric" data-m="${k}" placeholder="0" aria-label="${k}"${p.pieces[k] ? "" : " disabled"}><span>${k}</span></label>`).join("")}</div>
           ${p.objets.length ? `<div class="pot-choix">${p.objets.map(o => `<label class="row"><input type="number" min="0" max="${o.quantite}" value="0" data-ligne="${o.ligne}" aria-label="Quantité de ${esc(o.nom)}"><span>${esc(o.nom)} <span class="hint">sur ${o.quantite}</span></span></label>`).join("")}</div>` : ""}
@@ -427,7 +458,7 @@ function carteSondage(s) {
             `<button type="button" class="petit${r === v ? " primary" : " ghost"}" data-vote="${v}" data-sondage="${s.id}" data-creneau="${c.id}" aria-pressed="${r === v}">${m} ${t}</button>`).join("")}</div>
         </div>`;
       }).join("")}
-    </div>` : `<p class="hint">Votre PJ n'est pas un PJ actif de cette campagne : vous ne votez pas à ce sondage.</p>`;
+    </div>` : `<p class="hint">${fige() ? `${esc(etat.pj.nom)} est ${motFin(etat.pj)} : vous ne votez plus pour lui.` : "Votre PJ n'est pas un PJ actif de cette campagne : vous ne votez pas à ce sondage."}</p>`;
   return `<article class="sondage-carte">
       <div class="ligne sondage-tete"><b class="sondage-nom">${esc(s.titre || "Sondage de dates")}</b>
         ${s.campagne ? `<span class="badge">${esc(s.campagne)}</span>` : ""}
@@ -460,6 +491,12 @@ let modeDe = "normal"; // dé bonus : garder le meilleur de deux ; dé malus : l
 
 async function vueDes() {
   vue.className = "combat";
+  if (fige()) {
+    vue.innerHTML = `<section class="panel des-joueur"><h1>Dés</h1><p class="hint">${esc(etat.pj.nom)} est ${motFin(etat.pj)} : plus de jet en son nom. Les jets de la table :</p>
+      <ol class="des-liste" id="des-liste"></ol></section>`;
+    peindreJets();
+    return;
+  }
   vue.innerHTML = `<section class="panel des-joueur">
       <h1>Dés</h1>
       <div class="des-mode" role="group" aria-label="Dé du test">
@@ -674,13 +711,76 @@ async function rendreProchaine() {
   if (box.innerHTML !== html) box.innerHTML = html;
 }
 
+/* ---------------------------------------------------------- mémoire : Cimetière et Partis */
+// Les PJ morts et partis de ses campagnes. Le sien (qu'il joue ou a joué) : sa fiche, sa feuille et
+// ses aides reçues, en lecture seule ; celui d'un autre joueur : la fiche seulement.
+async function vueMemoire() {
+  vue.className = "combat";
+  if (!etat.memoire || etat.memoire.pj !== etat.pj.id) {
+    if (!vue.querySelector(".memoire")) vue.innerHTML = `<section class="panel memoire"><h1>Mémoire</h1><p class="hint">Chargement…</p></section>`;
+    try { etat.memoire = { pj: etat.pj.id, ...(await api("GET", avecPJ("/api/joueur/fins"))) }; }
+    catch (e) { if (etat.vue === "memoire") vue.innerHTML = `<section class="panel memoire"><h1>Mémoire</h1><p class="empty">${esc(e.message)}</p></section>`; return; }
+  }
+  if (etat.vue !== "memoire") return;
+  const m = etat.memoire;
+  if (etat.souvenir) { await vueSouvenir(m.morts.concat(m.partis).find(x => x.id === etat.souvenir)); return; }
+  const carte = x => `<a class="memoire-carte" href="#/memoire/${x.id}">
+      <span class="c"><b>${esc(x.nom)}</b>${x.sien ? ` <span class="flag-moi petit">le vôtre</span>` : ""}
+        <span class="hint">${esc([x.peuple, x.profil, "niveau " + x.niveau].filter(Boolean).join(" · "))}</span>
+        <span class="hint">${esc([x.campagne, x.joueur ? "joué par " + x.joueur : ""].filter(Boolean).join(" · "))}</span>
+        ${x.fin?.date || x.fin?.seance ? `<span class="hint">${esc([x.fin.date, x.fin.seance ? `séance « ${x.fin.seance} »` : ""].filter(Boolean).join(" · "))}</span>` : ""}
+        ${x.fin?.circonstance ? `<span class="memoire-circ">${esc(x.fin.circonstance)}</span>` : ""}</span></a>`;
+  vue.innerHTML = `<section class="panel memoire" aria-labelledby="t-cimetiere">
+      <h1 id="t-cimetiere">🕯 Cimetière</h1>
+      ${m.morts.length ? `<div class="memoire-liste">${m.morts.map(carte).join("")}</div>` : `<p class="empty">Personne n'est tombé dans vos campagnes.</p>`}
+    </section>
+    <section class="panel memoire" aria-labelledby="t-partis">
+      <h1 id="t-partis">🧭 Partis</h1>
+      ${m.partis.length ? `<div class="memoire-liste">${m.partis.map(carte).join("")}</div>` : `<p class="empty">Aucun compagnon n'a quitté le groupe.</p>`}
+    </section>`;
+}
+
+async function vueSouvenir(x) {
+  if (!x) { vue.innerHTML = `<section class="panel memoire"><p class="empty">Ce personnage n'est plus dans la mémoire de vos campagnes.</p><div><a href="#/memoire"><button>← Mémoire</button></a></div></section>`; return; }
+  const remplis = x.recit.filter(c => c.texte);
+  vue.innerHTML = `<article class="panel memoire souvenir">
+      <div class="row"><a href="#/memoire"><button class="ghost petit">← Mémoire</button></a></div>
+      <h1>${esc(x.nom)}</h1>
+      <span class="hint">${esc([x.peuple, x.profil, "niveau " + x.niveau, x.campagne, x.joueur ? "joué par " + x.joueur : ""].filter(Boolean).join(" · "))}</span>
+      <section class="panneau pj-fin">${blocFin(x)}</section>
+      ${remplis.length ? `<section class="panneau">${remplis.map(c => `<h4>${esc(c.nom)}</h4><div class="md">${rendu(c.texte)}</div>`).join("")}</section>` : ""}
+      ${x.sien && x.feuille ? `<section class="panneau" id="s-feuille"></section>` : ""}
+      ${x.sien && fonction("aides") ? `<section class="panneau" id="s-aides"></section>` : ""}
+    </article>`;
+  if ($("#s-feuille", vue)) await panneauFeuille($("#s-feuille", vue), { id: x.id, nom: x.nom, data: { profil: x.profil } }, { peutEcrire: false, joueur: true, fige: true });
+  const box = $("#s-aides", vue);
+  if (!box || etat.souvenir !== x.id) return;
+  const pj = `pj=${x.id}`;
+  const docs = await api("GET", lien(`/api/joueur/documents?${pj}`)).catch(() => []);
+  box.innerHTML = `<h3>Aides reçues</h3>${docs.length ? docs.map(d => `<details class="souvenir-doc" data-doc="${d.id}"><summary><b>${esc(d.nom)}</b> <span class="hint">${esc([d.forme, "reçu le " + dateDoc(d.recu)].filter(Boolean).join(" · "))}</span></summary><div class="hint">Chargement…</div></details>`).join("")
+    : `<p class="empty">Aucune aide reçue.</p>`}`;
+  $$("details[data-doc]", box).forEach(det => det.addEventListener("toggle", async () => {
+    if (!det.open || det.dataset.lu) return;
+    det.dataset.lu = "1";
+    const id = det.dataset.doc;
+    const img = f => lien(`/api/joueur/documents/${id}/images/${encodeURIComponent(f)}?${pj}`);
+    try {
+      const d = await api("GET", lien(`/api/joueur/documents/${id}?${pj}`));
+      det.lastElementChild.outerHTML = `<div>${d.contenu ? `<div class="md doc-texte">${rendu(d.contenu)}</div>` : ""}
+        ${d.images.map(i => `<figure><img src="${esc(img(i.fichier))}" alt="${esc(i.legende || d.nom)}">${i.legende ? `<figcaption>${esc(i.legende)}</figcaption>` : ""}</figure>`).join("")}</div>`;
+    } catch (e) { det.lastElementChild.textContent = e.message; }
+  }));
+}
+
 /* ---------------------------------------------------------- routeur */
 async function route() {
   const nom = location.hash.replace(/^#\/?/, "") || "fiche";
   const doc = /^documents\/(\d+)$/.exec(nom);
   etat.doc = doc ? +doc[1] : 0;
+  const souvenir = /^memoire\/(\d+)$/.exec(nom);
+  etat.souvenir = souvenir ? +souvenir[1] : 0;
   const permis = onglets();
-  etat.vue = !etat.pj || nom === "choix" ? "choix" : doc ? "documents" : permis.includes(nom) ? nom : permis[0] || "rien";
+  etat.vue = !etat.pj || nom === "choix" ? "choix" : doc ? "documents" : souvenir ? "memoire" : permis.includes(nom) ? nom : permis[0] || "rien";
   if (etat.vue !== "choix" && etat.vue !== "rien" && !permis.includes(etat.vue)) etat.vue = permis[0] || "rien";
   $$("[data-nav]").forEach(a => a.classList.toggle("on", a.dataset.nav === etat.vue));
   $("#pj-nav").hidden = !etat.pj;
@@ -688,6 +788,7 @@ async function route() {
   $("#pj-date").hidden = !etat.pj?.date;
   $("#pj-date").textContent = etat.pj?.date ? "📅 " + etat.pj.date : "";
   rendreBandeau();
+  rendreFige();
   rendreProchaine(); // sans l'attendre : la vue passe d'abord
   vue.onclick = null;
   window.scrollTo(0, 0);
@@ -701,12 +802,13 @@ async function route() {
   else if (etat.vue === "hauts-faits") await vueHautsFaits();
   else if (etat.vue === "compte") vueCompte();
   else if (etat.vue === "voies") await vueVoies();
+  else if (etat.vue === "memoire") await vueMemoire();
   else await vueFiche();
 }
 
 function fermee(titre, texte, compte = false) {
   arrete = true;
-  $("#pj-nav").hidden = true; $("#bandeau").hidden = true; $("#pj-prochaine").hidden = true;
+  $("#pj-nav").hidden = true; $("#bandeau").hidden = true; $("#pj-prochaine").hidden = true; $("#pj-fige").hidden = true;
   vue.className = "combat";
   vue.innerHTML = `<section class="panel pj-choix"><h1>${esc(titre)}</h1><p class="hint">${texte}</p>
     <div class="row"><button class="primary" id="pj-reessayer">Réessayer</button>${compte ? `<button id="pj-sortir">Se déconnecter</button>` : ""}</div></section>`;
@@ -733,18 +835,18 @@ async function demarrer() {
   const permis = onglets();
   $$("[data-nav]").forEach(a => { a.hidden = !permis.includes(a.dataset.nav); });
   $("#pj-univers").textContent = e.univers || "";
-  etat.pjs = await api("GET", "/api/joueur/pj").catch(() => []);
+  etat.pjs = await api("GET", listePJ()).catch(() => []);
   // sur un serveur, le PJ est celui du compte ; à la maison, celui choisi sur cet appareil
   const voulu = e.serveur && e.pj ? e.pj : lireChoix();
   etat.pj = etat.pjs.find(p => p.id === voulu) || null;
-  if (e.serveur && !etat.pj && etat.pjs.length === 1) etat.pj = etat.pjs[0];
+  if (e.serveur && !etat.pj && etat.pjs.filter(p => !p.fin).length === 1) etat.pj = etat.pjs.find(p => !p.fin);
   if (e.serveur && !etat.pj && !etat.pjs.length) { fermee("Aucun personnage", "Aucun PJ n'est rattaché à votre compte, ou sa fiche n'est pas partagée. Demandez au MJ.", true); return; }
   if (!etat.pj) garderChoix(0);
   $("#pj-changer").onclick = () => { location.hash = "#/choix"; };
   // la cloche : relue par le direct (nouvelle notification, reconnexion) et au changement de PJ
   cloche = initCloche({
     lire: () => etat.pj ? api("GET", avecPJ("/api/joueur/notifications")) : Promise.resolve({ non_lues: 0, notifications: [] }),
-    marquer: ids => api("POST", avecPJ("/api/joueur/notifications/lues"), { ids }),
+    marquer: ids => fige() ? api("GET", avecPJ("/api/joueur/notifications")) : api("POST", avecPJ("/api/joueur/notifications/lues"), { ids }),
     placer: b => $("#conn").before(b),
   });
   window.addEventListener("hashchange", route);

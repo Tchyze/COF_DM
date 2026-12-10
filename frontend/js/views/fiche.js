@@ -8,6 +8,7 @@ import { panneauFeuille } from "./feuille.js";
 import { organigramme } from "./organigramme.js";
 import { ouvrirMontrer } from "../montrer.js";
 import { texteConflits, horaires, texteJour } from "./agenda.js";
+import { visibleSi, nomAdapte, dialogueFin } from "../fin.js";
 
 let courant = "";
 export const typeCourant = () => courant;
@@ -64,10 +65,14 @@ function lecture(el, f) {
   const res = resolveur(f.mentions);
   const refs = f.refs || {};
   const resume = RESUMES.map(k => f.data[k]).find(Boolean);
-  const courts = t.champs.filter(c => COURTS.has(c.genre) && (!c.auto || c.genre === "refs") && !RESUMES.includes(c.cle) && f.data[c.cle] != null && f.data[c.cle] !== "");
+  const statut = f.data.statut;
+  const courts = t.champs.filter(c => COURTS.has(c.genre) && (!c.auto || c.genre === "refs") && !RESUMES.includes(c.cle) && f.data[c.cle] != null && f.data[c.cle] !== "" && visibleSi(c, f.data));
   const groupes = {};
   for (const c of courts) (groupes[c.groupe || ""] ||= []).push(c);
-  const longs = t.champs.filter(c => c.genre === "long" && f.data[c.cle]);
+  const longs = t.champs.filter(c => c.genre === "long" && f.data[c.cle] && visibleSi(c, f.data));
+  // un PJ mort ou parti sans rien de sa fin : le MJ peut la noter (facultatif)
+  const finVide = f.type === "pj" && ["mort", "parti"].includes(statut) && !window.cofAcces?.lecture_seule && !f.archive
+    && !t.champs.some(c => c.cle.startsWith("fin_") && f.data[c.cle] != null && f.data[c.cle] !== "");
   const etapes = t.champs.find(c => c.genre === "etapes");
   const chiffres = t.champs.find(c => c.genre === "equipement" && f.data[c.cle]); // ceux d'un objet
   // sur un serveur, le MJ choisit les fiches que les joueurs voient (jamais une fiche « Secret »)
@@ -108,9 +113,10 @@ function lecture(el, f) {
     <div class="fiche-corps">
       <div class="colonne">
         ${Object.entries(groupes).map(([g, cs]) => `<section class="panneau"${g === "MJ" ? ' style="border-style:dashed"' : ""}>
-          <h3>${esc(g || "Informations")}</h3>
-          <dl class="proprietes">${cs.map(c => `<div><dt>${esc(c.nom)}</dt><dd>${f.dates?.[c.cle] ? esc(f.dates[c.cle]) : valeurCourte(f.type, c.cle, f.data[c.cle], refs)}</dd></div>`).join("")}</dl>
+          <h3>${esc(nomAdapte(g || "Informations", statut))}</h3>
+          <dl class="proprietes">${cs.map(c => `<div><dt>${esc(c.si ? nomAdapte(c.nom, statut) : c.nom)}</dt><dd>${f.dates?.[c.cle] ? esc(f.dates[c.cle]) : valeurCourte(f.type, c.cle, f.data[c.cle], refs)}</dd></div>`).join("")}</dl>
         </section>`).join("")}
+        ${finVide ? `<section class="panneau fin-vide"><div class="ligne"><span class="hint" style="flex:1">${statut === "parti" ? "Parti" : "Mort"} : les joueurs le retrouveront ${statut === "parti" ? "parmi les Partis" : "au Cimetière"} de leur page.</span><button class="petit" id="noter-fin">Noter ${statut === "parti" ? "son départ" : "sa mort"}…</button></div></section>` : ""}
         ${feuille ? `<section class="panneau" id="p-feuille"></section>` : ""}
         ${special ? `<section class="panneau" id="p-special"></section>` : ""}
         ${etapes && f.data[etapes.cle]?.length ? `<section class="panneau"><h3>${esc(etapes.nom)} <span class="sp"></span><span class="hint" style="text-transform:none;letter-spacing:0">${f.data[etapes.cle].filter(e => e.fait).length} / ${f.data[etapes.cle].length}</span></h3>
@@ -120,7 +126,7 @@ function lecture(el, f) {
         ${butin ? `<section class="panneau"><h3>${esc(butin.nom)}${f.data.butin_verse ? ` <span class="badge">versé au pot</span><span class="sp"></span>${window.cofAcces?.lecture_seule ? "" : `<button class="petit ghost" id="non-verse" title="Le butin n'a pas été versé (marqué par erreur) : il pourra l'être">Retirer le marquage</button>`}` : ""}</h3><p>${esc(texteButin(f.data[butin.cle], refs))}</p>
           ${versable ? `<div class="ligne"><button class="primary petit" id="verser">💰 Verser au pot commun</button><span class="hint">de ${f.refs?.[f.data.campagne] ? esc(f.refs[f.data.campagne].nom) : "la campagne"} ; la rencontre passe à « jouée »</span></div>`
             : !f.data.butin_verse && !f.data.campagne ? `<p class="hint">Rattachez la rencontre à une campagne pour verser ce butin à son pot commun.</p>` : ""}</section>` : ""}
-        ${longs.map(c => `<section class="panneau section-md${c.secret ? " secret" : ""}"><h3>${esc(c.nom)}</h3><div class="md">${rendu(f.data[c.cle], res)}</div></section>`).join("")}
+        ${longs.map(c => `<section class="panneau section-md${c.secret ? " secret" : ""}"><h3>${esc(c.si ? nomAdapte(c.nom, statut) : c.nom)}</h3><div class="md">${rendu(f.data[c.cle], res)}</div></section>`).join("")}
         ${!courts.length && !longs.length && !resume ? `<section class="panneau"><p class="vide">Fiche vide. <a href="#/f/${f.id}/modifier">La remplir</a>.</p></section>` : ""}
         ${sectionReferences(f)}
       </div>
@@ -184,6 +190,7 @@ function lecture(el, f) {
       window.dispatchEvent(new Event("cof-change"));
     } catch (err) { toast(err.message, true); e.target.checked = !e.target.checked; }
   };
+  if ($("#noter-fin", el)) $("#noter-fin", el).onclick = () => dialogueFin(f, { apres: () => recharger(el, f.id) });
   const arch = $("#archiver", el);
   const basculer = async () => {
     try {
@@ -410,7 +417,7 @@ function formulaire(el, f, nouveau) {
         <label class="champ pleine nom-fiche"><span>Nom</span><input id="nom" value="${esc(f.nom)}" required autocomplete="off"></label>
         <label class="champ pleine"><span>Tags <small>séparés par des virgules</small></span><input id="tags" value="${esc((f.tags || []).join(", "))}" autocomplete="off"></label>
       </fieldset>
-      ${groupes.map(g => `<fieldset class="${g.nom === "MJ" ? "mj" : ""}"><legend>${g.nom === "MJ" ? "🔒 Réservé au MJ" : esc(g.nom)}</legend>
+      ${groupes.map(g => `<fieldset class="${g.nom === "MJ" ? "mj" : ""}" data-groupe="${esc(g.nom)}"><legend>${g.nom === "MJ" ? "🔒 Réservé au MJ" : esc(nomAdapte(g.nom, f.data.statut))}</legend>
         ${g.champs.map(c => `<div class="${["long", "etapes", "refs", "adversaires", "equipement", "butin"].includes(c.genre) ? "pleine" : ""}" data-champ="${c.cle}"></div>`).join("")}
       </fieldset>`).join("")}
       <div class="barre-form">
@@ -509,6 +516,7 @@ function formulaire(el, f, nouveau) {
   }
   const form = $("#form", el);
   if (f.type === "seance" && fonctionActive("agenda")) verifierAgenda(form, f, nouveau, lecteurs);
+  conditions(form, t, f, lecteurs);
   form.addEventListener("input", marquer);
   form.addEventListener("change", marquer);
   $("#nom", el).focus();
@@ -561,6 +569,43 @@ function formulaire(el, f, nouveau) {
     window.removeEventListener("beforeunload", quitter);
     window.removeEventListener("hashchange", garde, true);
   };
+}
+
+// champs conditionnels (« si » du schéma) : ils n'apparaissent que lorsque l'autre champ a l'une des
+// valeurs voulues ; leur valeur reste rangée. La fin d'un PJ : quand le statut passe à « mort » ou
+// « parti », ses champs paraissent (facultatifs) et leurs libellés s'y adaptent.
+function conditions(form, t, f, lecteurs) {
+  const cond = t.champs.filter(c => c.si && !c.auto);
+  if (!cond.length) return;
+  const libelles = new Map(cond.map(c => [c.cle, c.nom]));
+  let avant = null;
+  const appliquer = () => {
+    const data = Object.fromEntries(cond.map(c => [c.si.champ, lecteurs[c.si.champ]?.() ?? f.data[c.si.champ]]));
+    const statut = data.statut;
+    for (const c of cond) {
+      const zone = $(`[data-champ="${c.cle}"]`, form);
+      if (!zone) continue;
+      zone.hidden = !visibleSi(c, data);
+      const span = zone.querySelector(".champ > span, label.champ > span");
+      if (span?.firstChild) span.firstChild.textContent = nomAdapte(libelles.get(c.cle), statut) + (span.querySelector("small") ? " " : "");
+    }
+    for (const fs of form.querySelectorAll("fieldset[data-groupe]")) {
+      const zones = [...fs.querySelectorAll("[data-champ]")];
+      fs.hidden = zones.length > 0 && zones.every(z => z.hidden);
+      const lg = fs.querySelector("legend");
+      if (lg && fs.dataset.groupe !== "MJ") lg.textContent = nomAdapte(fs.dataset.groupe, statut);
+    }
+    // le statut vient de passer à une fin : la proposer, sans l'imposer
+    const fin = cond.find(c => c.cle === "fin_date");
+    if (fin && avant !== null && avant !== statut && visibleSi(fin, data)) {
+      const fs = $(`[data-champ="fin_date"]`, form)?.closest("fieldset");
+      fs?.scrollIntoView({ block: "center", behavior: "smooth" });
+      fs?.classList.add("vient-de-paraitre");
+    }
+    avant = statut;
+  };
+  form.addEventListener("change", appliquer);
+  appliquer();
 }
 
 // formulaire d'une séance : les conflits d'horaire s'affichent pendant qu'on la planifie
