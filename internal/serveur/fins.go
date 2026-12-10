@@ -12,8 +12,8 @@ import (
 
 // Fins des PJ : un PJ mort ou parti (modele.HorsJeu) reste consultable par son joueur, en lecture
 // seule : fiche, feuille, inventaire, aides reçues. Plus aucune action en son nom : ni feuille, ni
-// réponse aux séances, ni vote, ni pot commun, ni dés, ni montée de niveau, ni notification marquée
-// lue ; le refus se fait ici, côté serveur (403). Sur la page des joueurs, le « Cimetière » et les
+// réponse aux séances, ni vote, ni pot commun, ni dés, ni montée de niveau (marquer sa cloche lue
+// n'est pas une action de jeu : permis) ; le refus se fait ici, côté serveur (403). Sur la page des joueurs, le « Cimetière » et les
 // « Partis » listent ceux de ses campagnes : pour le PJ d'un autre joueur, la fiche seulement.
 //
 // Sur un serveur, le compte garde les PJ qu'il a joués (comptes.Compte.Anciens) : il en relit la

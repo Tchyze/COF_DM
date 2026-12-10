@@ -8,7 +8,7 @@ import { panneauFeuille } from "./feuille.js";
 import { organigramme } from "./organigramme.js";
 import { ouvrirMontrer } from "../montrer.js";
 import { texteConflits, horaires, texteJour } from "./agenda.js";
-import { visibleSi, nomAdapte, dialogueFin } from "../fin.js";
+import { visibleSi, nomAdapte, dialogueFin, proposerPartage } from "../fin.js";
 
 let courant = "";
 export const typeCourant = () => courant;
@@ -540,6 +540,8 @@ function formulaire(el, f, nouveau) {
       const r = nouveau
         ? await api("POST", "/api/entites", { type: f.type, nom: $("#nom", el).value, data, tags })
         : await api("PATCH", "/api/entites/" + f.id, { nom: $("#nom", el).value, data, tags, modifie: f.modifie });
+      const partager = $("#fin-partager", el);
+      if (partager?.checked && !partager.closest("[hidden]")) await api("POST", `/api/entites/${r.id}/partage`, { partage: true });
       modifie = false;
       toast(nouveau ? "Fiche créée." : "Fiche enregistrée.");
       window.dispatchEvent(new Event("cof-change"));
@@ -595,8 +597,12 @@ function conditions(form, t, f, lecteurs) {
       const lg = fs.querySelector("legend");
       if (lg && fs.dataset.groupe !== "MJ") lg.textContent = nomAdapte(fs.dataset.groupe, statut);
     }
-    // le statut vient de passer à une fin : la proposer, sans l'imposer
+    // le statut vient de passer à une fin : la proposer, sans l'imposer, avec le partage de la fiche
     const fin = cond.find(c => c.cle === "fin_date");
+    const zoneFin = $(`[data-champ="fin_date"]`, form)?.closest("fieldset");
+    if (fin && zoneFin && proposerPartage(f) && visibleSi(fin, data) && !$("#fin-partager", form)) {
+      zoneFin.insertAdjacentHTML("beforeend", `<label class="ligne pleine"><input type="checkbox" id="fin-partager" checked> Partager sa fiche avec les joueurs <small class="hint">pour qu'ils le retrouvent dans leur Mémoire</small></label>`);
+    }
     if (fin && avant !== null && avant !== statut && visibleSi(fin, data)) {
       const fs = $(`[data-champ="fin_date"]`, form)?.closest("fieldset");
       fs?.scrollIntoView({ block: "center", behavior: "smooth" });

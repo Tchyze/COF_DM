@@ -848,7 +848,7 @@ async function demarrer() {
   // la cloche : relue par le direct (nouvelle notification, reconnexion) et au changement de PJ
   cloche = initCloche({
     lire: () => etat.pj ? api("GET", avecPJ("/api/joueur/notifications")) : Promise.resolve({ non_lues: 0, notifications: [] }),
-    marquer: ids => fige() ? api("GET", avecPJ("/api/joueur/notifications")) : api("POST", avecPJ("/api/joueur/notifications/lues"), { ids }),
+    marquer: ids => api("POST", avecPJ("/api/joueur/notifications/lues"), { ids }), // permis aussi pour un PJ mort ou parti
     placer: b => $("#conn").before(b),
   });
   window.addEventListener("hashchange", route);

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/Tchyze/cof_dm/internal/comptes"
+	"github.com/Tchyze/cof_dm/internal/store"
 )
 
 // finsDuCorps : les morts et les partis d'une réponse de GET /api/joueur/fins, par nom.
@@ -32,8 +33,8 @@ func finsDuCorps(t *testing.T, corps string) (morts, partis map[string]map[strin
 
 // À la maison : un PJ mort reste lisible (feuille, aides reçues, agenda, sondages, cloche), et plus
 // rien ne se fait en son nom : feuille (même déverrouillée), montée de niveau, réponse à une séance,
-// vote, proposition de partage du pot, jet de dés, notifications marquées lues ; le MJ ne lui accorde
-// plus de niveau. Tous ces refus sont des 403 du serveur.
+// vote, proposition de partage du pot, jet de dés ; le MJ ne lui accorde plus de niveau. Tous ces
+// refus sont des 403 du serveur. Marquer sa cloche lue reste permis (ce n'est pas une action de jeu).
 func TestPJHorsJeuLectureSeule(t *testing.T) {
 	b, _ := bancReseau(t)
 	marche := b.fiche("campagne", "La Marche", nil)
@@ -67,11 +68,20 @@ func TestPJHorsJeuLectureSeule(t *testing.T) {
 		{"vote", "POST", fmt.Sprintf("/api/joueur/sondages/%v/vote", sd["id"]) + pj, map[string]any{"creneau": premierCreneau(sd), "reponse": "oui"}},
 		{"partage du pot", "POST", "/api/joueur/pot/propositions", map[string]any{"pj": arwen, "pieces": map[string]any{"po": 1}}},
 		{"jet de dés", "POST", "/api/joueur/des", map[string]any{"formule": "1d20", "pj": arwen}},
-		{"notifications lues", "POST", "/api/joueur/notifications/lues" + pj, map[string]any{}},
 	} {
 		if c, corps := b.joueurLibre(a.methode, a.url, a.corps, true); c != 403 || !strings.Contains(corps, "plus en jeu") {
 			t.Errorf("%s pour un PJ mort : %d %s", a.quoi, c, corps)
 		}
+	}
+	// sa cloche se marque lue (une notification reçue de son vivant)
+	if _, err := b.s.store.Notifier(store.NouvelleNotif{Genre: "message", Titre: "Un mot du MJ"}, int64(arwen)); err != nil {
+		t.Fatal(err)
+	}
+	if c, corps := b.joueurLibre("GET", "/api/joueur/notifications"+pj, nil, false); c != 200 || !strings.Contains(corps, `"non_lues":1`) {
+		t.Fatalf("cloche d'un PJ mort : %d %s", c, corps)
+	}
+	if c, corps := b.joueurLibre("POST", "/api/joueur/notifications/lues"+pj, map[string]any{"ids": []any{}}, true); c != 200 || !strings.Contains(corps, `"non_lues":0`) {
+		t.Errorf("notifications marquées lues pour un PJ mort : %d %s", c, corps)
 	}
 	if c, _ := b.local("POST", "/api/feuilles/"+id+"/niveau/accorder", map[string]any{"accorde": true}); c != 403 {
 		t.Errorf("niveau accordé par le MJ à un PJ mort : %d", c)
@@ -209,8 +219,12 @@ func TestFinsCompteJoueur(t *testing.T) {
 		c.Persos[b.s.store.ID()] = int64(arwen)
 		return nil
 	})
-	// Arwen meurt ; le MJ donne Brom à la joueuse
+	// Arwen meurt : sa joueuse marque encore sa cloche lue (pas une action de jeu) ; puis le MJ lui
+	// donne Brom
 	b.proxy("PATCH", "/api/entites/"+ftoa(arwen), map[string]any{"data": map[string]any{"statut": "mort", "fin_circonstance": "Emportée par la crue."}}, mj)
+	if c, v, _ := b.proxy("POST", "/api/joueur/notifications/lues", map[string]any{"ids": []any{}}, b.connecter("joueuse")); c != 200 || v["non_lues"] != float64(0) {
+		t.Errorf("cloche d'un PJ mort, compte joueur : %d %v", c, v)
+	}
 	if c, v, _ := b.proxy("PATCH", "/api/joueurs/comptes/joueuse", map[string]any{"pj": brom}, mj); c != 200 || v["pj"] != brom {
 		t.Fatalf("nouveau PJ : %d %v", c, v)
 	}

@@ -164,9 +164,6 @@ func (s *Serveur) marquerLuesJoueur(w http.ResponseWriter, r *http.Request) {
 		erreurStore(w, err)
 		return
 	}
-	if _, ok := s.pjAction(w, r); !ok { // mort ou parti : sa cloche se lit, sans plus rien marquer
-		return
-	}
 	pour, ok := s.destinatairesJoueur(w, r)
 	if !ok {
 		return
