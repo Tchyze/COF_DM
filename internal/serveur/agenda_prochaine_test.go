@@ -87,6 +87,13 @@ func TestProchaineSeance(t *testing.T) {
 	if s := lire("/api/agenda/prochaine?campagne=" + ftoa(ailleurs)); s == nil || s["nom"] != "A1" || s["en_cours"] != nil {
 		t.Fatalf("prochaine d'Ailleurs : %v", s)
 	}
+	// toute la journée aujourd'hui : « aujourd'hui », jamais « en cours »
+	journee := b.fiche("campagne", "Journée", nil)
+	jour, _ := quandParis(t, 0)
+	b.fiche("seance", "Tout le jour", map[string]any{"campagne": journee, "date_reelle": jour})
+	if s := lire("/api/agenda/prochaine?campagne=" + ftoa(journee)); s == nil || s["nom"] != "Tout le jour" || s["aujourdhui"] != true || s["en_cours"] != nil || s["jour_entier"] != true {
+		t.Fatalf("séance de toute la journée : %v", s)
+	}
 	// annulée à son tour, la séance en cours laisse la place à la suivante
 	if c, _ := b.local("PATCH", "/api/entites/"+ftoa(enCours), map[string]any{"data": map[string]any{"statut": "annulée"}}); c != 200 {
 		t.Fatalf("annulation : %d", c)
@@ -101,9 +108,10 @@ func TestProchaineSeance(t *testing.T) {
 	}
 }
 
-// Page des joueurs, à la maison : le rappel ne porte que sur ses campagnes, avec sa réponse et le
-// décompte, sans rien de réservé au MJ (notes, préparation, champ secret, conflit, lien [[Nom]],
-// identifiant de campagne) ni le lieu, la visio ou le texte (ils sont dans l'onglet Agenda).
+// Page des joueurs, à la maison : le rappel ne porte que sur ses campagnes (séance annulée sautée,
+// séance en cours ou de toute la journée signalée, null sans séance), avec sa réponse et le décompte,
+// sans rien de réservé au MJ (notes et préparation de la séance, notes de la campagne, conflit, lien
+// [[Nom]], identifiant de campagne) ni le lieu, la visio ou le texte (ils sont dans l'onglet Agenda).
 func TestProchaineSeanceJoueursLibre(t *testing.T) {
 	b, _ := bancReseau(t)
 	marche := b.fiche("campagne", "La Marche", map[string]any{"notes": "SECRET-CAMPAGNE"})
@@ -119,6 +127,18 @@ func TestProchaineSeanceJoueursLibre(t *testing.T) {
 		"lieu_reel": "LIEU-REEL", "visio": "https://visio.example/SECRET", "infos_joueurs": "Voir [[Château secret|la tour]]",
 		"notes": "SECRET-NOTES", "preparation": "SECRET-PREPA"})
 	b.fiche("seance", "M2", map[string]any{"campagne": marche, "date_reelle": "2099-03-20"})
+	// plus tôt que M1, mais annulée : sautée
+	b.fiche("seance", "Annulée", map[string]any{"campagne": marche, "date_reelle": "2099-03-02", "heure": "14:00", "statut": "annulée"})
+	// Vera : une séance commencée il y a une heure ; Yann : une séance de toute la journée, aujourd'hui ;
+	// Zed : aucune séance dans sa campagne
+	enCours, journee, vide := b.fiche("campagne", "En cours", nil), b.fiche("campagne", "Journée", nil), b.fiche("campagne", "Vide", nil)
+	vera := b.fiche("pj", "Vera", map[string]any{"campagne": enCours, "joueur": "Vera"})
+	yann := b.fiche("pj", "Yann", map[string]any{"campagne": journee, "joueur": "Yann"})
+	zed := b.fiche("pj", "Zed", map[string]any{"campagne": vide, "joueur": "Zed"})
+	d, h := quandParis(t, -time.Hour)
+	b.fiche("seance", "Commencée", map[string]any{"campagne": enCours, "date_reelle": d, "heure": h, "duree": "4 h"})
+	jour, _ := quandParis(t, 0)
+	b.fiche("seance", "Tout le jour", map[string]any{"campagne": journee, "date_reelle": jour})
 	lire := func(pj float64) (int, string) {
 		return b.joueurLibre("GET", "/api/joueur/agenda/prochaine?pj="+ftoa(pj), nil, false)
 	}
@@ -141,6 +161,15 @@ func TestProchaineSeanceJoueursLibre(t *testing.T) {
 		if strings.Contains(corps, interdit) {
 			t.Errorf("%q dans le rappel d'un joueur : %s", interdit, corps)
 		}
+	}
+	if c, corps := lire(vera); c != 200 || prochaineDuCorps(t, corps)["nom"] != "Commencée" || prochaineDuCorps(t, corps)["en_cours"] != true {
+		t.Fatalf("séance en cours vue par Vera : %d %s", c, corps)
+	}
+	if c, corps := lire(yann); c != 200 || prochaineDuCorps(t, corps)["aujourdhui"] != true || prochaineDuCorps(t, corps)["en_cours"] != nil {
+		t.Fatalf("séance de toute la journée vue par Yann : %d %s", c, corps)
+	}
+	if c, corps := lire(zed); c != 200 || prochaineDuCorps(t, corps) != nil || !strings.Contains(corps, `"seance":null`) {
+		t.Fatalf("aucune séance pour Zed : %d %s", c, corps)
 	}
 	// sa propre réponse
 	if c, corps := lire(cid); c != 200 || prochaineDuCorps(t, corps)["ma_reponse"] != "présent" {

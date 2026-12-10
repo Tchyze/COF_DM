@@ -46,7 +46,7 @@ export function encartProchaine(s, { lien = "#/agenda", texteLien = "Voir l'agen
   const mienne = "mon_pj" in s ? (s.mon_pj ? `<div class="prochaine-mienne">Votre réponse : ${MARQUES[s.ma_reponse]
     ? `<b class="${CLASSES_REPONSE[s.ma_reponse]}">${MARQUES[s.ma_reponse][0]} ${esc(s.ma_reponse[0].toUpperCase() + s.ma_reponse.slice(1))}</b>`
     : `<b>pas encore répondu</b>`}</div>` : "") : "";
-  return `<div class="prochaine-tete"><span class="prochaine-titre">📅 Prochaine séance</span>${s.en_cours ? `<span class="badge prochaine-encours">en cours</span>` : ""}</div>
+  return `<div class="prochaine-tete"><span class="prochaine-titre">📅 Prochaine séance</span>${s.en_cours ? `<span class="badge prochaine-encours">en cours</span>` : s.aujourdhui ? `<span class="badge prochaine-encours">aujourd'hui</span>` : ""}</div>
     <div class="prochaine-quand"><b>${esc(texteJour(s.date))}</b> <span>${esc(horaires(s))}</span></div>
     <div class="prochaine-quoi"><span>${esc(s.nom)}</span>${campagne ? `<span class="badge">${esc(campagne)}</span>` : ""}</div>
     <div class="prochaine-reponses" aria-label="Réponses">${decompte}</div>

@@ -441,6 +441,16 @@ func compterReponses(ps []participant) comptesReponses {
 	return c
 }
 
+// enCours : une séance commencée est « en cours » ; une séance sans heure (toute la journée) est
+// seulement « aujourd'hui » (elle commence à minuit : « en cours » dès 00:01 tromperait).
+func enCours(x *seanceAgenda, maintenant time.Time) (encours, aujourdhui bool) {
+	commencee := !x.debut.After(maintenant)
+	if x.JourEntier {
+		return false, commencee
+	}
+	return commencee, false
+}
+
 // prochaineDe : la prochaine séance de la liste (déjà triée par début), parmi les campagnes retenues.
 func prochaineDe(l []*seanceAgenda, retenue func(*seanceAgenda) bool, maintenant time.Time) *seanceAgenda {
 	for _, x := range l {
@@ -461,6 +471,7 @@ type prochaineMJ struct {
 	Fin        string          `json:"fin"`
 	JourEntier bool            `json:"jour_entier,omitempty"`
 	EnCours    bool            `json:"en_cours,omitempty"`
+	Aujourdhui bool            `json:"aujourdhui,omitempty"` // toute la journée, et c'est aujourd'hui
 	Reponses   comptesReponses `json:"reponses"`
 }
 
@@ -478,9 +489,10 @@ func (s *Serveur) prochaineAgenda(w http.ResponseWriter, r *http.Request) {
 		repondre(w, 200, map[string]any{"fuseau": s.store.Fuseau(), "seance": nil})
 		return
 	}
-	repondre(w, 200, map[string]any{"fuseau": s.store.Fuseau(), "seance": prochaineMJ{ID: x.ID, Nom: x.Nom, Campagne: x.Campagne,
-		Date: x.Date, Debut: x.Debut, Fin: x.Fin, JourEntier: x.JourEntier, EnCours: !x.debut.After(maintenant),
-		Reponses: compterReponses(x.Participants)}})
+	v := prochaineMJ{ID: x.ID, Nom: x.Nom, Campagne: x.Campagne, Date: x.Date, Debut: x.Debut, Fin: x.Fin,
+		JourEntier: x.JourEntier, Reponses: compterReponses(x.Participants)}
+	v.EnCours, v.Aujourdhui = enCours(x, maintenant)
+	repondre(w, 200, map[string]any{"fuseau": s.store.Fuseau(), "seance": v})
 }
 
 // numeroSuivant : le numéro qui suit la plus haute séance de la campagne (datée ou non).
@@ -826,6 +838,7 @@ type prochaineJoueur struct {
 	Fin        string          `json:"fin"`
 	JourEntier bool            `json:"jour_entier,omitempty"`
 	EnCours    bool            `json:"en_cours,omitempty"`
+	Aujourdhui bool            `json:"aujourdhui,omitempty"`
 	Reponses   comptesReponses `json:"reponses"`
 	MonPJ      int64           `json:"mon_pj"`
 	MaReponse  string          `json:"ma_reponse,omitempty"` // vide : pas encore répondu
@@ -845,7 +858,8 @@ func (s *Serveur) prochaineJoueur(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := prochaineJoueur{ID: x.ID, Nom: x.Nom, Date: x.Date, Debut: x.Debut, Fin: x.Fin, JourEntier: x.JourEntier,
-		EnCours: !x.debut.After(maintenant), Reponses: compterReponses(x.Participants)}
+		Reponses: compterReponses(x.Participants)}
+	v.EnCours, v.Aujourdhui = enCours(x, maintenant)
 	if x.Campagne != nil {
 		v.Campagne, v.MonPJ = x.Campagne.Nom, mesPJ[x.Campagne.ID]
 	}
