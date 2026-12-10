@@ -840,6 +840,8 @@ async function demarrer() {
   const voulu = e.serveur && e.pj ? e.pj : lireChoix();
   etat.pj = etat.pjs.find(p => p.id === voulu) || null;
   if (e.serveur && !etat.pj && etat.pjs.filter(p => !p.fin).length === 1) etat.pj = etat.pjs.find(p => !p.fin);
+  // sur un serveur, sans PJ actuel : un ancien PJ (mort ou parti) se relit, avec la Mémoire
+  if (e.serveur && !etat.pj && etat.pjs.length) etat.pj = etat.pjs[0];
   if (e.serveur && !etat.pj && !etat.pjs.length) { fermee("Aucun personnage", "Aucun PJ n'est rattaché à votre compte, ou sa fiche n'est pas partagée. Demandez au MJ.", true); return; }
   if (!etat.pj) garderChoix(0);
   $("#pj-changer").onclick = () => { location.hash = "#/choix"; };

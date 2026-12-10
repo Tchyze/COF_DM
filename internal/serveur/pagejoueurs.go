@@ -410,7 +410,7 @@ func (s *Serveur) joueurPJ(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		// sur un serveur : son PJ (partagé), et avec ?fins=1 ses anciens PJ morts ou partis
-		if restreint && !((e.ID == pj && partagee(e)) || (fins && e.ID != pj && horsJeu(e) && s.aJoue(r, e.ID))) {
+		if restreint && !((e.ID == pj && partagee(e)) || (fins && e.ID != pj && s.aJoue(r, e))) {
 			continue
 		}
 		// à la maison : un mort ou parti seulement s'il est le PJ choisi ou au même nom de joueur

@@ -204,6 +204,17 @@ func (r *Registre) ecrire() error {
 }
 
 // AJoue : ce compte joue ou a joué ce PJ dans cet univers (son PJ actuel ou l'un de ses anciens).
+// AjouterAncien range pj parmi les anciens PJ du compte dans cet univers (sans doublon).
+func (c *Compte) AjouterAncien(univers string, pj int64) {
+	if pj <= 0 || slices.Contains(c.Anciens[univers], pj) {
+		return
+	}
+	if c.Anciens == nil {
+		c.Anciens = map[string][]int64{}
+	}
+	c.Anciens[univers] = append(c.Anciens[univers], pj)
+}
+
 func (c Compte) AJoue(univers string, pj int64) bool {
 	return pj > 0 && (c.Persos[univers] == pj || slices.Contains(c.Anciens[univers], pj))
 }
@@ -474,15 +485,11 @@ func (r *Registre) Modifier(nom string, f func(*Compte) error) (Compte, error) {
 			delete(x.Persos, u)
 		}
 	}
-	// le PJ qu'il jouait, remplacé ou retiré, rejoint ses anciens PJ (sans doublon, jamais l'actuel)
-	for u, pj := range avant.Persos {
-		if pj > 0 && x.Persos[u] != pj && !slices.Contains(x.Anciens[u], pj) {
-			x.Anciens[u] = append(x.Anciens[u], pj)
-		}
-	}
+	// ses anciens PJ : jamais l'actuel, sans doublon ; plus aucun hors d'un univers où il est joueur
+	// (ils y sont rangés par le serveur, quand le MJ remplace un PJ mort ou parti : AjouterAncien)
 	for u, l := range x.Anciens {
-		l = slices.DeleteFunc(l, func(pj int64) bool { return pj <= 0 || pj == x.Persos[u] })
-		if len(l) == 0 {
+		l = slices.DeleteFunc(slices.Compact(l), func(pj int64) bool { return pj <= 0 || pj == x.Persos[u] })
+		if len(l) == 0 || x.Roles[u] != Joueur {
 			delete(x.Anciens, u)
 		} else {
 			x.Anciens[u] = l

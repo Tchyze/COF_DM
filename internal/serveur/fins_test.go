@@ -128,7 +128,7 @@ func TestFinsJoueursLibre(t *testing.T) {
 	s7 := b.fiche("seance", "Séance 7", map[string]any{"campagne": marche, "notes": "SECRET-NOTES-SEANCE"})
 	sx := b.fiche("seance", "SECRET-SEANCE-AUTRE", map[string]any{"campagne": autre})
 	b.fiche("pnj", "Château secret", map[string]any{"secrets": "SECRET-PNJ"})
-	b.fiche("pj", "Vieux", map[string]any{"campagne": marche, "joueur": "Léa", "statut": "mort", "niveau": 4, "peuple": "Nain", "profil": "Forgeron",
+	b.fiche("pj", "Vieux", map[string]any{"campagne": marche, "joueur": "Léa", "statut": "mort", "niveau": 4, "peuple": "Sélénite", "profil": "Passeur",
 		"secrets": "SECRET-PJ", "historique": "Né dans les mines.", "fin_date": map[string]any{"an": 1205, "mois": 3, "jour": 12},
 		"fin_seance": s7, "fin_circonstance": "Tombé du haut de [[Château secret|la tour]]."})
 	b.fiche("pj", "Cid", map[string]any{"campagne": marche, "joueur": "Hugo", "statut": "parti", "fin_seance": sx, "fin_circonstance": "Reparti vers le sud."})
@@ -175,7 +175,8 @@ func TestFinsJoueursLibre(t *testing.T) {
 
 // Sur un serveur : le PJ mort du compte, remplacé par le MJ, rejoint ses anciens PJ. La joueuse le
 // retrouve au Cimetière (« sien »), en relit la feuille et les aides, et ne voit des autres que la
-// fiche, ni les PJ morts d'une autre campagne. Elle n'écrit plus rien pour lui.
+// fiche des PJ partagés, ni les PJ morts d'une autre campagne. Elle n'écrit plus rien pour lui. Un PJ
+// vivant qu'on lui retire (confié à un autre, ou donné par erreur) ne lui laisse rien.
 func TestFinsCompteJoueur(t *testing.T) {
 	b, reg := bancServeur(t)
 	mj := b.connecter("meneur")
@@ -190,13 +191,15 @@ func TestFinsCompteJoueur(t *testing.T) {
 	autre := creer("campagne", "Ailleurs", nil)
 	arwen := creer("pj", "Arwen", map[string]any{"campagne": marche, "joueur": "Léa", "historique": "Fille de meunier."})
 	brom := creer("pj", "Brom", map[string]any{"campagne": marche, "joueur": "Léa"})
-	vieux := creer("pj", "Vieux", map[string]any{"campagne": marche, "joueur": "Hugo", "statut": "mort", "historique": "HISTOIRE-NON-PARTAGEE"})
+	vieux := creer("pj", "SECRET-NON-PARTAGE", map[string]any{"campagne": marche, "joueur": "Hugo", "statut": "mort", "historique": "HISTOIRE-NON-PARTAGEE"})
+	cid := creer("pj", "Cid", map[string]any{"campagne": marche, "joueur": "Hugo", "statut": "parti", "historique": "Parti au sud."})
 	creer("pj", "SECRET-AUTRE", map[string]any{"campagne": autre, "statut": "mort"})
-	for _, x := range []float64{arwen, brom} {
+	for _, x := range []float64{arwen, brom, cid} {
 		b.proxy("POST", "/api/entites/"+ftoa(x)+"/partage", map[string]any{"partage": true}, mj)
 	}
 	b.proxy("PUT", "/api/entites/"+ftoa(arwen)+"/feuille", map[string]any{"pv": 3, "notes": "SECRET-NOTES-MJ"}, mj)
 	b.proxy("PUT", "/api/entites/"+ftoa(vieux)+"/feuille", map[string]any{"pv": 3}, mj)
+	b.proxy("PUT", "/api/entites/"+ftoa(cid)+"/feuille", map[string]any{"pv": 3}, mj)
 	aide := creer("aide", "Carte du moulin", map[string]any{"campagne": marche, "contenu": "Au nord."})
 	b.proxy("POST", fmt.Sprintf("/api/aides/%v/envoyer", aide), map[string]any{"qui": []any{arwen}}, mj)
 	reg.Creer("joueuse", "mot-de-passe-esueuoj", false)
@@ -223,11 +226,11 @@ func TestFinsCompteJoueur(t *testing.T) {
 		return w.Code, w.Body.String()
 	}
 	c, corps := get("/api/joueur/fins")
-	morts, _ := finsDuCorps(t, corps)
-	if c != 200 || len(morts) != 2 || morts["Arwen"]["sien"] != true || morts["Arwen"]["feuille"] != true || morts["Vieux"]["sien"] != false {
+	morts, partis := finsDuCorps(t, corps)
+	if c != 200 || len(morts) != 1 || morts["Arwen"]["sien"] != true || morts["Arwen"]["feuille"] != true || len(partis) != 1 || partis["Cid"]["sien"] != false || partis["Cid"]["feuille"] != nil {
 		t.Fatalf("cimetière de la joueuse : %d %s", c, corps)
 	}
-	if !strings.Contains(corps, "Fille de meunier.") || !strings.Contains(corps, "Emportée par la crue.") {
+	if !strings.Contains(corps, "Fille de meunier.") || !strings.Contains(corps, "Emportée par la crue.") || !strings.Contains(corps, "Parti au sud.") {
 		t.Errorf("fiche de son ancien PJ : %s", corps)
 	}
 	for _, interdit := range []string{"SECRET", "HISTOIRE-NON-PARTAGEE"} {
@@ -239,8 +242,10 @@ func TestFinsCompteJoueur(t *testing.T) {
 	if c, corps := get("/api/entites/" + ftoa(arwen) + "/feuille"); c != 200 || strings.Contains(corps, "SECRET") {
 		t.Errorf("feuille de son ancien PJ : %d %s", c, corps)
 	}
-	if c, _ := get("/api/entites/" + ftoa(vieux) + "/feuille"); c != 404 {
-		t.Errorf("feuille du PJ mort d'un autre : %d", c)
+	for _, x := range []float64{vieux, cid} {
+		if c, _ := get("/api/entites/" + ftoa(x) + "/feuille"); c != 404 {
+			t.Errorf("feuille du PJ fini d'un autre : %d", c)
+		}
 	}
 	if c, corps := get("/api/joueur/documents?pj=" + ftoa(arwen)); c != 200 || !strings.Contains(corps, "Carte du moulin") {
 		t.Errorf("aides de son ancien PJ : %d %s", c, corps)
@@ -257,5 +262,32 @@ func TestFinsCompteJoueur(t *testing.T) {
 	}
 	if c, _, _ := b.proxy("GET", "/api/agenda/prochaine", nil, joueuse); c != 403 {
 		t.Errorf("route du MJ : %d", c)
+	}
+	// son ancien PJ n'est plus partagé : elle n'en lit plus rien
+	b.proxy("POST", "/api/entites/"+ftoa(arwen)+"/partage", map[string]any{"partage": false}, mj)
+	if c, _ := get("/api/entites/" + ftoa(arwen) + "/feuille"); c != 404 {
+		t.Errorf("feuille d'un ancien PJ retiré aux joueurs : %d", c)
+	}
+	b.proxy("POST", "/api/entites/"+ftoa(arwen)+"/partage", map[string]any{"partage": true}, mj)
+	// Brom, vivant, lui est retiré et confié à Hugo, qui reçoit une lettre : Léa n'en voit rien, et
+	// garde sa Mémoire sans PJ actuel
+	if c, v, _ := b.proxy("PATCH", "/api/joueurs/comptes/joueuse", map[string]any{"pj": 0}, mj); c != 200 {
+		t.Fatalf("PJ retiré : %d %v", c, v)
+	}
+	lettre := creer("aide", "Lettre pour Hugo", map[string]any{"campagne": marche, "contenu": "SECRET-LETTRE"})
+	b.proxy("POST", fmt.Sprintf("/api/aides/%v/envoyer", lettre), map[string]any{"qui": []any{brom}}, mj)
+	if c, _ := get("/api/entites/" + ftoa(brom) + "/feuille"); c != 404 {
+		t.Errorf("feuille d'un PJ vivant retiré : %d", c)
+	}
+	for _, u := range []string{"/api/joueur/documents?pj=" + ftoa(brom), "/api/reference?pj=" + ftoa(brom), "/api/joueur/pj?fins=1"} {
+		if _, corps := get(u); strings.Contains(corps, "SECRET-LETTRE") || strings.Contains(corps, "Lettre pour Hugo") || strings.Contains(corps, `"Brom"`) {
+			t.Errorf("%s après le retrait de Brom : %s", u, corps)
+		}
+	}
+	if c, corps := get("/api/joueur/fins"); c != 200 || !strings.Contains(corps, `"Arwen"`) || strings.Contains(corps, "Brom") {
+		t.Errorf("Mémoire sans PJ actuel : %d %s", c, corps)
+	}
+	if c, corps := get("/api/joueur/documents?pj=" + ftoa(arwen)); c != 200 || !strings.Contains(corps, "Carte du moulin") {
+		t.Errorf("aides de son ancien PJ, sans PJ actuel : %d %s", c, corps)
 	}
 }
