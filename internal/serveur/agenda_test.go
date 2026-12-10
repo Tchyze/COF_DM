@@ -161,7 +161,7 @@ func TestFonctionnalitesAgendaCoupe(t *testing.T) {
 	if c, _ := b.local("PUT", "/api/fonctionnalites", map[string]bool{"agenda": false}); c != 200 {
 		t.Fatal(c)
 	}
-	for _, u := range []string{"/api/agenda", "/api/agenda/ics", "/api/agenda/conflits?date=2027-01-01", "/api/agenda/reglages"} {
+	for _, u := range []string{"/api/agenda", "/api/agenda/ics", "/api/agenda/conflits?date=2027-01-01", "/api/agenda/reglages", "/api/agenda/prochaine"} {
 		if c, _ := b.local("GET", u, nil); c != 404 {
 			t.Errorf("%s : %d", u, c)
 		}

@@ -1,9 +1,12 @@
 // Tableau de bord : le monde en un coup d'œil.
 import { esc, api, dateHeure } from "../ui.js";
 import { types, vignette, texteDate, valeurCourte, actif as fonctionActive } from "../schema.js";
+import { encartProchaine } from "./agenda.js";
 
 export async function mount(el) {
-  const st = await api("GET", "/api/stats");
+  // le rappel de la prochaine séance ne gêne jamais le tableau : sans lui, le reste s'affiche
+  const [st, prochaine] = await Promise.all([api("GET", "/api/stats"),
+    fonctionActive("agenda") ? api("GET", "/api/agenda/prochaine").then(r => r.seance, () => null) : null]);
   const lignes = (l, meta) => l.length ? `<div class="lignes">${l.map(f => `<a href="#/f/${f.id}">${vignette(f, 30)}<span class="t">${esc(f.nom)}</span><span class="m">${meta(f)}</span></a>`).join("")}</div>` : "";
   const premier = st.total === 0;
   el.innerHTML = `
@@ -19,6 +22,7 @@ export async function mount(el) {
       <a href="#/nouveau/pnj"><button>👤 Nouveau PNJ</button></a><a href="#/nouveau/lieu"><button>🏰 Nouveau lieu</button></a></div>
     </div>` : ""}
     <div class="accueil">
+      ${prochaine ? `<section class="panneau large prochaine" aria-label="Prochaine séance">${encartProchaine(prochaine)}</section>` : ""}
       <section class="panneau large">
         <h3>Le monde</h3>
         <div class="compteurs">${types().map(t => `<a href="#/t/${t.cle}" data-type="${t.cle}">${vignette({ type: t.cle }, 36)}<span><b>${st.compte[t.cle] || 0}</b><span>${esc(t.pluriel)}</span></span></a>`).join("")}</div>

@@ -10,6 +10,7 @@ import { COURTS, RESUMES } from "./fiche.js";
 import { aideEditionJoueurs } from "./comptes.js";
 import { monterNiveau } from "../niveau.js";
 import { textePieces } from "../composants.js";
+import { encartProchaine } from "./agenda.js";
 
 const PREFS = "cof-table";
 const SONDE = 5000; // relecture de ce qui bouge (PV des PJ, combat en cours)
@@ -68,6 +69,7 @@ export async function mount(el, arg) {
       <button class="ghost" id="t-plein" title="Plein écran" aria-label="Plein écran"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
     </header>
     <section class="t-volet t-gauche">
+      <div class="t-bloc prochaine t-prochaine" id="t-prochaine" aria-label="Prochaine séance" hidden></div>
       <div class="t-bloc" id="t-pj"></div>
       <div class="t-bloc t-etire" id="t-scene"></div>
     </section>
@@ -451,7 +453,20 @@ export async function mount(el, arg) {
     brut = texte;
     d = r;
     peindreBarre(); peindrePJ(); peindreScene(); peindreCentre(); peindreCombat();
-    chargerAides(); chargerPot(true);
+    chargerAides(); chargerPot(true); chargerProchaine();
+  }
+
+  // ---------------------------------------------------------------- prochaine séance
+
+  // Le rappel de la prochaine séance de la campagne de l'écran (de l'univers sans campagne) ; rien
+  // s'il n'y en a pas.
+  async function chargerProchaine() {
+    if (!fonctionActive("agenda")) return;
+    const box = $("#t-prochaine", el), campagne = d?.campagne?.id || 0;
+    const s = await api("GET", "/api/agenda/prochaine" + (campagne ? "?campagne=" + campagne : "")).then(r => r.seance, () => null);
+    if (!vivant || (d?.campagne?.id || 0) !== campagne) return; // une autre campagne entre-temps
+    box.hidden = !s;
+    maj(box, s ? encartProchaine(s) : "");
   }
 
   // ---------------------------------------------------------------- gestes
@@ -515,7 +530,7 @@ export async function mount(el, arg) {
     if (e.key !== "Escape") return;
     if (!pop.hidden) fermerPop(); else if (!tiroir.hidden) fermerTiroir();
   };
-  const retour = () => { if (!document.hidden) { charger(d?.quete?.id || 0); sonder(); chargerAides(); } };
+  const retour = () => { if (!document.hidden) { charger(d?.quete?.id || 0); sonder(); chargerAides(); } }; // charger() relit aussi le rappel
   document.addEventListener("keydown", touche);
   document.addEventListener("visibilitychange", retour);
   window.addEventListener("focus", retour);

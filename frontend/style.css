@@ -902,6 +902,23 @@ button.fp-vcase.acquise{background:color-mix(in srgb,var(--accent) 18%,transpare
 .rep-present{color:var(--ok)}
 .rep-absent{color:var(--mort);text-decoration:line-through}
 .rep-peutetre{color:var(--warn)}
+/* rappel de la prochaine séance (tableau de bord, écran du MJ, page des joueurs) */
+.prochaine{flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px 18px;border-left:3px solid var(--t-seance)}
+.prochaine-tete{flex-basis:100%;display:flex;align-items:center;gap:8px}
+.prochaine-titre{font:600 .76rem var(--f-body);text-transform:uppercase;letter-spacing:.1em;color:var(--gold)}
+.prochaine-encours{color:var(--ok)}
+.prochaine-quand b{display:inline-block}
+.prochaine-quand b::first-letter{text-transform:uppercase}
+.prochaine-quand span{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.prochaine-quoi{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
+.prochaine-quoi .badge{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prochaine-reponses{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:.9rem}
+.prochaine-reponses > span{white-space:nowrap}
+.rep-absent-n{color:var(--mort)}
+.prochaine-lien{margin-left:auto;white-space:nowrap}
+.t-prochaine{flex:0 0 auto;flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:4px;padding:8px 12px}
+.t-prochaine .prochaine-tete{flex-basis:auto}
+.t-prochaine .prochaine-lien{margin-left:0;font-size:.9rem}
 .rep-bilan{color:var(--faint)}
 .agenda-reponse{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:4px}
 .abonnement{display:flex;flex-direction:column;gap:10px;margin-top:18px}
