@@ -8,7 +8,8 @@ import { panneauFeuille } from "./feuille.js";
 import { organigramme } from "./organigramme.js";
 import { ouvrirMontrer } from "../montrer.js";
 import { texteConflits, horaires, texteJour } from "./agenda.js";
-import { visibleSi, nomAdapte, dialogueFin, proposerPartage } from "../fin.js";
+import { visibleSi, nomAdapte, dialogueFin, contextePartage, caseePartage } from "../fin.js";
+import { proposerPartage, messageFin } from "../fin-choix.js";
 
 let courant = "";
 export const typeCourant = () => courant;
@@ -540,10 +541,17 @@ function formulaire(el, f, nouveau) {
       const r = nouveau
         ? await api("POST", "/api/entites", { type: f.type, nom: $("#nom", el).value, data, tags })
         : await api("PATCH", "/api/entites/" + f.id, { nom: $("#nom", el).value, data, tags, modifie: f.modifie });
-      const partager = $("#fin-partager", el);
-      if (partager?.checked && !partager.closest("[hidden]")) await api("POST", `/api/entites/${r.id}/partage`, { partage: true });
+      const caseP = $("#fin-partager", el);
+      const partager = !!caseP?.checked && !caseP.closest("[hidden]");
       modifie = false;
-      toast(nouveau ? "Fiche créée." : "Fiche enregistrée.");
+      let msg = nouveau ? "Fiche créée." : "Fiche enregistrée.";
+      if (partager) {
+        try {
+          await api("POST", `/api/entites/${r.id}/partage`, { partage: true });
+          msg = (nouveau ? "Fiche créée. " : "Fiche enregistrée. ") + messageFin({ partage: true });
+        } catch (ex) { msg += " Le partage avec les joueurs a échoué : " + ex.message; }
+      }
+      toast(msg);
       window.dispatchEvent(new Event("cof-change"));
       location.hash = "#/f/" + r.id;
     } catch (ex) {
@@ -599,10 +607,12 @@ function conditions(form, t, f, lecteurs) {
     }
     // le statut vient de passer à une fin : la proposer, sans l'imposer, avec le partage de la fiche
     const fin = cond.find(c => c.cle === "fin_date");
+    // la case du partage : seulement quand le statut passe réellement à mort ou parti (pas pour un PJ
+    // qui l'était déjà à l'ouverture du formulaire) ; retirée s'il revient en jeu
     const zoneFin = $(`[data-champ="fin_date"]`, form)?.closest("fieldset");
-    if (fin && zoneFin && proposerPartage(f) && visibleSi(fin, data) && !$("#fin-partager", form)) {
-      zoneFin.insertAdjacentHTML("beforeend", `<label class="ligne pleine"><input type="checkbox" id="fin-partager" checked> Partager sa fiche avec les joueurs <small class="hint">pour qu'ils le retrouvent dans leur Mémoire</small></label>`);
-    }
+    const voulue = !!zoneFin && proposerPartage(contextePartage(f, statut, f.data.statut));
+    if (voulue && !$("#fin-partager", form)) zoneFin.insertAdjacentHTML("beforeend", caseePartage());
+    if (!voulue) $("#fin-partager", form)?.closest("label")?.remove();
     if (fin && avant !== null && avant !== statut && visibleSi(fin, data)) {
       const fs = $(`[data-champ="fin_date"]`, form)?.closest("fieldset");
       fs?.scrollIntoView({ block: "center", behavior: "smooth" });

@@ -4,6 +4,11 @@
 import { $, esc, api, toast, dialogue } from "./ui.js";
 import { typeDe } from "./schema.js";
 import { selecteur, saisieDate, completerLiens, hauteurAuto } from "./composants.js";
+import { proposerPartage, actionFin, messageFin } from "./fin-choix.js";
+
+/** Les données de partage d'une fiche pour proposerPartage (fin-choix.js), le statut d'origine compris. */
+export const contextePartage = (f, statut, avant = f.data?.statut) =>
+  ({ avant, statut, partage: !!f.partage, serveur: !!window.cofAcces?.serveur, lectureSeule: !!window.cofAcces?.lecture_seule });
 
 /** Le champ c s'affiche-t-il pour ces données (attribut « si » du schéma) ? */
 export function visibleSi(c, data) {
@@ -55,7 +60,7 @@ export async function dialogueFin(pj, { statut = pj.data?.statut, seance = 0, ap
     <div class="champ"><label class="champ" for="fin-date-j"><span>${esc(nomAdapte(champs.fin_date.nom, statut))} <small>au calendrier du monde</small></span></label><div id="fin-date"></div></div>
     <div class="champ"><label class="champ"><span>${esc(nomAdapte(champs.fin_seance.nom, statut))}</span></label><div id="fin-seance"></div></div>
     <label class="champ"><span>${esc(champs.fin_circonstance.nom)} <small>${esc(champs.fin_circonstance.aide || "")}</small></span><textarea id="fin-circ" spellcheck="true">${esc(pj.data?.fin_circonstance || "")}</textarea></label>
-    ${proposerPartage(pj) ? `<label class="ligne"><input type="checkbox" id="fin-partager" checked> Partager sa fiche avec les joueurs <small class="hint">pour qu'ils le retrouvent ${statut === "parti" ? "parmi les Partis" : "au Cimetière"}</small></label>` : ""}
+    ${proposerPartage(contextePartage(pj, statut)) ? caseePartage() : ""}
     <div class="ligne"><button class="primary" id="fin-ok">Enregistrer</button><span style="flex:1"></span><button class="ghost" id="fin-plus-tard">Plus tard</button></div>`,
     { piege: true, classe: "dialogue-fin" });
   const date = saisieDate($("#fin-date", voile), pj.data?.fin_date);
@@ -63,25 +68,22 @@ export async function dialogueFin(pj, { statut = pj.data?.statut, seance = 0, ap
   const sel = selecteur($("#fin-seance", voile), { cibles: ["seance"], multiple: false, valeur: preset || null, refs });
   const ta = $("#fin-circ", voile);
   hauteurAuto(ta); completerLiens(ta);
-  // enregistrer : la fin (ou, « Plus tard », le seul statut s'il change), et le partage si coché
-  const enregistrer = async data => {
+  // « Plus tard » : rien du tout ; « Enregistrer » : la fin, le statut s'il change, le partage si coché
+  $("#fin-plus-tard", voile).onclick = fermer;
+  $("#fin-ok", voile).onclick = async () => {
+    const a = actionFin({ bouton: "enregistrer", avant: pj.data?.statut, statut, partager: $("#fin-partager", voile)?.checked,
+      details: { fin_date: date.valeur(), fin_seance: sel.valeur() || null, fin_circonstance: ta.value.trim() || null } });
     try {
-      if (Object.keys(data).length) await api("PATCH", "/api/entites/" + pj.id, { data });
-      if ($("#fin-partager", voile)?.checked) await api("POST", `/api/entites/${pj.id}/partage`, { partage: true });
-      toast(statut === "parti" ? "Départ noté." : "Mort notée.");
+      await api("PATCH", "/api/entites/" + pj.id, { data: a.data });
+      if (a.partager) await api("POST", `/api/entites/${pj.id}/partage`, { partage: true });
+      toast(messageFin({ statut, fin: true, partage: a.partager }));
       window.dispatchEvent(new Event("cof-change"));
       fermer();
       apres?.();
     } catch (e) { toast(e.message, true); }
   };
-  $("#fin-plus-tard", voile).onclick = () => {
-    if (statut === pj.data?.statut && !$("#fin-partager", voile)?.checked) { fermer(); return; }
-    enregistrer(statut === pj.data?.statut ? {} : { statut });
-  };
-  $("#fin-ok", voile).onclick = () => enregistrer({ statut, fin_date: date.valeur(), fin_seance: sel.valeur() || null, fin_circonstance: ta.value.trim() || null });
 }
 
-/** Proposer de partager la fiche (sur un serveur, où le MJ choisit ce que voient les joueurs). */
-export function proposerPartage(f) {
-  return !!window.cofAcces?.serveur && !window.cofAcces.lecture_seule && !f.partage;
-}
+/** La case du partage, cochée par défaut (le MJ la décoche s'il veut). */
+export const caseePartage = () =>
+  `<label class="ligne pleine"><input type="checkbox" id="fin-partager" checked> Partager sa fiche avec les joueurs <small class="hint">pour qu'ils le retrouvent dans leur Mémoire</small></label>`;
