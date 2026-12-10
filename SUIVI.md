@@ -227,6 +227,14 @@ Un PJ **mort** ou **parti** reste accessible à son joueur, en lecture seule. Re
 - **Cloche** : marquer ses notifications lues reste permis pour un PJ mort ou parti, ce n'est pas une action de jeu (correction demandée par le MJ, 10 décembre 2026).
 - **Gardé tel quel (décision du MJ, 10 décembre 2026)** : à la maison, la page libre n'a pas d'identité : « fiche seulement » vaut pour la Mémoire, mais la feuille du PJ d'un autre reste lisible par la route libre `GET /api/entites/{id}/feuille`, comme avant le lot.
 - **Validé par le MJ** : le bouton « ⬆ Niveau » du MJ est masqué pour un PJ mort ou parti (l'accord de niveau y est proposé, et le serveur le refuse).
+- **Retours de l'essai du MJ, suite** (PR 75, commits `aba8c4c`, `b9e4c21`, `1aac15d`) : marquer ses notifications lues reste permis pour un PJ mort ou parti ; la case « Partager sa fiche avec les joueurs » n'est proposée qu'au passage réel à mort ou parti ; « Plus tard » ne note rien ; bilan des combats : « Marquer mort… » et « Marquer mort sans détails », aucun bouton pour un PJ déjà mort ou parti. Les choix vivent dans `js/fin-choix.js`, testé par `TestFinChoixJS` (node ; échoue en CI si node manque, sauté sur un poste).
+- **Défauts mineurs, à reprendre plus tard** (relecture du dernier commit, aucun bloquant ; branche laissée telle quelle à la demande du MJ) :
+  - le test couvre `actionFin` et `executerFin`, pas leur branchement : rebrancher « Plus tard » directement sur la fermeture, ou remettre un `PATCH` direct dans « Marquer mort sans détails » (`panneaux.js`), ne ferait échouer aucun test (vérifié seulement dans Chrome) ;
+  - le formulaire de la fiche reprend les décisions et le message de `fin-choix.js`, pas son exécution (`executerFin`) ; le commentaire d'en-tête de `fin-choix.js` le dit trop largement ;
+  - `fin_choix_test.go` construit l'URL `file://` à la main : un dossier temporaire au chemin avec `#`, `?` ou `%` casserait l'import (passer par `url.URL`) ;
+  - seul `fin-choix.js` est copié pour le test : il doit rester sans import (à noter dans son en-tête) ;
+  - « Enregistrer » du dialogue de la fin n'est pas désactivé pendant l'écriture : un double clic envoie deux fois les mêmes écritures et deux messages (sans dégât) ;
+  - `executerFin` n'a pas de message de repli si l'écriture de la fiche échoue sans texte (le partage en a un).
 - **Essayé** : tests (`TestPJHorsJeuLectureSeule`, `TestFinsJoueursLibre`, `TestFinsCompteJoueur`, `TestAnciensPJ`, `TestSynchronisationFinPJ`, `TestConditionsAffichage`), relecture par l'agent `relecteur` (fuite d'un ancien PJ vivant réattribué, noms des livres dans un test, promotion en administrateur bloquée : corrigés), écrans à 1300 et 390 px sans erreur de console. **Pas vu à l'écran** : la ligne « PJ tombés à 0 PV » du bilan des combats. **Pas essayé chez le MJ.**
 - `PROJETS.md`, projet 23 : fait le « Marquer mort » d'un PJ et sa fin ; restent seuil et règles de la mort, blessures graves et séquelles.
 
