@@ -12,7 +12,7 @@ import { lignesEffets, libellePar, voieLiee } from "./capacites.js";
 import { recapHTML, recapMarkdown, dateCourte } from "./recap.js";
 import { ligneJet, DES_RAPIDES } from "./des.js";
 import { rendu } from "./md.js";
-import { horaires, texteJour, texteParticipants } from "./views/agenda.js";
+import { horaires, texteJour, texteParticipants, encartProchaine } from "./views/agenda.js";
 import { panneauAbonnement } from "./abonnement.js";
 import { initCloche } from "./cloche.js";
 
@@ -653,6 +653,23 @@ setInterval(() => {
 }, 15000);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && (!ws || ws.readyState > 1)) connecter(); });
 
+/* ---------------------------------------------------------- prochaine séance */
+// Le rappel de la prochaine séance de ses campagnes, avec sa réponse, en tête de l'onglet d'arrivée
+// (le premier, quel qu'il soit : Ma fiche, ou Combat sans feuilles…), pas dans l'Agenda qui les
+// montre toutes ; rien s'il n'y en a pas. Le dernier rappel reste affiché pendant la relecture.
+async function rendreProchaine() {
+  const box = $("#pj-prochaine"), p = etat.pj;
+  const voulu = !!p && fonction("agenda") && etat.vue === onglets()[0] && etat.vue !== "agenda";
+  if (!voulu) { box.hidden = true; return; }
+  if (etat.prochaine?.pj !== p.id) box.hidden = true;
+  const s = await api("GET", avecPJ("/api/joueur/agenda/prochaine")).then(r => r.seance, () => null);
+  if (etat.pj !== p || etat.vue !== onglets()[0]) return; // on a changé de PJ ou d'onglet entre-temps
+  const html = s ? encartProchaine(s, { texteLien: s.mon_pj && !s.ma_reponse ? "Répondre dans l'agenda" : "Voir l'agenda" }) : "";
+  etat.prochaine = { pj: p.id };
+  box.hidden = !s;
+  if (box.innerHTML !== html) box.innerHTML = html;
+}
+
 /* ---------------------------------------------------------- routeur */
 async function route() {
   const nom = location.hash.replace(/^#\/?/, "") || "fiche";
@@ -667,6 +684,7 @@ async function route() {
   $("#pj-date").hidden = !etat.pj?.date;
   $("#pj-date").textContent = etat.pj?.date ? "📅 " + etat.pj.date : "";
   rendreBandeau();
+  rendreProchaine(); // sans l'attendre : la vue passe d'abord
   vue.onclick = null;
   window.scrollTo(0, 0);
   if (etat.vue === "choix") vueChoix();
@@ -684,7 +702,7 @@ async function route() {
 
 function fermee(titre, texte, compte = false) {
   arrete = true;
-  $("#pj-nav").hidden = true; $("#bandeau").hidden = true;
+  $("#pj-nav").hidden = true; $("#bandeau").hidden = true; $("#pj-prochaine").hidden = true;
   vue.className = "combat";
   vue.innerHTML = `<section class="panel pj-choix"><h1>${esc(titre)}</h1><p class="hint">${texte}</p>
     <div class="row"><button class="primary" id="pj-reessayer">Réessayer</button>${compte ? `<button id="pj-sortir">Se déconnecter</button>` : ""}</div></section>`;

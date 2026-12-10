@@ -349,6 +349,7 @@
 .page-joueurs #bandeau a{text-decoration:none;display:block}
 .page-joueurs #bandeau.moi{background:var(--mort);color:var(--bg);border-color:var(--mort)}
 .page-joueurs main{flex:1;padding:16px;padding-bottom:calc(32px + env(safe-area-inset-bottom,0px));max-width:1100px;width:100%;margin:0 auto}
+.page-joueurs #pj-prochaine{max-width:calc(1100px - 32px);width:calc(100% - 32px);margin:16px auto 0}
 .pj-fiche{display:flex;flex-direction:column;gap:14px}
 .pj-voie h2{font-size:1.25rem;margin:0 0 6px}
 .pj-rangs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
