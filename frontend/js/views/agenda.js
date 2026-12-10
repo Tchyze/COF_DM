@@ -27,6 +27,9 @@ export function horaires(s) {
 
 const MARQUES = { "présent": ["✓", "présent"], "peut-être": ["?", "peut-être"], "absent": ["✗", "absent"] };
 
+// la couleur d'une réponse dans le rappel (« absent » sans le barré de la liste des participants)
+const CLASSES_REPONSE = { "présent": "rep-present", "peut-être": "rep-peutetre", "absent": "rep-absent-n" };
+
 /**
  * Le rappel de la prochaine séance (tableau de bord, écran du MJ, page des joueurs), d'après
  * GET /api/agenda/prochaine ou /api/joueur/agenda/prochaine : quand, quoi, le décompte des réponses
@@ -41,7 +44,7 @@ export function encartProchaine(s, { lien = "#/agenda", texteLien = "Voir l'agen
     <span class="hint">${r.sans_reponse || 0} sans réponse</span>` : `<span class="hint">Aucun PJ attendu</span>`;
   const campagne = typeof s.campagne === "string" ? s.campagne : s.campagne?.nom;
   const mienne = "mon_pj" in s ? (s.mon_pj ? `<div class="prochaine-mienne">Votre réponse : ${MARQUES[s.ma_reponse]
-    ? `<b class="${s.ma_reponse === "absent" ? "rep-absent-n" : "rep-" + esc(s.ma_reponse.replace(/[^a-z]/g, ""))}">${MARQUES[s.ma_reponse][0]} ${esc(s.ma_reponse[0].toUpperCase() + s.ma_reponse.slice(1))}</b>`
+    ? `<b class="${CLASSES_REPONSE[s.ma_reponse]}">${MARQUES[s.ma_reponse][0]} ${esc(s.ma_reponse[0].toUpperCase() + s.ma_reponse.slice(1))}</b>`
     : `<b>pas encore répondu</b>`}</div>` : "") : "";
   return `<div class="prochaine-tete"><span class="prochaine-titre">📅 Prochaine séance</span>${s.en_cours ? `<span class="badge prochaine-encours">en cours</span>` : ""}</div>
     <div class="prochaine-quand"><b>${esc(texteJour(s.date))}</b> <span>${esc(horaires(s))}</span></div>

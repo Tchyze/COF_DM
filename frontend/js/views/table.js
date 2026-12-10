@@ -462,9 +462,9 @@ export async function mount(el, arg) {
   // s'il n'y en a pas.
   async function chargerProchaine() {
     if (!fonctionActive("agenda")) return;
-    const box = $("#t-prochaine", el);
-    const s = await api("GET", "/api/agenda/prochaine" + (d?.campagne ? "?campagne=" + d.campagne.id : "")).then(r => r.seance, () => null);
-    if (!vivant) return;
+    const box = $("#t-prochaine", el), campagne = d?.campagne?.id || 0;
+    const s = await api("GET", "/api/agenda/prochaine" + (campagne ? "?campagne=" + campagne : "")).then(r => r.seance, () => null);
+    if (!vivant || (d?.campagne?.id || 0) !== campagne) return; // une autre campagne entre-temps
     box.hidden = !s;
     maj(box, s ? encartProchaine(s) : "");
   }
@@ -530,7 +530,7 @@ export async function mount(el, arg) {
     if (e.key !== "Escape") return;
     if (!pop.hidden) fermerPop(); else if (!tiroir.hidden) fermerTiroir();
   };
-  const retour = () => { if (!document.hidden) { charger(d?.quete?.id || 0); sonder(); chargerAides(); chargerProchaine(); } };
+  const retour = () => { if (!document.hidden) { charger(d?.quete?.id || 0); sonder(); chargerAides(); } }; // charger() relit aussi le rappel
   document.addEventListener("keydown", touche);
   document.addEventListener("visibilitychange", retour);
   window.addEventListener("focus", retour);

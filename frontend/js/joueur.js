@@ -651,7 +651,11 @@ setInterval(() => {
   if (Date.now() - dernier > 45000) { ws.close(); return; }
   ws.send(JSON.stringify({ type: "ping" }));
 }, 15000);
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && (!ws || ws.readyState > 1)) connecter(); });
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible") return;
+  if (!ws || ws.readyState > 1) connecter();
+  rendreProchaine(); // une séance a pu commencer ou finir, des réponses arriver
+});
 
 /* ---------------------------------------------------------- prochaine séance */
 // Le rappel de la prochaine séance de ses campagnes, avec sa réponse, en tête de l'onglet d'arrivée
@@ -663,7 +667,7 @@ async function rendreProchaine() {
   if (!voulu) { box.hidden = true; return; }
   if (etat.prochaine?.pj !== p.id) box.hidden = true;
   const s = await api("GET", avecPJ("/api/joueur/agenda/prochaine")).then(r => r.seance, () => null);
-  if (etat.pj !== p || etat.vue !== onglets()[0]) return; // on a changé de PJ ou d'onglet entre-temps
+  if (etat.pj?.id !== p.id || etat.vue !== onglets()[0]) return; // on a changé de PJ ou d'onglet entre-temps
   const html = s ? encartProchaine(s, { texteLien: s.mon_pj && !s.ma_reponse ? "Répondre dans l'agenda" : "Voir l'agenda" }) : "";
   etat.prochaine = { pj: p.id };
   box.hidden = !s;

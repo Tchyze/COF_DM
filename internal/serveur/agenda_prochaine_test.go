@@ -54,8 +54,8 @@ func TestProchaineSeance(t *testing.T) {
 	if s := lire("/api/agenda/prochaine"); s != nil {
 		t.Fatalf("aucune séance : %v", s)
 	}
-	// finie depuis une heure, jamais passée « jouée » : ignorée
-	d, h := quandParis(t, -5*time.Hour)
+	// finie depuis deux heures, jamais passée « jouée » : ignorée (de la marge pour une heure ambiguë)
+	d, h := quandParis(t, -6*time.Hour)
 	b.fiche("seance", "Passée", map[string]any{"campagne": marche, "date_reelle": d, "heure": h, "duree": "4 h", "statut": "prévue"})
 	if s := lire("/api/agenda/prochaine"); s != nil {
 		t.Fatalf("séance passée non clôturée : %v", s)
