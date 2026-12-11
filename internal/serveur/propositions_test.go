@@ -17,7 +17,8 @@ func TestPropositionsPageJoueurs(t *testing.T) {
 	_, v := b.local("GET", u, nil)
 	v["notes"] = "MARQUEUR-NOTES-MJ"
 	b.local("PUT", u, v)
-	objet := b.fiche("objet", "Baguette de saule", map[string]any{"detenteur": pj, "resume": "MARQUEUR-RESUME", "effets": "MARQUEUR-EFFETS",
+	b.fiche("pnj", "Commanditaire caché", map[string]any{})
+	objet := b.fiche("objet", "Baguette de saule", map[string]any{"detenteur": pj, "resume": "MARQUEUR-RESUME, forgée pour [[Commanditaire caché|un inconnu]] ![[carte.png]]", "effets": "MARQUEUR-EFFETS",
 		"secrets": "MARQUEUR-SECRET", "equipement": map[string]any{"utilisation": map[string]any{"conso": "charges", "charges": map[string]any{"restantes": 2, "max": 3},
 			"effet": map[string]any{"immediat": []any{map[string]any{"cible": "pv", "formule": "1d6"}}}}}})
 	b.local("POST", "/api/acces/joueurs", map[string]any{"active": true})
@@ -41,7 +42,8 @@ func TestPropositionsPageJoueurs(t *testing.T) {
 	// partagé : son résumé et ses effets, jamais ses secrets
 	b.local("POST", fmt.Sprintf("/api/entites/%v/partage", objet), map[string]any{"partage": true})
 	c, corps = proposer(map[string]any{"source": baguette, "essai": true})
-	if c != 200 || !strings.Contains(corps, "MARQUEUR-RESUME") || strings.Contains(corps, "MARQUEUR-SECRET") || strings.Contains(corps, "MARQUEUR-NOTES") {
+	if c != 200 || !strings.Contains(corps, "MARQUEUR-RESUME") || strings.Contains(corps, "MARQUEUR-SECRET") || strings.Contains(corps, "MARQUEUR-NOTES") ||
+		strings.Contains(corps, "Commanditaire") || strings.Contains(corps, "carte.png") || !strings.Contains(corps, "forgée pour un inconnu") {
 		t.Fatalf("aperçu d'un objet partagé : %d %s", c, corps)
 	}
 
@@ -86,11 +88,19 @@ func TestPropositionsPageJoueurs(t *testing.T) {
 	if p["pj_nom"] != "Aldric" || p["rappel"] != "RAPPEL-FIOLE" || fmt.Sprint(p["jets"]) != "[6]" || fmt.Sprint(p["des"]) != "[1d8+2]" {
 		t.Fatalf("proposition vue du MJ : %v", p)
 	}
-	c, v = b.local("POST", fmt.Sprintf("/api/feuilles/%v/propositions/%v/valider", pj, p["id"]), map[string]any{"jets": []int{4}})
+	valider := fmt.Sprintf("/api/feuilles/%v/propositions/%v/valider", pj, p["id"])
+	// la fenêtre a été ouverte sur une autre proposition, ou la feuille a changé depuis : 409
+	if c, _ := b.local("POST", valider, map[string]any{"source": "capacite:voie du saule#1"}); c != 409 {
+		t.Fatalf("source changée : %d", c)
+	}
+	if c, _ := b.local("POST", valider, map[string]any{"modifie": p["modifie"].(float64) - 10}); c != 409 {
+		t.Fatalf("feuille changée depuis : %d", c)
+	}
+	c, v = b.local("POST", valider, map[string]any{"source": fiole, "modifie": p["modifie"], "jets": []int{4}})
 	if c != 200 || pvDe(v) != 12 || ligneNommee(v, "Fiole d'ambre")["quantite"] != float64(1) || len(effetsDe(v)) != 1 {
 		t.Fatalf("validée : %d %v", c, v)
 	}
-	if c, _ := b.local("POST", fmt.Sprintf("/api/feuilles/%v/propositions/%v/valider", pj, p["id"]), map[string]any{}); c != 404 {
+	if c, _ := b.local("POST", valider, map[string]any{}); c != 404 {
 		t.Fatalf("validée deux fois : %d", c)
 	}
 	// le joueur voit le résultat
@@ -183,6 +193,16 @@ func TestPropositionsCompteJoueur(t *testing.T) {
 	}
 	if c, _, _ := b.proxy("GET", "/api/feuilles/propositions", nil, joueuse); c != 403 {
 		t.Fatalf("liste par le compte joueur : %d", c)
+	}
+	// l'auditeur lit la liste, ne tranche rien
+	audit := b.connecter("audit")
+	if c, v, _ := b.proxy("GET", "/api/feuilles/propositions", nil, audit); c != 200 || len(v["propositions"].([]any)) != 1 {
+		t.Fatalf("liste par l'auditeur : %d %v", c, v)
+	}
+	for _, fin := range []string{"valider", "refuser"} {
+		if c, _, _ := b.proxy("POST", fmt.Sprintf("/api/feuilles/%v/propositions/1/%s", pj, fin), map[string]any{}, audit); c != 403 {
+			t.Fatalf("%s par l'auditeur : %d", fin, c)
+		}
 	}
 	c, v, _ := b.proxy("GET", "/api/feuilles/propositions", nil, mj)
 	if c != 200 || len(v["propositions"].([]any)) != 1 {

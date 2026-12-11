@@ -57,18 +57,19 @@ function montrer(p) {
   };
   const echec = ex => {
     if (ex.status === 409 && ex.data?.conflits?.length && !conflits.length) { conflits = ex.data.conflits; q("cumul").innerHTML = cumulHTML(); }
+    else if (ex.status === 409) { fermer(); toast("La feuille a changé entre-temps : la proposition va se rouvrir à jour.", true); return; }
     q("err").textContent = ex.message; q("err").hidden = false;
   };
   q("tard").onclick = () => { plusTard.set(cle(p), Date.now() + 120000); fermer(); };
   q("refuser").onclick = async () => {
-    try { await api("POST", `${base}/refuser`, { motif: q("motif").value.trim() }); fait(`Proposition refusée : ${p.pj_nom}, « ${p.nom} ».`); }
+    try { await api("POST", `${base}/refuser`, { source: p.source, modifie: p.modifie, motif: q("motif").value.trim() }); fait(`Proposition refusée : ${p.pj_nom}, « ${p.nom} ».`); }
     catch (ex) { if (ex.status === 404) fait("Cette proposition n'attend plus."); else echec(ex); }
   };
   $("form", voile).onsubmit = async e => {
     e.preventDefault();
     const arme = p.veut_arme ? (p.armes || [])[+q("arme").value] : null;
     try {
-      const r = await api("POST", `${base}/valider`, {
+      const r = await api("POST", `${base}/valider`, { source: p.source, modifie: p.modifie,
         jets: $$("[data-jet]", voile).map(x => +x.value),
         arme: arme ? { objet: arme.objet || 0, nom: arme.nom } : undefined,
         cumul: conflits.length ? $("[name=cumul]:checked", voile)?.value : undefined });

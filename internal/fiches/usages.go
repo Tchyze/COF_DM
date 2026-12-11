@@ -376,7 +376,8 @@ func (f *Feuille) verifierPropositions() error {
 		return invalide("propositions : %d au plus.", propositionsAttente+propositionsGardees)
 	}
 	for _, p := range f.Propositions {
-		if len(p.Source) > 200 || len([]rune(p.Nom)) > 200 || len([]rune(p.Texte)) > 2000 || len(p.Jets) > 4 ||
+		if len(p.Source) > 200 || len([]rune(p.Nom)) > 200 || len([]rune(p.Texte)) > 2000 || len(p.Jets) > 4 || len([]rune(p.Par)) > 300 ||
+			(p.Arme != nil && len([]rune(p.Arme.Nom)) > 200) ||
 			(p.Statut != "" && p.Statut != "validee" && p.Statut != "refusee") {
 			return invalide("propositions : proposition n°%d invalide.", p.ID)
 		}

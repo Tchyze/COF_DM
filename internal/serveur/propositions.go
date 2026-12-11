@@ -21,10 +21,12 @@ import (
 // routesPropositions : celles du MJ. Sur une copie reliée, elles passent par le serveur, où les
 // joueurs proposent.
 func (s *Serveur) routesPropositions() {
-	s.mux.HandleFunc("GET /api/feuilles/propositions", s.parServeur(s.listerPropositions, false))
-	s.mux.HandleFunc("POST /api/feuilles/{id}/propositions/{n}/valider", s.parServeur(s.validerProposition, true))
-	s.mux.HandleFunc("POST /api/feuilles/{id}/propositions/{n}/refuser", s.parServeur(s.refuserProposition, true))
+	s.mux.HandleFunc("GET /api/feuilles/propositions", s.parServeurMsg(s.listerPropositions, false, msgPropositionsServeur))
+	s.mux.HandleFunc("POST /api/feuilles/{id}/propositions/{n}/valider", s.parServeurMsg(s.validerProposition, true, msgPropositionsServeur))
+	s.mux.HandleFunc("POST /api/feuilles/{id}/propositions/{n}/refuser", s.parServeurMsg(s.refuserProposition, true, msgPropositionsServeur))
 }
+
+const msgPropositionsServeur = "Les propositions des joueurs sont sur le serveur, qui ne répond pas : elles reviendront avec la connexion."
 
 // routesPropositionsJoueur : celles du joueur, pour le PJ que pj désigne (celui du compte, ou celui
 // de la page des joueurs).
@@ -36,13 +38,14 @@ func (s *Serveur) routesPropositionsJoueur(m *http.ServeMux, pj func(http.Respon
 // rappelJoueur : le rappel que le joueur peut lire, jamais un champ réservé au MJ : la description
 // de la capacité (celle de « Mes voies »), les notes de sa ligne d'inventaire, ou pour un objet du
 // monde partagé avec les joueurs, son résumé et ses effets s'ils sont montrables.
+// Les liens [[…]] n'en gardent que leur texte (sansLiens), comme partout chez les joueurs.
 func (s *Serveur) rappelJoueur(u utilisable) string {
 	if u.fiche == 0 {
-		return u.rappel
+		return sansLiens(u.rappel)
 	}
 	e, err := s.store.Lire(u.fiche)
 	if err != nil || !partagee(e) {
-		return u.rappel
+		return sansLiens(u.rappel)
 	}
 	vue := ficheJoueur(e, nil)
 	var l []string
@@ -52,9 +55,9 @@ func (s *Serveur) rappelJoueur(u utilisable) string {
 		}
 	}
 	if len(l) == 0 {
-		return u.rappel
+		return sansLiens(u.rappel)
 	}
-	return strings.Join(l, "\n\n")
+	return sansLiens(strings.Join(l, "\n\n"))
 }
 
 // proposerUtilisation : {"source", "jets", "arme", "essai"}. Avec "essai" : ce que le joueur relit
@@ -250,10 +253,41 @@ func (s *Serveur) listerPropositions(w http.ResponseWriter, r *http.Request) {
 	repondre(w, 200, map[string]any{"propositions": out})
 }
 
-// validerProposition : {"jets"?, "arme"?, "cumul"?, "modifie"?} : le MJ valide ; l'utilisation se
-// fait avec les jets du joueur, ou ceux qu'il a corrigés.
+// propositionVisee : le PJ, sa feuille et la proposition n qui attend encore le MJ. La date de la
+// feuille (modifie, sinon celle lue ici) garde l'écriture d'un changement fait entre-temps ; source,
+// si l'écran la donne, doit être celle qu'il a montrée (409 sinon).
+func (s *Serveur) propositionVisee(w http.ResponseWriter, r *http.Request, modifie float64, source string) (store.Entite, *fiches.Feuille, fiches.PropositionUsage, float64, bool) {
+	var p fiches.PropositionUsage
+	e, ok := s.pjDe(w, r)
+	if !ok {
+		return e, nil, p, 0, false
+	}
+	f, lue, existe, err := s.feuilleDe(e)
+	if err != nil || !existe {
+		erreur(w, 404, "Cette proposition n'attend plus le MJ.")
+		return e, nil, p, 0, false
+	}
+	n, _ := strconv.Atoi(r.PathValue("n"))
+	p, attend := f.EnAttente(n)
+	if !attend {
+		erreur(w, 404, "Cette proposition n'attend plus le MJ.")
+		return e, nil, p, 0, false
+	}
+	if source != "" && source != p.Source {
+		erreur(w, 409, "La proposition a changé entre-temps : relisez-la.")
+		return e, nil, p, 0, false
+	}
+	if modifie == 0 {
+		modifie = lue
+	}
+	return e, f, p, modifie, true
+}
+
+// validerProposition : {"source"?, "jets"?, "arme"?, "cumul"?, "modifie"?} : le MJ valide ;
+// l'utilisation se fait avec les jets du joueur, ou ceux qu'il a corrigés.
 func (s *Serveur) validerProposition(w http.ResponseWriter, r *http.Request) {
 	var in struct {
+		Source  string            `json:"source"`
 		Jets    []int             `json:"jets"`
 		Arme    *fiches.ArmeVisee `json:"arme"`
 		Cumul   string            `json:"cumul"`
@@ -263,17 +297,11 @@ func (s *Serveur) validerProposition(w http.ResponseWriter, r *http.Request) {
 		erreurStore(w, err)
 		return
 	}
-	e, f, ok := s.pjAvecFeuille(w, r)
+	e, f, p, modifie, ok := s.propositionVisee(w, r, in.Modifie, in.Source)
 	if !ok || refusHorsJeu(w, e) {
 		return
 	}
-	n, _ := strconv.Atoi(r.PathValue("n"))
-	p, attend := f.EnAttente(n)
-	if !attend {
-		erreur(w, 404, "Cette proposition n'attend plus le MJ.")
-		return
-	}
-	d := demandeUtiliser{Source: p.Source, Jets: p.Jets, Arme: p.Arme, Cumul: in.Cumul, Modifie: in.Modifie}
+	d := demandeUtiliser{Source: p.Source, Jets: p.Jets, Arme: p.Arme, Cumul: in.Cumul, Modifie: modifie}
 	if in.Jets != nil {
 		d.Jets = in.Jets
 	}
@@ -281,14 +309,16 @@ func (s *Serveur) validerProposition(w http.ResponseWriter, r *http.Request) {
 		d.Arme = in.Arme
 	}
 	s.faireUtiliser(w, r, e, f, d, func(f *fiches.Feuille, u fiches.Usage) string {
-		f.Trancher(n, "validee", u.Texte, u.ID)
+		f.Trancher(p.ID, "validee", u.Texte, u.ID)
 		return " (proposée par le " + p.Par + ")"
 	})
 }
 
-// refuserProposition : {"motif"?, "modifie"?} : le MJ refuse ; rien ne se fait, le joueur le voit.
+// refuserProposition : {"source"?, "motif"?, "modifie"?} : le MJ refuse ; rien ne se fait, le
+// joueur le voit.
 func (s *Serveur) refuserProposition(w http.ResponseWriter, r *http.Request) {
 	var in struct {
+		Source  string  `json:"source"`
 		Motif   string  `json:"motif"`
 		Modifie float64 `json:"modifie"`
 	}
@@ -300,23 +330,17 @@ func (s *Serveur) refuserProposition(w http.ResponseWriter, r *http.Request) {
 		erreur(w, 422, "Motif : 200 caractères au plus.")
 		return
 	}
-	e, f, ok := s.pjAvecFeuille(w, r)
+	e, f, p, modifie, ok := s.propositionVisee(w, r, in.Modifie, in.Source)
 	if !ok {
 		return
 	}
-	n, _ := strconv.Atoi(r.PathValue("n"))
-	p, attend := f.EnAttente(n)
-	if !attend {
-		erreur(w, 404, "Cette proposition n'attend plus le MJ.")
-		return
-	}
-	f.Trancher(n, "refusee", strings.TrimSpace(in.Motif), 0)
+	f.Trancher(p.ID, "refusee", strings.TrimSpace(in.Motif), 0)
 	f.Deriver(niveauDe(e), orVide(s.lireRegles().Personnage))
 	detail := p.Nom + " (proposée par le " + p.Par + ")"
 	if m := strings.TrimSpace(in.Motif); m != "" {
 		detail += " : " + m
 	}
-	modifie, err := s.store.EcrireFeuilleNotee(e.ID, f.Stockage(), in.Modifie, "utilisation refusée", detail, auteurDe(r))
+	modifie, err := s.store.EcrireFeuilleNotee(e.ID, f.Stockage(), modifie, "utilisation refusée", detail, auteurDe(r))
 	if err != nil {
 		erreurStore(w, err)
 		return
