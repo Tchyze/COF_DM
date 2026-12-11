@@ -2,15 +2,15 @@
 
 Fichier de passation : où en est le projet, comment on y travaille, les décisions prises et ce qu'il reste à faire. À lire avant de reprendre le travail, et à tenir à jour à la fin de chaque lot. Ce fichier est public : rien sur l'installation du MJ (machine, chemins, fichiers, sauvegardes), qui va dans `LOCAL.md`, hors dépôt.
 
-Dernière mise à jour : 11 décembre 2026 (1.6.5 en préparation : lots « Cimetière PJ », PR 75, « Avancer le temps », PR 76, et « Filtrer les listes par campagne », PR 77).
+Dernière mise à jour : 11 décembre 2026 (1.6.5 en préparation : PR 75, 76 et 77 fusionnées après l'essai du MJ ; pas encore publiée).
 
 ## Où on en est
 
 - **Version stable : 1.6.4** (10 décembre 2026) : PR 74 (rappel de la prochaine séance) et PR 73 (image Docker : `golang.org/x/net` 0.62.0, `apt-get upgrade` dans le Dockerfile), publiées à la demande du MJ sans préversion d'essai, **sans version Mac**. Analyse Trivy passée, image envoyée sur Docker Hub (`1.6.4` et `latest`, run Release 48623298445) : **première image au modèle 12**, les serveurs restés en 1.6.1 (modèle 11) se mettent à jour avec elle pour se synchroniser avec un bureau en 1.6.3 ou 1.6.4. Avant elle : 1.6.3 (7 décembre 2026) : PR 68 (sondage de dates, lots S1 à S3) et PR 70 (correctifs de sécurité WebSocket, Go 1.26.11), fusionnées et publiées à la demande du MJ sans préversion d'essai (modèle 12 : bureau et serveurs à mettre à jour ensemble), **sans version Mac** (mise de côté à la demande du MJ, PR 71). Son image Docker n'a jamais été envoyée : l'analyse (Trivy) l'a bloquée (deux failles de `golang.org/x/net`, six paquets Debian), corrigé par la PR 73 et publié dans la 1.6.4. Pas de 1.6.2 : son tag, posé avant le retrait du Mac, est resté sans publication (les tags `v*` ne se déplacent pas). Avant elle : 1.6.1 (22 novembre 2026), PR 66 (version Mac installable), publiée à la demande du MJ sans préversion d'essai, jamais essayée sur un vrai Mac. Avant elle : 1.6.0 (22 novembre 2026), PR 63 à 65 (notifications : cloche, téléphone, message du MJ), fusionnées et publiées à la demande du MJ sans retour sur la préversion 1.5.2-test.63. Avant elle : 1.5.1 (17 novembre 2026), PR 62 (QR code de l'abonnement à l'agenda) ; 1.5.0 (16 novembre 2026), PR 57 à 61 (agenda des séances) ; 1.4.0 (15 novembre 2026), PR 48 à 55 (afficheur de table, F-12) ; 1.3.2 (2 novembre 2026), PR 47 (fenêtre « Mes univers » du bureau) ; 1.3.1 (2 novembre 2026), PR 41 à 43 ; 1.3.0 (1er novembre 2026), PR 32 à 40.
-- **Numéros d'échange** : `VersionModele` 12 (dans la 1.6.3 : sondages de dates, voir versions.go ; 11 de la 1.5.0 à la 1.6.1 : agenda des séances ; 9 dans la 1.4.0 ; 8 de la 1.2.5 à la 1.3.2), `versionDonnees` 6, `VersionProtocole` 1. Un bureau et un serveur ne se synchronisent qu'au même modèle : ils se mettent à jour ensemble.
+- **Numéros d'échange** : `VersionModele` 13 sur `main` (Cimetière PJ, pour la 1.6.5, pas encore publiée) ; 12 dans la 1.6.3 et la 1.6.4 (sondages de dates, voir versions.go ; 11 de la 1.5.0 à la 1.6.1 : agenda des séances ; 9 dans la 1.4.0 ; 8 de la 1.2.5 à la 1.3.2), `versionDonnees` 6, `VersionProtocole` 1. Un bureau et un serveur ne se synchronisent qu'au même modèle : ils se mettent à jour ensemble.
 - **1.6.5 en préparation** (consigne du MJ, 10 décembre 2026 : plusieurs petits lots, une branche et une PR chacun, fusionnés au fil de l'eau après son essai ; **aucune publication avant que le MJ dise que la 1.6.5 est complète**) :
-  - Lots fusionnés : **Filtrer les listes par campagne** (PR 77) et **Cimetière PJ** (PR 75, modèle 13), fusionnées le 11 décembre 2026.
-  - En cours : **Avancer le temps** (projet 25 sans les horloges, PR 76, branche `feat/avancer-temps`, à jour avec `main` par un merge le 11 décembre 2026), à essayer par le MJ.
+  - Lots fusionnés (11 décembre 2026, après l'essai du MJ) : **Filtrer les listes par campagne** (PR 77), **Cimetière PJ** (PR 75, modèle 13) et **Avancer le temps** (projet 25 sans les horloges, PR 76).
+  - En cours : aucun lot. **Pas de publication** tant que le MJ n'a pas dit que la 1.6.5 est complète.
   - Lots restants : à préciser par le MJ.
   - `VersionModele` visé : **13** (passé à 13 par le lot Cimetière PJ).
 - **Branches** : `main`, et `essai-complet`, qui ne sert plus que d'instance d'essai. Le dépôt supprime la branche d'une PR fusionnée.
@@ -246,11 +246,19 @@ Un PJ **mort** ou **parti** reste accessible à son joueur, en lecture seule. Re
 - **Retenue par univers** : le nom de la campagne est gardé avec son identifiant ; le choix n'est repris que si les deux se retrouvent dans l'univers ouvert (chaque univers numérote ses fiches).
 - Une session précédente, interrompue faute de jetons, n'avait rien laissé de ce lot (ni branche, ni modification) : il a été fait en entier le 11 décembre 2026.
 
-### Avancer le temps (10 décembre 2026, projet 25, lot de la 1.6.5, PR 76)
+### Avancer le temps (10 décembre 2026, projet 25, lot de la 1.6.5, PR 76, fusionnée le 11 décembre 2026)
 
 - **Périmètre** : sans les horloges de faction (projet 24, qui s'y branchera). Aucun champ nouveau : la date est `date_actuelle` de la campagne ; `VersionModele` inchangé par ce lot.
 - **Choix du MJ** : un combat de la campagne en cours demande **confirmation** (pas de refus) ; événements montrés : **ceux de la campagne et de l'histoire du monde** (sans campagne), dont la date ou la fin tombe dans l'intervalle franchi ; « ☀ Nouveau jour » proposé aux PJ **actifs et absents** qui ont une feuille, une fois, sans être imposé ; outil MCP **`avancer_temps`** (sans nouveau jour).
 - **Fait ainsi** : « +1 jour », « +1 semaine » (la semaine du calendrier du monde, 10 jours par défaut) et « +n jours » (1 à 999), sur la fiche de la campagne et sur l'écran du MJ (⏩ près de la date, dans une fenêtre). Route `POST /api/campagnes/{id}/temps`, journal « temps ». Pas d'annulation générale dans l'application : annulation propre (`…/temps/annuler`), qui ne remet l'ancienne date que si la campagne y est encore ; le nouveau jour ne s'annule pas. Sans date actuelle : message et lien vers la modification. Le dernier pas reste affiché le temps de la session, tant que la date n'a pas bougé.
+- **Après relecture et essai du MJ** :
+  - écritures simultanées refusées (`409`, la date de la campagne doit être restée telle qu'elle a été lue) ;
+  - sur une copie reliée et connectée, les combats qui tournent sur le serveur comptent ;
+  - **décision du MJ à l'essai** : un combat en cours **sans campagne** (lancé de « Tous les combats ») demande aussi confirmation ; ceux d'une autre campagne, non ;
+  - campagne archivée : `422` ;
+  - `POST /api/feuilles/nouveau-jour` ne touche jamais la feuille d'un PJ mort, parti ou archivé, même désigné (aussi par l'outil MCP `nouveau_jour`) ;
+  - dans la fenêtre ⏩ de l'écran du MJ, un lien ferme la fenêtre et ouvre la fiche dans le tiroir.
+- **Réserves laissées** (remarques du relecteur) : deux lignes au journal par pas (modification de la fiche et ligne « temps ») ; après un `409` de conflit, le panneau garde l'ancienne date jusqu'au rechargement, avec le message générique « Cette fiche a été modifiée ailleurs… » ; pas d'annulation par l'outil MCP (corriger la date par `modifier_fiche`) ; sur une copie reliée, un refus du serveur pendant la vérification des combats n'est pas signalé (seuls les combats du bureau comptent alors) ; Ctrl-clic sur un lien de la fenêtre ⏩ la ferme aussi ; « +1 semaine » garde l'ancienne longueur de semaine si le calendrier change pendant la session (la date reste juste, calculée par le serveur).
 
 ### Sondage de dates (6 décembre 2026, suite des projets 45 et 29, avant le code)
 
