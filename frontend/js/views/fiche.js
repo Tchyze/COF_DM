@@ -8,6 +8,7 @@ import { panneauFeuille } from "./feuille.js";
 import { organigramme } from "./organigramme.js";
 import { ouvrirMontrer } from "../montrer.js";
 import { texteConflits, horaires, texteJour } from "./agenda.js";
+import { panneauTemps } from "../temps.js";
 import { visibleSi, nomAdapte, dialogueFin, contextePartage, casePartage } from "../fin.js";
 import { proposerPartage, messageFin, passeAFin } from "../fin-choix.js";
 
@@ -117,6 +118,7 @@ function lecture(el, f) {
           <h3>${esc(nomAdapte(g || "Informations", statut))}</h3>
           <dl class="proprietes">${cs.map(c => `<div><dt>${esc(c.si ? nomAdapte(c.nom, statut) : c.nom)}</dt><dd>${f.dates?.[c.cle] ? esc(f.dates[c.cle]) : valeurCourte(f.type, c.cle, f.data[c.cle], refs)}</dd></div>`).join("")}</dl>
         </section>`).join("")}
+        ${f.type === "campagne" && !window.cofAcces?.lecture_seule && !f.archive ? `<section class="panneau" id="p-temps"></section>` : ""}
         ${finVide ? `<section class="panneau fin-vide"><div class="ligne"><span class="hint" style="flex:1">${statut === "parti" ? "Parti" : "Mort"} : les joueurs le retrouveront ${statut === "parti" ? "parmi les Partis" : "au Cimetière"} de leur page.</span><button class="petit" id="noter-fin">Noter ${statut === "parti" ? "son départ" : "sa mort"}…</button></div></section>` : ""}
         ${feuille ? `<section class="panneau" id="p-feuille"></section>` : ""}
         ${special ? `<section class="panneau" id="p-special"></section>` : ""}
@@ -150,6 +152,7 @@ function lecture(el, f) {
   const rafraichir = () => recharger(el, f.id);
   if (feuille) panneauFeuille($("#p-feuille", el), f, { peutEcrire: !window.cofAcces?.lecture_seule, apres: rafraichir });
   if (special) special($("#p-special", el), f, rafraichir);
+  if ($("#p-temps", el)) panneauTemps($("#p-temps", el), f, { apres: rafraichir });
   if ($("#p-secrets", el)) panneaux.secretsDe($("#p-secrets", el), f);
   const verser = $("#verser", el);
   if (verser) armer(verser, "Verser ?", async () => {

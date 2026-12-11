@@ -206,6 +206,15 @@ Toute valeur refusée est expliquée dans l'erreur `422` (champ inconnu avec la 
 | `DELETE /api/entites/{id}?definitif=1` | Efface la fiche, ses relations, ses images, et la retire des champs des autres fiches. |
 | `POST /api/entites/{id}/archive` `{"archive": false}` | Archive ou restaure. |
 
+## Temps en jeu
+
+Avancer la date en jeu d'une campagne (projet 25), au calendrier du monde (`GET /api/schema`, `calendrier`). Rien de nouveau n'est rangé : la date est le champ `date_actuelle` de la campagne.
+
+| Requête | Effet |
+|---|---|
+| `POST /api/campagnes/{id}/temps` `{"jours", "confirmer"?}` | Avance de `jours` jours (1 à 999) la date actuelle en jeu de la campagne (`date_actuelle`), selon le calendrier du monde (mois de longueurs différentes, changement d'année), et le note au journal (« temps », `+n jours : du … au …`). Réponse : `{"campagne", "jours", "avant", "apres", "avant_texte", "apres_texte", "evenements": [{"id", "nom", "date", "fin"?, "statut"?, "monde"?}], "pj": [{"id", "nom"}]}`. `evenements` : les fiches `evenement` de cette campagne et celles sans campagne (`monde`, histoire du monde), non archivées, dont la date (`date_jeu`) ou la fin (`date_fin`) tombe après l'ancienne date, jusqu'à la nouvelle comprise, de la plus ancienne à la plus récente. `pj` : les PJ en jeu de la campagne (ni morts ni partis) qui ont une feuille, à qui proposer un nouveau jour (`POST /api/feuilles/nouveau-jour`) ; rien n'est fait sur leurs feuilles ; vide sans la fonctionnalité « feuilles ». `404` : pas une campagne ; `422` : `jours` hors limites, campagne archivée, ou sans date actuelle valide ; `409` `{"detail", "combats": [noms]}` si un combat est en cours, de la campagne ou sans campagne (pas ceux d'une autre campagne ; sur une copie reliée et connectée, aussi ceux qui tournent sur le serveur), sauf avec `"confirmer": true` ; `409` aussi si la campagne a changé pendant le calcul (rien n'est écrit : recommencer). MJ seulement (route d'écriture : `403` à l'auditeur, aux joueurs et à l'administrateur). Les joueurs n'en voient que la nouvelle date de leur campagne, comme avant. |
+| `POST /api/campagnes/{id}/temps/annuler` `{"avant", "apres"}` | Remet la campagne à la date `avant`, seulement si sa date actuelle est encore `apres` (sinon `409` : elle a changé depuis, rien n'est fait) ; `avant` doit être une date valide, au plus `apres` (`422`) ; campagne archivée : `422`. La même règle de conflit vaut : une campagne modifiée pendant l'annulation n'est pas écrasée (`409`). Noté au journal (« temps », `annulé : du … au …`). Réponse : `{"campagne", "date", "date_texte"}`. Un nouveau jour donné aux feuilles ne s'annule pas avec. |
+
 ## Relations
 
 Liens libres entre deux fiches, lus dans les deux sens (`membre` : « A membre de B » / « B a pour membre A »). Les types sont dans `/api/schema` ; `autre` prend son libellé dans `note`. Un type peut borner les fiches qu'il relie (`de`, `vers` : types de A et de B, `422` sinon) ; un type `reservee` est posé par l'application et refusé ici (`recu` : l'envoi d'une aide de jeu à un PJ, voir « Aides de jeu »), y compris en changeant le type d'une relation.
@@ -451,7 +460,7 @@ Une feuille d'avant l'inventaire (champs `equipement`, `armure`, `bouclier`) est
 
 **Utilisations des capacités.** `utilisations` (champ saisi) : `{"<clé>": {"par", "n"}}`, ce qui a servi des capacités comptées « par jour », « par repos » (`repos:<clé>`) ou « à la main » depuis leur remise à zéro ; la clé d'une capacité est le nom de sa voie sans accents ni majuscules, `#`, son rang (`voie du gue#2`). Celles « par combat » se comptent dans le combat seulement. La réponse porte aussi `"comptees"` : les capacités atteintes qui ont des utilisations comptées (`{"cle", "nom", "voie", "rang", "fois", "par", "deja"}`). Un repos des règles remet à zéro celles « par » ce repos, et celles « par jour » s'il a `"nouveau_jour": true`.
 
-| `POST /api/feuilles/nouveau-jour` `{"pj": [ids]}` | Un nouveau jour : les capacités « par jour » de ces PJ (`pj` absent : tous) redeviennent utilisables. Réponse `{"feuilles"}` : le nombre de feuilles changées. Suit la fonctionnalité « feuilles ». |
+| `POST /api/feuilles/nouveau-jour` `{"pj": [ids]}` | Un nouveau jour : les capacités « par jour » de ces PJ (`pj` absent : tous) redeviennent utilisables. Un PJ mort, parti ou archivé est laissé tel quel, même désigné dans `pj`. Réponse `{"feuilles"}` : le nombre de feuilles changées. Suit la fonctionnalité « feuilles ». |
 
 **Montée de niveau.** Le MJ la lance : il la fait lui-même, ou l'**accorde** et le joueur la prend depuis sa page en faisant ses choix (PV, rangs). Le niveau reste sur la fiche du PJ ; la feuille garde l'historique. Les routes `/api/feuilles/…` sont refusées à l'auditeur et aux joueurs.
 
