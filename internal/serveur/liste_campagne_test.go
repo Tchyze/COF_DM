@@ -56,4 +56,19 @@ func TestListeParCampagne(t *testing.T) {
 			t.Errorf("%s : %q, attendu %q", u, got, voulu)
 		}
 	}
+
+	// une campagne archivée filtre comme les autres ; elle n'est listée qu'avec archives=1, marquée
+	if c, _ := b.local("POST", fmt.Sprintf("/api/entites/%v/archive", brumes), map[string]any{"archive": true}); c != 200 {
+		t.Fatal("archive de la campagne")
+	}
+	if got := noms(fmt.Sprintf("/api/entites?type=pnj&campagne=%v", brumes)); got != "Bérénice,Corentin" {
+		t.Errorf("campagne archivée : %q", got)
+	}
+	if got := noms("/api/entites?type=campagne"); got != "Les Marches" {
+		t.Errorf("campagnes sans archives : %q", got)
+	}
+	_, v := b.local("GET", "/api/entites?type=campagne&archives=1", nil)
+	if l := v["_liste"].(string); !strings.Contains(l, `"nom":"Les Brumes"`) || !strings.Contains(l, `"archive":true`) {
+		t.Errorf("campagnes avec archives : %s", l)
+	}
 }
