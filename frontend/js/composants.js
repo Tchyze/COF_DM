@@ -2,6 +2,7 @@
 import { $, $$, esc, api, toast, delai } from "./ui.js";
 import { schema, typeDe, vignette, badgeType } from "./schema.js";
 import { listerMonstres, libelleMonstre } from "./monstres.js";
+import { editeurUtilisation, texteUtilisation, reposDesRegles } from "./effets.js";
 
 /** Cherche des fiches parmi certains types (tous si cibles est vide). */
 export async function chercherFiches(q, cibles = [], limite = 12) {
@@ -243,8 +244,12 @@ export function editeurChiffres(conteneur, valeur, auChangement) {
         <label class="fp-mini" title="Bonus d'attaque propre à l'arme"><small>Att.</small><input data-a="mod" type="number" value="${esc(v.arme?.mod || 0)}" aria-label="Bonus d'attaque propre à l'arme" style="width:5em"></label>
         <label class="fp-mini" title="Bonus de DM propre à l'arme"><small>DM</small><input data-a="bonus_dm" type="number" min="-20" max="20" value="${esc(v.arme?.bonus_dm || 0)}" aria-label="Bonus de DM propre à l'arme" style="width:5em"></label>
         <input data-a="portee" value="${esc(v.arme?.portee || "")}" placeholder="Portée" aria-label="Portée" style="width:8em"></div>
+      <details class="ef-details"${v.utilisation ? " open" : ""}><summary>Utilisation${v.utilisation ? ` : ${esc(texteUtilisation(v.utilisation))}` : " <span class=\"hint\">potion, parchemin, objet à charges…</span>"}</summary><div data-util></div></details>
     </div>`;
   const sel = $("[data-e=emplacement]", conteneur), a = k => $(`[data-a=${k}]`, conteneur);
+  const util = editeurUtilisation($("[data-util]", conteneur), v.utilisation, auChangement);
+  // le résumé nomme les repos par leur libellé, une fois les règles lues
+  if (v.utilisation) reposDesRegles().then(() => { const r = $(".ef-details > summary", conteneur); if (r) r.textContent = `Utilisation : ${texteUtilisation(v.utilisation)}`; });
   listeEmplacements().then(l => {
     const connu = l.some(e => e.cle === v.emplacement);
     sel.insertAdjacentHTML("beforeend", l.map(e => `<option value="${esc(e.cle)}">${esc(e.nom)}</option>`).join("") + (v.emplacement && !connu ? `<option value="${esc(v.emplacement)}">${esc(v.emplacement)}</option>` : ""));
@@ -259,9 +264,10 @@ export function editeurChiffres(conteneur, valeur, auChangement) {
     valeur() {
       const c = { emplacement: sel.value || undefined,
         bonus: $$(".fp-inv-bonus", conteneur).map(b => ({ cible: $("[data-b=cible]", b).value, valeur: +$("[data-b=valeur]", b).value || 0 })).filter(b => b.valeur),
-        arme: a("arme").checked ? { type: a("type").value, dm: a("dm").value.trim(), mod: +a("mod").value || 0, bonus_dm: +a("bonus_dm").value || undefined, portee: a("portee").value.trim() } : undefined };
+        arme: a("arme").checked ? { type: a("type").value, dm: a("dm").value.trim(), mod: +a("mod").value || 0, bonus_dm: +a("bonus_dm").value || undefined, portee: a("portee").value.trim() } : undefined,
+        utilisation: util.valeur() || undefined };
       if (!c.bonus.length) delete c.bonus;
-      return c.emplacement || c.bonus || c.arme ? c : null;
+      return c.emplacement || c.bonus || c.arme || c.utilisation ? c : null;
     },
   };
 }
