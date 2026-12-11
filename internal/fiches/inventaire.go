@@ -30,6 +30,9 @@ type Objet struct {
 	Bonus       []BonusObjet `json:"bonus,omitempty"`
 	Arme        *Arme        `json:"arme,omitempty"`
 	Notes       string       `json:"notes,omitempty"`
+	// Utilisation : ce que fait l'objet quand on l'utilise (effet, consommation, charges), décrit
+	// par le MJ ; pour un objet du monde, une copie de sa fiche.
+	Utilisation *modele.UtilisationObjet `json:"utilisation,omitempty"`
 }
 
 // BonusObjet : ce qu'un objet porté ajoute à une valeur (mêmes cibles que les bonus des capacités).
@@ -108,6 +111,11 @@ func (f *Feuille) verifierInventaire(emplacements []regles.Emplacement) error {
 				return invalide("« %s » : DM et portée de 40 caractères au plus, bonus d'attaque et de DM de -20 à +20.", o.Nom)
 			}
 		}
+		u, err := modele.ValiderUtilisation(o.Utilisation)
+		if err != nil {
+			return invalide("« %s » : %v.", o.Nom, err)
+		}
+		o.Utilisation = u
 	}
 	if emplacements != nil {
 		// « Tête » ou « tête » désignent l'emplacement « tete » : deux casques ne s'y portent pas
@@ -230,12 +238,12 @@ func GarderChiffres(raw []byte, ancienne *Feuille) ([]byte, error) {
 		o := &objets[i]
 		if a, ok := avant[o.ID]; ok && o.ID > 0 && !pris[o.ID] {
 			pris[o.ID] = true
-			o.Fiche, o.Bonus, o.Arme, o.Emplacement = a.Fiche, a.Bonus, a.Arme, a.Emplacement
+			o.Fiche, o.Bonus, o.Arme, o.Emplacement, o.Utilisation = a.Fiche, a.Bonus, a.Arme, a.Emplacement, a.Utilisation
 			if a.Fiche != 0 {
 				o.Nom = a.Nom // le nom d'un objet du monde est celui de sa fiche
 			}
 		} else {
-			o.ID, o.Fiche, o.Bonus, o.Arme = 0, 0, nil, nil
+			o.ID, o.Fiche, o.Bonus, o.Arme, o.Utilisation = 0, 0, nil, nil, nil
 		}
 	}
 	var err error
@@ -285,7 +293,7 @@ func (o *Objet) PrendreFiche(nom string, c modele.ChiffresObjet) {
 	if o.Porte && c.Emplacement != o.Emplacement {
 		o.Porte = false
 	}
-	o.Nom, o.Emplacement, o.Bonus, o.Arme = nom, c.Emplacement, nil, nil
+	o.Nom, o.Emplacement, o.Bonus, o.Arme, o.Utilisation = nom, c.Emplacement, nil, nil, c.Utilisation
 	for _, b := range c.Bonus {
 		o.Bonus = append(o.Bonus, BonusObjet{Cible: b.Cible, Valeur: b.Valeur})
 	}

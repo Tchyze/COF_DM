@@ -36,6 +36,11 @@ type Attaque struct {
 	BonusDm  int    `json:"bonus_dm,omitempty"`
 	DmTotal  string `json:"dm_total,omitempty"`
 	DmDetail string `json:"dm_detail,omitempty"`
+	// personnages : ce que les effets actifs (temporaires) ajoutent à l'attaque (déjà dans Bonus) et
+	// aux DM (déjà dans DmTotal), et leur détail (« DM +1 Arme bénie ») ; calculés, jamais rangés
+	BonusTemp int      `json:"bonus_temp,omitempty"`
+	DmTemp    int      `json:"dm_temp,omitempty"`
+	Temp      []string `json:"temp,omitempty"`
 }
 
 type Carac struct {

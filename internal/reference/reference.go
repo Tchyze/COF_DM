@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/Tchyze/cof_dm/internal/modele"
 )
 
 var sansAccents = strings.NewReplacer(
@@ -89,6 +91,9 @@ type Capacite struct {
 	Bonus        []Bonus       `json:"bonus,omitempty"`
 	Action       *Action       `json:"action,omitempty"`
 	Utilisations *Utilisations `json:"utilisations,omitempty"`
+	// Effet : ce que fait la capacité quand le PJ l'utilise (immédiat, temporaire, récurrent), hors
+	// du combat comme en combat ; ses utilisations comptent.
+	Effet *modele.Effet `json:"effet,omitempty"`
 }
 
 // ID : identifiant de l'élément dans l'univers (son document), donné à la lecture, jamais rangé.
@@ -331,6 +336,11 @@ func (c *Capacite) Normaliser() error {
 			return fmt.Errorf("action : formule ou état trop long")
 		}
 	}
+	e, err := modele.ValiderEffet(c.Effet)
+	if err != nil {
+		return fmt.Errorf("effet : %v", err)
+	}
+	c.Effet = e
 	if u := c.Utilisations; u != nil {
 		par := u.Par
 		if r, ok := strings.CutPrefix(par, "repos:"); ok && strings.TrimSpace(r) != "" {
