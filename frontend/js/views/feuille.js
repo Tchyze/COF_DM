@@ -355,7 +355,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
         <div class="bst-grille">
           ${nombre(nomB("PV max", "pv"), "pv", 'min="1"')}${choix("Dé de vie", "dv", rg.des_de_vie, f.dv)}${nombre(nomB("RD", "rd"), "rd", 'min="0"')}${nombre("Critique sur", "crit", 'min="2" max="20"')}
           ${nombre("PC max", "pc_max", 'min="0"')}${nombre("PR max", "pr_max", 'min="0"')}${nombre(nomB("PM max", "pm"), "pm_max", 'min="0"')}
-          <label class="champ"><span>Carac. de magie</span><select data-p="carac_magie"><option value="">— sans magie —</option>${(rg.caracs_magie?.length ? rg.caracs_magie : CARACS).map(x => `<option${x === f.carac_magie ? " selected" : ""}>${esc(x)}</option>`).join("")}</select></label>
+          <label class="champ"><span>Carac. de magie</span><select data-p="carac_magie"><option value="">— sans magie —</option>${(rg.caracs_magie?.length ? rg.caracs_magie : CARACS).map(x => `<option${x === f.carac_magie ? " selected" : ""}>${esc(x)}</option>`).join("")}${f.carac_magie && !(rg.caracs_magie?.length ? rg.caracs_magie : CARACS).includes(f.carac_magie) ? `<option value="${esc(f.carac_magie)}" selected>${esc(f.carac_magie)} (hors des règles)</option>` : ""}</select></label>
         </div>
         <h3>Défense et initiative</h3>
         <div class="bst-grille">

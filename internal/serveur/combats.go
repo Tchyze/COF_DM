@@ -358,8 +358,6 @@ func ficheDeMonstre(id int64, m *fiches.Monstre) combat.FicheCombat {
 		Attaques: m.Attaques, Capacites: m.Capacites, Carac: m.Carac, Superieures: m.Superieures, Sbire: m.Sbire}
 }
 
-// ficheCombat : ce qu'il faut pour combattre, d'après un monstre du bestiaire (« monstre »), la
-// feuille d'un PJ (« pj ») ou le profil de combat d'un PNJ (« pnj », qui garde son nom).
 // attaquesCombat : les attaques d'un PJ en combat, avec leurs DM entiers (la caractéristique que
 // les règles y ajoutent et le bonus de DM de l'arme) ; sans caractéristique de magie, aucune
 // attaque magique.
@@ -378,6 +376,8 @@ func attaquesCombat(fe *fiches.Feuille) []fiches.Attaque {
 	return out
 }
 
+// ficheCombat : ce qu'il faut pour combattre, d'après un monstre du bestiaire (« monstre »), la
+// feuille d'un PJ (« pj ») ou le profil de combat d'un PNJ (« pnj », qui garde son nom).
 func (s *Serveur) ficheCombat(kind string, id int64) (*combat.FicheCombat, error) {
 	switch kind {
 	case "monstre":

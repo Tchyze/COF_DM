@@ -25,7 +25,7 @@ func TestDegatsAttaques(t *testing.T) {
 	}
 	attendu := map[string][2]string{
 		"Masse":        {"1d6+4", "1d6 + FOR (+2) + 2"},
-		"Fronde":       {"1d4-2", "1d4 + DEX (-1) − 1"},
+		"Fronde":       {"1d4-2", "1d4 + DEX (−1) − 1"},
 		"Rayon":        {"2d4", ""},
 		"Morsure":      {"", ""},
 		"Épée bâtarde": {"1d8+3", "1d8 + FOR (+2) + 1"},
@@ -89,5 +89,19 @@ func TestSansMagie(t *testing.T) {
 	raw = []byte(`{"pv":8,"carac_magie":"CHA"}`)
 	if _, err := NormaliserFeuille(raw, 3, rg); err == nil {
 		t.Fatal("CHA accepté hors de la liste des règles")
+	}
+}
+
+// Un joueur qui écrit sa feuille ne change pas le bonus de DM de l'arme d'un objet existant.
+func TestGarderBonusDm(t *testing.T) {
+	ancienne, _ := NormaliserFeuille([]byte(`{"pv":5,"inventaire":[{"id":1,"nom":"Hachette","arme":{"type":"C","dm":"1d6","bonus_dm":1}}]}`), 1, nil)
+	raw := []byte(`{"pv":5,"inventaire":[{"id":1,"nom":"Hachette","arme":{"type":"C","dm":"1d6","bonus_dm":20}}]}`)
+	garde, err := GarderChiffres(raw, ancienne)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := NormaliserFeuille(garde, 1, nil)
+	if err != nil || f.Inventaire[0].Arme == nil || f.Inventaire[0].Arme.BonusDm != 1 {
+		t.Fatalf("bonus de DM changé par le joueur : %v %+v", err, f.Inventaire[0].Arme)
 	}
 }

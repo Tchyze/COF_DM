@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/Tchyze/cof_dm/internal/comptes"
 )
 
 // Règles de feuille incomplètes : la feuille (du MJ comme de la page des joueurs) et GET /api/regles
@@ -75,5 +77,61 @@ func TestFeuilleReglesEtDegats(t *testing.T) {
 	atks, _ := odile["attaques"].([]any)
 	if len(atks) != 1 || atks[0].(map[string]any)["dm"] != "1d8+4" {
 		t.Fatalf("attaques en combat : %v", atks)
+	}
+	// une vraie attaque : l'index 0 est la hache, qui lance ses DM entiers
+	_, m := b.local("POST", "/api/bestiaire", map[string]any{"nom": "Pantin", "nc": 1, "pv": 30, "defense": 5, "init": 1})
+	c, v = b.local("POST", fmt.Sprintf("/api/combats/%v/actions", id), map[string]any{"type": "ajouter", "kind": "monstre", "ref_id": m["id"], "qte": 1})
+	cible := cbts(v)["Pantin"]
+	if c != 200 || cible == nil {
+		t.Fatalf("pantin : %d %v", c, v)
+	}
+	c, v = b.local("POST", fmt.Sprintf("/api/combats/%v/actions", id), map[string]any{"type": "attaque", "att": odile["id"], "cible": cible["id"], "attaque": 0, "mode": "manuel", "nat": 15})
+	res, _ := v["etat"].(map[string]any)["resultat"].(map[string]any)
+	if c != 200 || res["dm_expr"] != "1d8+4" {
+		t.Fatalf("attaque : %d %v", c, res)
+	}
+
+	// un objet du monde : son arme et son bonus de DM passent dans l'inventaire, puis dans les DM
+	objet := b.fiche("objet", "Lance de chêne", map[string]any{"equipement": map[string]any{"emplacement": "deux_mains",
+		"arme": map[string]any{"type": "C", "dm": "1d10", "mod": 1, "bonus_dm": 2}}})
+	if c, v := b.local("PUT", url, map[string]any{"pv": 12, "valeurs": map[string]any{"FOR": 16},
+		"inventaire": []any{map[string]any{"fiche": objet, "nom": "Lance de chêne", "porte": true, "emplacement": "deux_mains"}}}); c != 200 {
+		t.Fatalf("lance : %d %v", c, v)
+	} else if l := v["attaques"].([]any); len(l) != 1 || l[0].(map[string]any)["dm_total"] != "1d10+5" {
+		t.Fatalf("lance : %v", l)
+	}
+	for _, mauvais := range []any{21, -21, 1.5} {
+		c, _ := b.local("POST", "/api/entites", map[string]any{"type": "objet", "nom": fmt.Sprint("Faux ", mauvais), "data": map[string]any{"equipement": map[string]any{
+			"arme": map[string]any{"type": "C", "dm": "1d4", "bonus_dm": mauvais}}}})
+		if c != 422 {
+			t.Fatalf("bonus de DM %v : %d", mauvais, c)
+		}
+	}
+}
+
+// Sur un serveur, un compte joueur lit aussi ce que les règles de la feuille ne définissent pas.
+func TestFeuilleReglesCompteJoueur(t *testing.T) {
+	b, reg := bancServeur(t)
+	mj := b.connecter("meneur")
+	c, v, _ := b.proxy("POST", "/api/entites", map[string]any{"type": "pj", "nom": "Léandre"}, mj)
+	if c != 201 {
+		t.Fatalf("PJ : %d %v", c, v)
+	}
+	pj := v["id"].(float64)
+	url := fmt.Sprintf("/api/entites/%v/feuille", pj)
+	b.proxy("POST", fmt.Sprintf("/api/entites/%v/partage", pj), map[string]any{"partage": true}, mj)
+	if c, v, _ := b.proxy("PUT", url, map[string]any{"pv": 8}, mj); c != 200 {
+		t.Fatalf("feuille : %d %v", c, v)
+	}
+	reg.Creer("joueuse", "mot-de-passe-esueuoj", false)
+	reg.Modifier("joueuse", func(c *comptes.Compte) error {
+		c.Admis = append(c.Admis, b.s.store.ID())
+		c.Roles[b.s.store.ID()] = comptes.Joueur
+		c.Persos[b.s.store.ID()] = int64(pj)
+		return nil
+	})
+	c, v, _ = b.proxy("GET", url, nil, b.connecter("joueuse"))
+	if l, _ := v["regles_manquent"].([]any); c != 200 || len(l) != 3 {
+		t.Fatalf("feuille de la joueuse : %d %v", c, v)
 	}
 }

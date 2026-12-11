@@ -849,6 +849,9 @@ func chiffres(v any) string {
 		if a.Mod != 0 {
 			ligne += fmt.Sprintf(", %+d", a.Mod)
 		}
+		if a.BonusDm != 0 {
+			ligne += fmt.Sprintf(", DM %+d", a.BonusDm)
+		}
 		if a.Portee != "" {
 			ligne += ", portée " + a.Portee
 		}

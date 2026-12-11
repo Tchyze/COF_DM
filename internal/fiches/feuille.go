@@ -436,7 +436,11 @@ func (f *Feuille) Deriver(niveau int, rg *regles.Feuille) {
 		if a.Type == "M" && f.SansMagie() {
 			a.Bonus = 0 // sans magie, pas d'attaque magique : la feuille l'affiche « – », le combat ne la propose pas
 		}
-		a.DmTotal, a.DmDetail = degats(a, rg.Degats[a.Type], t.carac)
+		carac := rg.Degats[a.Type]
+		if a.Type == "M" && f.SansMagie() {
+			carac = ""
+		}
+		a.DmTotal, a.DmDetail = degats(a, carac, t.carac)
 	}
 	f.Effets, f.bonus = nil, map[string]int{}
 	if len(detail) > 0 {
@@ -478,7 +482,7 @@ func degats(a *Attaque, carac string, mods Carac) (string, string) {
 	if carac != "" {
 		m := mods.Get(carac)
 		n += m
-		detail += fmt.Sprintf(" + %s (%+d)", carac, m)
+		detail += fmt.Sprintf(" + %s (%s)", carac, strings.Replace(fmt.Sprintf("%+d", m), "-", "−", 1))
 	}
 	if b := a.BonusDm; b > 0 {
 		detail += fmt.Sprintf(" + %d", b)
