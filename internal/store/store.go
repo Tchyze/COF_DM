@@ -953,7 +953,9 @@ type Filtre struct {
 	Tag      string
 	Archives bool
 	Campagne int64 // fiches rattachées à cette campagne (champ campagne / campagnes)
-	Limite   int
+	// SansCampagne : fiches dont les champs campagne et campagnes sont vides (sans effet avec Campagne)
+	SansCampagne bool
+	Limite       int
 }
 
 func (s *Store) resume(e Entite) Resume {
@@ -1004,6 +1006,9 @@ func (s *Store) Lister(f Filtre) ([]Resume, error) {
 			}
 		}
 		if f.Campagne > 0 && !rattache(e, f.Campagne) {
+			return false
+		}
+		if f.Campagne <= 0 && f.SansCampagne && !sansCampagne(e) {
 			return false
 		}
 		return true
@@ -1095,6 +1100,11 @@ func rattache(e Entite, campagne int64) bool {
 		}
 	}
 	return false
+}
+
+// sansCampagne : la fiche n'est rattachée à aucune campagne (champs campagne et campagnes vides).
+func sansCampagne(e Entite) bool {
+	return len(ids(e.Data["campagne"])) == 0 && len(ids(e.Data["campagnes"])) == 0
 }
 
 func limiter(r []Resume, n int) []Resume {
