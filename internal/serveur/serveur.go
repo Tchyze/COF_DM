@@ -280,6 +280,7 @@ func (s *Serveur) routes() {
 	s.routesButin()
 	s.routesCombats()
 	s.routesFeuille()
+	s.routesEffets()
 	s.routesTable()
 	s.routesPreparation()
 	s.routesApres()

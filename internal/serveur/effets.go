@@ -1,0 +1,180 @@
+package serveur
+
+import (
+	"encoding/json"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/Tchyze/cof_dm/internal/fiches"
+	"github.com/Tchyze/cof_dm/internal/modele"
+	"github.com/Tchyze/cof_dm/internal/regles"
+	"github.com/Tchyze/cof_dm/internal/store"
+)
+
+// Effets actifs sur la feuille d'un PJ (1.7.0, sous-lot A) : le MJ en pose un à la main ou en
+// arrête un ; le repos et le Nouveau jour retirent ceux qui prennent fin. Les utilisations d'un
+// objet ou d'une capacité (sous-lot B) et les propositions des joueurs (sous-lot C) passeront par
+// le même Poser. Rien ici n'est ouvert aux joueurs : ces routes ne sont dans aucune liste blanche.
+
+func (s *Serveur) routesEffets() {
+	s.mux.HandleFunc("POST /api/feuilles/{id}/effets", s.poserEffet)
+	s.mux.HandleFunc("POST /api/feuilles/{id}/effets/{n}/arreter", s.arreterEffet)
+}
+
+// poserEffet : le MJ pose à la main un effet temporaire sur le PJ (un sort d'un PNJ, une potion
+// déjà bue…). {"origine":"…","effet":{"bonus":[…],"duree":{…}},"arme":{"objet":3,"nom":"…"},
+// "rang":2,"modifie":…}. Un effet immédiat n'a pas sa place ici : il passe par une utilisation.
+func (s *Serveur) poserEffet(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Origine string            `json:"origine"`
+		Effet   map[string]any    `json:"effet"`
+		Arme    *fiches.ArmeVisee `json:"arme"`
+		Rang    int               `json:"rang"`
+		Modifie float64           `json:"modifie"`
+	}
+	if err := lireJSON(r, &in); err != nil {
+		erreurStore(w, err)
+		return
+	}
+	e, f, ok := s.pjAvecFeuille(w, r)
+	if !ok || refusHorsJeu(w, e) {
+		return
+	}
+	eff, err := modele.NormaliserEffet(in.Effet)
+	if err != nil {
+		erreur(w, 422, "Effet : "+err.Error()+".")
+		return
+	}
+	if eff == nil || (len(eff.Bonus) == 0 && eff.Recurrent == nil) {
+		erreur(w, 422, "Cet effet ne change rien sur la durée : un bonus, un malus ou un effet récurrent est attendu.")
+		return
+	}
+	actif := fiches.EffetActif{Origine: in.Origine, Recurrent: eff.Recurrent, Duree: *eff.Duree, Par: auteurDe(r), Le: float64(time.Now().UnixMilli()) / 1000}
+	if fiches.VeutArme(eff.Bonus) {
+		a := f.TrouverArme(in.Arme)
+		if a == nil {
+			erreur(w, 422, "Choisissez l'arme de la feuille que vise cet effet.")
+			return
+		}
+		actif.Arme = &fiches.ArmeVisee{Objet: a.Objet, Nom: a.Nom}
+	}
+	actif.Bonus = f.FigerBonus(eff.Bonus, niveauDe(e), in.Rang)
+	if actif, err = f.Poser(actif); err != nil {
+		erreurFiche(w, err)
+		return
+	}
+	s.ecrireEffets(w, r, e, f, in.Modifie, "effet posé", actif.Origine+" : "+s.texteEffet(actif))
+}
+
+// arreterEffet : le MJ arrête un effet actif avant son terme.
+func (s *Serveur) arreterEffet(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Modifie float64 `json:"modifie"`
+	}
+	if err := lireJSON(r, &in); err != nil {
+		erreurStore(w, err)
+		return
+	}
+	n, err := strconv.Atoi(r.PathValue("n"))
+	if err != nil {
+		erreurStore(w, store.ErrIntrouvable)
+		return
+	}
+	e, f, ok := s.pjAvecFeuille(w, r)
+	if !ok {
+		return
+	}
+	actif, ok := f.Arreter(n)
+	if !ok {
+		erreur(w, 404, "Cet effet n'est plus actif.")
+		return
+	}
+	s.ecrireEffets(w, r, e, f, in.Modifie, "effet arrêté", actif.Origine+" : "+actif.TexteBonus())
+}
+
+// ecrireEffets : la feuille dont les effets actifs viennent de changer, recalculée (PV et PM
+// plafonnés au nouveau maximum, jamais remontés), enregistrée avec sa ligne au journal.
+func (s *Serveur) ecrireEffets(w http.ResponseWriter, r *http.Request, e store.Entite, f *fiches.Feuille, attendu float64, action, detail string) {
+	f.Deriver(niveauDe(e), orVide(s.lireRegles().Personnage))
+	modifie, err := s.store.EcrireFeuilleNotee(e.ID, f.Stockage(), attendu, action, detail, auteurDe(r))
+	if err != nil {
+		erreurStore(w, err)
+		return
+	}
+	s.joueurs.fiche(e.ID)
+	s.repondreFeuille(w, e, *f, modifie, true)
+}
+
+// texteEffet : un effet actif en clair, pour le journal (« FOR +2, jusqu'au prochain repos »).
+func (s *Serveur) texteEffet(a fiches.EffetActif) string {
+	return a.TexteBonus() + ", " + a.TexteDuree(s.nomRepos)
+}
+
+// nomRepos : le libellé d'un repos des règles (sa clé s'il n'y est plus).
+func (s *Serveur) nomRepos(cle string) string {
+	if r := reposDe(s.lireRegles().Personnage, cle); r != nil {
+		return r.Libelle
+	}
+	return cle
+}
+
+func reposDe(rg *regles.Feuille, cle string) *regles.Repos {
+	if rg == nil {
+		return nil
+	}
+	for i, x := range rg.Repos {
+		if x.Cle == cle {
+			return &rg.Repos[i]
+		}
+	}
+	return nil
+}
+
+// expirerA : retire de la feuille les effets actifs qui prennent fin à cet événement (« jour », ou
+// « repos:<clé> », un repos des règles, qui peut valoir un nouveau jour) et dit lesquels, pour le
+// journal (vide : aucun).
+func (s *Serveur) expirerA(f *fiches.Feuille, evenement string) string {
+	nouveauJour := false
+	if cle, ok := strings.CutPrefix(evenement, "repos:"); ok {
+		r := reposDe(s.lireRegles().Personnage, cle)
+		if r == nil {
+			return ""
+		}
+		nouveauJour = r.NouveauJour
+	} else if evenement != "jour" {
+		return ""
+	}
+	finis := f.Expirer(evenement, nouveauJour)
+	if len(finis) == 0 {
+		return ""
+	}
+	noms := make([]string, len(finis))
+	for i, x := range finis {
+		noms[i] = x.Origine + " (" + x.TexteBonus() + ")"
+	}
+	return "effets terminés : " + strings.Join(noms, ", ")
+}
+
+// effetsGardes : le corps d'une feuille reçue, avec les effets actifs de la feuille enregistrée à
+// la place des siens : ils ne s'écrivent que par les routes des effets, jamais par la feuille.
+func effetsGardes(corps []byte, ancienne *fiches.Feuille) ([]byte, error) {
+	var champs map[string]json.RawMessage
+	if err := json.Unmarshal(corps, &champs); err != nil || champs == nil {
+		return corps, nil // illisible : la normalisation le dira
+	}
+	for k := range champs {
+		if strings.EqualFold(k, "effets_actifs") {
+			delete(champs, k)
+		}
+	}
+	if ancienne != nil && len(ancienne.EffetsActifs) > 0 {
+		b, err := json.Marshal(ancienne.EffetsActifs)
+		if err != nil {
+			return nil, err
+		}
+		champs["effets_actifs"] = b
+	}
+	return json.Marshal(champs)
+}

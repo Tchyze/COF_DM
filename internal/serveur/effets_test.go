@@ -1,0 +1,214 @@
+package serveur
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/Tchyze/cof_dm/internal/comptes"
+)
+
+// Règles d'essai des effets, inventées : deux repos, dont un qui vaut un nouveau jour.
+const reglesEffets = `{"format":"cof-dm-regles","personnage":{"defense_base":10,
+	"repos":[{"cle":"halte","libelle":"Halte"},{"cle":"nuit","libelle":"Nuit","nouveau_jour":true}]}}`
+
+// feuilleEffets : un PJ avec sa feuille (PV 15, dont 8 restants ; une épée et un arc).
+func feuilleEffets(t *testing.T, b *banc) (float64, string) {
+	t.Helper()
+	b.local("POST", "/api/regles/import", reglesEffets)
+	pj := b.fiche("pj", "Aldric", map[string]any{"statut": "actif", "niveau": 2})
+	u := fmt.Sprintf("/api/entites/%v/feuille", pj)
+	if c, v := b.local("PUT", u, map[string]any{"pv": 15, "pv_actuel": 8, "pm_max": 4, "pm": 4,
+		"valeurs":  map[string]any{"FOR": 12, "DEX": 10, "CON": 10, "INT": 10, "SAG": 10, "CHA": 10},
+		"attaques": []any{map[string]any{"nom": "Épée", "type": "C", "dm": "1d8"}, map[string]any{"nom": "Arc", "type": "D", "dm": "1d6"}}}); c != 200 {
+		t.Fatalf("feuille : %d %v", c, v)
+	}
+	return pj, u
+}
+
+func effetsDe(v map[string]any) []map[string]any {
+	var out []map[string]any
+	l, _ := v["effets_actifs"].([]any)
+	for _, x := range l {
+		out = append(out, x.(map[string]any))
+	}
+	return out
+}
+
+func attaque(v map[string]any, nom string) map[string]any {
+	for _, x := range v["attaques"].([]any) {
+		if a := x.(map[string]any); a["nom"] == nom {
+			return a
+		}
+	}
+	return nil
+}
+
+// Le MJ pose un effet à la main et l'arrête ; le repos et le Nouveau jour retirent ceux qui y
+// prennent fin, PV et PM plafonnés au nouveau maximum ; tout passe au journal.
+func TestEffetsActifs(t *testing.T) {
+	b := nouveau(t)
+	pj, u := feuilleEffets(t, b)
+	poser := func(corps map[string]any) (int, map[string]any) {
+		return b.local("POST", fmt.Sprintf("/api/feuilles/%v/effets", pj), corps)
+	}
+	c, v := poser(map[string]any{"origine": "Potion de renfort", "effet": map[string]any{"bonus": []any{map[string]any{"cible": "FOR", "valeur": 4}}, "duree": map[string]any{"genre": "repos", "repos": "halte"}}})
+	if c != 200 || len(effetsDe(v)) != 1 || v["carac"].(map[string]any)["FOR"] != float64(3) || v["valeurs"].(map[string]any)["FOR"] != float64(12) {
+		t.Fatalf("effet posé : %d %v", c, v)
+	}
+	if d := v["effets"].(map[string]any)["detail"].([]any)[0].(map[string]any); d["actif"] != float64(1) || d["effet"] != "Potion de renfort" {
+		t.Fatalf("détail de l'effet : %v", d)
+	}
+	// une arme à choisir
+	arme := map[string]any{"origine": "Arme bénie", "effet": map[string]any{"bonus": []any{map[string]any{"cible": "arme_dm", "valeur": 1}}, "duree": map[string]any{"genre": "combat"}}}
+	if c, _ := poser(arme); c != 422 {
+		t.Fatalf("arme non choisie : %d", c)
+	}
+	arme["arme"] = map[string]any{"nom": "Lance"}
+	if c, _ := poser(arme); c != 422 {
+		t.Fatalf("arme absente de la feuille : %d", c)
+	}
+	arme["arme"] = map[string]any{"nom": "Épée"}
+	if c, v = poser(arme); c != 200 || attaque(v, "Épée")["dm_total"] != "1d8+1" || attaque(v, "Arc")["dm_total"] != "1d6" {
+		t.Fatalf("arme bénie : %d %v", c, v["attaques"])
+	}
+	// effet immédiat seul, ou rien : refusé ici
+	if c, _ := poser(map[string]any{"origine": "Soin", "effet": map[string]any{"immediat": []any{map[string]any{"cible": "pv", "formule": "3"}}}}); c != 422 {
+		t.Fatalf("effet seulement immédiat : %d", c)
+	}
+	// PV max +5 jusqu'au Nouveau jour, PV à 18 : le Nouveau jour les plafonne à 15
+	poser(map[string]any{"origine": "Vigueur", "effet": map[string]any{"bonus": []any{map[string]any{"cible": "pv", "valeur": 5}}, "duree": map[string]any{"genre": "jour"}}})
+	_, v = b.local("GET", u, nil)
+	v["pv_actuel"] = 18
+	v["effets_actifs"] = []any{} // la feuille reçue ne touche pas aux effets actifs
+	if c, v = b.local("PUT", u, v); c != 200 || v["pv_actuel"] != float64(18) || len(effetsDe(v)) != 3 {
+		t.Fatalf("feuille reçue sans effets : %d %v", c, v)
+	}
+	if c, v := b.local("POST", "/api/feuilles/nouveau-jour", map[string]any{"pj": []any{pj}}); c != 200 || v["feuilles"] != float64(1) {
+		t.Fatalf("nouveau jour : %d %v", c, v)
+	}
+	_, v = b.local("GET", u, nil)
+	if len(effetsDe(v)) != 2 || v["pv_actuel"] != float64(15) {
+		t.Fatalf("après le nouveau jour : %v %v", v["pv_actuel"], v["effets_actifs"])
+	}
+	// un repos : celui de l'effet le retire, un autre non
+	v["evenement"] = "repos:nuit"
+	if c, v = b.local("PUT", u, v); c != 200 || len(effetsDe(v)) != 2 {
+		t.Fatalf("autre repos : %d %v", c, v["effets_actifs"])
+	}
+	v["evenement"] = "repos:halte"
+	if c, v = b.local("PUT", u, v); c != 200 || len(effetsDe(v)) != 1 || v["carac"].(map[string]any)["FOR"] != float64(1) {
+		t.Fatalf("halte : %d %v", c, v["effets_actifs"])
+	}
+	// le MJ arrête le dernier
+	n := effetsDe(v)[0]["id"]
+	if c, v = b.local("POST", fmt.Sprintf("/api/feuilles/%v/effets/%v/arreter", pj, n), map[string]any{}); c != 200 || len(effetsDe(v)) != 0 || attaque(v, "Épée")["dm_total"] != "1d8" {
+		t.Fatalf("arrêté : %d %v", c, v)
+	}
+	if c, _ := b.local("POST", fmt.Sprintf("/api/feuilles/%v/effets/%v/arreter", pj, n), map[string]any{}); c != 404 {
+		t.Fatalf("arrêté deux fois : %d", c)
+	}
+	_, j := b.local("GET", "/api/journal", nil)
+	for _, attendu := range []string{"effet posé", "Potion de renfort : FOR +4, jusqu'au repos « Halte »", "effets terminés", "Vigueur (PV max +5)", "effet arrêté"} {
+		if !strings.Contains(j["_liste"].(string), attendu) {
+			t.Fatalf("journal sans %q : %s", attendu, j["_liste"])
+		}
+	}
+}
+
+// Un joueur ne pose ni n'arrête aucun effet, et sa feuille ne les change pas ; il voit ceux de son
+// PJ, mais rien de réservé au MJ sur l'objet qui les donne.
+func TestEffetsActifsJoueurs(t *testing.T) {
+	b, _ := bancReseau(t)
+	pj, u := feuilleEffets(t, b)
+	b.fiche("objet", "Fiole d'ambre", map[string]any{"detenteur": pj, "secrets": "MARQUEUR-SECRET-FIOLE",
+		"equipement": map[string]any{"utilisation": map[string]any{"conso": "charges", "charges": map[string]any{"restantes": 2, "max": 3},
+			"effet": map[string]any{"immediat": []any{map[string]any{"cible": "pv", "formule": "1d4"}}}}}})
+	b.local("POST", fmt.Sprintf("/api/feuilles/%v/effets", pj), map[string]any{"origine": "Bouclier de foi", "effet": map[string]any{"bonus": []any{map[string]any{"cible": "def", "valeur": 2}}, "duree": map[string]any{"genre": "main"}}})
+	b.local("POST", "/api/acces/joueurs", map[string]any{"active": true})
+	b.local("PUT", "/api/joueurs/edition", map[string]any{"active": true})
+	if c, _ := b.joueurLibre("POST", fmt.Sprintf("/api/feuilles/%v/effets", pj), map[string]any{"origine": "Triche", "effet": map[string]any{"bonus": []any{map[string]any{"cible": "FOR", "valeur": 9}}, "duree": map[string]any{"genre": "main"}}}, true); c == 200 {
+		t.Fatal("effet posé par la page des joueurs")
+	}
+	if c, _ := b.joueurLibre("POST", fmt.Sprintf("/api/feuilles/%v/effets/1/arreter", pj), map[string]any{}, true); c == 200 {
+		t.Fatal("effet arrêté par la page des joueurs")
+	}
+	c, corps := b.joueurLibre("GET", u, nil, true)
+	if c != 200 || !strings.Contains(corps, "Bouclier de foi") || !strings.Contains(corps, `"restantes":2`) || strings.Contains(corps, "MARQUEUR-SECRET") {
+		t.Fatalf("feuille du joueur : %d %s", c, corps)
+	}
+	for _, faux := range []any{[]any{}, []any{map[string]any{"id": 1, "origine": "Triche", "bonus": []any{map[string]any{"cible": "FOR", "valeur": 9}}, "duree": map[string]any{"genre": "main"}}}} {
+		c, corps = b.joueurLibre("PUT", u, map[string]any{"pv": 15, "EFFETS_ACTIFS": faux, "effets_actifs": faux}, true)
+		if c != 200 || strings.Contains(corps, "Triche") || !strings.Contains(corps, "Bouclier de foi") {
+			t.Fatalf("effets changés par la feuille du joueur : %d %s", c, corps)
+		}
+	}
+	// le joueur ne change pas l'utilisation d'un objet de sa feuille
+	_, v := b.local("GET", u, nil)
+	inv := v["inventaire"].([]any)
+	inv[0].(map[string]any)["utilisation"] = map[string]any{"conso": "illimite"}
+	if c, corps = b.joueurLibre("PUT", u, map[string]any{"pv": 15, "inventaire": inv}, true); c != 200 || !strings.Contains(corps, `"restantes":2`) || strings.Contains(corps, "illimite") {
+		t.Fatalf("utilisation changée par le joueur : %d %s", c, corps)
+	}
+	// ni une ligne qu'il ajoute
+	inv = append(inv, map[string]any{"nom": "Pierre", "utilisation": map[string]any{"conso": "illimite", "effet": map[string]any{"immediat": []any{map[string]any{"cible": "pv", "formule": "9"}}}}})
+	if c, corps = b.joueurLibre("PUT", u, map[string]any{"pv": 15, "inventaire": inv}, true); c != 200 || strings.Contains(corps, "illimite") {
+		t.Fatalf("utilisation ajoutée par le joueur : %d %s", c, corps)
+	}
+}
+
+// Compte joueur d'un serveur : mêmes refus.
+func TestEffetsActifsCompteJoueur(t *testing.T) {
+	b, reg := bancServeur(t)
+	mj := b.connecter("meneur")
+	c, v, _ := b.proxy("POST", "/api/entites", map[string]any{"type": "pj", "nom": "Aldric", "data": map[string]any{}}, mj)
+	if c != 201 {
+		t.Fatalf("PJ : %d %v", c, v)
+	}
+	pj := v["id"].(float64)
+	b.proxy("PUT", fmt.Sprintf("/api/entites/%v/feuille", pj), map[string]any{"pv": 10}, mj)
+	b.proxy("POST", fmt.Sprintf("/api/entites/%v/partage", pj), map[string]any{"partage": true}, mj)
+	effet := map[string]any{"origine": "Bouclier de foi", "effet": map[string]any{"bonus": []any{map[string]any{"cible": "def", "valeur": 2}}, "duree": map[string]any{"genre": "main"}}}
+	if c, v, _ := b.proxy("POST", fmt.Sprintf("/api/feuilles/%v/effets", pj), effet, mj); c != 200 {
+		t.Fatalf("effet posé par le MJ : %d %v", c, v)
+	}
+	if _, err := reg.Creer("joueuse", "mot-de-passe-esueuoj", false); err != nil {
+		t.Fatal(err)
+	}
+	reg.Modifier("joueuse", func(c *comptes.Compte) error {
+		c.Admis = append(c.Admis, b.s.store.ID())
+		c.Roles[b.s.store.ID()] = comptes.Joueur
+		c.Persos[b.s.store.ID()] = int64(pj)
+		return nil
+	})
+	joueuse := b.connecter("joueuse")
+	b.proxy("PUT", "/api/joueurs/edition", map[string]any{"active": true}, mj)
+	if c, _, _ := b.proxy("POST", fmt.Sprintf("/api/feuilles/%v/effets", pj), effet, joueuse); c != 403 {
+		t.Fatalf("effet posé par le compte joueur : %d", c)
+	}
+	if c, _, _ := b.proxy("POST", fmt.Sprintf("/api/feuilles/%v/effets/1/arreter", pj), map[string]any{}, joueuse); c != 403 {
+		t.Fatalf("effet arrêté par le compte joueur : %d", c)
+	}
+	c, v, _ = b.proxy("PUT", fmt.Sprintf("/api/entites/%v/feuille", pj), map[string]any{"pv": 10, "effets_actifs": []any{}}, joueuse)
+	if c != 200 || !strings.Contains(toJSON(v), "Bouclier de foi") {
+		t.Fatalf("effets retirés par le compte joueur : %d %v", c, v)
+	}
+}
+
+// Feuilles coupées : les routes des effets répondent 404, sans rien casser d'autre.
+func TestEffetsActifsCoupes(t *testing.T) {
+	b := nouveau(t)
+	pj, _ := feuilleEffets(t, b)
+	if c, v := b.local("PUT", "/api/fonctionnalites", map[string]any{"feuilles": false}); c != 200 {
+		t.Fatalf("coupure : %d %v", c, v)
+	}
+	if c, _ := b.local("POST", fmt.Sprintf("/api/feuilles/%v/effets", pj), map[string]any{"origine": "X", "effet": map[string]any{"bonus": []any{map[string]any{"cible": "def", "valeur": 1}}, "duree": map[string]any{"genre": "main"}}}); c != 404 {
+		t.Fatalf("poser, feuilles coupées : %d", c)
+	}
+	if c, _ := b.local("POST", fmt.Sprintf("/api/feuilles/%v/effets/1/arreter", pj), map[string]any{}); c != 404 {
+		t.Fatalf("arrêter, feuilles coupées : %d", c)
+	}
+	if c, _ := b.local("GET", fmt.Sprintf("/api/entites/%v", pj), nil); c != 200 {
+		t.Fatalf("la fiche du PJ, feuilles coupées : %d", c)
+	}
+}
