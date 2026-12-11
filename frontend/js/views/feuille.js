@@ -6,6 +6,7 @@ import { $, $$, esc, api, toast, armer, dateHeure, dialogue } from "../ui.js";
 import { lignesEffets, libellePar, cle, voieLiee } from "../capacites.js";
 import { selecteur } from "../composants.js";
 import { monterNiveau, annulerMontee, accorderNiveau, texteMontee } from "../niveau.js";
+import { actif as fonctionActive } from "../schema.js";
 import { editeurEffet, editeurUtilisation, texteActif, texteDuree, texteUtilisation, CIBLES_EFFET } from "../effets.js";
 
 export const CARACS = ["FOR", "DEX", "CON", "INT", "SAG", "CHA"];
@@ -277,6 +278,20 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
   function effetsHTML() {
     const l = F.effets_actifs || [];
     if (!l.length && !(mj && F.existe)) return "";
+    return effetsActifsHTML(l) + (mj && F.existe ? utiliserHTML() : "");
+  }
+  // ce que le MJ peut utiliser pour le PJ (objets, capacités qui ont un effet), et les dernières
+  // utilisations, qu'il annule
+  function utiliserHTML() {
+    const u = F.utilisables || [], d = (F.usages || []).slice(-5).reverse();
+    if (!u.length && !d.length) return "";
+    return `${u.length ? `<h3 style="margin-top:12px">Utiliser</h3><div class="fp-utiliser">${u.map(x => `<button class="petit" data-utiliser="${esc(x.source)}"${x.epuise ? " disabled" : ""}
+        title="${esc(x.texte)}">${x.genre === "capacite" ? "✦" : "⚗"} ${esc(x.nom)}${x.reste ? ` <span class="hint">${esc(x.reste)}</span>` : ""}</button>`).join("")}</div>` : ""}
+      ${d.length ? `<details class="fp-usages"><summary>Dernières utilisations (${(F.usages || []).length})</summary><ul>${d.map(x => `<li><b>${esc(x.nom)}</b>
+        <span>${esc(x.texte || "")}</span> <span class="hint">${x.le ? esc(dateHeure(x.le)) : ""}</span>
+        <button class="ghost petit" data-annuler-usage="${x.id}" title="Défaire : consommation, effet, PV et PM">Annuler</button></li>`).join("")}</ul></details>` : ""}`;
+  }
+  function effetsActifsHTML(l) {
     return `<h3 style="margin-top:12px" class="fp-effets-titre">Effets actifs${mj && F.existe ? ` <span class="sp"></span><button class="petit" id="fp-effet-ajout" title="Poser à la main un bonus ou un malus temporaire">＋ Effet</button>` : ""}</h3>
       ${l.length ? `<ul class="fp-effets">${l.map(a => `<li><span class="fp-temp-pastille" aria-hidden="true"></span><b>${esc(a.origine)}</b> <span>${esc(texteActif(a))}</span>
         <span class="hint">${esc(dureeActif(a))}</span>${mj ? `<button class="ghost petit" data-arreter="${a.id}" title="Arrêter cet effet maintenant">Arrêter</button>` : ""}</li>`).join("")}</ul>` : `<p class="hint">Aucun effet en cours.</p>`}`;
@@ -289,6 +304,68 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
     }));
     const ajout = $("#fp-effet-ajout", box);
     if (ajout) ajout.onclick = () => poserEffet(changer);
+    $$("[data-utiliser]", box).forEach(b => { b.onclick = () => utiliser(b.dataset.utiliser, changer).catch(e => toast(e.message, true)); });
+    $$("[data-annuler-usage]", box).forEach(b => armer(b, "Confirmer l'annulation", async () => {
+      try { changer(await api("POST", `/api/feuilles/${fiche.id}/usages/${b.dataset.annulerUsage}/annuler`, { modifie: F.modifie })); toast("Utilisation annulée."); }
+      catch (e) { toast(e.message, true); }
+    }));
+  }
+  // la fenêtre « Utiliser » : le rappel, ce qui va se passer, le jet réel de chaque dé à saisir
+  // (« Lancer » si les dés virtuels sont là), l'arme visée, et le choix quand un autre effet change
+  // déjà la même valeur
+  const MODES = { cumuler: "Cumuler : les deux comptent", fort: "Le plus fort : garder la plus grande valeur", remplacer: "Remplacer : retirer l'autre effet" };
+  async function utiliser(source, changer) {
+    const a = await api("POST", `/api/feuilles/${fiche.id}/utiliser`, { source, essai: true });
+    const armes = F.attaques || [], des = fonctionActive("des");
+    let conflits = a.conflits || [];
+    // le texte, avec le nom des repos des règles
+    const ligne = source.startsWith("ligne:") ? inventaire().find(o => String(o.id) === source.slice(6)) : null;
+    const texteDe = () => ligne?.utilisation ? texteUtilisation(ligne.utilisation, R().repos) : a.texte;
+    const cumulHTML = () => conflits.length ? `<fieldset class="fp-cumul"><legend>D'autres effets changent déjà ${esc(conflits.map(c => c.libelle).join(", "))}</legend>
+          <p class="hint">${conflits.map(c => `${esc(c.libelle)} : ${c.actuels.map(x => `${esc(x.origine)} ${signe(x.valeur)}`).join(", ")} ; ${esc(a.nom)} ${signe(c.nouveau)}`).join("<br>")}</p>
+          ${(a.modes || Object.keys(MODES)).map((m, i) => `<label class="ligne"><input type="radio" name="cumul" value="${m}"${i ? "" : " checked"}> ${esc(MODES[m] || m)}</label>`).join("")}</fieldset>` : "";
+    const { voile, fermer } = dialogue(`Utiliser « ${a.nom} »`, `<form class="colonne fp-utiliser-boite" style="gap:8px">
+        ${a.rappel ? `<p class="fp-rappel">${esc(a.rappel)}</p>` : ""}
+        <p><b>Ce qui va se passer</b> : ${esc(texteDe() || "rien de chiffré")}${a.genre === "capacite" && a.reste ? ` <span class="hint">(${esc(a.reste)} restantes)</span>` : ""}</p>
+        ${(a.des || []).map((f, i) => `<label class="champ"><span>Lancez ${esc(f)} <small>le résultat du jet réel, total compris</small></span>
+          <span class="ligne"><input type="number" min="0" max="999" required data-jet="${i}" style="width:7em">${des ? `<button type="button" class="petit" data-lancer="${i}" data-formule="${esc(f)}">🎲 Lancer</button>` : ""}</span></label>`).join("")}
+        ${a.arme ? `<label class="champ"><span>Arme visée</span><select data-p="arme">${armes.map((x, i) => `<option value="${i}">${esc(x.nom)}</option>`).join("")}</select></label>` : ""}
+        <div data-p="cumul">${cumulHTML()}</div>
+        ${a.epuise ? `<p class="alerte">Plus rien à utiliser (${esc(a.reste)}).</p>` : ""}
+        <p class="alerte" data-p="err" hidden></p>
+        <div class="ligne"><button type="submit" class="primary"${a.epuise ? " disabled" : ""}>Utiliser</button><button type="button" class="ghost" data-p="annuler">Annuler</button></div></form>`, { piege: true, croix: true, classe: "fp-effet-boite" });
+    const q = k => $(`[data-p=${k}]`, voile);
+    q("annuler").onclick = fermer;
+    $$("[data-lancer]", voile).forEach(b => {
+      b.onclick = async () => {
+        try {
+          const r = await api("POST", "/api/des", { formule: b.dataset.formule, libelle: a.nom });
+          $(`[data-jet="${b.dataset.lancer}"]`, voile).value = r.total;
+        } catch (e) { toast(e.message, true); }
+      };
+    });
+    $("form", voile).onsubmit = async e => {
+      e.preventDefault();
+      const arme = a.arme ? armes[+q("arme").value] : null;
+      try {
+        // l'arme choisie peut croiser un autre effet : le choix du cumul apparaît d'abord
+        if (arme && !conflits.length) {
+          const b = await api("POST", `/api/feuilles/${fiche.id}/utiliser`, { source, essai: true, arme: { objet: arme.objet || 0, nom: arme.nom } });
+          if (b.conflits?.length) { conflits = b.conflits; q("cumul").innerHTML = cumulHTML(); return; }
+        }
+        const r = await api("POST", `/api/feuilles/${fiche.id}/utiliser`, { source, modifie: F.modifie,
+          jets: $$("[data-jet]", voile).map(x => +x.value),
+          arme: arme ? { objet: arme.objet || 0, nom: arme.nom } : undefined,
+          cumul: conflits.length ? $("[name=cumul]:checked", voile)?.value : undefined });
+        fermer();
+        toast(`${a.nom} : ${r.usage?.texte || "utilisé"}.`);
+        changer(r);
+      } catch (ex) {
+        // l'arme choisie croise un autre effet : le choix du cumul apparaît
+        if (ex.status === 409 && ex.data?.conflits?.length && !conflits.length) { conflits = ex.data.conflits; q("cumul").innerHTML = cumulHTML(); }
+        q("err").textContent = ex.message; q("err").hidden = false;
+      }
+    };
   }
   // la fenêtre « Poser un effet » : son origine, ce qu'il change, sa durée, l'arme visée s'il le faut
   function poserEffet(changer) {
