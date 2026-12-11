@@ -16,7 +16,7 @@ import (
 // empreinteModele : l'empreinte du modèle synchronisé à VersionModele. Quand TestVersionModele
 // échoue, le modèle a changé : augmenter VersionModele (versions.go), puis recopier ici la nouvelle
 // empreinte.
-const empreinteModele = "45cea5442f1a956b"
+const empreinteModele = "7fd88125099a1cce"
 
 // empreinte : ce que la synchronisation transporte et que l'autre côté doit connaître pour
 // l'appliquer. La forme d'une feuille et celle du fichier de règles n'y sont pas : un changement de
@@ -25,6 +25,7 @@ func empreinte() string {
 	type champ struct {
 		Cle, Genre      string
 		Options, Cibles []string
+		Si              *modele.Condition `json:",omitempty"`
 	}
 	type typ struct {
 		Cle    string
@@ -34,7 +35,7 @@ func empreinte() string {
 	for _, t := range modele.Types {
 		x := typ{Cle: t.Cle}
 		for _, c := range t.Champs {
-			x.Champs = append(x.Champs, champ{c.Cle, c.Genre, c.Options, c.Cibles})
+			x.Champs = append(x.Champs, champ{c.Cle, c.Genre, c.Options, c.Cibles, c.Si})
 		}
 		types = append(types, x)
 	}

@@ -332,7 +332,7 @@ func formeDe(e store.Entite) string {
 
 // documentsJoueur : les aides de jeu reçues par le PJ, de la plus récente à la plus ancienne.
 func (s *Serveur) documentsJoueur(w http.ResponseWriter, r *http.Request) {
-	pj, ok := s.pjDocuments(w, r)
+	pj, ok := s.pjLecture(w, r) // aussi les aides d'un ancien PJ du compte
 	if !ok {
 		return
 	}
@@ -380,7 +380,7 @@ func sansLiens(texte string) string {
 
 // documentJoueur : une aide reçue, réduite à ce que les joueurs lisent.
 func (s *Serveur) documentJoueur(w http.ResponseWriter, r *http.Request) {
-	pj, ok := s.pjDocuments(w, r)
+	pj, ok := s.pjLecture(w, r) // aussi les aides d'un ancien PJ du compte
 	if !ok {
 		return
 	}
@@ -410,7 +410,7 @@ func (s *Serveur) documentJoueur(w http.ResponseWriter, r *http.Request) {
 
 // imageDocumentJoueur : une image d'une aide reçue par ce PJ, et d'aucune autre fiche.
 func (s *Serveur) imageDocumentJoueur(w http.ResponseWriter, r *http.Request) {
-	pj, ok := s.pjDocuments(w, r)
+	pj, ok := s.pjLecture(w, r) // aussi les aides d'un ancien PJ du compte
 	if !ok {
 		return
 	}

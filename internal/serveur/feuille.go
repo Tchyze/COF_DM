@@ -370,7 +370,7 @@ func (s *Serveur) monPJ(w http.ResponseWriter, r *http.Request) (store.Entite, b
 }
 
 func (s *Serveur) feuilleLireJoueur(w http.ResponseWriter, r *http.Request) {
-	e, ok := s.monPJ(w, r)
+	e, ok := s.monPJOuAncien(w, r) // la feuille d'un ancien PJ se relit
 	if !ok {
 		return
 	}
@@ -386,7 +386,7 @@ func (s *Serveur) feuilleLireJoueur(w http.ResponseWriter, r *http.Request) {
 // feuille de son PJ (tout, sauf les notes du MJ).
 func (s *Serveur) feuilleEcrireJoueur(w http.ResponseWriter, r *http.Request) {
 	e, ok := s.monPJ(w, r)
-	if !ok {
+	if !ok || refusHorsJeu(w, e) {
 		return
 	}
 	if !s.editionJoueurs() {
@@ -445,7 +445,7 @@ func (s *Serveur) monterNiveauJoueur(pj func(http.ResponseWriter, *http.Request)
 			return
 		}
 		e, ok := pj(w, r)
-		if !ok {
+		if !ok || refusHorsJeu(w, e) {
 			return
 		}
 		f, _, existe, err := s.feuilleDe(e)
@@ -528,6 +528,9 @@ func (s *Serveur) accorderNiveau(w http.ResponseWriter, r *http.Request) {
 	}
 	e, f, ok := s.pjAvecFeuille(w, r)
 	if !ok {
+		return
+	}
+	if in.Accorde && refusHorsJeu(w, e) { // retirer un niveau accordé reste permis
 		return
 	}
 	rg := orVide(s.lireRegles().Personnage)

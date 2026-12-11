@@ -496,9 +496,16 @@ func (s *Serveur) joindreJoueur(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	id, nom := s.store.ID(), r.PathValue("nom")
-	if c, ok := s.acces.comptes.Lire(nom); !ok || !c.PeutJouer(id) { // inconnu ou non admis : la même réponse
+	avant, ok := s.acces.comptes.Lire(nom)
+	if !ok || !avant.PeutJouer(id) { // inconnu ou non admis : la même réponse
 		erreur(w, 404, "Compte inconnu, ou que l'administrateur n'a pas admis comme joueur de cet univers.")
 		return
+	}
+	// le PJ qu'il jouait, s'il est mort ou parti, rejoint ses anciens PJ quand le MJ le remplace : il
+	// en garde la lecture seule (fins.go) ; un PJ vivant retiré ou confié à un autre, jamais
+	fini := int64(0)
+	if e, err := s.store.Lire(avant.Persos[id]); err == nil && horsJeu(e) {
+		fini = e.ID
 	}
 	c, err := s.acces.comptes.Modifier(nom, func(x *comptes.Compte) error {
 		if role := x.Roles[id]; role != "" && role != comptes.Joueur {
@@ -510,6 +517,9 @@ func (s *Serveur) joindreJoueur(w http.ResponseWriter, r *http.Request) {
 		if in.PJ != nil {
 			if x.Roles[id] != comptes.Joueur && *in.PJ != 0 {
 				return errNonJoint
+			}
+			if fini != 0 && x.Persos[id] == fini && *in.PJ != fini {
+				x.AjouterAncien(id, fini)
 			}
 			x.Persos[id] = *in.PJ
 		}

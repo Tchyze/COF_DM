@@ -37,6 +37,7 @@ func (s *Serveur) routesPageJoueurs() {
 		}
 		m.HandleFunc("GET /api/joueur/etat", s.joueurEtat)
 		m.HandleFunc("GET /api/joueur/pj", s.joueurPJ)
+		m.HandleFunc("GET /api/joueur/fins", s.finsJoueur)
 		m.HandleFunc("GET /api/joueur/hauts-faits", s.joueurHautsFaits)
 		m.HandleFunc("GET /api/joueur/direct", s.joueurDirect)
 		s.routesDesJoueurs(m)
@@ -57,6 +58,7 @@ func (s *Serveur) routesPageJoueurs() {
 	l := http.NewServeMux()
 	l.HandleFunc("GET /api/joueur/etat", s.joueurEtat)
 	l.HandleFunc("GET /api/joueur/pj", s.joueurPJ)
+	l.HandleFunc("GET /api/joueur/fins", s.finsJoueur) // le Cimetière et les Partis de ses campagnes
 	l.HandleFunc("GET /api/joueur/hauts-faits", s.joueurHautsFaits)
 	l.HandleFunc("GET /api/joueur/direct", s.joueurDirect)
 	// les aides de jeu reçues par le PJ choisi
@@ -337,6 +339,7 @@ type pjJoueur struct {
 	Date    string       `json:"date,omitempty"` // date en jeu de sa campagne, en toutes lettres
 	Recit   []champRecit `json:"recit"`          // les champs de sa fiche ouverts au joueur
 	Modifie float64      `json:"modifie"`        // de la fiche : contrôle d'une modification concurrente
+	Fin     *finJoueur   `json:"fin,omitempty"`  // mort ou parti : sa fin (sa fiche se lit, plus rien ne s'y joue)
 }
 
 // champRecit : un champ de la fiche que le joueur tient lui-même (Champ.Joueur : apparence…).
@@ -352,7 +355,8 @@ func (s *Serveur) pjPourJoueur(e store.Entite) pjJoueur {
 	texte := func(k string) string { v, _ := e.Data[k].(string); return v }
 	_, _, existe, _ := s.feuilleDe(e)
 	p := pjJoueur{ID: e.ID, Nom: e.Nom, Joueur: texte("joueur"), Peuple: texte("peuple"), Profil: texte("profil"),
-		Niveau: niveauDe(e), Statut: texte("statut"), Feuille: existe, Date: s.dateDuPJ(e), Recit: []champRecit{}, Modifie: e.Modifie}
+		Niveau: niveauDe(e), Statut: texte("statut"), Feuille: existe, Date: s.dateDuPJ(e), Recit: []champRecit{}, Modifie: e.Modifie,
+		Fin: s.finDe(e)}
 	if t, ok := modele.TypeDe(e.Type); ok {
 		for _, c := range t.Champs {
 			if c.Joueur && champJoueur(c) {
@@ -382,9 +386,18 @@ func (s *Serveur) dateDuPJ(e store.Entite) string {
 }
 
 // joueurPJ : les PJ parmi lesquels choisir le sien (ni morts, ni partis, ni archivés). Sur un
-// serveur, un compte « joueur » n'y trouve que le sien.
+// serveur, un compte « joueur » n'y trouve que le sien. Avec ?fins=1, les siens morts ou partis y sont
+// aussi (en lecture seule) : sur un serveur, ceux que le compte a joués ; à la maison, le PJ ?pj= choisi
+// sur l'appareil et ceux au même nom de joueur (jamais ceux des autres).
 func (s *Serveur) joueurPJ(w http.ResponseWriter, r *http.Request) {
 	pj, restreint := s.pjDuCompte(r)
+	fins := r.URL.Query().Get("fins") == "1"
+	vise, cle := store.Entite{}, ""
+	if fins && !restreint {
+		if e, err := s.store.Lire(entierParam(r, "pj")); err == nil && e.Type == "pj" {
+			vise, cle = e, cleJoueur(e)
+		}
+	}
 	liste, err := s.store.Lister(store.Filtre{Type: "pj"})
 	if err != nil {
 		erreurStore(w, err)
@@ -393,7 +406,15 @@ func (s *Serveur) joueurPJ(w http.ResponseWriter, r *http.Request) {
 	out := []pjJoueur{}
 	for _, x := range liste {
 		e, err := s.store.Lire(x.ID)
-		if err != nil || e.Archive || absent(e.Data["statut"]) || (restreint && (e.ID != pj || !partagee(e))) {
+		if err != nil || e.Archive || (absent(e.Data["statut"]) && !fins) {
+			continue
+		}
+		// sur un serveur : son PJ (partagé), et avec ?fins=1 ses anciens PJ morts ou partis
+		if restreint && !((e.ID == pj && partagee(e)) || (fins && e.ID != pj && s.aJoue(r, e))) {
+			continue
+		}
+		// à la maison : un mort ou parti seulement s'il est le PJ choisi ou au même nom de joueur
+		if !restreint && horsJeu(e) && !(e.ID == vise.ID || (cle != "" && cleJoueur(e) == cle)) {
 			continue
 		}
 		out = append(out, s.pjPourJoueur(e))
@@ -431,7 +452,7 @@ func (s *Serveur) feuilleLireLibre(w http.ResponseWriter, r *http.Request) {
 // sauf les notes du MJ).
 func (s *Serveur) feuilleEcrireLibre(w http.ResponseWriter, r *http.Request) {
 	e, ok := s.pjLibre(w, r)
-	if !ok {
+	if !ok || refusHorsJeu(w, e) {
 		return
 	}
 	if !s.editionJoueurs() {

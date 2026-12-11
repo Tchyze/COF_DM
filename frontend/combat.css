@@ -444,3 +444,17 @@
 .combat .pot-joueur label{flex-direction:row;align-items:center;gap:8px;font-size:.95rem;color:var(--ink);text-transform:none;letter-spacing:0}
 .combat .pot-joueur .pieces label span{color:var(--muted)}
 .combat .pot-joueur .pot-choix label{justify-content:flex-start}
+
+/* ---- page des joueurs : PJ mort ou parti (lecture seule), Mémoire (Cimetière et Partis) ---- */
+.page-joueurs .pj-fige{max-width:calc(1100px - 32px);width:calc(100% - 32px);margin:16px auto 0;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 14px;border:1px dashed var(--line);border-radius:var(--r);background:var(--sunk)}
+.page-joueurs .pj-fige[hidden]{display:none}
+.pj-fin .pj-circonstance,.combat .memoire-circ{font-style:italic;overflow-wrap:anywhere}
+.combat .memoire{max-width:820px;width:100%;margin:0 auto 16px;gap:12px}
+.combat .memoire-liste{display:flex;flex-direction:column;gap:8px}
+.combat .memoire-carte{display:flex;gap:12px;padding:10px 12px;border:1px solid var(--line);border-left:5px solid var(--muted);border-radius:var(--r);background:var(--surface);text-decoration:none;color:var(--ink);min-width:0}
+.combat .memoire-carte .c{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
+.combat .memoire-carte b{font-family:var(--f-display);font-size:1.1rem;overflow-wrap:anywhere}
+.combat .souvenir .panneau{margin:0}
+.combat .souvenir-doc{border-top:1px solid var(--line);padding:8px 0}
+.combat .souvenir-doc summary{cursor:pointer}
+.combat .souvenir-doc img{max-width:100%;border-radius:6px}

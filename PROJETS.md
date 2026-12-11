@@ -153,6 +153,8 @@ Option du fichier de règles : initiative au dé en plus de la valeur fixe, rela
 ### 23. Mort, blessures graves et séquelles
 Seuil et règles décrits dans le fichier de règles ; séquelles notées sur la feuille ; « Marquer mort » proposé pour un PJ comme pour un PNJ.
 
+**Fait (lot « Cimetière PJ », 1.6.5)** : « Marquer mort… » pour un PJ tombé à 0 PV dans le bilan des combats d'une séance, avec la fin du PJ (date du monde, séance, circonstance) proposée sans être imposée ; PJ mort ou parti en lecture seule pour son joueur ; Cimetière et Partis sur la page des joueurs. **Reste** : seuil et règles de la mort dans le fichier de règles, blessures graves et séquelles sur la feuille.
+
 ### 24. Horloges de faction
 Des compteurs (« le rituel dans 6 jours », « 3 segments sur 8 ») attachés à une faction, une quête ou un secret, qui avancent avec la date en jeu et alertent sur l'écran du MJ.
 
