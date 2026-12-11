@@ -460,7 +460,7 @@ Une feuille d'avant l'inventaire (champs `equipement`, `armure`, `bouclier`) est
 
 **Utilisations des capacités.** `utilisations` (champ saisi) : `{"<clé>": {"par", "n"}}`, ce qui a servi des capacités comptées « par jour », « par repos » (`repos:<clé>`) ou « à la main » depuis leur remise à zéro ; la clé d'une capacité est le nom de sa voie sans accents ni majuscules, `#`, son rang (`voie du gue#2`). Celles « par combat » se comptent dans le combat seulement. La réponse porte aussi `"comptees"` : les capacités atteintes qui ont des utilisations comptées (`{"cle", "nom", "voie", "rang", "fois", "par", "deja"}`). Un repos des règles remet à zéro celles « par » ce repos, et celles « par jour » s'il a `"nouveau_jour": true`.
 
-| `POST /api/feuilles/nouveau-jour` `{"pj": [ids]}` | Un nouveau jour : les capacités « par jour » de ces PJ (`pj` absent : tous) redeviennent utilisables. Réponse `{"feuilles"}` : le nombre de feuilles changées. Suit la fonctionnalité « feuilles ». |
+| `POST /api/feuilles/nouveau-jour` `{"pj": [ids]}` | Un nouveau jour : les capacités « par jour » de ces PJ (`pj` absent : tous) redeviennent utilisables. Un PJ mort, parti ou archivé est laissé tel quel, même désigné dans `pj`. Réponse `{"feuilles"}` : le nombre de feuilles changées. Suit la fonctionnalité « feuilles ». |
 
 **Montée de niveau.** Le MJ la lance : il la fait lui-même, ou l'**accorde** et le joueur la prend depuis sa page en faisant ses choix (PV, rangs). Le niveau reste sur la fiche du PJ ; la feuille garde l'historique. Les routes `/api/feuilles/…` sont refusées à l'auditeur et aux joueurs.
 

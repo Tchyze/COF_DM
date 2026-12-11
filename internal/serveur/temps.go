@@ -268,7 +268,7 @@ func (s *Serveur) pjsDuJour(campagne int64) ([]pjJour, error) {
 		return nil, err
 	}
 	for _, e := range tout {
-		if e.Type != "pj" || e.Archive || absent(e.Data["statut"]) || premierID(e.Data["campagne"]) != campagne {
+		if e.Type != "pj" || e.Archive || horsJeu(e) || premierID(e.Data["campagne"]) != campagne {
 			continue
 		}
 		if _, _, err := s.store.LireFeuille(e.ID); err == nil {

@@ -220,3 +220,42 @@ func TestAvancerTempsPageLibre(t *testing.T) {
 		t.Fatalf("date changée par la page libre : %v", d)
 	}
 }
+
+// Le nouveau jour ne touche jamais la feuille d'un PJ mort, parti ou archivé, qu'il soit désigné ou
+// pris dans « tous » : une liste gardée par l'écran du temps peut être périmée.
+func TestNouveauJourHorsJeu(t *testing.T) {
+	b := nouveau(t)
+	usee := map[string]any{"pv": 10, "utilisations": map[string]any{"halte": map[string]any{"n": 1, "par": "jour"}}}
+	ids := map[string]float64{}
+	for nom, statut := range map[string]string{"Aelis": "actif", "Milo": "mort", "Nora": "parti", "Olan": "actif"} {
+		ids[nom] = b.fiche("pj", nom, map[string]any{"statut": statut})
+	}
+	if c, _ := b.local("POST", fmt.Sprintf("/api/entites/%v/archive", ids["Olan"]), map[string]any{"archive": true}); c != 200 {
+		t.Fatal("archive")
+	}
+	remplir := func() {
+		for nom, id := range ids {
+			if c, v := b.local("PUT", fmt.Sprintf("/api/entites/%v/feuille", id), usee); c != 200 {
+				t.Fatalf("feuille de %s : %d %v", nom, c, v)
+			}
+		}
+	}
+	verifier := func(cas string) {
+		for nom, id := range ids {
+			_, f := b.local("GET", fmt.Sprintf("/api/entites/%v/feuille", id), nil)
+			if rendu := f["utilisations"] == nil; rendu != (nom == "Aelis") {
+				t.Errorf("%s, %s : utilisations %v", cas, nom, f["utilisations"])
+			}
+		}
+	}
+	remplir()
+	if c, v := b.local("POST", "/api/feuilles/nouveau-jour", map[string]any{}); c != 200 || v["feuilles"] != float64(1) {
+		t.Fatalf("tous : %d %v", c, v)
+	}
+	verifier("tous")
+	remplir()
+	if c, v := b.local("POST", "/api/feuilles/nouveau-jour", map[string]any{"pj": []any{ids["Aelis"], ids["Milo"], ids["Nora"], ids["Olan"]}}); c != 200 || v["feuilles"] != float64(1) {
+		t.Fatalf("désignés : %d %v", c, v)
+	}
+	verifier("désignés")
+}

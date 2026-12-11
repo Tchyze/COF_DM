@@ -765,7 +765,7 @@ func outils() []outil {
 		},
 		{
 			Nom: "nouveau_jour", Fonction: "feuilles", Titre: "Nouveau jour",
-			Description: "Un nouveau jour commence : les capacités « par jour » des PJ redeviennent utilisables (leurs compteurs sur la feuille sont remis à zéro). Sans « pj », tous les PJ.",
+			Description: "Un nouveau jour commence : les capacités « par jour » des PJ redeviennent utilisables (leurs compteurs sur la feuille sont remis à zéro). Sans « pj », tous les PJ en jeu ; un PJ mort, parti ou archivé n'est jamais touché.",
 			Proprietes:  map[string]any{"pj": entiers("Identifiants des PJ (absent : tous)")},
 			Faire: func(c *Client, a arguments) (any, error) {
 				return c.appel("POST", "/api/feuilles/nouveau-jour", nil, a.copier("pj"))

@@ -60,7 +60,8 @@ func (s *Serveur) feuilleDe(e store.Entite) (f *fiches.Feuille, modifie float64,
 }
 
 // nouveauJour : les capacités « par jour » des PJ redeviennent utilisables. {"pj": [ids]} : ces PJ
-// seulement (absent : tous ceux qui ont une feuille).
+// seulement (absent : tous ceux qui ont une feuille). Un PJ mort, parti ou archivé est laissé tel
+// quel, même désigné : plus rien ne se joue sur sa feuille (PR 75).
 func (s *Serveur) nouveauJour(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Pj []int64 `json:"pj"`
@@ -83,7 +84,7 @@ func (s *Serveur) nouveauJour(w http.ResponseWriter, r *http.Request) {
 	n := 0
 	for _, id := range ids {
 		e, err := s.store.Lire(id)
-		if err != nil || e.Type != "pj" {
+		if err != nil || e.Type != "pj" || horsJeu(e) || e.Archive {
 			continue
 		}
 		raw, _, err := s.store.LireFeuille(id)
