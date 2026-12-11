@@ -40,6 +40,7 @@ func TestSondagesJoueursLibre(t *testing.T) {
 	brom := b.fiche("pj", "Brom", map[string]any{"campagne": ailleurs, "joueur": "léa"})
 	vieux := b.fiche("pj", "Vieux", map[string]any{"campagne": autre, "joueur": "Léa", "statut": "mort"})
 	cid := b.fiche("pj", "Cid", map[string]any{"campagne": marche, "joueur": "Hugo"})
+	dorn := b.fiche("pj", "Dorn", map[string]any{"campagne": marche, "joueur": "Max", "statut": "absent"})
 	b.fiche("pj", "Erin", map[string]any{"campagne": autre, "joueur": "Zoé"})
 	// le 6 mars, Léa joue déjà dans Ailleurs : le MJ voit un conflit sur ce créneau, pas les joueurs
 	b.fiche("seance", "A1", map[string]any{"campagne": ailleurs, "date_reelle": "2099-03-06", "heure": "16:00", "duree": "3 h", "notes": "SECRET-NOTES"})
@@ -120,8 +121,11 @@ func TestSondagesJoueursLibre(t *testing.T) {
 	if c, corps := lister(vieux); c != 200 || sondagesJoueur(t, corps)["Sans Léa"]["mon_pj"].(float64) != 0 {
 		t.Fatalf("sondages de Vieux : %d %s", c, corps)
 	}
-	if c, _ := voter(vieux, sX, premierCreneau(sX), "oui"); c != 404 {
-		t.Fatalf("vote d'un PJ inactif : %d", c)
+	if c, _ := voter(vieux, sX, premierCreneau(sX), "oui"); c != 403 { // mort : lecture seule (fins.go)
+		t.Fatalf("vote d'un PJ mort : %d", c)
+	}
+	if c, _ := voter(dorn, sM, premierCreneau(sM), "oui"); c != 404 { // absent : pas un PJ actif de la campagne
+		t.Fatalf("vote d'un PJ absent : %d", c)
 	}
 	if c, _ := voter(arwen, sC, premierCreneau(sC), "oui"); c != 422 {
 		t.Fatalf("vote sur un sondage clos : %d", c)

@@ -34,7 +34,7 @@ func partagee(e store.Entite) bool {
 func (s *Serveur) routesJoueur() {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /api/sante", s.sante)
-	m.HandleFunc("GET /api/reference", s.referenceJoueur(s.monPJ)) // ?pj= : les voies, le profil et le peuple de son PJ
+	m.HandleFunc("GET /api/reference", s.referenceJoueur(s.monPJOuAncien)) // ?pj= : les voies, le profil et le peuple de son PJ
 	m.HandleFunc("GET /api/entites/{id}/feuille", s.feuilleLireJoueur)
 	m.HandleFunc("PUT /api/entites/{id}/feuille", s.feuilleEcrireJoueur)
 	m.HandleFunc("PATCH /api/joueur/pj/{id}", s.modifierJoueur)

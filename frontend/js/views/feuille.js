@@ -17,7 +17,7 @@ const nomCap = c => c.nom ? c.nom + (c.limitee ? " (L)" : "") + (c.sort ? "*" : 
  * l'édition par les joueurs est ouverte. `joueur` : vue du joueur (pas de notes du MJ). `apres` :
  * appelé quand le niveau de la fiche change (montée de niveau, annulation), pour la repeindre.
  */
-export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres }) {
+export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fige = false }) {
   let F, REF = { profils: [], peuples: [], voies: [] };
   const url = `/api/entites/${fiche.id}/feuille`;
   try { F = await api("GET", url); }
@@ -158,10 +158,10 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres }) 
     const bourse = ["po", "pa", "pc"].filter(k => F.bourse?.[k]).map(k => `${F.bourse[k]} ${k}`).join(", ");
     box.innerHTML = `<h3 style="flex-wrap:wrap;row-gap:6px">Feuille de personnage <span class="sp"></span><span class="hint" style="text-transform:none;letter-spacing:0">niveau ${esc(F.niveau)}</span>
         ${accorde() && !joueur ? `<span class="badge" title="Le joueur fera ses choix depuis sa page">⏳ niveau ${F.niveau + 1} accordé</span>${mj ? `<button class="ghost petit" id="fp-retirer-accord" title="Retirer l'accord" aria-label="Retirer l'accord du niveau ${F.niveau + 1}">✕</button>` : ""}` : ""}
-        ${accorde() && joueur ? `<button class="petit primary" id="fp-prendre">⬆ Passer au niveau ${F.niveau + 1}</button>` : ""}
-        ${mj && F.existe && !(R().niveau_max && F.niveau >= R().niveau_max) ? `<button class="petit" id="fp-niveau" title="Passer au niveau ${F.niveau + 1} : PV gagnés, rangs de voie">⬆ Niveau ${F.niveau + 1}</button>` : ""}
+        ${accorde() && joueur && !fige ? `<button class="petit primary" id="fp-prendre">⬆ Passer au niveau ${F.niveau + 1}</button>` : ""}
+        ${mj && F.existe && !["mort", "parti"].includes(fiche.data?.statut) && !(R().niveau_max && F.niveau >= R().niveau_max) ? `<button class="petit" id="fp-niveau" title="Passer au niveau ${F.niveau + 1} : PV gagnés, rangs de voie">⬆ Niveau ${F.niveau + 1}</button>` : ""}
         ${peutEcrire ? `<button class="petit" id="fp-modifier">✎ Modifier</button>` : ""}</h3>
-      ${accorde() && joueur ? `<p class="alerte">Le MJ vous accorde le niveau ${F.niveau + 1} : lancez vos PV et choisissez vos rangs de voie.</p>` : ""}
+      ${accorde() && joueur && !fige ? `<p class="alerte">Le MJ vous accorde le niveau ${F.niveau + 1} : lancez vos PV et choisissez vos rangs de voie.</p>` : ""}
       ${F.existe ? "" : `<p class="vide">Feuille vierge${peutEcrire ? " : cliquez sur « Modifier » pour la remplir" : ""}.</p>`}
       <div class="bloc-combat">
         <div class="ligne" style="gap:6px 14px">

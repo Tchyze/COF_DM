@@ -1014,3 +1014,6 @@ button.vote.par-mj{border-style:dotted}
 .ntf-genres{border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:10px 0;display:flex;flex-direction:column;gap:4px}
 .ntf-genres legend{padding:0 4px}
 .adm-appareils{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:4px}
+
+/* fiche d'un PJ : les champs de sa fin viennent de paraître (statut passé à « mort » ou « parti ») */
+.formulaire fieldset.vient-de-paraitre{border-color:var(--accent)}

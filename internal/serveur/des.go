@@ -215,6 +215,9 @@ func (s *Serveur) desLancerJoueur(w http.ResponseWriter, r *http.Request) {
 		erreurStore(w, store.ErrIntrouvable)
 		return
 	}
+	if refusHorsJeu(w, e) { // mort ou parti : plus de jet en son nom
+		return
+	}
 	res, err := des.Lancer(in.Formule)
 	if err != nil {
 		erreur(w, 422, err.Error())

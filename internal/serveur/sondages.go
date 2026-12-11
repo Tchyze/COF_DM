@@ -640,6 +640,11 @@ func (s *Serveur) sondagesJoueur(w http.ResponseWriter, r *http.Request) {
 		erreurStore(w, err)
 		return
 	}
+	// mort ou parti : il lit les sondages de ses campagnes, il n'y vote plus pour personne
+	fige := false
+	if e, err := s.store.Lire(siens[0]); err == nil {
+		fige = horsJeu(e)
+	}
 	out := []sondageJoueur{}
 	for _, v := range l {
 		if v.Statut != agenda.SondageOuvert || !campagnes[v.sondage.Campagne] {
@@ -659,7 +664,9 @@ func (s *Serveur) sondagesJoueur(w http.ResponseWriter, r *http.Request) {
 			actifs = append(actifs, p.PJ)
 			x.Participants = append(x.Participants, votantJoueur{PJ: p.PJ, Nom: p.Nom, Joueur: p.Joueur, Votes: p.Votes})
 		}
-		x.MonPJ = votantParmi(siens, actifs)
+		if !fige {
+			x.MonPJ = votantParmi(siens, actifs)
+		}
 		out = append(out, x)
 	}
 	// dans l'ordre où le MJ les a ouverts : une carte ne saute pas d'une place à chaque réponse
@@ -679,6 +686,9 @@ func (s *Serveur) voterSondageJoueur(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := lireJSON(r, &in); err != nil {
 		erreurStore(w, err)
+		return
+	}
+	if _, ok := s.pjAction(w, r); !ok { // mort ou parti : plus de vote en son nom
 		return
 	}
 	siens, ok := s.sesPJ(w, r)

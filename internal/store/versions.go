@@ -61,9 +61,12 @@ import "strconv"
 // peut-être, absent).
 //
 // Modèle 12 : les sondages de dates (collection « sondages ») : un serveur plus ancien les refuserait.
+//
+// Modèle 13 : la fin d'un PJ (« fin_date », « fin_seance », « fin_circonstance ») et la condition
+// d'affichage d'un champ (« si »).
 const (
 	VersionProtocole = 1
-	VersionModele    = 12
+	VersionModele    = 13
 )
 
 // MetaModele : le modèle le plus récent qui a ouvert cet univers. Une application plus ancienne

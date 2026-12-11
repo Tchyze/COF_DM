@@ -779,6 +779,11 @@ func (s *Serveur) seancesDuJoueur(w http.ResponseWriter, r *http.Request) (l []*
 			l = append(l, x)
 		}
 	}
+	if horsJeu(pj) { // mort ou parti : il lit l'agenda, il n'y répond plus pour personne
+		for c := range campagnes {
+			campagnes[c] = 0
+		}
+	}
 	return l, pj, campagnes, true
 }
 
@@ -905,8 +910,8 @@ func (s *Serveur) repondreJoueur(w http.ResponseWriter, r *http.Request) {
 		erreurStore(w, err)
 		return
 	}
-	l, _, mesPJ, ok := s.seancesDuJoueur(w, r)
-	if !ok {
+	l, vise, mesPJ, ok := s.seancesDuJoueur(w, r)
+	if !ok || refusHorsJeu(w, vise) {
 		return
 	}
 	for _, x := range l {

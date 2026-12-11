@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -248,5 +249,63 @@ func TestChangerMdpJetons(t *testing.T) {
 	}
 	if _, ok := r.ParJeton(clair); ok {
 		t.Fatal("jeton gardé après la réinitialisation")
+	}
+}
+
+// Le PJ qu'un compte jouait, remplacé par le MJ ou retiré, rejoint ses anciens PJ : il en garde la
+// lecture. Jamais de doublon, jamais le PJ actuel ; oubliés avec l'univers.
+func TestAnciensPJ(t *testing.T) {
+	r, _ := Ouvrir(filepath.Join(t.TempDir(), "comptes.json"))
+	r.Creer("lea", "mot-de-passe-de-ael", false)
+	r.Modifier("lea", func(c *Compte) error {
+		c.Admis = []string{"u1", "u2"}
+		c.Roles["u1"] = Joueur
+		c.Persos["u1"] = 7
+		return nil
+	})
+	// changer de PJ ne range rien de soi-même : le serveur range un PJ mort ou parti (AjouterAncien)
+	c, _ := r.Modifier("lea", func(c *Compte) error { c.Persos["u1"] = 9; return nil })
+	if len(c.Anciens) != 0 {
+		t.Fatalf("PJ changé : %+v", c.Anciens)
+	}
+	c, _ = r.Modifier("lea", func(c *Compte) error { c.Persos["u1"] = 7; return nil })
+	c, _ = r.Modifier("lea", func(c *Compte) error {
+		c.AjouterAncien("u1", 7)
+		c.AjouterAncien("u1", 7)
+		c.Persos["u1"] = 9
+		return nil
+	}) // Arwen (7) est morte : Brom (9)
+	if c.Persos["u1"] != 9 || !slices.Equal(c.Anciens["u1"], []int64{7}) || !c.AJoue("u1", 7) || !c.AJoue("u1", 9) || c.AJoue("u1", 8) || c.AJoue("u2", 7) {
+		t.Fatalf("après remplacement : %+v", c)
+	}
+	c, _ = r.Modifier("lea", func(c *Compte) error { c.Persos["u1"] = 0; return nil }) // plus de PJ : Arwen reste
+	if !slices.Equal(c.Anciens["u1"], []int64{7}) || c.AJoue("u1", 0) {
+		t.Fatalf("sans PJ : %+v", c.Anciens)
+	}
+	// relu depuis le fichier
+	r2, _ := Ouvrir(filepath.Join(filepath.Dir(r.chemin), "comptes.json"))
+	if c, _ := r2.Lire("lea"); !c.AJoue("u1", 7) {
+		t.Fatalf("anciens PJ relus : %+v", c.Anciens)
+	}
+	// plus joueur de l'univers (non admis) : ses anciens PJ partent avec, et il peut devenir administrateur
+	c, _ = r.Modifier("lea", func(c *Compte) error { c.Admis = []string{"u2"}; return nil })
+	if len(c.Anciens) != 0 {
+		t.Fatalf("plus joueur de u1 : %+v", c.Anciens)
+	}
+	if _, err := r.Modifier("lea", func(c *Compte) error { c.Admis = nil; c.Admin = true; return nil }); err != nil {
+		t.Fatalf("ancien joueur promu administrateur : %v", err)
+	}
+	r.Creer("hugo", "mot-de-passe-de-oguh", false)
+	r.Modifier("hugo", func(c *Compte) error {
+		c.Admis = []string{"u1"}
+		c.Roles["u1"] = Joueur
+		c.AjouterAncien("u1", 3)
+		return nil
+	})
+	if err := r.OublierUnivers("u1"); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := r.Lire("hugo"); len(c.Anciens) != 0 {
+		t.Fatalf("univers oublié : %+v", c.Anciens)
 	}
 }

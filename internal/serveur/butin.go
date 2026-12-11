@@ -716,7 +716,7 @@ func (s *Serveur) retirerPropositionJoueur(w http.ResponseWriter, r *http.Reques
 // changerPotJoueur : comme changerPot, pour le pot de la campagne du PJ du joueur.
 func (s *Serveur) changerPotJoueur(w http.ResponseWriter, r *http.Request, pj int64, changer func(pj store.Entite, p *fiches.Pot) (string, string, error)) {
 	e, camp, ok := s.pjDuPot(w, r, pj)
-	if !ok {
+	if !ok || refusHorsJeu(w, e) { // le pot se lit encore ; plus de proposition en son nom
 		return
 	}
 	s.potMu.Lock()
