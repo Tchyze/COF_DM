@@ -61,7 +61,7 @@ func (s *Serveur) poserEffet(w http.ResponseWriter, r *http.Request) {
 		actif.Arme = &fiches.ArmeVisee{Objet: a.Objet, Nom: a.Nom}
 	}
 	if in.Rang < 0 || in.Rang > 20 {
-		erreur(w, 422, "Rang : de 1 à 20.")
+		erreur(w, 422, "Rang : de 0 à 20.")
 		return
 	}
 	// figé sur les caractéristiques sans les effets temporaires : renouveler un effet qui augmente

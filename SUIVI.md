@@ -15,7 +15,7 @@ Dernière mise à jour : 11 décembre 2026 (1.6.5 publiée : PR 75 à 78 ; 1.7.0
   **À essayer avant publication** (complété à chaque sous-lot) :
   - A — poser un effet sur un PJ (« ＋ Effet ») : part en or, survol « FOR 16 = 14 + 2 Origine, durée », lueur immobile avec « réduire les animations » ; effet sur l'arme choisie (ATK, DM).
   - A — repos des règles et « ☀ Nouveau jour » du MJ : les effets concernés prennent fin, PV / PM plafonnés (jamais remontés) ; « Avancer le temps » : un PJ décoché garde ses effets « jusqu'au Nouveau jour ».
-  - A — repos et Nouveau jour faits par le joueur : seuls les effets bénéfiques prennent fin, malus et effets mixtes restent (choix du MJ, à voir en vrai).
+  - A — repos et Nouveau jour faits par le joueur : seuls les effets bénéfiques prennent fin, malus et effets mixtes restent (choix du MJ, à voir en vrai) ; le joueur, édition ouverte, peut ainsi mettre fin à ses propres bonus à tout moment, sans vrai repos (il ne fait que se pénaliser).
   - A — « Arrêter » un effet ; encart « Effets actifs » chez le joueur, sans bouton.
   - A — décrire l'utilisation d'une fiche Objet (consommation, charges, recharge) et l'effet d'une capacité de voie ; ancien texte de charges repris (« 3 / 5 », nombre seul, autre texte dans « Effets (règles) »).
   - A — à confirmer : un effet « jusqu'à la fin du combat » ou en rounds posé à la main ne s'arrête qu'à la main tant que D n'est pas là ; la valeur d'un bonus est figée à la pose, sans les effets déjà actifs.
