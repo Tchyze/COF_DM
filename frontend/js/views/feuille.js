@@ -2,10 +2,11 @@
 // équipement. Le serveur calcule les valeurs dérivées (modificateurs, DEF, initiative, bonus
 // d'attaque) ; les bornes, les valeurs de départ et les repos viennent des règles de l'univers,
 // jointes à la feuille (f.regles).
-import { $, $$, esc, api, toast, armer, dateHeure } from "../ui.js";
+import { $, $$, esc, api, toast, armer, dateHeure, dialogue } from "../ui.js";
 import { lignesEffets, libellePar, cle, voieLiee } from "../capacites.js";
 import { selecteur } from "../composants.js";
 import { monterNiveau, annulerMontee, accorderNiveau, texteMontee } from "../niveau.js";
+import { editeurEffet, editeurUtilisation, texteActif, texteDuree, texteUtilisation, CIBLES_EFFET } from "../effets.js";
 
 export const CARACS = ["FOR", "DEX", "CON", "INT", "SAG", "CHA"];
 const TYPES = { C: "Contact", D: "Distance", M: "Magique" };
@@ -34,19 +35,32 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
   const LIBELLES = { def: "DEF", init: "Init", rd: "RD", pv: "PV max", pm: "PM max", att_C: "Contact", att_D: "Distance", att_M: "Magique" };
   const touche = k => d => (CLES[d.cible] || [d.cible]).includes(k);
   const terme = n => `${n >= 0 ? "+" : "−"} ${Math.abs(n)}`;
+  // un effet actif (temporaire) : son origine et le temps qui lui reste
+  const actif = n => (F.effets_actifs || []).find(a => a.id === n);
+  const dureeActif = a => (a ? texteDuree(a.duree, R().repos, a.restant) : "");
+  const nomSource = d => d.actif ? `${d.effet}, ${dureeActif(actif(d.actif))}` : d.objet || `${d.capacite} (${d.voie}, rang ${d.rang})`;
   function avecBonus(k, base = E().base[k], affiche = String) {
     const b = E().bonus[k];
     if (!b) return esc(affiche(base));
     const directs = E().detail.filter(touche(k));
-    const sources = directs.map(d => `${terme(d.valeur)} ${d.objet || `${d.capacite} (${d.voie}, rang ${d.rang})`}`);
+    const sources = directs.map(d => `${terme(d.valeur)} ${nomSource(d)}`);
     // le reste vient de la caractéristique dont la valeur dépend, augmentée par un objet ou une capacité
     const reste = b - directs.reduce((n, d) => n + d.valeur, 0);
     const carac = { def: "DEX", init: "DEX", att_C: "FOR", att_D: "DEX", att_M: F.carac_magie }[k];
     const parCarac = E().detail.filter(d => d.cible === carac);
-    if (reste) sources.push(`${terme(reste)} par ${carac || "une caractéristique"}${parCarac.length ? ` (${[...new Set(parCarac.map(d => d.objet || d.capacite))].join(", ")})` : ""}`);
+    if (reste) sources.push(`${terme(reste)} par ${carac || "une caractéristique"}${parCarac.length ? ` (${[...new Set(parCarac.map(d => d.effet || d.objet || d.capacite))].join(", ")})` : ""}`);
+    // la couleur : or si un effet temporaire y est pour quelque chose, sinon bleu (objet), sinon vert
+    const temp = directs.some(d => d.actif) || (reste && parCarac.some(d => d.actif));
     const objet = directs.some(d => d.objet) || (reste && parCarac.some(d => d.objet));
     const titre = `${LIBELLES[k] || k} ${affiche(base + b)} = ${affiche(base)} ${terme(b)}\n${sources.join(", ")}`;
-    return `<span class="fp-avec ${objet ? "fp-objet" : "fp-bonus"}" title="${esc(titre)}">${esc(affiche(base + b))}</span>`;
+    return `<span class="fp-avec ${temp ? "fp-temp" : objet ? "fp-objet" : "fp-bonus"}" title="${esc(titre)}">${esc(affiche(base + b))}</span>`;
+  }
+  // le jet d'une attaque ; un effet sur l'arme choisie le met en or, avec son origine au survol
+  const tempsArme = (a, genre) => (a.temp || []).filter(t => t.startsWith(genre + " ")).join("\n");
+  function jetAttaque(a) {
+    const k = "att_" + a.type, bt = a.bonus_temp || 0;
+    if (!bt) return avecBonus(k, a.bonus - (E().bonus[k] || 0), signe);
+    return `<span class="fp-avec fp-temp" title="${esc(`ATK ${signe(a.bonus)} = ${signe(a.bonus - bt)} ${terme(bt)}\n${tempsArme(a, "ATK")}`)}">${esc(signe(a.bonus))}</span>`;
   }
   const AB = (k, total) => (E().bonus[k] ? avecBonus(k) : esc(total));
   const pvMax = () => F.pv + (E().bonus.pv || 0);
@@ -55,7 +69,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
   const pvActuel = () => F.pv_actuel ?? pvMax();
   // un bonus de capacité et un « divers » saisi à la main au même endroit : à vérifier
   function doublons() {
-    const parCapacite = k => E().detail.some(x => !x.objet && touche(k)(x)), d = [];
+    const parCapacite = k => E().detail.some(x => !x.objet && !x.actif && touche(k)(x)), d = [];
     if (parCapacite("def") && F.def_divers) d.push(`DEF, divers (${signe(F.def_divers)})`);
     if (parCapacite("init") && F.init_divers) d.push(`Init, divers (${signe(F.init_divers)})`);
     for (const [t, nom] of [["C", "Contact"], ["D", "Distance"], ["M", "Magique"]]) {
@@ -184,12 +198,13 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
           ${compteur("pc", "PC")}${compteur("pr", "PR")}${compteur("pm", "PM")}
         </div>
         <div class="carac">${CARACS.map(k => `<span><small>${k}</small>${AB(k, F.valeurs[k])} (${signe(F.carac[k])})</span>`).join("")}</div>
-        ${F.attaques.length ? `<ul class="attaques">${F.attaques.map(a => `<li><b>${esc(a.nom)}</b>${a.objet ? ` <span class="hint" title="Arme portée, dans l'inventaire">🗡</span>` : ""} ${a.type === "M" && !F.carac_magie ? `<span title="Sans caractéristique de magie : pas d'attaque magique">–</span>` : avecBonus("att_" + a.type, a.bonus - (E().bonus["att_" + a.type] || 0), signe)}${a.dm_total || a.dm ? `, DM ${esc(a.dm_total || a.dm)}${a.dm_detail ? ` <span class="hint">(${esc(a.dm_detail)})</span>` : ""}` : ""}${a.portee ? ` · ${esc(a.portee)}` : ""}${a.notes ? ` <span class="hint">${esc(a.notes)}</span>` : ""}</li>`).join("")}</ul>` : ""}
+        ${F.attaques.length ? `<ul class="attaques">${F.attaques.map(a => `<li><b>${esc(a.nom)}</b>${a.objet ? ` <span class="hint" title="Arme portée, dans l'inventaire">🗡</span>` : ""} ${a.type === "M" && !F.carac_magie ? `<span title="Sans caractéristique de magie : pas d'attaque magique">–</span>` : jetAttaque(a)}${a.dm_total || a.dm ? `, DM ${a.dm_temp ? `<span class="fp-avec fp-temp" title="${esc(tempsArme(a, "DM"))}">${esc(a.dm_total)}</span>` : esc(a.dm_total || a.dm)}${a.dm_detail ? ` <span class="hint">(${esc(a.dm_detail)})</span>` : ""}` : ""}${a.portee ? ` · ${esc(a.portee)}` : ""}${a.notes ? ` <span class="hint">${esc(a.notes)}</span>` : ""}</li>`).join("")}</ul>` : ""}
         ${peutEcrire && dmFixes().length ? `<p class="hint fp-doublon">⚠ À vérifier : ${dmFixes().map(esc).join(", ")}. Les règles ajoutent déjà une caractéristique aux DM : un bonus écrit dans la formule compterait deux fois. Mettez les dés seuls dans « DM » et le reste dans le bonus de DM de l'arme.</p>` : ""}
         ${peutEcrire && doublons().length ? `<p class="hint fp-doublon">⚠ À vérifier : ${doublons().map(esc).join(", ")} s'ajoute${doublons().length > 1 ? "nt" : ""} aux bonus des capacités. Un bonus saisi à la main pour la même capacité compterait deux fois.</p>` : ""}
-        ${peutEcrire && (R().repos?.length || comptees().length) ? `<div class="ligne">${(R().repos || []).map((r, i) => `<button class="petit" data-repos="${i}" title="${esc(r.aide || "")}">${esc(r.libelle)}</button>`).join("")}
-          ${comptees().some(x => x.par === "jour") ? `<button class="petit" id="fp-jour" title="Les capacités « par jour » redeviennent utilisables">☀ Nouveau jour</button>` : ""}</div>` : ""}
+        ${peutEcrire && (R().repos?.length || comptees().length || effetsJour()) ? `<div class="ligne">${(R().repos || []).map((r, i) => `<button class="petit" data-repos="${i}" title="${esc(r.aide || "")}">${esc(r.libelle)}</button>`).join("")}
+          ${comptees().some(x => x.par === "jour") || effetsJour() ? `<button class="petit" id="fp-jour" title="Les capacités « par jour » redeviennent utilisables ; les effets « jusqu'au Nouveau jour » prennent fin">☀ Nouveau jour</button>` : ""}</div>` : ""}
       </div>
+      ${effetsHTML()}
       ${F.voies.length ? `<h3 style="margin-top:12px">Voies</h3>${grilleLecture()}` : ""}
       ${utilisationsHTML()}
       ${niveauxHTML()}
@@ -203,6 +218,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
     const prendre = $("#fp-prendre", box);
     if (prendre) prendre.onclick = () => monterNiveau(fiche.id, fiche.nom, change, { joueur: true });
     if (!peutEcrire) return;
+    armerEffets();
     $("#fp-modifier", box).onclick = editer;
     const retirer = $("#fp-retirer-accord", box);
     if (retirer) retirer.onclick = () => accorderNiveau(fiche.id, fiche.nom, false, F.modifie, change);
@@ -221,9 +237,10 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
     $$("[data-repos]", box).forEach(b => b.onclick = () => reposer(R().repos[+b.dataset.repos]));
     const jour = $("#fp-jour", box);
     if (jour) jour.onclick = async () => {
-      const f = structuredClone(F);
-      if (!remettre(f, ["jour"])) { toast("Aucune capacité « par jour » n'avait servi."); return; }
-      if (await enregistrer(f, "Nouveau jour : capacités « par jour » rendues.")) lire();
+      const f = structuredClone(F), n = effetsJour();
+      if (!remettre(f, ["jour"]) && !n) { toast("Aucune capacité « par jour » n'avait servi."); return; }
+      f.evenement = "jour"; // le serveur retire les effets « jusqu'au Nouveau jour »
+      if (await enregistrer(f, `Nouveau jour : capacités « par jour » rendues${n ? `, ${n} effet${n > 1 ? "s" : ""} terminé${n > 1 ? "s" : ""}` : ""}.`)) lire();
     };
     // une capacité utilisée hors combat, ou remise à zéro
     $$("[data-util]", box).forEach(b => b.onclick = async () => {
@@ -253,6 +270,56 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
     });
   }
 
+  // ---------------------------------------------------------------- effets actifs
+  // Les bonus et malus temporaires posés sur le PJ : le MJ en ajoute à la main et les arrête ; le
+  // joueur les voit. Leur part s'affiche en or sur la feuille, leur origine et leur durée au survol.
+  const effetsJour = () => (F.effets_actifs || []).filter(a => a.duree?.genre === "jour").length;
+  function effetsHTML() {
+    const l = F.effets_actifs || [];
+    if (!l.length && !(mj && F.existe)) return "";
+    return `<h3 style="margin-top:12px" class="fp-effets-titre">Effets actifs${mj && F.existe ? ` <span class="sp"></span><button class="petit" id="fp-effet-ajout" title="Poser à la main un bonus ou un malus temporaire">＋ Effet</button>` : ""}</h3>
+      ${l.length ? `<ul class="fp-effets">${l.map(a => `<li><span class="fp-temp-pastille" aria-hidden="true"></span><b>${esc(a.origine)}</b> <span>${esc(texteActif(a))}</span>
+        <span class="hint">${esc(dureeActif(a))}</span>${mj ? `<button class="ghost petit" data-arreter="${a.id}" title="Arrêter cet effet maintenant">Arrêter</button>` : ""}</li>`).join("")}</ul>` : `<p class="hint">Aucun effet en cours.</p>`}`;
+  }
+  function armerEffets() {
+    const changer = r => { F = r; lire(); };
+    $$("[data-arreter]", box).forEach(b => armer(b, "Confirmer l'arrêt", async () => {
+      try { changer(await api("POST", `/api/feuilles/${fiche.id}/effets/${b.dataset.arreter}/arreter`, { modifie: F.modifie })); toast("Effet arrêté."); }
+      catch (e) { toast(e.message, true); }
+    }));
+    const ajout = $("#fp-effet-ajout", box);
+    if (ajout) ajout.onclick = () => poserEffet(changer);
+  }
+  // la fenêtre « Poser un effet » : son origine, ce qu'il change, sa durée, l'arme visée s'il le faut
+  function poserEffet(changer) {
+    const armes = F.attaques || [];
+    const { voile, fermer } = dialogue("Poser un effet", `<form class="colonne" style="gap:8px">
+        <label class="champ"><span>Origine <small>ce qui le donne : un sort, une potion…</small></span><input data-p="origine" required maxlength="120"></label>
+        <div data-p="effet"></div>
+        <label class="champ" data-p="arme-zone" hidden><span>Arme visée</span><select data-p="arme">${armes.map((a, i) => `<option value="${i}">${esc(a.nom)}</option>`).join("")}</select></label>
+        <p class="alerte" data-p="err" hidden></p>
+        <div class="ligne"><button type="submit" class="primary">Poser</button><button type="button" class="ghost" data-p="annuler">Annuler</button></div></form>`, { piege: true, croix: true, classe: "fp-effet-boite" });
+    const q = k => $(`[data-p=${k}]`, voile);
+    const ed = editeurEffet(q("effet"), { duree: { genre: "combat" } }, { immediat: false });
+    const veutArme = () => (ed.valeur()?.bonus || []).some(b => b.cible.startsWith("arme_"));
+    voile.addEventListener("change", () => { q("arme-zone").hidden = !veutArme(); });
+    voile.addEventListener("click", () => setTimeout(() => { q("arme-zone").hidden = !veutArme(); }));
+    q("annuler").onclick = fermer;
+    q("origine").focus();
+    $("form", voile).onsubmit = async e => {
+      e.preventDefault();
+      const effet = ed.valeur(), err = q("err");
+      const a = armes[+q("arme").value];
+      try {
+        const r = await api("POST", `/api/feuilles/${fiche.id}/effets`, { origine: q("origine").value.trim(), effet: effet || {},
+          arme: veutArme() && a ? { objet: a.objet || 0, nom: a.nom } : undefined, modifie: F.modifie });
+        fermer();
+        toast("Effet posé.");
+        changer(r);
+      } catch (ex) { err.textContent = ex.message; err.hidden = false; }
+    };
+  }
+
   // ---------------------------------------------------------------- inventaire
   const inventaire = () => F.inventaire || [];
   const emplacements = () => F.emplacements || [];
@@ -270,6 +337,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
         <span class="fp-inv-nom">${o.fiche && !joueur ? `<a href="#/f/${o.fiche}" title="Objet du monde : sa fiche"><b>${esc(o.nom)}</b> 🔗</a>` : `<b>${esc(o.nom)}</b>`}${o.quantite > 1 ? ` <span class="num">×${o.quantite}</span>` : ""}
           ${o.emplacement ? `<span class="hint">${esc(nomEmplacement(o.emplacement))}</span>` : ""}
           ${chiffres(o) ? `<span class="${o.porte ? "fp-objet" : "hint"}">${esc(chiffres(o))}</span>` : ""}
+          ${o.utilisation ? `<span class="hint fp-inv-util" title="Quand on l'utilise">⚗ ${esc(texteUtilisation(o.utilisation, R().repos))}</span>` : ""}
           ${o.notes ? `<span class="hint">${esc(o.notes)}</span>` : ""}</span>
         ${peutEcrire ? `<span class="fp-qte"><button class="ghost petit" data-qte="${o.id}" data-d="-1" aria-label="« ${esc(o.nom)} » −1">−</button><button class="ghost petit" data-qte="${o.id}" data-d="1" aria-label="« ${esc(o.nom)} » +1">+</button></span>` : ""}
       </li>`).join("")}</ul>`;
@@ -328,7 +396,13 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
     // il rend les capacités « par » ce repos, et celles « par jour » s'il vaut un nouveau jour
     const rendues = remettre(f, [`repos:${r.cle}`, ...(r.nouveau_jour ? ["jour"] : [])]);
     if (rendues) detail += ` ; ${rendues} capacité${rendues > 1 ? "s" : ""} de nouveau utilisable${rendues > 1 ? "s" : ""}`;
-    if (await enregistrer(f, `${r.libelle}${detail}`)) lire();
+    f.evenement = `repos:${r.cle}`; // le serveur retire les effets actifs qui prennent fin à ce repos
+    const avant2 = (F.effets_actifs || []).length;
+    if (await enregistrer(f, `${r.libelle}${detail}`)) {
+      const finis = avant2 - (F.effets_actifs || []).length;
+      if (finis > 0) toast(`${r.libelle}${detail} ; ${finis} effet${finis > 1 ? "s" : ""} terminé${finis > 1 ? "s" : ""}.`);
+      lire();
+    }
   }
 
   // ---------------------------------------------------------------- édition
@@ -448,7 +522,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
           <label class="t-coche"><input type="checkbox" data-o="porte"${o.porte ? " checked" : ""}> porté</label>
           ${joueur && o.fiche ? `<span></span>` : `<button type="button" class="ghost petit" data-retirer-objet aria-label="Retirer l'objet"${o.fiche ? ` title="Il n'aura plus de détenteur"` : ""}>✕</button>`}
         </div>
-        ${o.fiche ? `<p class="hint">🔗 Objet du monde${joueur ? "" : ` : chiffres de <a href="#/f/${o.fiche}">sa fiche</a>`}${chiffres(o) ? ` · ${esc(chiffres(o))}` : ""}</p>`
+        ${o.fiche ? `<p class="hint">🔗 Objet du monde${joueur ? "" : ` : chiffres de <a href="#/f/${o.fiche}">sa fiche</a>`}${chiffres(o) ? ` · ${esc(chiffres(o))}` : ""}${o.utilisation ? ` · ⚗ ${esc(texteUtilisation(o.utilisation, R().repos))}` : ""}</p>`
         : joueur ? (chiffres(o) ? `<p class="hint">${esc(chiffres(o))}</p>` : "") : `<details class="fp-inv-chiffres"><summary>Chiffres${chiffres(o) ? ` : ${esc(chiffres(o))}` : ""}</summary>
           <div class="ligne" data-bonus>${(o.bonus || []).map(ligneBonus).join("")}<button type="button" class="petit" data-ajout-bonus>＋ Bonus</button></div>
           <div class="ligne fp-inv-arme${o.arme ? " on" : ""}"><label class="t-coche"><input type="checkbox" data-a="arme"${o.arme ? " checked" : ""}> Arme</label>
@@ -457,10 +531,14 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
             <label class="fp-mini" title="Bonus d'attaque propre à l'arme"><small>Att.</small><input data-a="mod" type="number" value="${esc(o.arme?.mod || 0)}" aria-label="Bonus d'attaque propre à l'arme"></label>
             <label class="fp-mini" title="Bonus de DM propre à l'arme"><small>DM</small><input data-a="bonus_dm" type="number" min="-20" max="20" value="${esc(o.arme?.bonus_dm || 0)}" aria-label="Bonus de DM propre à l'arme"></label>
             <input data-a="portee" value="${esc(o.arme?.portee || "")}" placeholder="Portée" aria-label="Portée"></div>
+          <div class="fp-inv-utilisation" data-util-objet></div>
         </details>`}
         <input data-o="notes" value="${esc(o.notes || "")}" placeholder="Notes" aria-label="Notes">
       </div>`;
     inv.innerHTML = (f.inventaire || []).map(ligneObjet).join("");
+    // l'utilisation d'une ligne libre (potion, parchemin…), saisie par le MJ
+    const monterUtil = l => { const z = $("[data-util-objet]", l); if (z && !l.util) l.util = editeurUtilisation(z, (f.inventaire || []).find(o => String(o.id) === l.dataset.id)?.utilisation); };
+    $$(".fp-inv-ed", inv).forEach(monterUtil);
     inv.onchange = e => { if (e.target.dataset.a === "arme") e.target.closest(".fp-inv-arme").classList.toggle("on", e.target.checked); };
     inv.onclick = e => {
       const t = e.target;
@@ -468,7 +546,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
       else if (t.closest("[data-retirer-bonus]")) t.closest(".fp-inv-bonus").remove();
       else if (t.closest("[data-ajout-bonus]")) t.closest("[data-ajout-bonus]").insertAdjacentHTML("beforebegin", ligneBonus({ cible: "def", valeur: 1 }));
     };
-    $("#fp-objet", box).onclick = () => { inv.insertAdjacentHTML("beforeend", ligneObjet({ nom: "", quantite: 1 })); $(".fp-inv-ed:last-child [data-o=nom]", inv).focus(); };
+    $("#fp-objet", box).onclick = () => { inv.insertAdjacentHTML("beforeend", ligneObjet({ nom: "", quantite: 1 })); monterUtil($$(".fp-inv-ed", inv).at(-1)); $(".fp-inv-ed:last-child [data-o=nom]", inv).focus(); };
     // un objet du monde : choisi parmi les fiches « Objet » ; ses chiffres arrivent à l'enregistrement
     const zoneMonde = $("#fp-objet-monde", box);
     const armerMonde = () => { // un sélecteur vide, refait après chaque choix
@@ -495,6 +573,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
       if (!joueur && !o.fiche) {
         o.bonus = $$(".fp-inv-bonus", l).map(b => ({ cible: $("[data-b=cible]", b).value, valeur: +$("[data-b=valeur]", b).value || 0 })).filter(b => b.valeur);
         o.arme = a("arme").checked ? { type: a("type").value, dm: a("dm").value.trim(), mod: +a("mod").value || 0, bonus_dm: +a("bonus_dm").value || 0, portee: a("portee").value.trim() } : undefined;
+        o.utilisation = l.util?.valeur() || undefined;
       }
       return o;
     }).filter(o => o.nom);
