@@ -43,6 +43,10 @@ type ArmeVisee struct {
 
 const effetsActifsMax = 50
 
+// bonusActifMax : la borne d'un bonus figé (rang, niveau et caractéristique compris), celle que
+// relit verifierEffetsActifs.
+const bonusActifMax = 99
+
 // FigerBonus : les bonus d'un effet, figés pour cette feuille : × rang (ParRang), + niveau, + le
 // modificateur de la caractéristique.
 func (f *Feuille) FigerBonus(l []modele.BonusEffet, niveau, rang int) []BonusActif {
@@ -91,6 +95,11 @@ func (f *Feuille) Poser(e EffetActif) (EffetActif, error) {
 	}
 	if e.Duree.Genre == "rounds" {
 		e.Restant = e.Duree.Rounds
+	}
+	for _, b := range e.Bonus {
+		if b.Valeur < -bonusActifMax || b.Valeur > bonusActifMax {
+			return e, invalide("bonus figé hors des bornes (de -%d à +%d) : %s %+d.", bonusActifMax, bonusActifMax, LibelleCible(b.Cible), b.Valeur)
+		}
 	}
 	e.Origine = strings.TrimSpace(e.Origine)
 	if e.Origine == "" || len([]rune(e.Origine)) > 120 {
@@ -190,7 +199,7 @@ func (f *Feuille) verifierEffetsActifs() error {
 			return invalide("effets_actifs.%d : invalide.", i)
 		}
 		for _, b := range e.Bonus {
-			if !slices.Contains(modele.CiblesEffet, b.Cible) || b.Valeur < -99 || b.Valeur > 99 {
+			if !slices.Contains(modele.CiblesEffet, b.Cible) || b.Valeur < -bonusActifMax || b.Valeur > bonusActifMax {
 				return invalide("effets_actifs.%d : bonus invalide.", i)
 			}
 		}

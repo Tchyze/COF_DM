@@ -295,6 +295,11 @@ func (s *Serveur) enregistrerFeuille(w http.ResponseWriter, r *http.Request, e s
 		Evenement string  `json:"evenement"`
 	}
 	_ = json.Unmarshal(corps, &attendu)
+	if garderNotes {
+		// un joueur ne met fin à aucun effet : le repos ou le jour qu'il note sur sa feuille ne
+		// retire pas un malus posé par le MJ (seuls le MJ et ses routes les arrêtent)
+		attendu.Evenement = ""
+	}
 	ancienne, _, _, errAncienne := s.feuilleDe(e)
 	if errAncienne != nil {
 		ancienne = nil

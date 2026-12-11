@@ -60,7 +60,7 @@ func TestEffetsActifs(t *testing.T) {
 		t.Fatalf("détail de l'effet : %v", d)
 	}
 	// une arme à choisir
-	arme := map[string]any{"origine": "Arme bénie", "effet": map[string]any{"bonus": []any{map[string]any{"cible": "arme_dm", "valeur": 1}}, "duree": map[string]any{"genre": "combat"}}}
+	arme := map[string]any{"origine": "Lame d'aube", "effet": map[string]any{"bonus": []any{map[string]any{"cible": "arme_dm", "valeur": 1}}, "duree": map[string]any{"genre": "combat"}}}
 	if c, _ := poser(arme); c != 422 {
 		t.Fatalf("arme non choisie : %d", c)
 	}
@@ -75,6 +75,18 @@ func TestEffetsActifs(t *testing.T) {
 	// effet immédiat seul, ou rien : refusé ici
 	if c, _ := poser(map[string]any{"origine": "Soin", "effet": map[string]any{"immediat": []any{map[string]any{"cible": "pv", "formule": "3"}}}}); c != 422 {
 		t.Fatalf("effet seulement immédiat : %d", c)
+	}
+	// rang hors bornes, ou bonus figé hors des bornes que la feuille relit : refusés, la feuille
+	// reste lisible
+	fort := map[string]any{"origine": "Écorce", "effet": map[string]any{"bonus": []any{map[string]any{"cible": "def", "valeur": 20, "par_rang": true}}, "duree": map[string]any{"genre": "main"}}}
+	for _, rang := range []int{21, -1, 5} {
+		fort["rang"] = rang
+		if c, _ := poser(fort); c != 422 {
+			t.Fatalf("rang %d : %d", rang, c)
+		}
+	}
+	if c, _ := b.local("GET", u, nil); c != 200 {
+		t.Fatalf("feuille illisible : %d", c)
 	}
 	// PV max +5 jusqu'au Nouveau jour, PV à 18 : le Nouveau jour les plafonne à 15
 	poser(map[string]any{"origine": "Vigueur", "effet": map[string]any{"bonus": []any{map[string]any{"cible": "pv", "valeur": 5}}, "duree": map[string]any{"genre": "jour"}}})
@@ -124,7 +136,7 @@ func TestEffetsActifsJoueurs(t *testing.T) {
 	b.fiche("objet", "Fiole d'ambre", map[string]any{"detenteur": pj, "secrets": "MARQUEUR-SECRET-FIOLE",
 		"equipement": map[string]any{"utilisation": map[string]any{"conso": "charges", "charges": map[string]any{"restantes": 2, "max": 3},
 			"effet": map[string]any{"immediat": []any{map[string]any{"cible": "pv", "formule": "1d4"}}}}}})
-	b.local("POST", fmt.Sprintf("/api/feuilles/%v/effets", pj), map[string]any{"origine": "Bouclier de foi", "effet": map[string]any{"bonus": []any{map[string]any{"cible": "def", "valeur": 2}}, "duree": map[string]any{"genre": "main"}}})
+	b.local("POST", fmt.Sprintf("/api/feuilles/%v/effets", pj), map[string]any{"origine": "Égide de saule", "effet": map[string]any{"bonus": []any{map[string]any{"cible": "def", "valeur": 2}}, "duree": map[string]any{"genre": "main"}}})
 	b.local("POST", "/api/acces/joueurs", map[string]any{"active": true})
 	b.local("PUT", "/api/joueurs/edition", map[string]any{"active": true})
 	if c, _ := b.joueurLibre("POST", fmt.Sprintf("/api/feuilles/%v/effets", pj), map[string]any{"origine": "Triche", "effet": map[string]any{"bonus": []any{map[string]any{"cible": "FOR", "valeur": 9}}, "duree": map[string]any{"genre": "main"}}}, true); c == 200 {
@@ -134,13 +146,21 @@ func TestEffetsActifsJoueurs(t *testing.T) {
 		t.Fatal("effet arrêté par la page des joueurs")
 	}
 	c, corps := b.joueurLibre("GET", u, nil, true)
-	if c != 200 || !strings.Contains(corps, "Bouclier de foi") || !strings.Contains(corps, `"restantes":2`) || strings.Contains(corps, "MARQUEUR-SECRET") {
+	if c != 200 || !strings.Contains(corps, "Égide de saule") || !strings.Contains(corps, `"restantes":2`) || strings.Contains(corps, "MARQUEUR-SECRET") {
 		t.Fatalf("feuille du joueur : %d %s", c, corps)
 	}
 	for _, faux := range []any{[]any{}, []any{map[string]any{"id": 1, "origine": "Triche", "bonus": []any{map[string]any{"cible": "FOR", "valeur": 9}}, "duree": map[string]any{"genre": "main"}}}} {
 		c, corps = b.joueurLibre("PUT", u, map[string]any{"pv": 15, "EFFETS_ACTIFS": faux, "effets_actifs": faux}, true)
-		if c != 200 || strings.Contains(corps, "Triche") || !strings.Contains(corps, "Bouclier de foi") {
+		if c != 200 || strings.Contains(corps, "Triche") || !strings.Contains(corps, "Égide de saule") {
 			t.Fatalf("effets changés par la feuille du joueur : %d %s", c, corps)
+		}
+	}
+	// ni ne met fin à un malus du MJ en notant un repos ou un Nouveau jour sur sa feuille
+	b.local("POST", fmt.Sprintf("/api/feuilles/%v/effets", pj), map[string]any{"origine": "Brume de cendre", "effet": map[string]any{"bonus": []any{map[string]any{"cible": "def", "valeur": -3}}, "duree": map[string]any{"genre": "jour"}}, "modifie": 0})
+	b.local("POST", fmt.Sprintf("/api/feuilles/%v/effets", pj), map[string]any{"origine": "Givre lent", "effet": map[string]any{"bonus": []any{map[string]any{"cible": "init", "valeur": -2}}, "duree": map[string]any{"genre": "repos"}}})
+	for _, ev := range []string{"jour", "repos:halte", "repos:nuit"} {
+		if c, corps = b.joueurLibre("PUT", u, map[string]any{"pv": 15, "evenement": ev}, true); c != 200 || !strings.Contains(corps, "Brume de cendre") || !strings.Contains(corps, "Givre lent") {
+			t.Fatalf("effet terminé par le joueur (%s) : %d %s", ev, c, corps)
 		}
 	}
 	// le joueur ne change pas l'utilisation d'un objet de sa feuille
@@ -168,7 +188,7 @@ func TestEffetsActifsCompteJoueur(t *testing.T) {
 	pj := v["id"].(float64)
 	b.proxy("PUT", fmt.Sprintf("/api/entites/%v/feuille", pj), map[string]any{"pv": 10}, mj)
 	b.proxy("POST", fmt.Sprintf("/api/entites/%v/partage", pj), map[string]any{"partage": true}, mj)
-	effet := map[string]any{"origine": "Bouclier de foi", "effet": map[string]any{"bonus": []any{map[string]any{"cible": "def", "valeur": 2}}, "duree": map[string]any{"genre": "main"}}}
+	effet := map[string]any{"origine": "Égide de saule", "effet": map[string]any{"bonus": []any{map[string]any{"cible": "def", "valeur": 2}}, "duree": map[string]any{"genre": "jour"}}}
 	if c, v, _ := b.proxy("POST", fmt.Sprintf("/api/feuilles/%v/effets", pj), effet, mj); c != 200 {
 		t.Fatalf("effet posé par le MJ : %d %v", c, v)
 	}
@@ -189,8 +209,8 @@ func TestEffetsActifsCompteJoueur(t *testing.T) {
 	if c, _, _ := b.proxy("POST", fmt.Sprintf("/api/feuilles/%v/effets/1/arreter", pj), map[string]any{}, joueuse); c != 403 {
 		t.Fatalf("effet arrêté par le compte joueur : %d", c)
 	}
-	c, v, _ = b.proxy("PUT", fmt.Sprintf("/api/entites/%v/feuille", pj), map[string]any{"pv": 10, "effets_actifs": []any{}}, joueuse)
-	if c != 200 || !strings.Contains(toJSON(v), "Bouclier de foi") {
+	c, v, _ = b.proxy("PUT", fmt.Sprintf("/api/entites/%v/feuille", pj), map[string]any{"pv": 10, "effets_actifs": []any{}, "evenement": "jour"}, joueuse)
+	if c != 200 || !strings.Contains(toJSON(v), "Égide de saule") {
 		t.Fatalf("effets retirés par le compte joueur : %d %v", c, v)
 	}
 }

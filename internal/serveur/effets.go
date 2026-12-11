@@ -60,7 +60,17 @@ func (s *Serveur) poserEffet(w http.ResponseWriter, r *http.Request) {
 		}
 		actif.Arme = &fiches.ArmeVisee{Objet: a.Objet, Nom: a.Nom}
 	}
+	if in.Rang < 0 || in.Rang > 20 {
+		erreur(w, 422, "Rang : de 1 à 20.")
+		return
+	}
+	// figé sur les caractéristiques sans les effets temporaires : renouveler un effet qui augmente
+	// lui-même la caractéristique dont il dépend ne le gonfle pas
+	actifs := f.EffetsActifs
+	f.EffetsActifs = nil
+	f.Deriver(niveauDe(e), orVide(s.lireRegles().Personnage))
 	actif.Bonus = f.FigerBonus(eff.Bonus, niveauDe(e), in.Rang)
+	f.EffetsActifs = actifs
 	if actif, err = f.Poser(actif); err != nil {
 		erreurFiche(w, err)
 		return
