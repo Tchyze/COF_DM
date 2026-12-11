@@ -533,9 +533,9 @@ async function vueDes() {
   const caracs = CARACS.filter(k => k in (f.carac || {})).map(k => [k, f.carac[k]]);
   box.innerHTML = `
     <div class="des-groupe"><span class="hint">Tests</span>${caracs.map(([k, v]) => `<button type="button" data-formule="" data-test="${v}" data-libelle="Test de ${esc(k)}">${esc(k)} <b>${signe(v) || "+0"}</b></button>`).join("")}</div>
-    ${(f.attaques || []).length ? `<div class="des-groupe"><span class="hint">Attaques</span>${f.attaques.map(a => `
+    ${(f.attaques || []).some(a => a.type !== "M" || f.carac_magie) ? `<div class="des-groupe"><span class="hint">Attaques</span>${f.attaques.filter(a => a.type !== "M" || f.carac_magie).map(a => `
       <button type="button" data-formule="" data-test="${a.bonus || 0}" data-libelle="${esc(a.nom)}">${esc(a.nom)} <b>${signe(a.bonus) || "+0"}</b></button>
-      ${a.dm ? `<button type="button" class="ghost" data-formule="${esc(a.dm)}" data-libelle="Dégâts : ${esc(a.nom)}">DM ${esc(a.dm)}</button>` : ""}`).join("")}</div>` : ""}`;
+      ${a.dm_total || a.dm ? `<button type="button" class="ghost" data-formule="${esc(a.dm_total || a.dm)}" data-libelle="Dégâts : ${esc(a.nom)}">DM ${esc(a.dm_total || a.dm)}</button>` : ""}`).join("")}</div>` : ""}`;
 }
 
 /** Le dé du test (avec le dé bonus ou malus choisi) et son modificateur. */

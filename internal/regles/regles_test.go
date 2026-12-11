@@ -251,3 +251,36 @@ func TestMontee(t *testing.T) {
 		}
 	}
 }
+
+// Ce que la partie « personnage » ne définit pas : défense de base, dé de vie, caractéristique de
+// magie ; la caractéristique ajoutée aux DM se lit par type d'attaque, et seulement C, D ou M.
+func TestPersonnageManquesEtDegats(t *testing.T) {
+	var absente *Feuille
+	if l := absente.Manques(); len(l) != 3 || l[0].Cle != "defense_base" || l[1].Cle != "de_de_vie" || l[2].Cle != "carac_magie" {
+		t.Fatalf("règles absentes : %+v", l)
+	}
+	complete := &Feuille{DefenseBase: 7, DesDeVie: []string{"d6"}, CaracsMagie: []string{"SAG"}}
+	if l := complete.Manques(); len(l) != 0 {
+		t.Fatalf("règles complètes : %+v", l)
+	}
+	if l := (&Feuille{DefenseBase: 7, DeDeVie: "d6"}).Manques(); len(l) != 1 || l[0].Cle != "carac_magie" {
+		t.Fatalf("sans magie : %+v", l)
+	}
+	// sans aucun fichier de règles, rien ne manque (saisie libre) ; des règles importées sans partie
+	// « personnage », tout
+	if l := Vide().ManquesFeuille(); len(l) != 0 {
+		t.Fatalf("sans fichier de règles : %+v", l)
+	}
+	if c, _ := Lire([]byte(`{"format":"cof-dm-regles","listes":{"profils":["Veilleur"]}}`)); len(c.ManquesFeuille()) != 3 {
+		t.Fatalf("règles sans partie personnage : %+v", c.ManquesFeuille())
+	}
+	r, err := Lire([]byte(`{"format":"cof-dm-regles","personnage":{"degats":{"C":"FOR","D":"","M":"SAG"}}}`))
+	if err != nil || len(r.Personnage.Degats) != 2 || r.Personnage.Degats["C"] != "FOR" || r.Personnage.Degats["M"] != "SAG" {
+		t.Fatalf("degats : %v %+v", err, r)
+	}
+	for _, mauvais := range []string{`{"X":"FOR"}`, `{"C":"for"}`, `{"C":"PUI"}`} {
+		if _, err := Lire([]byte(`{"format":"cof-dm-regles","personnage":{"degats":` + mauvais + `}}`)); err == nil {
+			t.Fatalf("degats accepté : %s", mauvais)
+		}
+	}
+}

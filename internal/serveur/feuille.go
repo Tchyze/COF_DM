@@ -206,9 +206,15 @@ func (s *Serveur) vueFeuille(e store.Entite, f fiches.Feuille, modifie float64, 
 	var m map[string]any
 	_ = json.Unmarshal(f.JSON(), &m)
 	m["entite"], m["niveau"], m["modifie"], m["existe"] = e.ID, niveauDe(e), modifie, existe
-	rg := orVide(s.lireRegles().Personnage)
+	tout := s.lireRegles()
+	rg := orVide(tout.Personnage)
 	m["regles"] = rg
 	m["emplacements"] = rg.LesEmplacements() // ceux des règles, sinon ceux par défaut
+	// ce que les règles importées ne définissent pas pour la feuille (défense de base…) : la feuille
+	// l'annonce ; sans fichier de règles, rien (saisie libre)
+	if l := tout.ManquesFeuille(); len(l) > 0 {
+		m["regles_manquent"] = l
+	}
 	// les PM max que ce PJ gagne à chaque niveau, selon son profil (montée de niveau)
 	if pm := rg.Montee.GainPmDe(profilDe(e)); pm > 0 {
 		m["montee_pm"] = pm

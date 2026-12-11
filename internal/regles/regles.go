@@ -124,15 +124,16 @@ type Creation struct {
 // Feuille : ce que les règles disent de la feuille de personnage. Sans elles, la feuille n'impose
 // aucune borne et ne propose aucune valeur de départ.
 type Feuille struct {
-	NiveauMax    int               `json:"niveau_max"`   // 0 : pas de limite
-	ValeurMin    int               `json:"valeur_min"`   // caractéristiques
-	ValeurMax    int               `json:"valeur_max"`   // 0 : pas de limite
-	DesDeVie     []string          `json:"des_de_vie"`   // vide : tout dé « dN »
-	DeDeVie      string            `json:"de_de_vie"`    // proposé sur une feuille neuve
-	CaracsMagie  []string          `json:"caracs_magie"` // vide : n'importe quelle caractéristique
-	CaracMagie   string            `json:"carac_magie"`  // proposée sur une feuille neuve
-	DefenseBase  int               `json:"defense_base"` // DEF sans rien : base + mod. DEX + armure…
-	PcMax        int               `json:"pc_max"`       // valeurs de départ des ressources
+	NiveauMax    int               `json:"niveau_max"`       // 0 : pas de limite
+	ValeurMin    int               `json:"valeur_min"`       // caractéristiques
+	ValeurMax    int               `json:"valeur_max"`       // 0 : pas de limite
+	DesDeVie     []string          `json:"des_de_vie"`       // vide : tout dé « dN »
+	DeDeVie      string            `json:"de_de_vie"`        // proposé sur une feuille neuve
+	CaracsMagie  []string          `json:"caracs_magie"`     // vide : n'importe quelle caractéristique
+	CaracMagie   string            `json:"carac_magie"`      // proposée sur une feuille neuve
+	DefenseBase  int               `json:"defense_base"`     // DEF sans rien : base + mod. DEX + armure… ; 0 : non définie
+	Degats       map[string]string `json:"degats,omitempty"` // type d'attaque (C, D, M) → caractéristique ajoutée aux DM ; absente : rien
+	PcMax        int               `json:"pc_max"`           // valeurs de départ des ressources
 	PrMax        int               `json:"pr_max"`
 	RangMax      int               `json:"rang_max"`      // 0 : pas de limite
 	OriginesVoie []string          `json:"origines_voie"` // vide : texte libre
@@ -140,6 +141,35 @@ type Feuille struct {
 	Montee       *Montee           `json:"montee,omitempty"`       // absente : montée de niveau en saisie libre
 	Emplacements []Emplacement     `json:"emplacements,omitempty"` // vide : EmplacementsParDefaut
 	Textes       map[string]string `json:"textes,omitempty"`
+}
+
+// caracs : les six caractéristiques (la structure d'une feuille, rien d'un livre).
+var caracs = []string{"FOR", "DEX", "CON", "INT", "SAG", "CHA"}
+
+// Manque : une valeur de la partie « personnage » des règles qui n'est pas définie, et ce que la
+// feuille fait sans elle.
+type Manque struct {
+	Cle   string `json:"cle"`
+	Texte string `json:"texte"`
+}
+
+// Manques : ce que la partie « personnage » des règles (nil : absente) ne définit pas, et sans quoi
+// une feuille calcule avec 0 ou laisse la saisie libre. Vide : rien ne manque.
+func (f *Feuille) Manques() []Manque {
+	if f == nil {
+		f = &Feuille{}
+	}
+	var m []Manque
+	if f.DefenseBase == 0 {
+		m = append(m, Manque{"defense_base", "défense de base non définie : la DEF est calculée sans base (mod. DEX, armure et divers seulement)"})
+	}
+	if f.DeDeVie == "" && len(f.DesDeVie) == 0 {
+		m = append(m, Manque{"de_de_vie", "dé de vie non défini : à saisir sur chaque feuille"})
+	}
+	if f.CaracMagie == "" && len(f.CaracsMagie) == 0 {
+		m = append(m, Manque{"carac_magie", "caractéristique de magie non définie : à choisir sur chaque feuille (sans elle, pas d'attaque magique)"})
+	}
+	return m
 }
 
 // Emplacement : où se porte un objet de l'inventaire. Nombre : combien d'objets s'y portent à la
@@ -375,6 +405,18 @@ func (r *Regles) Normaliser() error {
 	}
 	if f := r.Personnage; f != nil {
 		f.DesDeVie, f.CaracsMagie, f.OriginesVoie = propres(f.DesDeVie), propres(f.CaracsMagie), propres(f.OriginesVoie)
+		for t, c := range f.Degats {
+			if c == "" {
+				delete(f.Degats, t)
+				continue
+			}
+			if (t != "C" && t != "D" && t != "M") || !slices.Contains(caracs, c) {
+				return fmt.Errorf("personnage.degats : type d'attaque C, D ou M, et caractéristique (FOR, DEX, CON, INT, SAG ou CHA)")
+			}
+		}
+		if len(f.Degats) == 0 {
+			f.Degats = nil
+		}
 		for i, x := range f.Repos {
 			if strings.TrimSpace(x.Libelle) == "" || x.CoutPr < 0 || x.GainPr < 0 {
 				return fmt.Errorf("personnage.repos.%d : libellé attendu, coût et gain positifs", i)
@@ -512,6 +554,15 @@ func (r *Regles) Fusionner(n *Regles) {
 	if n.Rencontre != nil && n.Rencontre.illisible == nil {
 		r.Rencontre = n.Rencontre
 	}
+}
+
+// ManquesFeuille : ce que la partie « personnage » ne définit pas, quand des règles sont importées.
+// Sans aucun fichier de règles, rien ne manque : la saisie libre est assumée.
+func (r *Regles) ManquesFeuille() []Manque {
+	if r == nil || r.EstVide() {
+		return nil
+	}
+	return r.Personnage.Manques()
 }
 
 // EstVide : aucune règle n'a été importée.

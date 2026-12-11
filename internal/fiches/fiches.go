@@ -27,9 +27,15 @@ type Attaque struct {
 	Bonus  int    `json:"bonus"`
 	Dm     string `json:"dm"`
 	Notes  string `json:"notes"`
-	Mod    int    `json:"mod"`             // bonus propre à l'arme (personnages)
+	Mod    int    `json:"mod"`             // bonus d'attaque propre à l'arme (personnages)
 	Portee string `json:"portee"`          // personnages
 	Objet  int    `json:"objet,omitempty"` // personnages : l'arme portée de l'inventaire qui donne cette ligne (calculée)
+	// personnages : le bonus de DM propre à l'arme ; DmTotal, les DM lancés (Dm, la caractéristique
+	// que les règles ajoutent aux DM de ce type d'attaque, puis BonusDm) et DmDetail, leur détail
+	// (calculés)
+	BonusDm  int    `json:"bonus_dm,omitempty"`
+	DmTotal  string `json:"dm_total,omitempty"`
+	DmDetail string `json:"dm_detail,omitempty"`
 }
 
 type Carac struct {

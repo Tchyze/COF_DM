@@ -227,7 +227,7 @@ export function texteChiffres(c) {
   if (!c) return "";
   const a = c.arme;
   return [...(c.bonus || []).map(b => `${CIBLES_OBJET[b.cible] || b.cible} ${signe(b.valeur)}`),
-    a && `${TYPES_ARME[a.type] || a.type}${a.dm ? ` ${a.dm}` : ""}${a.mod ? ` ${signe(a.mod)}` : ""}${a.portee ? ` · ${a.portee}` : ""}`].filter(Boolean).join(", ");
+    a && `${TYPES_ARME[a.type] || a.type}${a.dm ? ` ${a.dm}` : ""}${a.mod ? ` ${signe(a.mod)}` : ""}${a.bonus_dm ? `, DM ${signe(a.bonus_dm)}` : ""}${a.portee ? ` · ${a.portee}` : ""}`].filter(Boolean).join(", ");
 }
 
 /** Saisie des chiffres d'une fiche « Objet » : emplacement, bonus, arme. valeur() : null si rien. */
@@ -240,7 +240,8 @@ export function editeurChiffres(conteneur, valeur, auChangement) {
       <div class="ligne fp-inv-arme${v.arme ? " on" : ""}"><label class="t-coche"><input type="checkbox" data-a="arme"${v.arme ? " checked" : ""}> Arme</label>
         <select data-a="type" aria-label="Type d'attaque">${Object.entries(TYPES_ARME).map(([k, n]) => `<option value="${k}"${(v.arme?.type || "C") === k ? " selected" : ""}>${n}</option>`).join("")}</select>
         <input data-a="dm" value="${esc(v.arme?.dm || "")}" placeholder="DM : 1d8" aria-label="Dégâts" style="width:9em">
-        <input data-a="mod" type="number" value="${esc(v.arme?.mod || 0)}" aria-label="Bonus propre à l'arme" title="Bonus propre à l'arme" style="width:5em">
+        <label class="fp-mini" title="Bonus d'attaque propre à l'arme"><small>Att.</small><input data-a="mod" type="number" value="${esc(v.arme?.mod || 0)}" aria-label="Bonus d'attaque propre à l'arme" style="width:5em"></label>
+        <label class="fp-mini" title="Bonus de DM propre à l'arme"><small>DM</small><input data-a="bonus_dm" type="number" min="-20" max="20" value="${esc(v.arme?.bonus_dm || 0)}" aria-label="Bonus de DM propre à l'arme" style="width:5em"></label>
         <input data-a="portee" value="${esc(v.arme?.portee || "")}" placeholder="Portée" aria-label="Portée" style="width:8em"></div>
     </div>`;
   const sel = $("[data-e=emplacement]", conteneur), a = k => $(`[data-a=${k}]`, conteneur);
@@ -258,7 +259,7 @@ export function editeurChiffres(conteneur, valeur, auChangement) {
     valeur() {
       const c = { emplacement: sel.value || undefined,
         bonus: $$(".fp-inv-bonus", conteneur).map(b => ({ cible: $("[data-b=cible]", b).value, valeur: +$("[data-b=valeur]", b).value || 0 })).filter(b => b.valeur),
-        arme: a("arme").checked ? { type: a("type").value, dm: a("dm").value.trim(), mod: +a("mod").value || 0, portee: a("portee").value.trim() } : undefined };
+        arme: a("arme").checked ? { type: a("type").value, dm: a("dm").value.trim(), mod: +a("mod").value || 0, bonus_dm: +a("bonus_dm").value || undefined, portee: a("portee").value.trim() } : undefined };
       if (!c.bonus.length) delete c.bonus;
       return c.emplacement || c.bonus || c.arme ? c : null;
     },

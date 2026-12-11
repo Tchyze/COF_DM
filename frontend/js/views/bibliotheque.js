@@ -43,6 +43,7 @@ export async function panneauBibliotheque(box, { peutReprendre }) {
     <p class="hint"><b>Fichier de règles</b> : ${aDesRegles ? `${regles.titre ? `« ${esc(regles.titre)} »` : "importé"}. Il règle le fonctionnement de l'application :`
       : "aucun. Sans lui, peuples, profils, tailles et catégories se saisissent librement, le créateur de monstre et la difficulté des rencontres ne sont pas proposés, et le combat est minimal."}</p>
     ${aDesRegles ? parties : ""}
+    ${regles.personnage_manque?.length ? `<div class="alerte fp-regles-manquent"><b>Partie « personnage » des règles incomplète</b> : les feuilles de PJ le signalent.<ul>${regles.personnage_manque.map(m => `<li>${esc(m.texte)}</li>`).join("")}</ul></div>` : ""}
     <p class="hint">Ce fichier ne crée aucune fiche : la liste <a href="#/t/regle">Règles</a> du menu contient des fiches d'aide-mémoire, qui s'importent par « Importer des fiches », sur cette page. Les monstres s'importent depuis le <a href="#/bestiaire">bestiaire</a>.</p>
     <div class="ligne"><a href="#/voies"><button>✎ ${lecture ? "Consulter" : "Modifier"} les voies, profils et peuples</button></a></div>
     ${lecture ? "" : `
