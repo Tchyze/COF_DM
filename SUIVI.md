@@ -10,7 +10,7 @@ Dernière mise à jour : 11 décembre 2026 (1.6.5 en préparation : PR 75, 76 et
 - **Numéros d'échange** : `VersionModele` 13 sur `main` (Cimetière PJ, pour la 1.6.5, pas encore publiée) ; 12 dans la 1.6.3 et la 1.6.4 (sondages de dates, voir versions.go ; 11 de la 1.5.0 à la 1.6.1 : agenda des séances ; 9 dans la 1.4.0 ; 8 de la 1.2.5 à la 1.3.2), `versionDonnees` 6, `VersionProtocole` 1. Un bureau et un serveur ne se synchronisent qu'au même modèle : ils se mettent à jour ensemble.
 - **1.6.5 en préparation** (consigne du MJ, 10 décembre 2026 : plusieurs petits lots, une branche et une PR chacun, fusionnés au fil de l'eau après son essai ; **aucune publication avant que le MJ dise que la 1.6.5 est complète**) :
   - Lots fusionnés (11 décembre 2026, après l'essai du MJ) : **Filtrer les listes par campagne** (PR 77), **Cimetière PJ** (PR 75, modèle 13) et **Avancer le temps** (projet 25 sans les horloges, PR 76).
-  - En cours : **Retours de saisie des feuilles de PJ** (PR à venir, branche `feat/feuille-retours`), à essayer par le MJ. **Pas de publication** tant que le MJ n'a pas dit que la 1.6.5 est complète.
+  - En cours : **Retours de saisie des feuilles de PJ** (PR 78, branche `feat/feuille-retours`), à essayer par le MJ. **Pas de publication** tant que le MJ n'a pas dit que la 1.6.5 est complète.
   - Lots restants : aucun autre (Retours de saisie des feuilles de PJ en cours, dernier lot avant publication).
   - `VersionModele` visé : **13** (passé à 13 par le lot Cimetière PJ).
 - **Branches** : `main`, et `essai-complet`, qui ne sert plus que d'instance d'essai. Le dépôt supprime la branche d'une PR fusionnée.
