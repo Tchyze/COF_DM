@@ -2,7 +2,7 @@
 
 Fichier de passation : où en est le projet, comment on y travaille, les décisions prises et ce qu'il reste à faire. À lire avant de reprendre le travail, et à tenir à jour à la fin de chaque lot. Ce fichier est public : rien sur l'installation du MJ (machine, chemins, fichiers, sauvegardes), qui va dans `LOCAL.md`, hors dépôt.
 
-Dernière mise à jour : 11 décembre 2026 (1.6.5 publiée : PR 75 à 78 ; 1.7.0 en préparation : objets et capacités utilisables, questions de fond posées).
+Dernière mise à jour : 11 décembre 2026 (1.6.5 publiée : PR 75 à 78 ; 1.7.0 en préparation : objets et capacités utilisables, sous-lot A en PR).
 
 ## Où on en est
 
@@ -10,7 +10,7 @@ Dernière mise à jour : 11 décembre 2026 (1.6.5 publiée : PR 75 à 78 ; 1.7.0
 - **Numéros d'échange** : `VersionModele` 13 dans la 1.6.5 (Cimetière PJ) ; 12 dans la 1.6.3 et la 1.6.4 (sondages de dates, voir versions.go ; 11 de la 1.5.0 à la 1.6.1 : agenda des séances ; 9 dans la 1.4.0 ; 8 de la 1.2.5 à la 1.3.2), `versionDonnees` 6, `VersionProtocole` 1. Un bureau et un serveur ne se synchronisent qu'au même modèle : ils se mettent à jour ensemble.
 - **1.6.5** (11 décembre 2026, publiée à la demande du MJ, « tout marche, fusionne et publie ») : tag `v1.6.5`, approuvée par le MJ sur GitHub : binaires Windows et Linux, image Docker `1.6.5` et `latest` ; notes « Nouveautés » ajoutées en tête. Lots, chacun essayé par le MJ puis fusionné : **Cimetière PJ** (PR 75, modèle 13), **Avancer le temps** (PR 76, projet 25 sans les horloges), **Filtrer les listes par campagne** (PR 77), **Retours de saisie des feuilles de PJ** (PR 78). Bureau et serveurs passent ensemble au modèle 13. Sans version Mac.
 - **Branches** : `main`, et `essai-complet`, qui ne sert plus que d'instance d'essai. Le dépôt supprime la branche d'une PR fusionnée.
-- **1.7.0 en préparation** : objets et capacités utilisables (voir « Objets et capacités utilisables » dans les décisions). `VersionModele` visé : 14. Sous-lots fusionnés : aucun. Restants : A (modèle des effets, charges, effets actifs et affichage doré), B (utilisation par le MJ, dés, consommation, cumul, annulation), C (proposition du joueur), D (combat, effets récurrents, expirations), E (MCP). Découpage proposé au MJ, à valider.
+- **1.7.0 en préparation** : objets et capacités utilisables (voir « Objets et capacités utilisables » dans les décisions). `VersionModele` 14, `versionDonnees` 7. Découpage validé par le MJ : A (modèle des effets, charges, effets actifs et affichage doré, pose et arrêt par le MJ, expiration au repos, au jour, à la main), B (utilisation par le MJ, dés, consommation, recharges, cumul, journal, annulation), C (proposition du joueur, fenêtre de validation en direct), D (combat : effets sur tout combattant, rounds, récurrent, fin du combat, états visibles), E (MCP). **Pas de PR empilées** : le MJ essaie et fusionne chaque sous-lot avant le suivant, repris depuis `main` à jour. Sous-lot A : branche `feat/effets-a`, en PR, à essayer. Fusionnés : aucun.
 - **Chantier en cours** : la 1.7.0 (ci-dessus). Avant elle, la 1.6.5 (voir ci-dessus). Le **rappel de la prochaine séance** (PR 74) est publié dans la 1.6.4 le 10 décembre 2026 : reste à l'essayer chez le MJ (voir « Rappel de la prochaine séance » dans « Ce qui a été fait »). Le serveur du MJ est à mettre à jour avec l'image 1.6.4. Le **sondage de dates** (suite des projets 45 et 29, PR 68, lots S1 à S3) est publié dans la 1.6.3 le 7 décembre 2026, à la demande du MJ, sans préversion d'essai : reste à l'essayer chez lui (voir « Sondage de dates » dans les décisions et dans « Ce qui a été fait »). Le projet 29, **notifications**, est publié dans la 1.6.0 (voir « Notifications » dans les décisions et dans « Ce qui a été fait ») ; restent à essayer chez le MJ : un vrai téléphone Android, un iPhone installé sur l'écran d'accueil, son adresse HTTPS derrière le proxy, une copie reliée. Plus tard : « C'est à vous ! », nouvelle aide de jeu, sondage de dates, planification depuis l'après-séance. Le projet 45, **agenda des séances**, est publié dans la 1.5.0 (voir « Agenda des séances » dans les décisions et dans « Ce qui a été fait ») ; ses suites (relance, rappel, sondage, planification depuis l'après-séance) iront avec les notifications (projet 29). Le projet 15, afficheur de table, est publié dans la 1.4.0 (voir « Afficheur de table » dans « Ce qui a été fait »). Le jeton Docker Hub recollé le 15 novembre 2026 a servi à l'envoi de la 1.4.0 : il marche. Projet 41, ambiance sonore : conçu avec le MJ le 15 novembre 2026 (voir « Ambiance sonore » dans les décisions), puis **mis de côté** le même jour (son application actuelle lui suffit) ; rien n'est commencé, ne le reprendre qu'à sa demande.
 - **Le serveur du MJ** : voir `LOCAL.md` (hors dépôt).
 - **Fusion de tracker_COF** : terminée. Le dépôt tracker_COF n'évolue plus.
@@ -224,6 +224,23 @@ Des objets (potion, livre d'incantation…) et des capacités (Arme bénie…) q
 - **« Jusqu'au Nouveau jour »** : s'arrête quand « ☀ Nouveau jour » est appliqué à la feuille du porteur (bouton, ou proposé par « Avancer le temps ») ; un PJ décoché garde l'effet.
 - **Repos** : l'effet (ou la recharge) désigne **un repos des règles**, ou « n'importe quel repos » ; sans fichier de règles, seul « n'importe quel repos » existe.
 - **Annuler une utilisation** défait **tout** : la consommation revient (exemplaire, charge, utilisation de capacité), l'effet temporaire s'arrête s'il dure encore, les PV ou PM rendus sont retirés (jamais sous 0).
+
+Précisions du MJ en validant le découpage :
+
+- À l'expiration d'un effet sur les PV max ou les PM max, les PV / PM actuels sont **plafonnés** au nouveau maximum, **jamais remontés** (8/20 avec +5 qui expire : 8/15). Test explicite (`TestEffetsActifsExpirationPlafonne`).
+- Sous-lot C : le rappel montré au joueur ne vient que de champs non secrets (description publique de l'objet ou de la capacité), jamais des notes du MJ ni d'un champ réservé. Test à marqueurs.
+- Pas de PR empilées (voir « Où on en est »).
+
+Choix faits au sous-lot A (annoncés au MJ) :
+
+- Un seul format d'effet (`modele.Effet`) pour un objet, une ligne d'inventaire et une capacité de la bibliothèque (seules celles-ci portent un effet ; une voie libre n'en a pas).
+- La valeur d'un bonus (rang, niveau, caractéristique) est **figée** quand l'effet est posé.
+- Les charges d'une ligne liée à une fiche Objet sont rangées sur la fiche ; celles d'une ligne libre, sur la ligne.
+- Reprise de l'ancien champ texte `charges` : « 3 / 5 » → 3 sur 5 sans recharge ; un nombre seul → plein ; sinon le texte part en tête de « Effets (règles) ».
+- « Même effet » (qui renouvelle sa durée) : même source (ou même origine pour un effet posé à la main) et même arme.
+- En combat, utiliser ne consomme pas d'action d'office.
+- Les effets actifs ne s'écrivent que par leurs routes : ceux reçus dans un `PUT` de la feuille sont ignorés (le MJ comme le joueur).
+- Un combattant déjà en combat garde la copie de sa feuille prise au début : l'effet posé pendant le combat n'y paraît qu'au sous-lot D.
 
 ### Cimetière PJ (10 décembre 2026, lot de la 1.6.5, PR 75, fusionnée le 11 décembre 2026)
 
