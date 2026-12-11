@@ -13,17 +13,40 @@ function valeurCarte(type, ch, v, refs) {
 
 const memoire = {}; // filtres gardés par type pendant la session
 
+// Campagne choisie dans les listes : une seule pour tous les types, gardée pour la session de l'onglet.
+// "" : toutes ; "aucune" : sans campagne ; sinon l'identifiant de la campagne.
+const CLE_CAMPAGNE = "cof-liste-campagne";
+let campagneChoisie = (() => { try { return sessionStorage.getItem(CLE_CAMPAGNE) || ""; } catch { return ""; } })();
+function retenirCampagne(v) {
+  campagneChoisie = v;
+  try { sessionStorage.setItem(CLE_CAMPAGNE, v); } catch { /* stockage indisponible */ }
+}
+
+/** Le champ par lequel une fiche de ce type se rattache à une campagne (schéma), s'il y en a un. */
+const champCampagne = t => t.champs.find(c => (c.cle === "campagne" || c.cle === "campagnes") && (c.genre === "ref" || c.genre === "refs") && c.cibles?.includes("campagne"));
+
 export async function mount(el, type, params) {
   const t = typeDe(type);
   const f = memoire[type] ||= { q: "", choix: "", archives: false, tag: params.get("tag") || "" };
   if (params.get("tag")) f.tag = params.get("tag");
   // filtre rapide sur le premier champ « choix » des cartes (statut, catégorie…)
   const champFiltre = t.carte.map(k => t.champs.find(c => c.cle === k)).find(c => c && c.genre === "choix");
+  // choix de campagne, pour les types qui s'y rattachent ; une campagne disparue revient à « toutes »
+  let campagnes = [], lues = false;
+  if (champCampagne(t)) {
+    try { campagnes = await api("GET", "/api/entites?type=campagne&limite=1000"); lues = true; } catch { /* liste sans ce choix */ }
+  }
+  if (lues && campagneChoisie && campagneChoisie !== "aucune" && !campagnes.some(c => String(c.id) === campagneChoisie)) retenirCampagne("");
+  const parCampagne = campagnes.length > 0;
   el.innerHTML = `
     <div class="entete" data-type="${type}">${vignette({ type }, 42)}<h1>${esc(t.pluriel)}</h1><span class="compte" id="compte"></span><span class="sp"></span>
       <a href="#/nouveau/${type}"><button class="primary">+ ${esc(t.nom === "PNJ" || t.nom === "PJ" ? "Nouveau " + t.nom : "Nouvelle fiche")}</button></a></div>
     <div class="filtres">
       <input type="search" id="q" placeholder="Filtrer…" value="${esc(f.q)}" autocomplete="off">
+      ${parCampagne ? `<select id="campagne" aria-label="Campagne" title="Fiches d'une campagne (choix gardé pour toutes les listes)">
+        <option value="">Toutes les campagnes</option>
+        ${campagnes.map(c => `<option value="${c.id}"${String(c.id) === campagneChoisie ? " selected" : ""}>${esc(c.nom)}</option>`).join("")}
+        <option value="aucune"${campagneChoisie === "aucune" ? " selected" : ""}>Sans campagne</option></select>` : ""}
       ${champFiltre ? `<div class="puces" id="puces"><button data-v="" aria-pressed="${!f.choix}">Tout</button>${champFiltre.options.map(o => `<button data-v="${esc(o)}" aria-pressed="${f.choix === o}">${esc(o)}</button>`).join("")}</div>` : ""}
       <span id="tag-actif"></span>
       <label class="ligne" style="gap:6px;font-size:.85rem;color:var(--muted)"><input type="checkbox" id="arch" ${f.archives ? "checked" : ""}> archives</label>
@@ -35,6 +58,8 @@ export async function mount(el, type, params) {
     if (f.q.trim()) p.set("q", f.q.trim());
     if (f.tag) p.set("tag", f.tag);
     if (f.archives) p.set("archives", "1");
+    if (parCampagne && campagneChoisie === "aucune") p.set("sans_campagne", "1");
+    else if (parCampagne && campagneChoisie) p.set("campagne", campagneChoisie);
     let l = await api("GET", "/api/entites?" + p);
     if (champFiltre && f.choix) l = l.filter(x => x.carte?.[champFiltre.cle] === f.choix);
     // noms des fiches citées par les cartes (lieu, campagne…)
@@ -63,10 +88,11 @@ export async function mount(el, type, params) {
           ${x.tags?.length ? `<span class="ligne" style="gap:4px">${x.tags.map(g => `<span class="badge tag">#${esc(g)}</span>`).join("")}</span>` : ""}
         </span>
       </a>`).join("")
-      : `<p class="vide">${f.q || f.choix || f.tag ? "Aucune fiche ne correspond." : `Aucune fiche pour l'instant. <a href="#/nouveau/${type}">Créer la première</a>.`}</p>`;
+      : `<p class="vide">${f.q || f.choix || f.tag || (parCampagne && campagneChoisie) ? "Aucune fiche ne correspond." : `Aucune fiche pour l'instant. <a href="#/nouveau/${type}">Créer la première</a>.`}</p>`;
   };
   $("#q", el).oninput = delai(e => { f.q = e.target.value; charger(); });
   $("#arch", el).onchange = e => { f.archives = e.target.checked; charger(); };
+  if (parCampagne) $("#campagne", el).onchange = e => { retenirCampagne(e.target.value); charger(); };
   const puces = $("#puces", el);
   if (puces) puces.onclick = e => {
     const b = e.target.closest("button[data-v]");

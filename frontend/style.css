@@ -137,6 +137,7 @@ main{padding:22px 28px 60px;min-width:0;max-width:1480px;width:100%}
 /* ---------- listes ---------- */
 .filtres{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
 .filtres input[type=search]{max-width:320px}
+.filtres select{width:auto;max-width:min(260px,100%)}
 .puces{display:flex;flex-wrap:wrap;gap:5px}
 .puces button{min-height:28px;padding:.1rem .65rem;font-size:.84rem;border-radius:999px;background:transparent}
 .puces button[aria-pressed=true]{background:var(--gold);color:#17130a;border-color:var(--gold)}
