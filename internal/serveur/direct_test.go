@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -332,8 +333,9 @@ func TestEcranNeBloquePas(t *testing.T) {
 	}
 }
 
-// Copie reliée et connectée : un combat de la campagne tourne sur le serveur (il n'est pas rangé
-// ici) ; avancer le temps de la campagne demande quand même confirmation.
+// Copie reliée et connectée : un combat de la campagne et un combat sans campagne tournent sur le
+// serveur (ils ne sont pas rangés ici) ; avancer le temps de la campagne demande quand même
+// confirmation, et les cite tous deux, sans celui d'une autre campagne.
 func TestRelaisAvancerTemps(t *testing.T) {
 	d := nouveauBancDirect(t)
 	c, v := d.b.local("POST", "/api/entites", map[string]any{"type": "campagne", "nom": "Les Marches",
@@ -349,9 +351,27 @@ func TestRelaisAvancerTemps(t *testing.T) {
 	if d.combatLocalExiste(idLance(v)) {
 		t.Fatal("le combat en cours est rangé sur le client")
 	}
+	c, v = d.b.local("POST", "/api/entites", map[string]any{"type": "campagne", "nom": "Ailleurs"})
+	if c != 201 {
+		t.Fatalf("autre campagne : %d %v", c, v)
+	}
+	for _, x := range []map[string]any{{"nom": "Bagarre"}, {"nom": "Loin", "campagne": v["id"]}} {
+		if c, v := d.b.local("POST", "/api/combats", x); c != 201 || d.combatLocalExiste(idLance(v)) {
+			t.Fatalf("lancement de %v : %d %v", x["nom"], c, v)
+		}
+	}
 	u := fmt.Sprintf("/api/campagnes/%d/temps", camp)
-	if c, v := d.b.local("POST", u, map[string]any{"jours": 1}); c != 409 || fmt.Sprint(v["combats"]) != "[Au gué]" {
-		t.Fatalf("combat du serveur ignoré : %d %v", c, v)
+	c, v = d.b.local("POST", u, map[string]any{"jours": 1})
+	if c != 409 {
+		t.Fatalf("combats du serveur ignorés : %d %v", c, v)
+	}
+	noms := []string{}
+	for _, n := range v["combats"].([]any) {
+		noms = append(noms, n.(string))
+	}
+	sort.Strings(noms)
+	if strings.Join(noms, ",") != "Au gué,Bagarre" {
+		t.Fatalf("combats du serveur : %d %v", c, v)
 	}
 	if c, v := d.b.local("POST", u, map[string]any{"jours": 1, "confirmer": true}); c != 200 {
 		t.Fatalf("confirmé : %d %v", c, v)

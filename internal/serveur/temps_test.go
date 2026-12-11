@@ -76,7 +76,7 @@ func TestAvancerTemps(t *testing.T) {
 	if c, v := b.local("POST", fmt.Sprintf("/api/combats/%v/actions", libre), map[string]any{"type": "terminer"}); c != 200 {
 		t.Fatalf("terminer la bagarre : %d %v", c, v)
 	}
-	// un combat de la campagne en cours : confirmation demandée ; d'une autre campagne : rien
+	// un combat de la campagne en cours : confirmation demandée ; celui d'une autre campagne n'y est pas
 	if c, _ := b.local("POST", "/api/combats", map[string]any{"nom": "Ailleurs", "campagne": autre}); c != 201 {
 		t.Fatal("combat d'une autre campagne")
 	}

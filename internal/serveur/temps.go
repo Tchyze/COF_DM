@@ -79,9 +79,8 @@ func (s *Serveur) campagneDatee(w http.ResponseWriter, r *http.Request) (store.E
 
 // combatsEnCours : les noms des combats non terminés de cette campagne ou sans campagne (un combat
 // improvisé hors de toute campagne peut concerner celle-ci) ; ceux d'une autre campagne ne comptent
-// pas. Ceux d'ici, et sur une
-// copie reliée et connectée, ceux qui tournent sur le serveur (ils ne sont pas rangés ici, direct.go).
-// Serveur injoignable : ceux d'ici seulement.
+// pas. Ceux d'ici, et sur une copie reliée et connectée, ceux qui tournent sur le serveur (ils ne
+// sont pas rangés ici, direct.go). Serveur injoignable : ceux d'ici seulement.
 func (s *Serveur) combatsEnCours(campagne int64) ([]string, error) {
 	docs, err := s.store.ListerDocs(collCombats)
 	if err != nil {
@@ -111,9 +110,8 @@ func (s *Serveur) combatsEnCours(campagne int64) ([]string, error) {
 }
 
 // avancerTemps : POST /api/campagnes/{id}/temps {"jours": n, "confirmer"?} — la date actuelle de la
-// campagne avance de n jours (1 à 999). Un combat encore en cours, de la campagne ou sans
-// campagne : 409, sauf avec
-// "confirmer": true.
+// campagne avance de n jours (1 à 999). Un combat encore en cours, de la campagne ou sans campagne :
+// 409, sauf avec "confirmer": true.
 func (s *Serveur) avancerTemps(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Jours     int  `json:"jours"`
