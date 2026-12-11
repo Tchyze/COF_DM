@@ -2,6 +2,7 @@
 // menu (et depuis Paramètres → Bestiaire et règles). Aucun contenu n'est fourni : le MJ saisit ou importe le sien. L'étiquette
 // (officielle ou maison) sert à trier, elle ne verrouille rien.
 import { $, $$, esc, api, toast, armer } from "../ui.js";
+import { editeurEffet, texteEffet } from "../effets.js";
 
 // genre : [nom d'un élément, titre de l'onglet, féminin]
 const GENRES = { voies: ["voie", "Voies", true], profils: ["profil", "Profils", false], peuples: ["peuple", "Peuples", false] };
@@ -120,6 +121,8 @@ export async function mount(el, arg) {
           ${champ("Soin", `<input data-a="soin" value="${esc(a.soin || "")}" placeholder="1d8">`)}
           ${champ("État", etat)}
         </div>
+        <details class="ef-details"${c.effet ? " open" : ""}><summary>Quand le PJ l'utilise${c.effet ? ` : ${esc(texteEffet(c.effet, repos))}` : ` <span class="hint">effet immédiat, bonus temporaire, effet à chaque tour</span>`}</summary>
+          <div data-effet></div></details>
         <div class="ligne">${champ("Utilisations", `<input data-u="fois" type="number" min="1" max="99" value="${esc(u?.fois ?? "")}" placeholder="sans limite" style="width:8em">`)}
           ${champ("fois", `<select data-u="par">${opts(PAR, u?.par || "combat")}</select>`)}</div>
       </div></details>`;
@@ -164,7 +167,7 @@ export async function mount(el, arg) {
       <div id="v-msg" class="alerte" hidden></div>
     </form>`;
     if (lecture) return;
-    if (genre === "voies") armerRangs();
+    if (genre === "voies") armerRangs(x);
     const retirer = $("#v-retirer", fiche);
     if (retirer) {
       if (genre === "voies" && utilisee?.length) retirer.title = `${pluriel(utilisee.length, "feuille")} en ${utilisee.length > 1 ? "gardent" : "garde"} une copie, qui devient une voie libre.`;
@@ -195,8 +198,12 @@ export async function mount(el, arg) {
     };
   }
 
-  function armerRangs() {
+  // l'effet d'une capacité : sa saisie, montée dans chaque rang
+  const monterEffet = (b, effet) => { b.effet = editeurEffet($("[data-effet]", b), effet, { capacite: true }); };
+
+  function armerRangs(x) {
     const rangs = $("#v-rangs", fiche);
+    $$(".v-rang", rangs).forEach((b, r) => monterEffet(b, x.rangs?.[r]?.effet));
     rangs.onclick = e => {
       if (e.target.closest("[data-ajouter-bonus]")) e.target.closest(".v-rang").querySelector(".v-bonus-liste").insertAdjacentHTML("beforeend", ligneBonus());
       const r = e.target.closest("[data-retirer-bonus]");
@@ -212,6 +219,7 @@ export async function mount(el, arg) {
       const n = $$(".v-rang", rangs).length;
       if (n >= RANGS_MAX) { toast(`${RANGS_MAX} rangs au plus.`, true); return; }
       rangs.insertAdjacentHTML("beforeend", blocRang({ nom: "", texte: "" }, n));
+      monterEffet($$(".v-rang", rangs).at(-1));
     };
     $("#v-rang-moins", fiche).onclick = () => {
       const l = $$(".v-rang", rangs);
@@ -240,6 +248,8 @@ export async function mount(el, arg) {
         }
         const fois = +$("[data-u=fois]", b).value;
         if (fois) c.utilisations = { fois, par: $("[data-u=par]", b).value };
+        const effet = b.effet?.valeur();
+        if (effet) c.effet = effet;
         return c;
       });
     } else {

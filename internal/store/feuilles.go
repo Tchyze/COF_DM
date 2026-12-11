@@ -34,6 +34,12 @@ func (s *Store) LireFeuille(entite int64) ([]byte, float64, error) {
 // (0 : pas de contrôle) ; si la feuille a changé depuis, ErrConflit. Auteur vide : rien n'est noté
 // au journal (PV reportés pendant un combat, qui note son début et sa fin).
 func (s *Store) EcrireFeuille(entite int64, data []byte, attendu float64, auteur string) (float64, error) {
+	return s.EcrireFeuilleNotee(entite, data, attendu, "feuille de personnage", "", auteur)
+}
+
+// EcrireFeuilleNotee : EcrireFeuille, avec l'action et le détail notés au journal (un effet posé,
+// arrêté ou expiré).
+func (s *Store) EcrireFeuilleNotee(entite int64, data []byte, attendu float64, action, detail, auteur string) (float64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	e, err := lire(s.db, entite)
@@ -51,7 +57,7 @@ func (s *Store) EcrireFeuille(entite int64, data []byte, attendu float64, auteur
 		return 0, err
 	}
 	if auteur != "" {
-		noter(s.db, "feuille de personnage", entite, e.Nom, "", auteur)
+		noter(s.db, action, entite, e.Nom, detail, auteur)
 	}
 	return t, nil
 }

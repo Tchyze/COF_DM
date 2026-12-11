@@ -59,7 +59,8 @@ func (s *Serveur) feuilleDe(e store.Entite) (f *fiches.Feuille, modifie float64,
 	return f, modifie, true, nil
 }
 
-// nouveauJour : les capacités « par jour » des PJ redeviennent utilisables. {"pj": [ids]} : ces PJ
+// nouveauJour : les capacités « par jour » des PJ redeviennent utilisables, et leurs effets actifs
+// « jusqu'au Nouveau jour » prennent fin. {"pj": [ids]} : ces PJ
 // seulement (absent : tous ceux qui ont une feuille). Un PJ mort, parti ou archivé est laissé tel
 // quel, même désigné : plus rien ne se joue sur sa feuille (PR 75).
 func (s *Serveur) nouveauJour(w http.ResponseWriter, r *http.Request) {
@@ -87,15 +88,21 @@ func (s *Serveur) nouveauJour(w http.ResponseWriter, r *http.Request) {
 		if err != nil || e.Type != "pj" || horsJeu(e) || e.Archive {
 			continue
 		}
-		raw, _, err := s.store.LireFeuille(id)
-		if err != nil {
+		f, _, existe, err := s.feuilleDe(e)
+		if err != nil || !existe {
 			continue
 		}
-		f, err := fiches.RelireFeuille(raw, niveauDe(e))
-		if err != nil || f.RemettreAZero("jour") == 0 {
+		rendues := f.RemettreAZero("jour")
+		detail := s.expirerA(f, "jour", false)
+		if rendues == 0 && detail == "" {
 			continue
 		}
-		if _, err := s.store.EcrireFeuille(id, f.Stockage(), 0, auteurDe(r)); err != nil {
+		f.Deriver(niveauDe(e), orVide(s.lireRegles().Personnage)) // PV et PM plafonnés au nouveau maximum
+		action := "feuille de personnage"
+		if detail != "" {
+			action = "effets terminés"
+		}
+		if _, err := s.store.EcrireFeuilleNotee(id, f.Stockage(), 0, action, detail, auteurDe(r)); err != nil {
 			erreurStore(w, err)
 			return
 		}
@@ -281,13 +288,20 @@ func (s *Serveur) enregistrerFeuille(w http.ResponseWriter, r *http.Request, e s
 		erreurStore(w, err)
 		return
 	}
+	// evenement : un repos des règles (« repos:<clé> ») ou « jour », que l'écran vient de faire : les
+	// effets actifs qui y prennent fin sont retirés
 	var attendu struct {
-		Modifie float64 `json:"modifie"`
+		Modifie   float64 `json:"modifie"`
+		Evenement string  `json:"evenement"`
 	}
 	_ = json.Unmarshal(corps, &attendu)
 	ancienne, _, _, errAncienne := s.feuilleDe(e)
 	if errAncienne != nil {
 		ancienne = nil
+	}
+	if corps, err = effetsGardes(corps, ancienne); err != nil {
+		erreurFiche(w, err)
+		return
 	}
 	if garderNotes {
 		// les chiffres des objets et les objets du monde restent ceux du MJ
@@ -337,7 +351,13 @@ func (s *Serveur) enregistrerFeuille(w http.ResponseWriter, r *http.Request, e s
 			f.Notes, f.Niveaux, f.PointsCapacite, f.NiveauAccorde = ancienne.Notes, ancienne.Niveaux, ancienne.PointsCapacite, ancienne.NiveauAccorde
 		}
 	}
-	modifie, err := s.store.EcrireFeuille(e.ID, f.Stockage(), attendu.Modifie, auteurDe(r))
+	action, detail := "feuille de personnage", ""
+	// un joueur ne met fin qu'aux effets bénéfiques : un malus reste au MJ
+	if detail = s.expirerA(f, attendu.Evenement, garderNotes); detail != "" {
+		action = "effets terminés"
+		f.Deriver(niveauDe(e), orVide(s.lireRegles().Personnage)) // PV et PM plafonnés au nouveau maximum
+	}
+	modifie, err := s.store.EcrireFeuilleNotee(e.ID, f.Stockage(), attendu.Modifie, action, detail, auteurDe(r))
 	if err != nil {
 		erreurStore(w, err)
 		return

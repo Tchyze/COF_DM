@@ -64,9 +64,14 @@ import "strconv"
 //
 // Modèle 13 : la fin d'un PJ (« fin_date », « fin_seance », « fin_circonstance ») et la condition
 // d'affichage d'un champ (« si »).
+//
+// Modèle 14 : objets et capacités utilisables (1.7.0). Les chiffres d'un objet ont leur utilisation
+// (effet, consommation, charges structurées, qui remplacent le texte « charges » : versionDonnees 7),
+// une ligne d'inventaire aussi, une capacité de la bibliothèque son effet ; la feuille range ses
+// effets actifs (« effets_actifs »).
 const (
 	VersionProtocole = 1
-	VersionModele    = 13
+	VersionModele    = 14
 )
 
 // MetaModele : le modèle le plus récent qui a ouvert cet univers. Une application plus ancienne

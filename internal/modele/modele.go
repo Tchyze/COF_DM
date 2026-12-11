@@ -19,7 +19,7 @@ const (
 	Etapes      = "etapes"      // liste de cases à cocher : [{texte, fait}]
 	Adversaires = "adversaires" // [{monstre, nom, qte, camp}] : monstres du bestiaire de l'univers
 	Monstre     = "monstre"     // identifiant d'un monstre du bestiaire de l'univers
-	Equipement  = "equipement"  // chiffres d'un objet porté : {emplacement, bonus: [{cible, valeur}], arme: {type, dm, mod, bonus_dm, portee}}
+	Equipement  = "equipement"  // chiffres d'un objet porté : {emplacement, bonus: [{cible, valeur}], arme: {type, dm, mod, bonus_dm, portee}, utilisation: {effet, conso, charges}}
 	Butin       = "butin"       // pièces et objets : {pieces: {po, pa, pc}, objets: [{fiche, nom, quantite}]}
 )
 
@@ -153,12 +153,11 @@ var Types = []Type{
 			{Cle: "prix", Nom: "Prix", Genre: Texte, Aide: "En pc, pa ou po"},
 			{Cle: "magique", Nom: "Magique", Genre: Booleen},
 			{Cle: "identifie", Nom: "Identifié par les PJ", Genre: Booleen, Aide: "Les PJ connaissent ses pouvoirs"},
-			{Cle: "charges", Nom: "Charges", Genre: Texte, Aide: "Utilisations restantes : 3 / 5, une dose…"},
 			{Cle: "poids", Nom: "Poids", Genre: Texte},
 			{Cle: "createur", Nom: "Créateur", Genre: Ref, Cibles: []string{"pnj", "pj", "faction"}},
 			{Cle: "detenteur", Nom: "Détenteur", Genre: Ref, Cibles: []string{"pnj", "pj", "faction", "lieu"}, Aide: "Un PJ : l'objet est dans son inventaire"},
 			{Cle: "campagnes", Nom: "Campagnes", Genre: Refs, Cibles: []string{"campagne"}},
-			{Cle: "equipement", Nom: "Chiffres", Genre: Equipement, Aide: "Emplacement, bonus et arme : ils comptent quand un PJ le porte"},
+			{Cle: "equipement", Nom: "Chiffres", Genre: Equipement, Aide: "Emplacement, bonus et arme : ils comptent quand un PJ le porte. Utilisation : effet, consommation et charges"},
 			{Cle: "effets", Nom: "Effets (règles)", Genre: Long},
 			{Cle: "histoire", Nom: "Histoire", Genre: Long},
 			{Cle: "secrets", Nom: "Secrets / malédiction", Genre: Long, Secret: true, Groupe: "MJ"},

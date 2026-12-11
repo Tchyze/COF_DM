@@ -87,6 +87,8 @@ type Feuille struct {
 	// Effets : ce que les capacités atteintes ajoutent (« A + b »), calculé à la lecture, jamais
 	// rangé (Stockage).
 	Effets *Effets `json:"effets,omitempty"`
+	// EffetsActifs : les bonus et malus temporaires posés sur le PJ (effets_actifs.go), rangés.
+	EffetsActifs []EffetActif `json:"effets_actifs,omitempty"`
 
 	effets       []EffetVoie    // bonus des capacités atteintes, donnés par PrendreEffets
 	effetsConnus bool           // false : feuille relue sans la bibliothèque (synchronisation, restauration)
@@ -131,6 +133,8 @@ type EffetVoie struct {
 	Voie     string
 	RangCapa int    // rang de la capacité dans sa voie
 	Objet    string // ou : l'objet porté qui donne ce bonus (inventaire.go)
+	Actif    int    // ou : l'effet actif (temporaire) qui le donne, et son origine
+	Effet    string
 }
 
 // Effets : pour chaque valeur que les capacités changent (FOR…CHA, def, init, pv, pm, rd, att_C,
@@ -148,6 +152,8 @@ type EffetDetail struct {
 	Voie     string `json:"voie"`
 	Rang     int    `json:"rang"`
 	Objet    string `json:"objet,omitempty"` // bonus d'un objet porté, et non d'une capacité
+	Actif    int    `json:"actif,omitempty"` // bonus d'un effet actif (temporaire) : son identifiant
+	Effet    string `json:"effet,omitempty"` // … et son origine
 }
 
 var reDe = regexp.MustCompile(`^d\d{1,3}$`)
@@ -274,6 +280,9 @@ func normaliser(raw []byte, niveau int, rg *regles.Feuille, effets []EffetVoie, 
 	}
 	if f.Voies == nil {
 		f.Voies = []Voie{}
+	}
+	if err := f.verifierEffetsActifs(); err != nil {
+		return nil, err
 	}
 	if err := f.verifierNiveaux(); err != nil {
 		return nil, err
@@ -403,7 +412,7 @@ func (f *Feuille) resoudre(niveau int) (map[string]int, []EffetDetail) {
 	for _, k := range Caracs {
 		carac.Set(k, Modificateur(f.Valeurs.Get(k)))
 	}
-	tous := append(slices.Clone(f.effets), f.effetsObjets()...)
+	tous := append(append(slices.Clone(f.effets), f.effetsObjets()...), f.effetsTemporaires()...)
 	for passe := range 2 {
 		for _, e := range tous {
 			if dans(Caracs, e.Cible) != (passe == 0) {
@@ -413,7 +422,7 @@ func (f *Feuille) resoudre(niveau int) (map[string]int, []EffetDetail) {
 			for _, k := range clesCible(e.Cible) {
 				bonus[k] += v
 			}
-			detail = append(detail, EffetDetail{Cible: e.Cible, Valeur: v, Capacite: e.Capacite, Voie: e.Voie, Rang: e.RangCapa, Objet: e.Objet})
+			detail = append(detail, EffetDetail{Cible: e.Cible, Valeur: v, Capacite: e.Capacite, Voie: e.Voie, Rang: e.RangCapa, Objet: e.Objet, Actif: e.Actif, Effet: e.Effet})
 		}
 		for _, k := range Caracs {
 			carac.Set(k, Modificateur(f.Valeurs.Get(k)+bonus[k]))
@@ -440,7 +449,10 @@ func (f *Feuille) Deriver(niveau int, rg *regles.Feuille) {
 		if a.Type == "M" && f.SansMagie() {
 			carac = ""
 		}
-		a.DmTotal, a.DmDetail = degats(a, carac, t.carac)
+		a.BonusTemp, a.DmTemp, a.Temp = 0, 0, nil
+		dmTemp := f.temporairesArme(a)
+		a.Bonus += a.BonusTemp
+		a.DmTotal, a.DmDetail = degats(a, carac, t.carac, dmTemp)
 	}
 	f.Effets, f.bonus = nil, map[string]int{}
 	if len(detail) > 0 {
@@ -473,7 +485,7 @@ func (f *Feuille) SansMagie() bool { return f.CaracMagie == "" }
 // degats : les DM d'une attaque, sa formule (Dm) augmentée du modificateur de la caractéristique
 // que les règles ajoutent à ce type d'attaque (carac, vide : aucune) et de son bonus de DM, et leur
 // détail (« 1d8 + FOR (+2) + 1 »). Sans formule, rien.
-func degats(a *Attaque, carac string, mods Carac) (string, string) {
+func degats(a *Attaque, carac string, mods Carac, temp []BonusTemp) (string, string) {
 	dm := strings.TrimSpace(a.Dm)
 	if dm == "" {
 		return "", ""
@@ -488,6 +500,10 @@ func degats(a *Attaque, carac string, mods Carac) (string, string) {
 		detail += fmt.Sprintf(" + %d", b)
 	} else if b < 0 {
 		detail += fmt.Sprintf(" − %d", -b)
+	}
+	for _, x := range temp { // les effets actifs, à la fin
+		n += x.Valeur
+		detail += fmt.Sprintf(" %s %d %s", map[bool]string{true: "+", false: "−"}[x.Valeur >= 0], abs(x.Valeur), x.Origine)
 	}
 	total := dm
 	if n != 0 {
@@ -511,7 +527,8 @@ func (f Feuille) Stockage() []byte {
 	f.Effets = nil
 	f.Attaques = sansAttaquesObjets(slices.Clone(f.Attaques))
 	for i := range f.Attaques {
-		f.Attaques[i].DmTotal, f.Attaques[i].DmDetail = "", ""
+		a := &f.Attaques[i]
+		a.DmTotal, a.DmDetail, a.BonusTemp, a.DmTemp, a.Temp = "", "", 0, 0, nil
 	}
 	return f.JSON()
 }

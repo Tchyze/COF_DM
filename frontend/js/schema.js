@@ -1,5 +1,6 @@
 // Schéma des fiches (servi par /api/schema) et aides d'affichage.
 import { api, esc, lien } from "./ui.js";
+import { texteUtilisation } from "./effets.js";
 
 export let schema = null;
 const parType = new Map();
@@ -60,7 +61,7 @@ export function valeurCourte(type, cle, v, refs = {}) {
     case "choix": return `<span class="statut-${esc(String(v).replace(/ /g, "."))}">${esc(v)}</span>`;
     case "monstre": return `<a href="#/bestiaire/${esc(v)}">bestiaire n°${esc(v)}</a>`;
     case "adversaires": return esc((v || []).map(a => `${a.qte} × ${a.nom || "créature"}`).join(", "));
-    case "equipement": return esc([v.emplacement, ...(v.bonus || []).map(b => `${b.cible} ${b.valeur >= 0 ? "+" : "−"}${Math.abs(b.valeur)}`), v.arme && `arme ${v.arme.dm || ""}`.trim()].filter(Boolean).join(", "));
+    case "equipement": return esc([v.emplacement, ...(v.bonus || []).map(b => `${b.cible} ${b.valeur >= 0 ? "+" : "−"}${Math.abs(b.valeur)}`), v.arme && `arme ${v.arme.dm || ""}`.trim(), v.utilisation && `utilisation : ${texteUtilisation(v.utilisation)}`].filter(Boolean).join(", "));
     case "butin": {
       const p = v.pieces || {}, pieces = [["po", p.po], ["pa", p.pa], ["pc", p.pc]].filter(([, n]) => n).map(([k, n]) => `${n} ${k}`);
       return esc([...pieces, ...(v.objets || []).map(o => (o.quantite > 1 ? `${o.quantite} × ` : "") + (o.nom || (o.fiche ? `objet n°${o.fiche}` : "objet")))].join(", "));

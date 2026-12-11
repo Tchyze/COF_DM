@@ -780,6 +780,24 @@ button.fp-vcase.acquise{background:color-mix(in srgb,var(--accent) 18%,transpare
 /* inventaire de la feuille : ce qui est porté, ses chiffres en bleu (les capacités sont en vert) */
 .fp-objet{color:var(--accent);font-weight:600}
 .fp-avec{cursor:help}
+/* effets actifs (temporaires) : leur part en or, après le vert (capacités) et le bleu (objets), avec
+   une lueur qui pulse doucement ; immobile si l'appareil demande moins de mouvement */
+.fp-temp{color:var(--gold);font-weight:700;border-radius:4px;padding:0 2px;animation:fp-lueur 2.6s ease-in-out infinite}
+@keyframes fp-lueur{0%,100%{text-shadow:0 0 0 transparent;box-shadow:0 0 0 0 transparent}50%{text-shadow:0 0 6px color-mix(in srgb,var(--gold) 70%,transparent);box-shadow:0 0 0 2px color-mix(in srgb,var(--gold) 22%,transparent)}}
+@media (prefers-reduced-motion:reduce){.fp-temp{animation:none;box-shadow:0 0 0 1px color-mix(in srgb,var(--gold) 35%,transparent)}}
+.fp-effets{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-direction:column;gap:4px}
+.fp-effets li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:5px 8px;border:1px solid color-mix(in srgb,var(--gold) 35%,var(--line));border-radius:var(--r);background:color-mix(in srgb,var(--gold) 6%,transparent)}
+.fp-effets li button{margin-left:auto}
+.fp-temp-pastille{width:.55em;height:.55em;border-radius:50%;background:var(--gold);flex:none}
+.fp-inv-util{display:inline-block}
+.ef-details{border:1px dashed var(--line2);border-radius:var(--r);padding:4px 8px}
+.ef-details > summary{cursor:pointer;font-size:.9rem}
+.ef-details[open] > summary{margin-bottom:6px}
+.ef-editeur .ligne,.ef-util .ligne{flex-wrap:wrap;align-items:center;gap:4px 6px}
+.ef-editeur .ligne > select,.ef-editeur .ligne > input:not([type=checkbox]),.ef-util .ligne select,.ef-util .ligne input:not([type=checkbox]){width:auto;flex:0 1 auto;min-width:0;max-width:100%}
+.ef-editeur .ef-bonus > select[data-b=cible]{flex:1 1 11em}
+.ef-editeur .ligne > label.champ,.ef-util .ligne > label.champ{flex:0 1 auto;min-width:0}
+.fp-effet-boite{max-width:min(640px,100%)}
 .fp-inv{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-direction:column;gap:2px}
 .fp-inv li{display:flex;align-items:center;gap:8px;min-height:30px}
 .fp-inv li.porte .fp-inv-nom b{color:var(--ink)}
