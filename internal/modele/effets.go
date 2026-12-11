@@ -1,0 +1,327 @@
+package modele
+
+import (
+	"encoding/json"
+	"fmt"
+	"math"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/Tchyze/cof_dm/internal/des"
+)
+
+// Effets d'un objet ou d'une capacité qu'on utilise (1.7.0) : ce qui se passe tout de suite (soin,
+// PM rendus), un bonus ou un malus qui dure, un effet qui revient à chaque tour du porteur. Le MJ
+// les décrit (fiche Objet, ligne d'inventaire, capacité de la bibliothèque) ; aucun chiffre du jeu
+// n'est écrit ici, seulement la forme.
+
+// Effet : la description d'un effet. Durée : exigée dès qu'il y a un bonus ou un effet récurrent.
+type Effet struct {
+	Immediat  []Immediat   `json:"immediat,omitempty"`
+	Bonus     []BonusEffet `json:"bonus,omitempty"`
+	Recurrent *Recurrent   `json:"recurrent,omitempty"`
+	Duree     *DureeEffet  `json:"duree,omitempty"`
+}
+
+// Immediat : des PV ou des PM rendus (ou perdus), une valeur fixe ou une formule de dés.
+type Immediat struct {
+	Cible   string `json:"cible"`   // pv ou pm
+	Formule string `json:"formule"` // « 5 », « 1d8+3 »
+	Perte   bool   `json:"perte,omitempty"`
+}
+
+// Recurrent : des PV ou des PM rendus (ou perdus) à chaque tour du porteur, tant que l'effet dure.
+type Recurrent = Immediat
+
+// BonusEffet : un bonus (ou un malus) temporaire. Il vaut Valeur, × le rang atteint dans la voie si
+// ParRang (capacité), + le niveau si Niveau, + le modificateur de Carac ; figé au moment où l'effet
+// est posé.
+type BonusEffet struct {
+	Cible   string `json:"cible"`
+	Valeur  int    `json:"valeur"`
+	ParRang bool   `json:"par_rang,omitempty"`
+	Niveau  bool   `json:"niveau,omitempty"`
+	Carac   string `json:"carac,omitempty"`
+}
+
+// DureeEffet : combien de temps dure un effet. Genre : rounds (Rounds rounds, en combat), combat
+// (jusqu'à la fin du combat), repos (jusqu'au prochain repos : Repos, la clé d'un repos des règles,
+// vide pour n'importe lequel), jour (jusqu'au Nouveau jour), main (jusqu'à ce que le MJ l'arrête).
+type DureeEffet struct {
+	Genre  string `json:"genre"`
+	Rounds int    `json:"rounds,omitempty"`
+	Repos  string `json:"repos,omitempty"`
+}
+
+// Les genres de durée.
+var GenresDuree = []string{"rounds", "combat", "repos", "jour", "main"}
+
+// CiblesEffet : ce qu'un bonus temporaire change. Les valeurs de la feuille (CiblesBonus) ; les DM
+// d'une famille d'attaques (dm : toutes, dm_c, dm_d, dm_m) ; l'arme choisie au moment de
+// l'utilisation (arme_att : son attaque, arme_dm : ses DM).
+var CiblesEffet = append(slices.Clone(CiblesBonus), "dm", "dm_c", "dm_d", "dm_m", "arme_att", "arme_dm")
+
+// CiblesImmediat : ce qu'un effet immédiat ou récurrent rend ou retire.
+var CiblesImmediat = []string{"pv", "pm"}
+
+// Consommations d'un objet : un exemplaire en moins, une charge en moins, ou rien.
+var Consommations = []string{"exemplaire", "charges", "illimite"}
+
+// UtilisationObjet : ce que fait un objet quand on l'utilise, et ce qu'il en coûte.
+type UtilisationObjet struct {
+	Effet   *Effet   `json:"effet,omitempty"`
+	Conso   string   `json:"conso"` // exemplaire (défaut), charges, illimite
+	Charges *Charges `json:"charges,omitempty"`
+}
+
+// Charges : les charges d'un objet. Recharge : jamais (vide), jour (Nouveau jour), repos (n'importe
+// quel repos) ou repos:<clé> (un repos des règles). À 0 sans recharge, l'objet quitte l'inventaire,
+// sauf Vide : il reste, vide.
+type Charges struct {
+	Restantes int    `json:"restantes"`
+	Max       int    `json:"max"`
+	Recharge  string `json:"recharge,omitempty"`
+	Vide      bool   `json:"vide,omitempty"`
+}
+
+// ChargesMax : le plus de charges qu'un objet peut avoir.
+const ChargesMax = 999
+
+// caracsEffet : les caractéristiques dont un bonus peut ajouter le modificateur.
+var caracsEffet = []string{"FOR", "DEX", "CON", "INT", "SAG", "CHA"}
+
+var reValeurFixe = regexp.MustCompile(`^\d{1,4}$`)
+
+var reCleRepos = regexp.MustCompile(`^[^\x00-\x1f]{1,60}$`)
+
+// entierDe : un nombre entier de JSON (nil : 0), dans [min, max].
+func entierDe(x any, min, max int) (int, bool) {
+	if x == nil {
+		return 0, true
+	}
+	n, err := nombre(x)
+	return int(n), err == nil && n == math.Trunc(n) && n >= float64(min) && n <= float64(max)
+}
+
+// formuleEffet : une valeur fixe ou une formule de dés, écrite proprement.
+func formuleEffet(v any) (string, error) {
+	var s string
+	switch x := v.(type) {
+	case string:
+		s = strings.TrimSpace(x)
+	case float64:
+		s = strconv.FormatFloat(x, 'f', -1, 64)
+	case int:
+		s = strconv.Itoa(x)
+	}
+	if s == "" || strings.HasPrefix(s, "-") {
+		return "", fmt.Errorf("formule : une valeur positive ou des dés, comme 5 ou 1d8+3")
+	}
+	if reValeurFixe.MatchString(s) { // une valeur fixe, sans dé
+		n, _ := strconv.Atoi(s)
+		return strconv.Itoa(n), nil
+	}
+	if _, err := des.Lancer(s); err != nil {
+		return "", fmt.Errorf("formule « %s » : %v", s, err)
+	}
+	return strings.ToLower(strings.Join(strings.Fields(s), "")), nil
+}
+
+func immediat(v any) (Immediat, error) {
+	m, _ := v.(map[string]any)
+	var x Immediat
+	x.Cible, _ = m["cible"].(string)
+	if !slices.Contains(CiblesImmediat, x.Cible) {
+		return x, fmt.Errorf("cible : pv ou pm")
+	}
+	f, err := formuleEffet(m["formule"])
+	if err != nil {
+		return x, err
+	}
+	x.Formule = f
+	x.Perte, _ = m["perte"].(bool)
+	return x, nil
+}
+
+// NormaliserEffet valide la description d'un effet (nil : aucun effet).
+func NormaliserEffet(v any) (*Effet, error) {
+	if v == nil {
+		return nil, nil
+	}
+	m, ok := v.(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf(`effet attendu : {"immediat":[{"cible":"pv","formule":"1d8+3"}],"bonus":[{"cible":"FOR","valeur":2}],"duree":{"genre":"repos"}}`)
+	}
+	e := &Effet{}
+	imm, _ := m["immediat"].([]any)
+	if len(imm) > 4 {
+		return nil, fmt.Errorf("effet immédiat : quatre au plus")
+	}
+	for _, x := range imm {
+		i, err := immediat(x)
+		if err != nil {
+			return nil, fmt.Errorf("effet immédiat : %v", err)
+		}
+		e.Immediat = append(e.Immediat, i)
+	}
+	bonus, _ := m["bonus"].([]any)
+	if len(bonus) > 10 {
+		return nil, fmt.Errorf("effet : dix bonus au plus")
+	}
+	for _, x := range bonus {
+		b, _ := x.(map[string]any)
+		var y BonusEffet
+		y.Cible, _ = b["cible"].(string)
+		n, ok := entierDe(b["valeur"], -20, 20)
+		if !ok || !slices.Contains(CiblesEffet, y.Cible) {
+			return nil, fmt.Errorf("bonus : de -20 à +20 sur %s", strings.Join(CiblesEffet, ", "))
+		}
+		y.Valeur = n
+		y.ParRang, _ = b["par_rang"].(bool)
+		y.Niveau, _ = b["niveau"].(bool)
+		y.Carac, _ = b["carac"].(string)
+		if y.Carac != "" && !slices.Contains(caracsEffet, y.Carac) {
+			return nil, fmt.Errorf("bonus : caractéristique %s", strings.Join(caracsEffet, ", "))
+		}
+		if y.Valeur == 0 && !y.Niveau && y.Carac == "" {
+			continue
+		}
+		e.Bonus = append(e.Bonus, y)
+	}
+	if r, ok := m["recurrent"].(map[string]any); ok {
+		x, err := immediat(r)
+		if err != nil {
+			return nil, fmt.Errorf("effet récurrent : %v", err)
+		}
+		e.Recurrent = &x
+	}
+	if d, ok := m["duree"].(map[string]any); ok {
+		x := DureeEffet{}
+		x.Genre, _ = d["genre"].(string)
+		if !slices.Contains(GenresDuree, x.Genre) {
+			return nil, fmt.Errorf("durée : %s", strings.Join(GenresDuree, ", "))
+		}
+		switch x.Genre {
+		case "rounds":
+			n, ok := entierDe(d["rounds"], 1, 999)
+			if !ok || n < 1 {
+				return nil, fmt.Errorf("durée : de 1 à 999 rounds")
+			}
+			x.Rounds = n
+		case "repos":
+			x.Repos, _ = d["repos"].(string)
+			if x.Repos != "" && !reCleRepos.MatchString(x.Repos) {
+				return nil, fmt.Errorf("durée : clé de repos illisible")
+			}
+		}
+		e.Duree = &x
+	}
+	if (len(e.Bonus) > 0 || e.Recurrent != nil) && e.Duree == nil {
+		return nil, fmt.Errorf("effet : une durée est attendue pour un bonus ou un effet récurrent")
+	}
+	if len(e.Bonus) == 0 && e.Recurrent == nil {
+		e.Duree = nil // un effet seulement immédiat ne dure pas
+	}
+	if len(e.Immediat) == 0 && e.Duree == nil {
+		return nil, nil
+	}
+	return e, nil
+}
+
+// ValiderEffet valide un effet déjà décodé (bibliothèque, inventaire), en le récrivant proprement.
+func ValiderEffet(e *Effet) (*Effet, error) {
+	if e == nil {
+		return nil, nil
+	}
+	return NormaliserEffet(versCarte(e))
+}
+
+// NormaliserUtilisation valide ce que fait un objet quand on l'utilise (nil : rien).
+func NormaliserUtilisation(v any) (*UtilisationObjet, error) {
+	if v == nil {
+		return nil, nil
+	}
+	m, ok := v.(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf(`utilisation attendue : {"effet":{…},"conso":"charges","charges":{"restantes":3,"max":5,"recharge":"jour"}}`)
+	}
+	u := &UtilisationObjet{Conso: "exemplaire"}
+	var err error
+	if u.Effet, err = NormaliserEffet(m["effet"]); err != nil {
+		return nil, err
+	}
+	if c, _ := m["conso"].(string); c != "" {
+		if !slices.Contains(Consommations, c) {
+			return nil, fmt.Errorf("consommation : %s", strings.Join(Consommations, ", "))
+		}
+		u.Conso = c
+	}
+	if u.Conso == "charges" {
+		c, ok := m["charges"].(map[string]any)
+		if !ok {
+			return nil, fmt.Errorf("charges attendues : restantes, max")
+		}
+		x := Charges{}
+		mx, okM := entierDe(c["max"], 1, ChargesMax)
+		r, okR := entierDe(c["restantes"], 0, ChargesMax)
+		if !okM || !okR || mx < 1 || r > mx {
+			return nil, fmt.Errorf("charges : de 1 à %d au plus, restantes entre 0 et le maximum", ChargesMax)
+		}
+		x.Max, x.Restantes = mx, r
+		x.Recharge, _ = c["recharge"].(string)
+		if x.Recharge != "" && x.Recharge != "jour" && x.Recharge != "repos" &&
+			!(strings.HasPrefix(x.Recharge, "repos:") && reCleRepos.MatchString(strings.TrimPrefix(x.Recharge, "repos:"))) {
+			return nil, fmt.Errorf("recharge : jour, repos ou repos:<clé> (vide : jamais)")
+		}
+		x.Vide, _ = c["vide"].(bool)
+		u.Charges = &x
+	}
+	if u.Effet == nil && u.Conso == "exemplaire" {
+		return nil, nil // rien à utiliser
+	}
+	return u, nil
+}
+
+// ValiderUtilisation valide une utilisation déjà décodée (ligne d'inventaire).
+func ValiderUtilisation(u *UtilisationObjet) (*UtilisationObjet, error) {
+	if u == nil {
+		return nil, nil
+	}
+	return NormaliserUtilisation(versCarte(u))
+}
+
+var reCharges = regexp.MustCompile(`^\s*(\d{1,3})\s*(?:/|sur)\s*(\d{1,3})\s*$`)
+var reChargesSeul = regexp.MustCompile(`^\s*(\d{1,3})\s*$`)
+
+// LireCharges reprend un ancien texte de charges (« 3 / 5 », « 3/5 », « 4 ») ; ok : false s'il ne
+// se lit pas.
+func LireCharges(texte string) (Charges, bool) {
+	if m := reCharges.FindStringSubmatch(texte); m != nil {
+		r, _ := strconv.Atoi(m[1])
+		mx, _ := strconv.Atoi(m[2])
+		if mx >= 1 && r <= mx {
+			return Charges{Restantes: r, Max: mx}, true
+		}
+		return Charges{}, false
+	}
+	if m := reChargesSeul.FindStringSubmatch(texte); m != nil {
+		n, _ := strconv.Atoi(m[1])
+		if n >= 1 {
+			return Charges{Restantes: n, Max: n}, true
+		}
+	}
+	return Charges{}, false
+}
+
+// versCarte : une valeur déjà décodée, remise sous la forme de JSON lu (pour la revalider).
+func versCarte(v any) any {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return nil
+	}
+	var m any
+	_ = json.Unmarshal(b, &m)
+	return m
+}

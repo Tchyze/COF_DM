@@ -353,6 +353,8 @@ type ChiffresObjet struct {
 	Emplacement string       `json:"emplacement,omitempty"`
 	Bonus       []BonusObjet `json:"bonus,omitempty"`
 	Arme        *ArmeObjet   `json:"arme,omitempty"`
+	// Utilisation : ce que fait l'objet quand on l'utilise (effets.go), et ce qu'il en coûte.
+	Utilisation *UtilisationObjet `json:"utilisation,omitempty"`
 }
 
 type BonusObjet struct {
@@ -420,7 +422,12 @@ func equipement(v any) (any, error) {
 		x.Mod, x.BonusDm = mod, bdm
 		c.Arme = &x
 	}
-	if c.Emplacement == "" && c.Bonus == nil && c.Arme == nil {
+	u, err := NormaliserUtilisation(m["utilisation"])
+	if err != nil {
+		return nil, fmt.Errorf("utilisation : %v", err)
+	}
+	c.Utilisation = u
+	if c.Emplacement == "" && c.Bonus == nil && c.Arme == nil && c.Utilisation == nil {
 		return nil, nil
 	}
 	return c, nil
