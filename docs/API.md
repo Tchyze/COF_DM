@@ -195,7 +195,7 @@ Toute valeur refusée est expliquée dans l'erreur `422` (champ inconnu avec la 
 
 | Requête | Effet |
 |---|---|
-| `GET /api/entites?type=pnj&q=…&tag=…&campagne=3&archives=1&limite=50` | Liste (résumés). `q` : recherche sans accents, tolérante aux fautes, `"phrase exacte"`, `#tag`. |
+| `GET /api/entites?type=pnj&q=…&tag=…&campagne=3&sans_campagne=1&archives=1&limite=50` | Liste (résumés). `q` : recherche sans accents, tolérante aux fautes, `"phrase exacte"`, `#tag`. `campagne` : les fiches rattachées à cette campagne (champ `campagne` ou `campagnes`), et la campagne elle-même ; `sans_campagne=1` : celles dont ces deux champs sont vides (ignoré avec `campagne`). |
 | `POST /api/entites` `{"type","nom","data","tags"}` | Crée une fiche. Réponse `201` : la fiche complète. |
 | `GET /api/entites/{id}` | Fiche complète : `relations`, `references` (qui pointe vers elle, par un champ ou une mention), `mentions` (les `[[Nom]]` de ses textes, résolus), `refs` (noms des fiches citées par ses champs), `medias`, `dates` (dates en jeu en toutes lettres). |
 | `PATCH /api/entites/{id}` `{"nom"?, "data"?, "tags"?, "modifie"?}` | Modification **partielle** : `data` est fusionné, une clé à `null` efface le champ. `modifie` (facultatif) : la valeur lue ; si la fiche a changé entre-temps, réponse `409`. Renommer une fiche réécrit les `[[Ancien nom]]` des autres fiches. |

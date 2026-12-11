@@ -470,7 +470,7 @@ func (s *Serveur) lister(w http.ResponseWriter, r *http.Request) {
 	lim, _ := strconv.Atoi(q.Get("limite"))
 	l, err := s.store.Lister(store.Filtre{
 		Type: q.Get("type"), Q: q.Get("q"), Tag: q.Get("tag"), Archives: q.Get("archives") == "1",
-		Campagne: entierParam(r, "campagne"), Limite: lim,
+		Campagne: entierParam(r, "campagne"), SansCampagne: q.Get("sans_campagne") == "1", Limite: lim,
 	})
 	if err != nil {
 		erreurStore(w, err)
