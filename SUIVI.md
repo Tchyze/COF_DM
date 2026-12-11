@@ -2,7 +2,7 @@
 
 Fichier de passation : où en est le projet, comment on y travaille, les décisions prises et ce qu'il reste à faire. À lire avant de reprendre le travail, et à tenir à jour à la fin de chaque lot. Ce fichier est public : rien sur l'installation du MJ (machine, chemins, fichiers, sauvegardes), qui va dans `LOCAL.md`, hors dépôt.
 
-Dernière mise à jour : 10 décembre 2026 (1.6.5 en préparation : lots « Cimetière PJ », PR 75, et « Avancer le temps », PR 76).
+Dernière mise à jour : 11 décembre 2026 (1.6.5 en préparation : lots « Cimetière PJ », PR 75, « Avancer le temps », PR 76, et « Filtrer les listes par campagne », PR 77).
 
 ## Où on en est
 
@@ -10,7 +10,7 @@ Dernière mise à jour : 10 décembre 2026 (1.6.5 en préparation : lots « Cime
 - **Numéros d'échange** : `VersionModele` 12 (dans la 1.6.3 : sondages de dates, voir versions.go ; 11 de la 1.5.0 à la 1.6.1 : agenda des séances ; 9 dans la 1.4.0 ; 8 de la 1.2.5 à la 1.3.2), `versionDonnees` 6, `VersionProtocole` 1. Un bureau et un serveur ne se synchronisent qu'au même modèle : ils se mettent à jour ensemble.
 - **1.6.5 en préparation** (consigne du MJ, 10 décembre 2026 : plusieurs petits lots, une branche et une PR chacun, fusionnés au fil de l'eau après son essai ; **aucune publication avant que le MJ dise que la 1.6.5 est complète**) :
   - Lots fusionnés : aucun pour l'instant.
-  - En cours : **Cimetière PJ** (PR 75, branche `feat/cimetiere-pj`) et **Avancer le temps** (projet 25 sans les horloges, PR 76, branche `feat/avancer-temps`), à essayer par le MJ.
+  - En cours : **Cimetière PJ** (PR 75, branche `feat/cimetiere-pj`) **Avancer le temps** (projet 25 sans les horloges, PR 76, branche `feat/avancer-temps`) et **Filtrer les listes par campagne** (PR 77, branche `feat/filtre-campagne`), à essayer par le MJ.
   - Lots restants : à préciser par le MJ.
   - `VersionModele` visé : **13** (passé à 13 par le lot Cimetière PJ).
 - **Branches** : `main`, et `essai-complet`, qui ne sert plus que d'instance d'essai. Le dépôt supprime la branche d'une PR fusionnée.
@@ -237,6 +237,12 @@ Un PJ **mort** ou **parti** reste accessible à son joueur, en lecture seule. Re
   - `executerFin` n'a pas de message de repli si l'écriture de la fiche échoue sans texte (le partage en a un).
 - **Essayé** : tests (`TestPJHorsJeuLectureSeule`, `TestFinsJoueursLibre`, `TestFinsCompteJoueur`, `TestAnciensPJ`, `TestSynchronisationFinPJ`, `TestConditionsAffichage`), relecture par l'agent `relecteur` (fuite d'un ancien PJ vivant réattribué, noms des livres dans un test, promotion en administrateur bloquée : corrigés), écrans à 1300 et 390 px sans erreur de console. **Pas vu à l'écran** : la ligne « PJ tombés à 0 PV » du bilan des combats. **Pas essayé chez le MJ.**
 - `PROJETS.md`, projet 23 : fait le « Marquer mort » d'un PJ et sa fin ; restent seuil et règles de la mort, blessures graves et séquelles.
+
+### Filtrer les listes par campagne (11 décembre 2026, lot de la 1.6.5, PR 77)
+
+- **Demande du MJ** : dans la barre de filtres des listes, « Toutes les campagnes », chaque campagne, « Sans campagne » ; seulement pour les types qui ont un champ `campagne` ou `campagnes` (lu dans le schéma) ; choix retenu pour la session et pour tous les types ; `VersionModele` inchangé ; rien ne change pour les joueurs.
+- **Fait ainsi** : paramètre existant `campagne=<id>` et nouveau `sans_campagne=1` de `GET /api/entites` (ignoré avec `campagne`) ; choix gardé dans la session de l'onglet (`sessionStorage`), une campagne disparue revenant à « toutes » ; le choix ne s'affiche que s'il existe au moins une campagne.
+- Une session précédente, interrompue faute de jetons, n'avait rien laissé de ce lot (ni branche, ni modification) : il a été fait en entier le 11 décembre 2026.
 
 ### Avancer le temps (10 décembre 2026, projet 25, lot de la 1.6.5, PR 76)
 
