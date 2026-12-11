@@ -242,6 +242,8 @@ Un PJ **mort** ou **parti** reste accessible à son joueur, en lecture seule. Re
 
 - **Demande du MJ** : dans la barre de filtres des listes, « Toutes les campagnes », chaque campagne, « Sans campagne » ; seulement pour les types qui ont un champ `campagne` ou `campagnes` (lu dans le schéma) ; choix retenu pour la session et pour tous les types ; `VersionModele` inchangé ; rien ne change pour les joueurs.
 - **Fait ainsi** : paramètre existant `campagne=<id>` et nouveau `sans_campagne=1` de `GET /api/entites` (ignoré avec `campagne`) ; choix gardé dans la session de l'onglet (`sessionStorage`), une campagne disparue revenant à « toutes » ; le choix ne s'affiche que s'il existe au moins une campagne.
+- **Décision du MJ** (11 décembre 2026) : les campagnes archivées ne sont proposées dans le choix que si « archives » est coché (marquées « (archivée) », elles filtrent comme les autres). Décocher « archives », ou passer à une liste où il n'est pas coché, alors qu'une campagne archivée est choisie : le choix revient à « Toutes » et il est oublié (pas de retour à la campagne archivée en revenant à la liste d'avant).
+- **Retenue par univers** : le nom de la campagne est gardé avec son identifiant ; le choix n'est repris que si les deux se retrouvent dans l'univers ouvert (chaque univers numérote ses fiches).
 - Une session précédente, interrompue faute de jetons, n'avait rien laissé de ce lot (ni branche, ni modification) : il a été fait en entier le 11 décembre 2026.
 
 ### Avancer le temps (10 décembre 2026, projet 25, lot de la 1.6.5, PR 76)
