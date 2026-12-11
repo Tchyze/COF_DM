@@ -39,6 +39,7 @@ func (s *Serveur) routesJoueur() {
 	m.HandleFunc("PUT /api/entites/{id}/feuille", s.feuilleEcrireJoueur)
 	m.HandleFunc("PATCH /api/joueur/pj/{id}", s.modifierJoueur)
 	m.HandleFunc("POST /api/joueur/pj/{id}/niveau", s.monterNiveauJoueur(s.monPJ)) // le niveau accordé par le MJ
+	s.routesPropositionsJoueur(m, s.monPJ)                                         // proposer d'utiliser un objet ou une capacité ; le MJ valide
 	m.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		erreur(w, 403, "Un compte joueur n'a accès qu'à sa page de joueur.")
 	})

@@ -22,6 +22,7 @@ import * as preparation from "./views/preparation.js";
 import * as apres from "./views/apres.js";
 import { initFichier } from "./fichier.js";
 import { initPastilleMontre } from "./montrer.js";
+import { initPropositions } from "./propositions.js";
 import { initEtatLien } from "./connexion.js";
 import { clesPossibles, prouverCle, messageCle } from "./webauthn.js";
 import { boutonInstaller } from "./installer.js";
@@ -449,6 +450,7 @@ function ecranSecondFacteur(marque, facteurs) {
   if (fonctionActive("des")) initDes({ lecture: !!acces.lecture_seule });
   if (!acces.lecture_seule) initPastilleMontre(); // ce qui est montré à la table, à retirer d'un clic
   initClocheMJ();
+  initPropositions(); // les propositions d'utilisation des joueurs, en direct
   route();
 })();
 // Message du MJ : un mot à tous les joueurs d'une campagne, à sens unique (cloche et téléphone).

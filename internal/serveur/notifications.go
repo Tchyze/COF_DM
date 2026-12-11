@@ -57,6 +57,11 @@ const msgNotifsServeur = "Les notifications sont sur le serveur, qui ne répond 
 // parServeur : sur une copie reliée, la route est servie par le serveur (avec le jeton du poste) ;
 // ailleurs, ici. envoyer : les changements d'ici partent d'abord (une séance qu'on vient de créer).
 func (s *Serveur) parServeur(local http.HandlerFunc, envoyer bool) http.HandlerFunc {
+	return s.parServeurMsg(local, envoyer, msgNotifsServeur)
+}
+
+// parServeurMsg : parServeur, avec le message à donner quand le serveur ne répond pas.
+func (s *Serveur) parServeurMsg(local http.HandlerFunc, envoyer bool, msg string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !s.estRelie() {
 			local(w, r)
@@ -64,7 +69,7 @@ func (s *Serveur) parServeur(local http.HandlerFunc, envoyer bool) http.HandlerF
 		}
 		cl := s.clientDirect()
 		if cl == nil {
-			erreur(w, http.StatusServiceUnavailable, msgNotifsServeur)
+			erreur(w, http.StatusServiceUnavailable, msg)
 			return
 		}
 		corps := garderCorps(r)
@@ -74,7 +79,7 @@ func (s *Serveur) parServeur(local http.HandlerFunc, envoyer bool) http.HandlerF
 		code, rep, err := cl.Relayer(r.Method, r.URL.RequestURI(), corps)
 		if err != nil {
 			s.noterDirect(err)
-			erreur(w, http.StatusServiceUnavailable, msgNotifsServeur)
+			erreur(w, http.StatusServiceUnavailable, msg)
 			return
 		}
 		s.noterDirect(nil)

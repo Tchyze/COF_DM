@@ -282,6 +282,7 @@ func (s *Serveur) routes() {
 	s.routesFeuille()
 	s.routesEffets()
 	s.routesUtiliser()
+	s.routesPropositions()
 	s.routesTable()
 	s.routesPreparation()
 	s.routesApres()

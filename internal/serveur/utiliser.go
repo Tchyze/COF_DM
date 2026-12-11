@@ -156,6 +156,44 @@ func (s *Serveur) utiliser(w http.ResponseWriter, r *http.Request) {
 	if !ok || refusHorsJeu(w, e) {
 		return
 	}
+	s.faireUtiliser(w, r, e, f, in, nil)
+}
+
+// preparer : l'effet temporaire que poserait l'utilisation u, figé sur les caractéristiques sans
+// les effets actifs, les conflits avec les effets déjà là, et si l'arme visée manque.
+func (s *Serveur) preparer(r *http.Request, e store.Entite, f *fiches.Feuille, u utilisable, arme *fiches.ArmeVisee) (actif *fiches.EffetActif, conflits []fiches.Conflit, armeManque bool) {
+	eff := u.Effet
+	if eff == nil || (len(eff.Bonus) == 0 && eff.Recurrent == nil) || eff.Duree == nil {
+		return nil, nil, false
+	}
+	rg := orVide(s.lireRegles().Personnage)
+	a := fiches.EffetActif{Origine: u.Nom, Source: u.Source, Recurrent: eff.Recurrent, Duree: *eff.Duree, Par: auteurDe(r), Le: float64(time.Now().UnixMilli()) / 1000}
+	if u.fiche != 0 {
+		a.Source = "objet:" + strconv.FormatInt(u.fiche, 10)
+	}
+	if fiches.VeutArme(eff.Bonus) {
+		if x := f.TrouverArme(arme); x != nil {
+			a.Arme = &fiches.ArmeVisee{Objet: x.Objet, Nom: x.Nom}
+		} else {
+			armeManque = true
+		}
+	}
+	actifs := f.EffetsActifs
+	f.EffetsActifs = nil
+	f.Deriver(niveauDe(e), rg)
+	a.Bonus = f.FigerBonus(eff.Bonus, niveauDe(e), u.rang)
+	f.EffetsActifs = actifs
+	f.Deriver(niveauDe(e), rg)
+	if !armeManque {
+		conflits = f.Conflits(a)
+	}
+	return &a, conflits, armeManque
+}
+
+// faireUtiliser : l'utilisation demandée (ou son aperçu), sur la feuille f du PJ e. avant, s'il
+// est donné, change encore la feuille dans la même écriture (la proposition d'un joueur validée),
+// et renvoie la mention du journal.
+func (s *Serveur) faireUtiliser(w http.ResponseWriter, r *http.Request, e store.Entite, f *fiches.Feuille, in demandeUtiliser, avant func(*fiches.Feuille, fiches.Usage) string) {
 	l := s.utilisables(f)
 	i := slices.IndexFunc(l, func(u utilisable) bool { return u.Source == in.Source })
 	if i < 0 {
@@ -165,33 +203,7 @@ func (s *Serveur) utiliser(w http.ResponseWriter, r *http.Request) {
 	u := l[i]
 	rg := orVide(s.lireRegles().Personnage)
 
-	// l'effet temporaire, figé sur les caractéristiques sans les effets actifs
-	var actif *fiches.EffetActif
-	var conflits []fiches.Conflit
-	armeManque := false
-	if eff := u.Effet; eff != nil && (len(eff.Bonus) > 0 || eff.Recurrent != nil) && eff.Duree != nil {
-		a := fiches.EffetActif{Origine: u.Nom, Source: u.Source, Recurrent: eff.Recurrent, Duree: *eff.Duree, Par: auteurDe(r), Le: float64(time.Now().UnixMilli()) / 1000}
-		if u.fiche != 0 {
-			a.Source = "objet:" + strconv.FormatInt(u.fiche, 10)
-		}
-		if fiches.VeutArme(eff.Bonus) {
-			if x := f.TrouverArme(in.Arme); x != nil {
-				a.Arme = &fiches.ArmeVisee{Objet: x.Objet, Nom: x.Nom}
-			} else {
-				armeManque = true
-			}
-		}
-		actifs := f.EffetsActifs
-		f.EffetsActifs = nil
-		f.Deriver(niveauDe(e), rg)
-		a.Bonus = f.FigerBonus(eff.Bonus, niveauDe(e), u.rang)
-		f.EffetsActifs = actifs
-		f.Deriver(niveauDe(e), rg)
-		if !armeManque {
-			conflits = f.Conflits(a)
-		}
-		actif = &a
-	}
+	actif, conflits, armeManque := s.preparer(r, e, f, u, in.Arme)
 	if in.Essai {
 		repondre(w, 200, map[string]any{"source": u.Source, "nom": u.Nom, "genre": u.Genre, "rappel": s.rappelDe(u), "texte": u.Texte,
 			"reste": u.Reste, "epuise": u.Epuise, "des": u.Des, "arme": u.Arme, "conflits": conflits, "modes": fiches.ModesCumul})
@@ -311,8 +323,12 @@ func (s *Serveur) utiliser(w http.ResponseWriter, r *http.Request) {
 	}
 	usage.Texte = strings.Join(textes, " ; ")
 	usage = f.Noter(usage)
+	mention := ""
+	if avant != nil {
+		mention = avant(f, usage)
+	}
 	f.Deriver(niveauDe(e), rg)
-	modifie, err := s.store.EcrireFeuilleNotee(e.ID, f.Stockage(), in.Modifie, "utilisation", u.Nom+" : "+usage.Texte, auteurDe(r))
+	modifie, err := s.store.EcrireFeuilleNotee(e.ID, f.Stockage(), in.Modifie, "utilisation", u.Nom+" : "+usage.Texte+mention, auteurDe(r))
 	if err != nil {
 		erreurStore(w, err)
 		return
@@ -320,11 +336,11 @@ func (s *Serveur) utiliser(w http.ResponseWriter, r *http.Request) {
 	if chargeFiche != nil {
 		s.chargesObjet(usage.Fiche, func(c *modele.Charges) { c.Restantes = chargeFiche.Restantes }, auteurDe(r))
 	}
-	var avant []fiches.Objet
+	var inv []fiches.Objet
 	if usage.Ligne != nil {
-		avant = append(slices.Clone(f.Inventaire), *usage.Ligne)
+		inv = append(slices.Clone(f.Inventaire), *usage.Ligne)
 	}
-	s.suivreDetenteurs(e.ID, avant, f.Inventaire, auteurDe(r))
+	s.suivreDetenteurs(e.ID, inv, f.Inventaire, auteurDe(r))
 	s.salles.recaler(e.ID, f.Utilisations)
 	s.joueurs.fiche(e.ID)
 	v := s.vueFeuille(e, *f, modifie, true)

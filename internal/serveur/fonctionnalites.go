@@ -83,7 +83,7 @@ func fonctionsDeRoute(r *http.Request) []string {
 		f = append(f, "des")
 	case debut("/api/aides", "/api/joueur/documents"):
 		f = append(f, "aides")
-	case fiche("feuille"), debut("/api/feuilles", "/api/joueur/fins"), strings.HasPrefix(p, "/api/joueur/pj/") && strings.HasSuffix(p, "/niveau"):
+	case fiche("feuille"), debut("/api/feuilles", "/api/joueur/fins"), strings.HasPrefix(p, "/api/joueur/pj/") && (strings.HasSuffix(p, "/niveau") || strings.HasSuffix(p, "/utiliser") || strings.Contains(p, "/propositions/")):
 		f = append(f, "feuilles")
 	case debut("/api/combats", "/api/joueur/hauts-faits"):
 		f = append(f, "combat")

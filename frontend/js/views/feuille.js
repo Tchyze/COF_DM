@@ -19,7 +19,10 @@ const nomCap = c => c.nom ? c.nom + (c.limitee ? " (L)" : "") + (c.sort ? "*" : 
  * l'édition par les joueurs est ouverte. `joueur` : vue du joueur (pas de notes du MJ). `apres` :
  * appelé quand le niveau de la fiche change (montée de niveau, annulation), pour la repeindre.
  */
-export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fige = false }) {
+// les propositions déjà vues par le joueur (fiche → id → statut), pour annoncer la décision du MJ
+const propositionsVues = new Map();
+
+export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fige = false, proposer = false, desJoueur = false }) {
   let F, REF = { profils: [], peuples: [], voies: [] };
   const url = `/api/entites/${fiche.id}/feuille`;
   try { F = await api("GET", url); }
@@ -218,8 +221,8 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
     const change = r => { F = r; if (apres) apres(); else lire(); };
     const prendre = $("#fp-prendre", box);
     if (prendre) prendre.onclick = () => monterNiveau(fiche.id, fiche.nom, change, { joueur: true });
+    if (peutEcrire || proposer) armerEffets();
     if (!peutEcrire) return;
-    armerEffets();
     $("#fp-modifier", box).onclick = editer;
     const retirer = $("#fp-retirer-accord", box);
     if (retirer) retirer.onclick = () => accorderNiveau(fiche.id, fiche.nom, false, F.modifie, change);
@@ -277,8 +280,28 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
   const effetsJour = () => (F.effets_actifs || []).filter(a => a.duree?.genre === "jour").length;
   function effetsHTML() {
     const l = F.effets_actifs || [];
-    if (!l.length && !(mj && F.existe)) return "";
-    return effetsActifsHTML(l) + (mj && F.existe ? utiliserHTML() : "");
+    return (l.length || (mj && F.existe) ? effetsActifsHTML(l) : "") + (mj && F.existe ? utiliserHTML() : "") + (joueur && proposer && F.existe ? proposerHTML() : "");
+  }
+  // le joueur propose d'utiliser un objet ou une capacité ; il voit ce qui attend le MJ et ce que
+  // le MJ a décidé
+  function proposerHTML() {
+    const u = F.utilisables || [], props = F.propositions || [];
+    annoncerDecisions(props);
+    const attente = props.filter(p => !p.statut), tranchees = props.filter(p => p.statut).slice(-3).reverse();
+    if (!u.length && !props.length) return "";
+    return `${u.length ? `<h3 style="margin-top:12px">Utiliser <small class="hint">le MJ valide</small></h3><div class="fp-utiliser">${u.map(x => `<button class="petit" data-proposer="${esc(x.source)}"${x.epuise ? " disabled" : ""}
+        title="${esc(x.texte)}">${x.genre === "capacite" ? "✦" : "⚗"} ${esc(x.nom)}${x.reste ? ` <span class="hint">${esc(x.reste)}</span>` : ""}</button>`).join("")}</div>` : ""}
+      ${attente.length || tranchees.length ? `<ul class="fp-propositions">${attente.map(p => `<li><span class="fp-prop-attente">⏳ En attente du MJ</span> <b>${esc(p.nom)}</b>${p.jets?.length ? ` <span class="hint">jet : ${p.jets.join(", ")}</span>` : ""}
+          <button class="ghost petit" data-retirer-prop="${p.id}">Retirer</button></li>`).join("")}
+        ${tranchees.map(p => `<li class="${p.statut === "validee" ? "fp-prop-ok" : "fp-prop-non"}">${p.statut === "validee" ? "✔ Validée" : "✘ Refusée"} : <b>${esc(p.nom)}</b>${p.texte ? ` <span class="hint">${esc(p.texte)}</span>` : ""}</li>`).join("")}</ul>` : ""}`;
+  }
+  function annoncerDecisions(props) {
+    const avant = propositionsVues.get(fiche.id), maintenant = new Map(props.map(p => [p.id, p.statut || ""]));
+    propositionsVues.set(fiche.id, maintenant);
+    if (!avant) return;
+    for (const p of props) {
+      if (p.statut && avant.get(p.id) === "") toast(p.statut === "validee" ? `Le MJ a validé « ${p.nom} »${p.texte ? ` : ${p.texte}` : ""}.` : `Le MJ a refusé « ${p.nom} »${p.texte ? ` : ${p.texte}` : ""}.`, p.statut !== "validee");
+    }
   }
   // ce que le MJ peut utiliser pour le PJ (objets, capacités qui ont un effet), et les dernières
   // utilisations, qu'il annule
@@ -305,10 +328,51 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
     const ajout = $("#fp-effet-ajout", box);
     if (ajout) ajout.onclick = () => poserEffet(changer);
     $$("[data-utiliser]", box).forEach(b => { b.onclick = () => utiliser(b.dataset.utiliser, changer).catch(e => toast(e.message, true)); });
+    $$("[data-proposer]", box).forEach(b => { b.onclick = () => proposerUsage(b.dataset.proposer, changer).catch(e => toast(e.message, true)); });
+    $$("[data-retirer-prop]", box).forEach(b => armer(b, "Confirmer", async () => {
+      try { changer(await api("POST", `/api/joueur/pj/${fiche.id}/propositions/${b.dataset.retirerProp}/retirer`, {})); toast("Proposition retirée."); }
+      catch (e) { toast(e.message, true); }
+    }));
     $$("[data-annuler-usage]", box).forEach(b => armer(b, "Confirmer l'annulation", async () => {
       try { changer(await api("POST", `/api/feuilles/${fiche.id}/usages/${b.dataset.annulerUsage}/annuler`, { modifie: F.modifie })); toast("Utilisation annulée."); }
       catch (e) { toast(e.message, true); }
     }));
+  }
+  // la fenêtre du joueur : le rappel, ce qui se passera si le MJ valide, son jet réel à saisir
+  // (« Lancer » si les dés virtuels sont là), l'arme visée
+  async function proposerUsage(source, changer) {
+    const url = `/api/joueur/pj/${fiche.id}/utiliser`;
+    const a = await api("POST", url, { source, essai: true });
+    const armes = F.attaques || [];
+    const ligne = source.startsWith("ligne:") ? inventaire().find(o => String(o.id) === source.slice(6)) : null;
+    const texte = ligne?.utilisation ? texteUtilisation(ligne.utilisation, R().repos) : a.texte;
+    const { voile, fermer } = dialogue(`Utiliser « ${a.nom} »`, `<form class="colonne fp-utiliser-boite" style="gap:8px">
+        ${a.rappel ? `<p class="fp-rappel">${esc(a.rappel)}</p>` : ""}
+        <p><b>Si le MJ valide</b> : ${esc(texte || "rien de chiffré")}</p>
+        ${(a.des || []).map((f, i) => `<label class="champ"><span>Lancez ${esc(f)} <small>le résultat de votre jet, total compris</small></span>
+          <span class="ligne"><input type="number" min="0" max="999" required data-jet="${i}" style="width:7em">${desJoueur ? `<button type="button" class="petit" data-lancer="${i}" data-formule="${esc(f)}">🎲 Lancer</button>` : ""}</span></label>`).join("")}
+        ${a.arme ? `<label class="champ"><span>Arme visée</span><select data-p="arme">${armes.map((x, i) => `<option value="${i}">${esc(x.nom)}</option>`).join("")}</select></label>` : ""}
+        ${a.epuise ? `<p class="alerte">Plus rien à utiliser (${esc(a.reste)}).</p>` : ""}
+        <p class="alerte" data-p="err" hidden></p>
+        <div class="ligne"><button type="submit" class="primary"${a.epuise ? " disabled" : ""}>Proposer au MJ</button><button type="button" class="ghost" data-p="annuler">Annuler</button></div></form>`, { piege: true, croix: true, classe: "fp-effet-boite" });
+    const q = k => $(`[data-p=${k}]`, voile);
+    q("annuler").onclick = fermer;
+    $$("[data-lancer]", voile).forEach(b => {
+      b.onclick = async () => {
+        try { $(`[data-jet="${b.dataset.lancer}"]`, voile).value = (await api("POST", "/api/joueur/des", { formule: b.dataset.formule, libelle: a.nom, pj: fiche.id })).total; }
+        catch (e) { toast(e.message, true); }
+      };
+    });
+    $("form", voile).onsubmit = async e => {
+      e.preventDefault();
+      const arme = a.arme ? armes[+q("arme").value] : null;
+      try {
+        const r = await api("POST", url, { source, jets: $$("[data-jet]", voile).map(x => +x.value), arme: arme ? { objet: arme.objet || 0, nom: arme.nom } : undefined });
+        fermer();
+        toast("Proposé au MJ : il valide ou refuse.");
+        changer(r);
+      } catch (ex) { q("err").textContent = ex.message; q("err").hidden = false; }
+    };
   }
   // la fenêtre « Utiliser » : le rappel, ce qui va se passer, le jet réel de chaque dé à saisir
   // (« Lancer » si les dés virtuels sont là), l'arme visée, et le choix quand un autre effet change

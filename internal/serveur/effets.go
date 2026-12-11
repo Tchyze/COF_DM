@@ -205,12 +205,12 @@ func effetsGardes(corps []byte, ancienne *fiches.Feuille) ([]byte, error) {
 		return corps, nil // illisible : la normalisation le dira
 	}
 	for k := range champs {
-		if strings.EqualFold(k, "effets_actifs") || strings.EqualFold(k, "usages") {
+		if strings.EqualFold(k, "effets_actifs") || strings.EqualFold(k, "usages") || strings.EqualFold(k, "propositions") {
 			delete(champs, k)
 		}
 	}
 	if ancienne != nil {
-		for cle, v := range map[string]any{"effets_actifs": ancienne.EffetsActifs, "usages": ancienne.Usages} {
+		for cle, v := range map[string]any{"effets_actifs": ancienne.EffetsActifs, "usages": ancienne.Usages, "propositions": ancienne.Propositions} {
 			b, err := json.Marshal(v)
 			if err != nil {
 				return nil, err
