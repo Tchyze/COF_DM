@@ -64,11 +64,23 @@ func TestAvancerTemps(t *testing.T) {
 		}
 	}
 
+	// un combat en cours sans campagne (lancé de « Tous les combats ») : confirmation demandée
+	c, v := b.local("POST", "/api/combats", map[string]any{"nom": "Bagarre"})
+	if c != 201 {
+		t.Fatalf("combat sans campagne : %d %v", c, v)
+	}
+	libre := v["combat"].(map[string]any)["id"]
+	if c, v := b.local("POST", u, map[string]any{"jours": 4}); c != 409 || fmt.Sprint(v["combats"]) != "[Bagarre]" {
+		t.Fatalf("combat sans campagne en cours : %d %v", c, v)
+	}
+	if c, v := b.local("POST", fmt.Sprintf("/api/combats/%v/actions", libre), map[string]any{"type": "terminer"}); c != 200 {
+		t.Fatalf("terminer la bagarre : %d %v", c, v)
+	}
 	// un combat de la campagne en cours : confirmation demandée ; d'une autre campagne : rien
 	if c, _ := b.local("POST", "/api/combats", map[string]any{"nom": "Ailleurs", "campagne": autre}); c != 201 {
 		t.Fatal("combat d'une autre campagne")
 	}
-	c, v := b.local("POST", "/api/combats", map[string]any{"nom": "Au gué", "campagne": camp})
+	c, v = b.local("POST", "/api/combats", map[string]any{"nom": "Au gué", "campagne": camp})
 	if c != 201 {
 		t.Fatalf("combat : %d %v", c, v)
 	}

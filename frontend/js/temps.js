@@ -33,7 +33,7 @@ export function panneauTemps(box, camp, { apres = () => {}, titre = true } = {})
         <span class="ligne temps-libre"><input type="number" min="1" max="999" step="1" inputmode="numeric" aria-label="Nombre de jours" placeholder="n" style="width:5.5em">
         <button type="button" class="petit ghost" data-libre>+n jours</button></span>
       </div>
-      ${attente ? `<div class="temps-res"><p class="alerte">Un combat de la campagne est encore en cours (${esc(attente.combats.join(", "))}) : avancer le temps de ${attente.jours} jour${attente.jours > 1 ? "s" : ""} quand même ?</p>
+      ${attente ? `<div class="temps-res"><p class="alerte">Un combat est encore en cours (${esc(attente.combats.join(", "))}) : avancer le temps de ${attente.jours} jour${attente.jours > 1 ? "s" : ""} quand même ?</p>
         <div class="ligne"><button type="button" class="petit primary" data-confirmer>Avancer quand même</button><button type="button" class="petit ghost" data-non>Non</button></div></div>` : ""}
       ${pas ? resultat(pas) : ""}`}`;
     $$("[data-jours]", box).forEach(b => b.onclick = () => avancer(+b.dataset.jours));

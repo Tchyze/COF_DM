@@ -77,7 +77,9 @@ func (s *Serveur) campagneDatee(w http.ResponseWriter, r *http.Request) (store.E
 	return c, d, true
 }
 
-// combatsEnCours : les noms des combats non terminés de cette campagne : ceux d'ici, et sur une
+// combatsEnCours : les noms des combats non terminés de cette campagne ou sans campagne (un combat
+// improvisé hors de toute campagne peut concerner celle-ci) ; ceux d'une autre campagne ne comptent
+// pas. Ceux d'ici, et sur une
 // copie reliée et connectée, ceux qui tournent sur le serveur (ils ne sont pas rangés ici, direct.go).
 // Serveur injoignable : ceux d'ici seulement.
 func (s *Serveur) combatsEnCours(campagne int64) ([]string, error) {
@@ -88,7 +90,7 @@ func (s *Serveur) combatsEnCours(campagne int64) ([]string, error) {
 	noms, vus := []string{}, map[int64]bool{}
 	for _, d := range docs {
 		var st combat.Etat
-		if json.Unmarshal(d.Data, &st) == nil && !st.Termine && st.CampagneID == campagne {
+		if json.Unmarshal(d.Data, &st) == nil && !st.Termine && (st.CampagneID == campagne || st.CampagneID == 0) {
 			noms = append(noms, st.Nom)
 			vus[d.ID] = true
 		}
@@ -99,7 +101,7 @@ func (s *Serveur) combatsEnCours(campagne int64) ([]string, error) {
 		var distants []resumeCombat
 		if err == nil && code == http.StatusOK && json.Unmarshal(rep, &distants) == nil {
 			for _, c := range distants {
-				if !c.Termine && c.Campagne == campagne && !vus[c.ID] {
+				if !c.Termine && (c.Campagne == campagne || c.Campagne == 0) && !vus[c.ID] {
 					noms = append(noms, c.Nom)
 				}
 			}
@@ -109,7 +111,8 @@ func (s *Serveur) combatsEnCours(campagne int64) ([]string, error) {
 }
 
 // avancerTemps : POST /api/campagnes/{id}/temps {"jours": n, "confirmer"?} — la date actuelle de la
-// campagne avance de n jours (1 à 999). Un combat de la campagne encore en cours : 409, sauf avec
+// campagne avance de n jours (1 à 999). Un combat encore en cours, de la campagne ou sans
+// campagne : 409, sauf avec
 // "confirmer": true.
 func (s *Serveur) avancerTemps(w http.ResponseWriter, r *http.Request) {
 	var in struct {
@@ -135,7 +138,7 @@ func (s *Serveur) avancerTemps(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if len(noms) > 0 {
-			repondre(w, 409, map[string]any{"detail": "Un combat de la campagne est encore en cours : avancer le temps quand même ?", "combats": noms})
+			repondre(w, 409, map[string]any{"detail": "Un combat est encore en cours : avancer le temps quand même ?", "combats": noms})
 			return
 		}
 	}

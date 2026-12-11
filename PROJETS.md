@@ -161,7 +161,7 @@ Des compteurs (« le rituel dans 6 jours », « 3 segments sur 8 ») attachés �
 ### 25. Avancer le temps — fait (1.6.5), sans les horloges
 Bouton « +1 jour / +1 semaine » sur la campagne : date en jeu, horloges, événements prévus à cette date proposés au MJ ; il pourrait déclencher le « Nouveau jour » des feuilles.
 
-Fait (1.6.5) : « +1 jour », « +1 semaine » (la semaine du calendrier du monde) et « +n jours » sur la fiche de la campagne et sur l'écran du MJ ; événements de la campagne et de l'histoire du monde franchis ; « ☀ Nouveau jour » proposé une fois aux PJ en jeu (actifs et absents) qui ont une feuille ; confirmation si un combat de la campagne est en cours ; journal et annulation de la date ; outil MCP `avancer_temps`. Les horloges attendent le projet 24, qui s'y branchera.
+Fait (1.6.5) : « +1 jour », « +1 semaine » (la semaine du calendrier du monde) et « +n jours » sur la fiche de la campagne et sur l'écran du MJ ; événements de la campagne et de l'histoire du monde franchis ; « ☀ Nouveau jour » proposé une fois aux PJ en jeu (actifs et absents) qui ont une feuille ; confirmation si un combat est en cours (de la campagne, ou sans campagne) ; journal et annulation de la date ; outil MCP `avancer_temps`. Les horloges attendent le projet 24, qui s'y branchera.
 
 ### 26. Réputation des factions par PJ
 Attitude de chaque faction envers chaque PJ, avec l'historique (séance, raison), en plus de l'attitude envers le groupe.

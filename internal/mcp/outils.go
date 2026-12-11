@@ -477,11 +477,11 @@ func outils() []outil {
 		},
 		{
 			Nom: "avancer_temps", Titre: "Avancer le temps d'une campagne",
-			Description: "Avance de « jours » jours (1 à 999) la date actuelle (en jeu) d'une campagne, selon le calendrier du monde, et le note au journal. Rend l'ancienne et la nouvelle date, les événements du monde franchis (de la campagne et de l'histoire du monde) et les PJ à qui proposer un nouveau jour (rien n'est fait sur leurs feuilles). Refusé si la campagne n'a pas de date actuelle. Si un combat de la campagne est en cours, l'outil s'arrête et demande confirmation : ne passer confirmer: true que si le MJ le veut. À ne faire que si le MJ le demande.",
+			Description: "Avance de « jours » jours (1 à 999) la date actuelle (en jeu) d'une campagne, selon le calendrier du monde, et le note au journal. Rend l'ancienne et la nouvelle date, les événements du monde franchis (de la campagne et de l'histoire du monde) et les PJ à qui proposer un nouveau jour (rien n'est fait sur leurs feuilles). Refusé si la campagne n'a pas de date actuelle. Si un combat est en cours (de la campagne, ou sans campagne), l'outil s'arrête et demande confirmation : ne passer confirmer: true que si le MJ le veut. À ne faire que si le MJ le demande.",
 			Proprietes: map[string]any{
 				"campagne":  entier("Identifiant de la campagne"),
 				"jours":     entier("Nombre de jours (1 à 999 ; une semaine : le nombre de jours de la semaine du calendrier)"),
-				"confirmer": booleen("true : avancer même si un combat de la campagne est en cours"),
+				"confirmer": booleen("true : avancer même si un combat est en cours"),
 			},
 			Requis: []string{"campagne", "jours"},
 			Faire: func(c *Client, a arguments) (any, error) {
