@@ -9,7 +9,7 @@ import (
 	"github.com/Tchyze/cof_dm/internal/comptes"
 )
 
-// Règles de feuille incomplètes : la feuille (du MJ comme de la page des joueurs) et GET /api/regles
+// Règles de feuille incomplètes (seulement quand un fichier de règles est importé) : la feuille (du MJ comme de la page des joueurs) et GET /api/regles
 // disent ce qui manque. DM d'une arme : la caractéristique que les règles ajoutent et le bonus de
 // DM, lancés en combat ; sans caractéristique de magie, le combat ne propose pas d'attaque magique.
 // Règles inventées pour le test.
@@ -31,9 +31,21 @@ func TestFeuilleReglesEtDegats(t *testing.T) {
 		}
 		return cles
 	}
+	// sans aucun fichier de règles : saisie libre, pas d'encart
 	_, v := b.local("GET", url, nil)
+	if _, ok := v["regles_manquent"]; ok {
+		t.Fatalf("sans fichier de règles, manquent : %v", v["regles_manquent"])
+	}
+	if _, v := b.local("GET", "/api/regles", nil); len(v["personnage_manque"].([]any)) != 0 {
+		t.Fatalf("GET /api/regles sans fichier : %v", v["personnage_manque"])
+	}
+	// des règles importées sans partie « personnage » : tout manque
+	if c, v := b.local("POST", "/api/regles/import", map[string]any{"format": "cof-dm-regles", "listes": map[string]any{"profils": []any{"Veilleur"}}}); c != 200 {
+		t.Fatalf("import : %d %v", c, v)
+	}
+	_, v = b.local("GET", url, nil)
 	if m := manquent(v); strings.Join(m, ",") != "defense_base,de_de_vie,carac_magie" {
-		t.Fatalf("sans règles, manquent : %v", m)
+		t.Fatalf("règles sans partie feuille, manquent : %v", m)
 	}
 	if _, v := b.local("GET", "/api/regles", nil); len(v["personnage_manque"].([]any)) != 3 {
 		t.Fatalf("GET /api/regles : %v", v["personnage_manque"])
@@ -109,7 +121,8 @@ func TestFeuilleReglesEtDegats(t *testing.T) {
 	}
 }
 
-// Sur un serveur, un compte joueur lit aussi ce que les règles de la feuille ne définissent pas.
+// Sur un serveur, un compte joueur lit aussi ce que les règles importées ne définissent pas pour la
+// feuille.
 func TestFeuilleReglesCompteJoueur(t *testing.T) {
 	b, reg := bancServeur(t)
 	mj := b.connecter("meneur")
@@ -120,6 +133,9 @@ func TestFeuilleReglesCompteJoueur(t *testing.T) {
 	pj := v["id"].(float64)
 	url := fmt.Sprintf("/api/entites/%v/feuille", pj)
 	b.proxy("POST", fmt.Sprintf("/api/entites/%v/partage", pj), map[string]any{"partage": true}, mj)
+	if c, v, _ := b.proxy("POST", "/api/regles/import", map[string]any{"format": "cof-dm-regles", "personnage": map[string]any{"de_de_vie": "d6"}}, mj); c != 200 {
+		t.Fatalf("import : %d %v", c, v)
+	}
 	if c, v, _ := b.proxy("PUT", url, map[string]any{"pv": 8}, mj); c != 200 {
 		t.Fatalf("feuille : %d %v", c, v)
 	}
@@ -131,7 +147,7 @@ func TestFeuilleReglesCompteJoueur(t *testing.T) {
 		return nil
 	})
 	c, v, _ = b.proxy("GET", url, nil, b.connecter("joueuse"))
-	if l, _ := v["regles_manquent"].([]any); c != 200 || len(l) != 3 {
+	if l, _ := v["regles_manquent"].([]any); c != 200 || len(l) != 2 {
 		t.Fatalf("feuille de la joueuse : %d %v", c, v)
 	}
 }

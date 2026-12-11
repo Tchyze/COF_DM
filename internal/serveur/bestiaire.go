@@ -712,8 +712,9 @@ func (s *Serveur) reglesLire(w http.ResponseWriter, r *http.Request) {
 	var m map[string]any
 	b, _ := json.Marshal(rg)
 	_ = json.Unmarshal(b, &m)
-	// ce que la partie « personnage » ne définit pas (calculé, jamais rangé)
-	manque := rg.Personnage.Manques()
+	// ce que la partie « personnage » ne définit pas, quand des règles sont importées (calculé,
+	// jamais rangé)
+	manque := rg.ManquesFeuille()
 	if manque == nil {
 		manque = []regles.Manque{}
 	}

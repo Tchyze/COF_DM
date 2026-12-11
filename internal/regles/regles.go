@@ -556,6 +556,15 @@ func (r *Regles) Fusionner(n *Regles) {
 	}
 }
 
+// ManquesFeuille : ce que la partie « personnage » ne définit pas, quand des règles sont importées.
+// Sans aucun fichier de règles, rien ne manque : la saisie libre est assumée.
+func (r *Regles) ManquesFeuille() []Manque {
+	if r == nil || r.EstVide() {
+		return nil
+	}
+	return r.Personnage.Manques()
+}
+
 // EstVide : aucune règle n'a été importée.
 func (r *Regles) EstVide() bool {
 	l := r.Listes
