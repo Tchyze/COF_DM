@@ -1045,3 +1045,12 @@ button.vote.par-mj{border-style:dotted}
 
 /* fiche d'un PJ : les champs de sa fin viennent de paraître (statut passé à « mort » ou « parti ») */
 .formulaire fieldset.vient-de-paraitre{border-color:var(--accent)}
+.fp-utiliser{display:flex;flex-wrap:wrap;gap:6px}
+.fp-utiliser button{max-width:100%;white-space:normal;text-align:left}
+.fp-usages{margin-top:8px}
+.fp-usages ul{list-style:none;padding:0;margin:6px 0 0;display:flex;flex-direction:column;gap:4px}
+.fp-usages li{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}
+.fp-usages li button{margin-left:auto}
+.fp-rappel{white-space:pre-wrap;border-left:3px solid var(--line2);padding:4px 10px;color:var(--muted);max-height:12em;overflow:auto}
+.fp-cumul{border:1px solid var(--line2);border-radius:var(--r);padding:6px 10px}
+.fp-cumul label{gap:6px}

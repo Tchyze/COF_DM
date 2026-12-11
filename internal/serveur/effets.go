@@ -146,14 +146,8 @@ func reposDe(rg *regles.Feuille, cle string) *regles.Repos {
 // « repos:<clé> », un repos des règles, qui peut valoir un nouveau jour) et dit lesquels, pour le
 // journal (vide : aucun).
 func (s *Serveur) expirerA(f *fiches.Feuille, evenement string, benefiquesSeuls bool) string {
-	nouveauJour := false
-	if cle, ok := strings.CutPrefix(evenement, "repos:"); ok {
-		r := reposDe(s.lireRegles().Personnage, cle)
-		if r == nil {
-			return ""
-		}
-		nouveauJour = r.NouveauJour
-	} else if evenement != "jour" {
+	nouveauJour, ok := s.evenementConnu(evenement)
+	if !ok {
 		return ""
 	}
 	finis := f.Expirer(evenement, nouveauJour, benefiquesSeuls)
@@ -167,24 +161,64 @@ func (s *Serveur) expirerA(f *fiches.Feuille, evenement string, benefiquesSeuls 
 	return "effets terminés : " + strings.Join(noms, ", ")
 }
 
-// effetsGardes : le corps d'une feuille reçue, avec les effets actifs de la feuille enregistrée à
-// la place des siens : ils ne s'écrivent que par les routes des effets, jamais par la feuille.
+// evenementConnu : l'événement (jour, ou repos:<clé> d'un repos des règles) est-il connu, et vaut-il
+// un Nouveau jour ?
+func (s *Serveur) evenementConnu(evenement string) (nouveauJour, ok bool) {
+	if cle, ok := strings.CutPrefix(evenement, "repos:"); ok {
+		r := reposDe(s.lireRegles().Personnage, cle)
+		if r == nil {
+			return false, false
+		}
+		return r.NouveauJour, true
+	}
+	return evenement == "jour", evenement == "jour"
+}
+
+// rechargerA : les charges des objets qui se rechargent à cet événement reviennent au maximum ;
+// le texte pour le journal (vide : rien), et les objets du monde dont la fiche est à recharger
+// (après l'écriture de la feuille : chargesPleines).
+func (s *Serveur) rechargerA(f *fiches.Feuille, evenement string) (string, []int64) {
+	nouveauJour, ok := s.evenementConnu(evenement)
+	if !ok {
+		return "", nil
+	}
+	noms, liees := f.Recharger(evenement, nouveauJour)
+	if len(noms) == 0 {
+		return "", nil
+	}
+	return "objets rechargés : " + strings.Join(noms, ", "), liees
+}
+
+// chargesPleines : les fiches de ces objets du monde retrouvent toutes leurs charges.
+func (s *Serveur) chargesPleines(ids []int64, auteur string) {
+	for _, id := range ids {
+		s.chargesObjet(id, func(c *modele.Charges) { c.Restantes = c.Max }, auteur)
+	}
+}
+
+// effetsGardes : le corps d'une feuille reçue, avec les effets actifs et les utilisations de la
+// feuille enregistrée à la place des siens : ils ne s'écrivent que par les routes des effets et des
+// utilisations, jamais par la feuille.
 func effetsGardes(corps []byte, ancienne *fiches.Feuille) ([]byte, error) {
 	var champs map[string]json.RawMessage
 	if err := json.Unmarshal(corps, &champs); err != nil || champs == nil {
 		return corps, nil // illisible : la normalisation le dira
 	}
 	for k := range champs {
-		if strings.EqualFold(k, "effets_actifs") {
+		if strings.EqualFold(k, "effets_actifs") || strings.EqualFold(k, "usages") {
 			delete(champs, k)
 		}
 	}
-	if ancienne != nil && len(ancienne.EffetsActifs) > 0 {
-		b, err := json.Marshal(ancienne.EffetsActifs)
-		if err != nil {
-			return nil, err
+	if ancienne != nil {
+		for cle, v := range map[string]any{"effets_actifs": ancienne.EffetsActifs, "usages": ancienne.Usages} {
+			b, err := json.Marshal(v)
+			if err != nil {
+				return nil, err
+			}
+			if string(b) != "null" {
+				champs[cle] = b
+			}
 		}
-		champs["effets_actifs"] = b
 	}
 	return json.Marshal(champs)
 }

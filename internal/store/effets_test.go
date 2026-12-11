@@ -20,7 +20,7 @@ func TestSynchronisationEffets(t *testing.T) {
 	if _, err := p.copie.CreerDoc("voies", []byte(voie), "Voie du saule", "copie"); err != nil {
 		t.Fatal(err)
 	}
-	feuille := `{"pv":10,"effets_actifs":[{"id":1,"origine":"Écorce","source":"capacite:voie-du-saule#1","bonus":[{"cible":"rd","valeur":1}],"duree":{"genre":"combat"}}]}`
+	feuille := `{"pv":10,"effets_actifs":[{"id":1,"origine":"Écorce","source":"capacite:voie-du-saule#1","bonus":[{"cible":"rd","valeur":1}],"duree":{"genre":"combat"}}],"usages":[{"id":4,"source":"ligne:2","nom":"Fiole d'ambre","conso":"exemplaire","ligne":{"id":2,"nom":"Fiole d'ambre","quantite":1},"pv":5}]}`
 	if _, err := p.copie.EcrireFeuille(pj.ID, []byte(feuille), 0, "copie"); err != nil {
 		t.Fatal(err)
 	}
@@ -30,8 +30,8 @@ func TestSynchronisationEffets(t *testing.T) {
 		t.Fatalf("utilisation de l'objet : %s", b)
 	}
 	raw, _, err := p.serveur.LireFeuille(pj.ID)
-	if err != nil || !strings.Contains(string(raw), `"origine":"Écorce"`) || !strings.Contains(string(raw), `"genre":"combat"`) {
-		t.Fatalf("effets actifs de la feuille : %v %s", err, raw)
+	if err != nil || !strings.Contains(string(raw), `"origine":"Écorce"`) || !strings.Contains(string(raw), `"genre":"combat"`) || !strings.Contains(string(raw), `"nom":"Fiole d'ambre"`) || !strings.Contains(string(raw), `"pv":5`) {
+		t.Fatalf("effets actifs et utilisations de la feuille : %v %s", err, raw)
 	}
 	docs, err := p.serveur.ListerDocs("voies")
 	if err != nil || len(docs) != 1 || !strings.Contains(string(docs[0].Data), `"effet"`) {

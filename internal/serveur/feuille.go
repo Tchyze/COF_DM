@@ -94,6 +94,10 @@ func (s *Serveur) nouveauJour(w http.ResponseWriter, r *http.Request) {
 		}
 		rendues := f.RemettreAZero("jour")
 		detail := s.expirerA(f, "jour", false)
+		recharges, liees := s.rechargerA(f, "jour")
+		if recharges != "" {
+			detail = strings.TrimPrefix(detail+" ; "+recharges, " ; ")
+		}
 		if rendues == 0 && detail == "" {
 			continue
 		}
@@ -106,6 +110,7 @@ func (s *Serveur) nouveauJour(w http.ResponseWriter, r *http.Request) {
 			erreurStore(w, err)
 			return
 		}
+		s.chargesPleines(liees, auteurDe(r))
 		s.joueurs.fiche(id)
 		s.salles.recaler(id, f.Utilisations)
 		n++
@@ -235,6 +240,8 @@ func (s *Serveur) vueFeuille(e store.Entite, f fiches.Feuille, modifie float64, 
 		}
 	}
 	m["comptees"] = comptees
+	// ce que le PJ peut utiliser (objets, capacités qui ont un effet)
+	m["utilisables"] = s.utilisables(&f)
 	return m
 }
 
@@ -357,6 +364,16 @@ func (s *Serveur) enregistrerFeuille(w http.ResponseWriter, r *http.Request, e s
 		action = "effets terminés"
 		f.Deriver(niveauDe(e), orVide(s.lireRegles().Personnage)) // PV et PM plafonnés au nouveau maximum
 	}
+	// les charges ne reviennent qu'au repos ou au Nouveau jour du MJ (un joueur se rechargerait à
+	// volonté)
+	var recharges string
+	var liees []int64
+	if !garderNotes {
+		recharges, liees = s.rechargerA(f, attendu.Evenement)
+	}
+	if recharges != "" {
+		action, detail = "objets rechargés", strings.TrimPrefix(detail+" ; "+recharges, " ; ")
+	}
 	modifie, err := s.store.EcrireFeuilleNotee(e.ID, f.Stockage(), attendu.Modifie, action, detail, auteurDe(r))
 	if err != nil {
 		erreurStore(w, err)
@@ -367,6 +384,7 @@ func (s *Serveur) enregistrerFeuille(w http.ResponseWriter, r *http.Request, e s
 		avant = ancienne.Inventaire
 	}
 	s.suivreDetenteurs(e.ID, avant, f.Inventaire, auteurDe(r))
+	s.chargesPleines(liees, auteurDe(r))
 	s.salles.recaler(e.ID, f.Utilisations)
 	if garderNotes {
 		*f = f.PourJoueur()
