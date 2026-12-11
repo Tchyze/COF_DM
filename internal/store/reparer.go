@@ -92,8 +92,10 @@ func delierTracker(e *Entite, bestiaire map[string]int64, avantBestiaire bool) (
 // le tracker sont retirés (fiche de personnage d'un PJ, combats d'une séance). Version 5 : la
 // feuille de personnage range son équipement dans un inventaire ; le texte « equipement », l'armure
 // et le bouclier en deviennent les lignes (reprendreFeuilles). Version 6 : le lore perd sa case
-// « Connu du MJ seulement », qui doublait le partage avec les joueurs (retirerMJSeulement).
-const versionDonnees = "6"
+// « Connu du MJ seulement », qui doublait le partage avec les joueurs (retirerMJSeulement). Version 7 :
+// les charges d'un objet, un texte, deviennent des charges structurées dans ses chiffres
+// (reprendreCharges).
+const versionDonnees = "7"
 
 // reparer remet les fiches au format du modèle après une mise à jour de l'application. Rien n'est
 // perdu : une valeur qui n'a plus sa place est recopiée dans les notes du MJ de la fiche.
@@ -129,6 +131,7 @@ func (s *Store) reparer() error {
 		if err := retirerMJSeulement(tx, &e); err != nil {
 			return err
 		}
+		reprendreCharges(&e)
 		apres, _ := json.Marshal(e.Data)
 		rattache := string(avant) != string(apres)
 		cles := make([]string, 0, len(e.Data))
@@ -187,6 +190,32 @@ func (s *Store) reparer() error {
 		return err
 	}
 	return tx.Commit()
+}
+
+// reprendreCharges range l'ancien texte « Charges » d'un objet dans ses chiffres : « 3 / 5 » devient
+// 3 charges restantes sur 5, sans recharge ; un nombre seul, autant de charges que le maximum. Un
+// texte qui ne se lit pas ainsi est gardé en tête des effets de l'objet (« Charges : … »).
+func reprendreCharges(e *Entite) {
+	v, ok := e.Data["charges"]
+	if e.Type != "objet" || !ok {
+		return
+	}
+	delete(e.Data, "charges")
+	texte, _ := v.(string)
+	if texte = strings.TrimSpace(texte); texte == "" {
+		return
+	}
+	eq, _ := e.Data["equipement"].(map[string]any)
+	if c, lu := modele.LireCharges(texte); lu && eq["utilisation"] == nil {
+		if eq == nil {
+			eq = map[string]any{}
+		}
+		eq["utilisation"] = map[string]any{"conso": "charges", "charges": map[string]any{"restantes": c.Restantes, "max": c.Max}}
+		e.Data["equipement"] = eq
+		return
+	}
+	ancien, _ := e.Data["effets"].(string)
+	e.Data["effets"] = strings.TrimSpace("Charges : " + texte + "\n\n" + ancien)
 }
 
 // retirerMJSeulement efface la case « Connu du MJ seulement » d'une fiche de lore. Cochée, elle

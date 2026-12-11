@@ -1,0 +1,40 @@
+package store
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+)
+
+// Ce que le modèle 14 range dans l'univers voyage d'une copie à l'autre : l'utilisation d'un objet
+// (charges structurées), l'effet d'une capacité de la bibliothèque, les effets actifs d'une feuille.
+func TestSynchronisationEffets(t *testing.T) {
+	var pj Entite
+	p := nouvellePaire(t, func(s *Store) {
+		pj = creer(t, s, "pj", "Arwen", map[string]any{"statut": "actif"})
+	})
+	objet := creer(t, p.copie, "objet", "Baguette de saule", map[string]any{"equipement": map[string]any{"utilisation": map[string]any{
+		"conso": "charges", "charges": map[string]any{"restantes": 2.0, "max": 5.0, "recharge": "jour"},
+		"effet": map[string]any{"bonus": []any{map[string]any{"cible": "def", "valeur": 1.0}}, "duree": map[string]any{"genre": "rounds", "rounds": 3.0}}}}})
+	voie := `{"nom":"Voie du saule","rangs":[{"nom":"Écorce","effet":{"bonus":[{"cible":"rd","valeur":1}],"duree":{"genre":"combat"}}}]}`
+	if _, err := p.copie.CreerDoc("voies", []byte(voie), "Voie du saule", "copie"); err != nil {
+		t.Fatal(err)
+	}
+	feuille := `{"pv":10,"effets_actifs":[{"id":1,"origine":"Écorce","source":"capacite:voie-du-saule#1","bonus":[{"cible":"rd","valeur":1}],"duree":{"genre":"combat"}}]}`
+	if _, err := p.copie.EcrireFeuille(pj.ID, []byte(feuille), 0, "copie"); err != nil {
+		t.Fatal(err)
+	}
+	p.synchroniser()
+	e := lireFiche(t, p.serveur, objet.ID)
+	if b, _ := json.Marshal(e.Data["equipement"]); !strings.Contains(string(b), `"restantes":2`) || !strings.Contains(string(b), `"rounds":3`) {
+		t.Fatalf("utilisation de l'objet : %s", b)
+	}
+	raw, _, err := p.serveur.LireFeuille(pj.ID)
+	if err != nil || !strings.Contains(string(raw), `"origine":"Écorce"`) || !strings.Contains(string(raw), `"genre":"combat"`) {
+		t.Fatalf("effets actifs de la feuille : %v %s", err, raw)
+	}
+	docs, err := p.serveur.ListerDocs("voies")
+	if err != nil || len(docs) != 1 || !strings.Contains(string(docs[0].Data), `"effet"`) {
+		t.Fatalf("effet de la capacité : %v %+v", err, docs)
+	}
+}

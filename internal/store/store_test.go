@@ -446,6 +446,39 @@ func TestReparerMJSeulement(t *testing.T) {
 	}
 }
 
+// Version 7 : le texte « Charges » d'un objet devient des charges structurées dans ses chiffres ;
+// un texte qui ne se lit pas est gardé en tête de ses effets, rien n'est perdu.
+func TestReparerCharges(t *testing.T) {
+	chemin := filepath.Join(t.TempDir(), "r.db")
+	s, _ := Ouvrir(chemin)
+	baguette := creer(t, s, "objet", "Baguette", nil)
+	fiole := creer(t, s, "objet", "Fiole", nil)
+	heaume := creer(t, s, "objet", "Heaume", nil)
+	s.db.Exec(`UPDATE entites SET data=? WHERE id=?`, `{"charges":"3 / 5","equipement":{"emplacement":"main_principale"}}`, baguette.ID)
+	s.db.Exec(`UPDATE entites SET data=? WHERE id=?`, `{"charges":"une dose, puis vide","effets":"Rend des forces."}`, fiole.ID)
+	s.db.Exec(`UPDATE entites SET data=? WHERE id=?`, `{"charges":""}`, heaume.ID)
+	s.db.Exec(`UPDATE meta SET valeur='6' WHERE cle='version_donnees'`)
+	s.Fermer()
+	s, err := Ouvrir(chemin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Fermer()
+	f, _ := s.Lire(baguette.ID)
+	eq, _ := f.Data["equipement"].(map[string]any)
+	u, _ := eq["utilisation"].(map[string]any)
+	c, _ := u["charges"].(map[string]any)
+	if f.Data["charges"] != nil || eq["emplacement"] != "main_principale" || u["conso"] != "charges" || c["restantes"] != float64(3) || c["max"] != float64(5) {
+		t.Fatalf("charges lisibles : %#v", f.Data)
+	}
+	if f, _ = s.Lire(fiole.ID); f.Data["charges"] != nil || f.Data["effets"] != "Charges : une dose, puis vide\n\nRend des forces." || f.Data["equipement"] != nil {
+		t.Fatalf("charges illisibles : %#v", f.Data)
+	}
+	if f, _ = s.Lire(heaume.ID); len(f.Data) != 0 {
+		t.Fatalf("charges vides : %#v", f.Data)
+	}
+}
+
 // Jusqu'à la version 2, le profil de combat d'un PNJ et les créatures d'une rencontre désignaient
 // des fiches du tracker externe : à l'ouverture, les créatures sont rattachées au bestiaire de
 // l'univers par leur nom, et ce qui ne s'y retrouve pas est retiré et signalé.
