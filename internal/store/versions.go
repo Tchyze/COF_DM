@@ -68,7 +68,7 @@ import "strconv"
 // Modèle 14 : objets et capacités utilisables (1.7.0). Les chiffres d'un objet ont leur utilisation
 // (effet, consommation, charges structurées, qui remplacent le texte « charges » : versionDonnees 7),
 // une ligne d'inventaire aussi, une capacité de la bibliothèque son effet ; la feuille range ses
-// effets actifs (« effets_actifs »).
+// effets actifs (« effets_actifs ») et ses dernières utilisations, pour les annuler (« usages »).
 const (
 	VersionProtocole = 1
 	VersionModele    = 14

@@ -72,6 +72,9 @@ func (f *Feuille) verifierUsages() error {
 		f.Usages = f.Usages[len(f.Usages)-usagesMax:]
 	}
 	for _, u := range f.Usages {
+		if (u.Conso == "exemplaire" || u.Conso == "charges") && u.Ligne == nil {
+			return invalide("usages : utilisation n°%d sans sa ligne.", u.ID)
+		}
 		if len(u.Source) > 200 || len([]rune(u.Nom)) > 200 || len([]rune(u.Texte)) > 2000 || len(u.Remplaces) > effetsActifsMax {
 			return invalide("usages : utilisation n°%d invalide.", u.ID)
 		}

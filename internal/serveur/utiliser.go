@@ -283,7 +283,7 @@ func (s *Serveur) utiliser(w http.ResponseWriter, r *http.Request) {
 			}
 			usage.Effet, usage.EffetLe = pose.ID, pose.Le
 			textes = append(textes, pose.TexteBonus()+", "+pose.TexteDuree(s.nomRepos))
-		} else {
+		} else if in.Cumul != "" {
 			textes = append(textes, "effet plus faible que ceux déjà actifs : non posé")
 		}
 	}
@@ -425,27 +425,51 @@ func (s *Serveur) annulerUsage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	avantInv := slices.Clone(f.Inventaire)
-	var rendreCharge bool
-	switch u.Conso {
-	case "exemplaire":
-		if o := f.Ligne(u.Ligne.ID); o != nil && o.Fiche == u.Ligne.Fiche && o.Nom == u.Ligne.Nom {
-			o.Quantite++
-		} else {
-			x := copieLigne(*u.Ligne)
-			x.Quantite = 1
-			f.RemettreLigne(x)
+	// les effets renouvelés ou remplacés que d'autres utilisations remettraient à leur annulation :
+	// celui-ci n'a plus lieu d'être, aucune ne le fera revenir
+	if u.Effet != 0 {
+		for i := range f.Usages {
+			f.Usages[i].Remplaces = slices.DeleteFunc(f.Usages[i].Remplaces, func(x fiches.EffetActif) bool { return x.ID == u.Effet && x.Le == u.EffetLe })
 		}
-	case "charges":
-		if o := f.Ligne(u.Ligne.ID); o != nil && o.Fiche == u.Ligne.Fiche && o.Nom == u.Ligne.Nom {
+	}
+	var rendreCharge bool
+	if (u.Conso == "exemplaire" || u.Conso == "charges") && u.Ligne != nil {
+		// un objet du monde effacé depuis : sa ligne est restée en objet courant (ou se remet ainsi)
+		lie := u.Ligne.Fiche != 0
+		if lie {
+			if x, err := s.store.Lire(u.Ligne.Fiche); err != nil || x.Type != "objet" {
+				lie = false
+			}
+		}
+		o := f.Ligne(u.Ligne.ID)
+		if o != nil && (o.Nom != u.Ligne.Nom || (lie && o.Fiche != u.Ligne.Fiche) || (!lie && o.Fiche != 0)) {
+			o = nil
+		}
+		switch {
+		case u.Conso == "exemplaire" && o != nil:
+			o.Quantite++
+		case u.Conso == "charges" && o != nil:
 			if c := fiches.ChargesDe(o.Utilisation); c != nil {
 				x := copieLigne(*o)
 				x.Utilisation.Charges.Restantes = min(c.Restantes+1, c.Max)
 				*o = x
 			}
-		} else {
-			f.RemettreLigne(copieLigne(*u.Ligne))
+		default:
+			// la ligne avait disparu : elle revient avec un exemplaire ou une charge (celle-ci), même
+			// si d'autres utilisations d'avant sont annulées dans le désordre
+			x := copieLigne(*u.Ligne)
+			x.Quantite = 1
+			if !lie {
+				x.Fiche = 0
+			}
+			if c := fiches.ChargesDe(x.Utilisation); c != nil {
+				c.Restantes = min(1, c.Max)
+			}
+			f.RemettreLigne(x)
 		}
-		rendreCharge = u.Fiche != 0
+		rendreCharge = u.Conso == "charges" && lie
+	}
+	switch u.Conso {
 	case "capacite":
 		if x, ok := f.Utilisations[u.Capacite]; ok {
 			if x.N <= 1 {
@@ -476,8 +500,8 @@ func (s *Serveur) annulerUsage(w http.ResponseWriter, r *http.Request) {
 	}
 	if rendreCharge {
 		// la fiche de l'objet du monde reprend les charges de sa ligne
-		if c := fiches.ChargesDe(ligneDeFiche(f, u.Fiche).Utilisation); c != nil {
-			s.chargesObjet(u.Fiche, func(x *modele.Charges) { x.Restantes = c.Restantes }, auteurDe(r))
+		if c := fiches.ChargesDe(ligneDeFiche(f, u.Ligne.Fiche).Utilisation); c != nil {
+			s.chargesObjet(u.Ligne.Fiche, func(x *modele.Charges) { x.Restantes = c.Restantes }, auteurDe(r))
 		}
 	}
 	s.suivreDetenteurs(e.ID, avantInv, f.Inventaire, auteurDe(r))

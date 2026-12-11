@@ -325,3 +325,131 @@ func TestUtiliserJoueurs(t *testing.T) {
 		t.Fatalf("feuilles coupées (annuler) : %d", c)
 	}
 }
+
+// Annuler dans le désordre : une ligne disparue revient avec une seule charge, et un effet
+// renouvelé ne revient pas quand l'utilisation qui l'avait posé est déjà annulée.
+func TestUtiliserAnnulerDesordre(t *testing.T) {
+	b := nouveau(t)
+	pj, u := feuilleUtiliser(t, b)
+	url := fmt.Sprintf("/api/feuilles/%v/utiliser", pj)
+	annuler := func(n any) map[string]any {
+		t.Helper()
+		c, v := b.local("POST", fmt.Sprintf("/api/feuilles/%v/usages/%v/annuler", pj, n), map[string]any{})
+		if c != 200 {
+			t.Fatalf("annulation %v : %d %v", n, c, v)
+		}
+		return v
+	}
+	// la fiole, deux fois, puis les annulations dans l'ordre : plus aucun effet
+	_, v := b.local("GET", u, nil)
+	fiole := fmt.Sprintf("ligne:%v", ligneNommee(v, "Fiole d'ambre")["id"])
+	_, v1 := b.local("POST", url, map[string]any{"source": fiole, "jets": []int{1}})
+	_, v2 := b.local("POST", url, map[string]any{"source": fiole, "jets": []int{1}})
+	annuler(v1["usage"].(map[string]any)["id"])
+	v = annuler(v2["usage"].(map[string]any)["id"])
+	if len(effetsDe(v)) != 0 || ligneNommee(v, "Fiole d'ambre")["quantite"] != float64(2) || pvDe(v) != 8 {
+		t.Fatalf("fiole : %v %v %v", v["effets_actifs"], v["inventaire"], v["pv_actuel"])
+	}
+	// une ligne à charges sans recharge : vidée, elle disparaît ; annulée dans l'ordre, 1 puis 2
+	v["inventaire"] = append(v["inventaire"].([]any), map[string]any{"nom": "Cierge de cendre", "quantite": 1, "utilisation": map[string]any{"conso": "charges",
+		"charges": map[string]any{"restantes": 2, "max": 2}, "effet": map[string]any{"immediat": []any{map[string]any{"cible": "pv", "formule": "1"}}}}})
+	_, v = b.local("PUT", u, v)
+	cierge := fmt.Sprintf("ligne:%v", ligneNommee(v, "Cierge de cendre")["id"])
+	_, v1 = b.local("POST", url, map[string]any{"source": cierge})
+	_, v2 = b.local("POST", url, map[string]any{"source": cierge})
+	if ligneNommee(v2, "Cierge de cendre") != nil {
+		t.Fatal("cierge vide resté")
+	}
+	restantes := func(v map[string]any) any {
+		return ligneNommee(v, "Cierge de cendre")["utilisation"].(map[string]any)["charges"].(map[string]any)["restantes"]
+	}
+	if v = annuler(v1["usage"].(map[string]any)["id"]); restantes(v) != float64(1) {
+		t.Fatalf("première annulée : %v", restantes(v))
+	}
+	if v = annuler(v2["usage"].(map[string]any)["id"]); restantes(v) != float64(2) {
+		t.Fatalf("seconde annulée : %v", restantes(v))
+	}
+}
+
+// Un objet du monde effacé après son utilisation : l'annulation rend la charge à la ligne restée
+// en objet courant (ou la remet sans lien), et la feuille s'enregistre encore.
+func TestUtiliserAnnulerObjetEfface(t *testing.T) {
+	b := nouveau(t)
+	pj, u := feuilleUtiliser(t, b)
+	url := fmt.Sprintf("/api/feuilles/%v/utiliser", pj)
+	objet := func(nom string, restantes int) (float64, string) {
+		id := b.fiche("objet", nom, map[string]any{"detenteur": pj, "equipement": map[string]any{"utilisation": map[string]any{"conso": "charges",
+			"charges": map[string]any{"restantes": restantes, "max": 3}, "effet": map[string]any{"immediat": []any{map[string]any{"cible": "pm", "formule": "1"}}}}}})
+		_, v := b.local("GET", u, nil)
+		return id, fmt.Sprintf("ligne:%v", ligneNommee(v, nom)["id"])
+	}
+	compter := func(v map[string]any, nom string) (n int, ligne map[string]any) {
+		for _, x := range v["inventaire"].([]any) {
+			if o := x.(map[string]any); o["nom"] == nom {
+				n, ligne = n+1, o
+			}
+		}
+		return
+	}
+	for _, cas := range []struct {
+		nom       string
+		restantes int
+		attendu   float64
+	}{{"Baguette de saule", 2, 2}, {"Cierge d'aube", 1, 1}} {
+		id, source := objet(cas.nom, cas.restantes)
+		_, v := b.local("POST", url, map[string]any{"source": source})
+		n := v["usage"].(map[string]any)["id"]
+		if c, _ := b.local("DELETE", fmt.Sprintf("/api/entites/%v?definitif=1", id), nil); c != 200 {
+			t.Fatalf("%s effacé : %d", cas.nom, c)
+		}
+		c, v := b.local("POST", fmt.Sprintf("/api/feuilles/%v/usages/%v/annuler", pj, n), map[string]any{})
+		k, o := compter(v, cas.nom)
+		if c != 200 || k != 1 || o["fiche"] != nil || o["utilisation"].(map[string]any)["charges"].(map[string]any)["restantes"] != cas.attendu {
+			t.Fatalf("%s : %d, %d lignes, %v", cas.nom, c, k, o)
+		}
+		if c, v := b.local("PUT", u, v); c != 200 {
+			t.Fatalf("%s : feuille refusée après l'annulation : %d %v", cas.nom, c, v)
+		}
+	}
+}
+
+// Le Nouveau jour du MJ recharge les objets « jour », liés (sur leur fiche) ou non ; un PJ non
+// désigné garde ses charges.
+func TestUtiliserNouveauJourRecharge(t *testing.T) {
+	b := nouveau(t)
+	pj, u := feuilleUtiliser(t, b)
+	autre := b.fiche("pj", "Brune", map[string]any{"statut": "actif", "niveau": 1})
+	ua := fmt.Sprintf("/api/entites/%v/feuille", autre)
+	jour := func(restantes int) map[string]any {
+		return map[string]any{"conso": "charges", "charges": map[string]any{"restantes": restantes, "max": 3, "recharge": "jour"},
+			"effet": map[string]any{"immediat": []any{map[string]any{"cible": "pv", "formule": "1"}}}}
+	}
+	if c, v := b.local("PUT", ua, map[string]any{"pv": 10, "inventaire": []any{map[string]any{"nom": "Lanterne", "quantite": 1, "utilisation": jour(0)}}}); c != 200 {
+		t.Fatalf("autre feuille : %d %v", c, v)
+	}
+	_, v := b.local("GET", u, nil)
+	v["inventaire"] = append(v["inventaire"].([]any), map[string]any{"nom": "Lanterne", "quantite": 1, "utilisation": jour(1)})
+	b.local("PUT", u, v)
+	baguette := b.fiche("objet", "Baguette de saule", map[string]any{"detenteur": pj, "equipement": map[string]any{"utilisation": jour(0)}})
+	if c, v := b.local("POST", "/api/feuilles/nouveau-jour", map[string]any{"pj": []any{pj}}); c != 200 || v["feuilles"] != float64(1) {
+		t.Fatalf("nouveau jour : %d %v", c, v)
+	}
+	charges := func(o map[string]any) any {
+		return o["utilisation"].(map[string]any)["charges"].(map[string]any)["restantes"]
+	}
+	_, v = b.local("GET", u, nil)
+	if charges(ligneNommee(v, "Lanterne")) != float64(3) || charges(ligneNommee(v, "Baguette de saule")) != float64(3) {
+		t.Fatalf("lignes rechargées : %v", v["inventaire"])
+	}
+	_, e := b.local("GET", fmt.Sprintf("/api/entites/%v", baguette), nil)
+	if charges(e["data"].(map[string]any)["equipement"].(map[string]any)) != float64(3) {
+		t.Fatalf("fiche rechargée : %v", e["data"])
+	}
+	if _, v = b.local("GET", ua, nil); charges(ligneNommee(v, "Lanterne")) != float64(0) {
+		t.Fatalf("PJ non désigné rechargé : %v", v["inventaire"])
+	}
+	_, j := b.local("GET", "/api/journal", nil)
+	if !strings.Contains(j["_liste"].(string), "objets rechargés : Lanterne") {
+		t.Fatalf("journal : %s", j["_liste"])
+	}
+}
