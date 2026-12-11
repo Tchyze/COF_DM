@@ -290,3 +290,96 @@ func ChargesDe(u *modele.UtilisationObjet) *modele.Charges {
 	}
 	return u.Charges
 }
+
+// Propositions (1.7.0) : un joueur propose d'utiliser un objet ou une capacité de son PJ ; le MJ
+// valide (l'utilisation se fait alors, avec les jets qu'il a pu corriger) ou refuse. La feuille
+// garde celles en attente et les dernières tranchées, que le joueur voit.
+
+// Bornes des propositions : en attente à la fois, et tranchées gardées.
+const (
+	propositionsAttente = 5
+	propositionsGardees = 10
+)
+
+// PropositionUsage : une utilisation proposée par le joueur.
+type PropositionUsage struct {
+	ID     int        `json:"id"`
+	Source string     `json:"source"`
+	Nom    string     `json:"nom"`
+	Jets   []int      `json:"jets,omitempty"`
+	Arme   *ArmeVisee `json:"arme,omitempty"`
+	Par    string     `json:"par,omitempty"`
+	Le     float64    `json:"le,omitempty"`
+	// Statut : vide tant que le MJ n'a pas tranché ; validee ou refusee ensuite, avec Texte (ce
+	// qui s'est passé, ou le motif du refus) et Usage (l'utilisation faite).
+	Statut string `json:"statut,omitempty"`
+	Texte  string `json:"texte,omitempty"`
+	Usage  int    `json:"usage,omitempty"`
+}
+
+// Proposer range une proposition en attente et lui donne son identifiant.
+func (f *Feuille) Proposer(p PropositionUsage) (PropositionUsage, error) {
+	n := 0
+	p.ID = 1
+	for _, x := range f.Propositions {
+		p.ID = max(p.ID, x.ID+1)
+		if x.Statut == "" {
+			n++
+		}
+	}
+	if n >= propositionsAttente {
+		return p, invalide("%d propositions attendent déjà le MJ.", n)
+	}
+	p.Statut, p.Texte, p.Usage = "", "", 0
+	f.Propositions = append(f.Propositions, p)
+	return p, nil
+}
+
+// EnAttente : la proposition n, si le MJ ne l'a pas encore tranchée.
+func (f *Feuille) EnAttente(n int) (PropositionUsage, bool) {
+	for _, x := range f.Propositions {
+		if x.ID == n && x.Statut == "" {
+			return x, true
+		}
+	}
+	return PropositionUsage{}, false
+}
+
+// Trancher note la décision du MJ sur la proposition n (statut vide : elle est retirée) ; seules
+// les propositionsGardees dernières tranchées restent.
+func (f *Feuille) Trancher(n int, statut, texte string, usage int) {
+	i := slices.IndexFunc(f.Propositions, func(x PropositionUsage) bool { return x.ID == n })
+	if i < 0 {
+		return
+	}
+	if statut == "" {
+		f.Propositions = slices.Delete(f.Propositions, i, i+1)
+	} else {
+		f.Propositions[i].Statut, f.Propositions[i].Texte, f.Propositions[i].Usage = statut, texte, usage
+	}
+	tranchees := 0
+	for j := len(f.Propositions) - 1; j >= 0; j-- {
+		if f.Propositions[j].Statut == "" {
+			continue
+		}
+		if tranchees++; tranchees > propositionsGardees {
+			f.Propositions = slices.Delete(f.Propositions, j, j+1)
+		}
+	}
+	if len(f.Propositions) == 0 {
+		f.Propositions = nil
+	}
+}
+
+func (f *Feuille) verifierPropositions() error {
+	if len(f.Propositions) > propositionsAttente+propositionsGardees {
+		return invalide("propositions : %d au plus.", propositionsAttente+propositionsGardees)
+	}
+	for _, p := range f.Propositions {
+		if len(p.Source) > 200 || len([]rune(p.Nom)) > 200 || len([]rune(p.Texte)) > 2000 || len(p.Jets) > 4 ||
+			(p.Statut != "" && p.Statut != "validee" && p.Statut != "refusee") {
+			return invalide("propositions : proposition n°%d invalide.", p.ID)
+		}
+	}
+	return nil
+}

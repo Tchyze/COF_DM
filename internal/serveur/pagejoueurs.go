@@ -55,6 +55,7 @@ func (s *Serveur) routesPageJoueurs() {
 	s.mux.HandleFunc("PUT /api/joueurs/edition", s.reglerEditionJoueurs)
 	s.mux.HandleFunc("POST /api/acces/joueurs", s.changerPageJoueurs)
 	s.mux.HandleFunc("POST /api/joueur/pj/{id}/niveau", s.monterNiveauJoueur(s.pjLibre))
+	s.routesPropositionsJoueur(s.mux, s.pjLibre)
 	l := http.NewServeMux()
 	l.HandleFunc("GET /api/joueur/etat", s.joueurEtat)
 	l.HandleFunc("GET /api/joueur/pj", s.joueurPJ)
@@ -72,6 +73,7 @@ func (s *Serveur) routesPageJoueurs() {
 	l.HandleFunc("GET /api/entites/{id}/feuille", s.feuilleLireLibre)
 	l.HandleFunc("PUT /api/entites/{id}/feuille", s.feuilleEcrireLibre)
 	l.HandleFunc("POST /api/joueur/pj/{id}/niveau", s.monterNiveauJoueur(s.pjLibre)) // le niveau accordé par le MJ
+	s.routesPropositionsJoueur(l, s.pjLibre)                                         // proposer d'utiliser un objet ou une capacité ; le MJ valide
 	l.HandleFunc("GET /api/reference", s.referenceJoueur(s.pjLibre))                 // ?pj= : les voies, le profil et le peuple de ce PJ
 	l.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		erreur(w, 401, "Accès réservé au MJ : connectez-vous avec le mot de passe MJ, ou utilisez un jeton d'API.")

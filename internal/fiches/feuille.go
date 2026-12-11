@@ -91,6 +91,8 @@ type Feuille struct {
 	EffetsActifs []EffetActif `json:"effets_actifs,omitempty"`
 	// Usages : les dernières utilisations d'objets et de capacités, pour les annuler (usages.go).
 	Usages []Usage `json:"usages,omitempty"`
+	// Propositions : les utilisations proposées par le joueur, en attente du MJ ou tranchées.
+	Propositions []PropositionUsage `json:"propositions,omitempty"`
 
 	effets       []EffetVoie    // bonus des capacités atteintes, donnés par PrendreEffets
 	effetsConnus bool           // false : feuille relue sans la bibliothèque (synchronisation, restauration)
@@ -284,6 +286,9 @@ func normaliser(raw []byte, niveau int, rg *regles.Feuille, effets []EffetVoie, 
 		f.Voies = []Voie{}
 	}
 	if err := f.verifierUsages(); err != nil {
+		return nil, err
+	}
+	if err := f.verifierPropositions(); err != nil {
 		return nil, err
 	}
 	if err := f.verifierEffetsActifs(); err != nil {
