@@ -211,6 +211,7 @@ main{padding:22px 28px 60px;min-width:0;max-width:1480px;width:100%}
 .liste-etapes .etape{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center}
 .erreur{border-left:3px solid var(--mort);background:color-mix(in srgb,var(--mort) 10%,transparent);padding:8px 12px;border-radius:0 8px 8px 0;font-size:.9rem}
 .alerte{border-left:3px solid var(--warn);background:color-mix(in srgb,var(--warn) 10%,transparent);padding:8px 12px;border-radius:0 8px 8px 0;font-size:.9rem}
+.fp-regles-manquent ul{margin:4px 0;padding-left:1.2em}
 
 /* ---------- Markdown ---------- */
 .md{line-height:1.62;overflow-wrap:anywhere}
@@ -641,7 +642,11 @@ a.version-app[href]:hover{color:var(--muted)}
 /* feuille de personnage */
 .fp-res{display:inline-flex;align-items:center;gap:4px}
 .fp-res button{min-height:0;padding:0 7px}
-.fp-atk{display:grid;grid-template-columns:2fr 1fr 60px 1fr 1fr 2fr auto;gap:6px}
+.fp-atk{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1.2fr) 84px minmax(0,1fr) 84px;grid-template-areas:"nom type att dm bdm" "portee notes notes notes x";gap:6px}
+.fp-atk [data-k=nom]{grid-area:nom}.fp-atk [data-k=type]{grid-area:type}.fp-atk .fp-att{grid-area:att}.fp-atk [data-k=dm]{grid-area:dm}.fp-atk .fp-bdm{grid-area:bdm}
+.fp-atk [data-k=portee]{grid-area:portee}.fp-atk [data-k=notes]{grid-area:notes}.fp-atk [data-retirer]{grid-area:x;justify-self:end}
+.fp-mini{display:flex;align-items:center;gap:4px;min-width:0}.fp-mini small{color:var(--muted);white-space:nowrap}.fp-mini input{min-width:0;width:100%}
+.fp-inv-arme .fp-mini input{width:4.5em}
 .fp-voies{display:flex;flex-direction:column;gap:10px}
 .fp-bonus{color:var(--ok);font-weight:600;cursor:help}
 .fp-doublon{color:var(--warn)}
@@ -701,7 +706,7 @@ button.fp-vcase.acquise{background:color-mix(in srgb,var(--accent) 18%,transpare
 .fp-bulle{position:fixed;z-index:1000;background:var(--surface);color:var(--ink);border:1px solid var(--line2);border-radius:var(--r);box-shadow:var(--ombre);padding:8px 10px;font-size:.9rem;pointer-events:none}
 .fp-bulle ul{margin:6px 0 0;padding-left:1.2em}
 .fp-bulle .bst-texte{margin-top:4px}
-@media (max-width:700px){.fp-atk{grid-template-columns:1fr 1fr}}
+@media (max-width:700px){.fp-atk{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;grid-template-areas:"nom nom x" "type dm dm" "att bdm bdm" "portee notes notes"}}
 
 /* lanceur de dés : panneau du MJ (toutes les pages) et onglet de la page des joueurs */
 .des-bouton{position:fixed;right:16px;bottom:16px;z-index:60;width:48px;height:48px;padding:0;border-radius:50%;font-size:1.35rem;background:var(--surface);border-color:var(--line2);box-shadow:var(--ombre)}

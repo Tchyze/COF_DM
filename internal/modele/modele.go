@@ -19,7 +19,7 @@ const (
 	Etapes      = "etapes"      // liste de cases à cocher : [{texte, fait}]
 	Adversaires = "adversaires" // [{monstre, nom, qte, camp}] : monstres du bestiaire de l'univers
 	Monstre     = "monstre"     // identifiant d'un monstre du bestiaire de l'univers
-	Equipement  = "equipement"  // chiffres d'un objet porté : {emplacement, bonus: [{cible, valeur}], arme: {type, dm, mod, portee}}
+	Equipement  = "equipement"  // chiffres d'un objet porté : {emplacement, bonus: [{cible, valeur}], arme: {type, dm, mod, bonus_dm, portee}}
 	Butin       = "butin"       // pièces et objets : {pieces: {po, pa, pc}, objets: [{fiche, nom, quantite}]}
 )
 

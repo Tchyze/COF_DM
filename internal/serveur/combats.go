@@ -360,6 +360,24 @@ func ficheDeMonstre(id int64, m *fiches.Monstre) combat.FicheCombat {
 
 // ficheCombat : ce qu'il faut pour combattre, d'après un monstre du bestiaire (« monstre »), la
 // feuille d'un PJ (« pj ») ou le profil de combat d'un PNJ (« pnj », qui garde son nom).
+// attaquesCombat : les attaques d'un PJ en combat, avec leurs DM entiers (la caractéristique que
+// les règles y ajoutent et le bonus de DM de l'arme) ; sans caractéristique de magie, aucune
+// attaque magique.
+func attaquesCombat(fe *fiches.Feuille) []fiches.Attaque {
+	out := []fiches.Attaque{}
+	for _, a := range fe.Attaques {
+		if a.Type == "M" && fe.SansMagie() {
+			continue
+		}
+		if a.DmTotal != "" {
+			a.Dm = a.DmTotal
+		}
+		a.DmTotal, a.DmDetail = "", ""
+		out = append(out, a)
+	}
+	return out
+}
+
 func (s *Serveur) ficheCombat(kind string, id int64) (*combat.FicheCombat, error) {
 	switch kind {
 	case "monstre":
@@ -393,7 +411,7 @@ func (s *Serveur) ficheCombat(kind string, id int64) (*combat.FicheCombat, error
 		}
 		// avec les bonus des capacités atteintes
 		f := combat.FicheCombat{ID: id, Nom: e.Nom, Init: fe.Init, Defense: fe.Defense, Pv: fe.PvMax(), PvActuel: fe.PvActuel,
-			Rd: fe.RdTotal(), Crit: fe.Crit, Pc: fe.Pc, Pm: fe.Pm, PmMax: fe.PmMaxTotal(), Attaques: fe.Attaques, Capacites: fe.Capacites,
+			Rd: fe.RdTotal(), Crit: fe.Crit, Pc: fe.Pc, Pm: fe.Pm, PmMax: fe.PmMaxTotal(), Attaques: attaquesCombat(fe), Capacites: fe.Capacites,
 			Voies: capacitesAcquises(fe.Voies), Carac: fe.Carac, Actives: s.capacitesActives(fe)}
 		f.Valeurs = &struct {
 			SAG int `json:"SAG"`

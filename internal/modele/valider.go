@@ -361,10 +361,11 @@ type BonusObjet struct {
 }
 
 type ArmeObjet struct {
-	Type   string `json:"type"`
-	Dm     string `json:"dm"`
-	Mod    int    `json:"mod"`
-	Portee string `json:"portee,omitempty"`
+	Type    string `json:"type"`
+	Dm      string `json:"dm"`
+	Mod     int    `json:"mod"`                // bonus d'attaque
+	BonusDm int    `json:"bonus_dm,omitempty"` // bonus de DM
+	Portee  string `json:"portee,omitempty"`
 }
 
 // CiblesBonus : ce qu'augmente le bonus d'un objet : les cibles des bonus des capacités
@@ -412,10 +413,11 @@ func equipement(v any) (any, error) {
 		x.Portee, _ = a["portee"].(string)
 		x.Dm, x.Portee = strings.TrimSpace(x.Dm), strings.TrimSpace(x.Portee)
 		mod, ok := entier(a["mod"], -20, 20)
-		if !ok || (x.Type != "C" && x.Type != "D" && x.Type != "M") || len(x.Dm) > 40 || len(x.Portee) > 40 {
-			return nil, fmt.Errorf("arme : type C, D ou M, DM et portée de 40 caractères au plus, bonus de -20 à +20")
+		bdm, okDm := entier(a["bonus_dm"], -20, 20)
+		if !ok || !okDm || (x.Type != "C" && x.Type != "D" && x.Type != "M") || len(x.Dm) > 40 || len(x.Portee) > 40 {
+			return nil, fmt.Errorf("arme : type C, D ou M, DM et portée de 40 caractères au plus, bonus d'attaque et de DM de -20 à +20")
 		}
-		x.Mod = mod
+		x.Mod, x.BonusDm = mod, bdm
 		c.Arme = &x
 	}
 	if c.Emplacement == "" && c.Bonus == nil && c.Arme == nil {

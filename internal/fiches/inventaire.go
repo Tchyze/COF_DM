@@ -40,10 +40,11 @@ type BonusObjet struct {
 
 // Arme : la ligne d'attaque qu'un objet porté ajoute à la feuille.
 type Arme struct {
-	Type   string `json:"type"` // C, D ou M
-	Dm     string `json:"dm"`
-	Mod    int    `json:"mod"`
-	Portee string `json:"portee,omitempty"`
+	Type    string `json:"type"` // C, D ou M
+	Dm      string `json:"dm"`
+	Mod     int    `json:"mod"`                // bonus d'attaque
+	BonusDm int    `json:"bonus_dm,omitempty"` // bonus de DM
+	Portee  string `json:"portee,omitempty"`
 }
 
 const (
@@ -103,8 +104,8 @@ func (f *Feuille) verifierInventaire(emplacements []regles.Emplacement) error {
 			if a.Type != "C" && a.Type != "D" && a.Type != "M" {
 				return invalide("« %s » : arme de type C, D ou M.", o.Nom)
 			}
-			if len(a.Dm) > 40 || len(a.Portee) > 40 || a.Mod < -20 || a.Mod > 20 {
-				return invalide("« %s » : DM et portée de 40 caractères au plus, bonus de -20 à +20.", o.Nom)
+			if len(a.Dm) > 40 || len(a.Portee) > 40 || a.Mod < -20 || a.Mod > 20 || a.BonusDm < -20 || a.BonusDm > 20 {
+				return invalide("« %s » : DM et portée de 40 caractères au plus, bonus d'attaque et de DM de -20 à +20.", o.Nom)
 			}
 		}
 	}
@@ -171,7 +172,7 @@ func (f *Feuille) attaquesObjets() []Attaque {
 	var out []Attaque
 	for _, o := range f.Inventaire {
 		if o.Porte && o.Arme != nil {
-			out = append(out, Attaque{Nom: o.Nom, Type: o.Arme.Type, Dm: o.Arme.Dm, Mod: o.Arme.Mod, Portee: o.Arme.Portee, Objet: o.ID})
+			out = append(out, Attaque{Nom: o.Nom, Type: o.Arme.Type, Dm: o.Arme.Dm, Mod: o.Arme.Mod, BonusDm: o.Arme.BonusDm, Portee: o.Arme.Portee, Objet: o.ID})
 		}
 	}
 	return out
@@ -289,7 +290,7 @@ func (o *Objet) PrendreFiche(nom string, c modele.ChiffresObjet) {
 		o.Bonus = append(o.Bonus, BonusObjet{Cible: b.Cible, Valeur: b.Valeur})
 	}
 	if a := c.Arme; a != nil {
-		o.Arme = &Arme{Type: a.Type, Dm: a.Dm, Mod: a.Mod, Portee: a.Portee}
+		o.Arme = &Arme{Type: a.Type, Dm: a.Dm, Mod: a.Mod, BonusDm: a.BonusDm, Portee: a.Portee}
 	}
 }
 

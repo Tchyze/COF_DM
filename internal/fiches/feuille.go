@@ -2,6 +2,7 @@ package fiches
 
 import (
 	"encoding/json"
+	"fmt"
 	"regexp"
 	"slices"
 	"strconv"
@@ -228,7 +229,7 @@ func normaliser(raw []byte, niveau int, rg *regles.Feuille, effets []EffetVoie, 
 		return nil, invalide("dv : un dé comme d8.")
 	}
 	switch {
-	case len(rg.CaracsMagie) > 0 && !dans(rg.CaracsMagie, f.CaracMagie):
+	case f.CaracMagie != "" && len(rg.CaracsMagie) > 0 && !dans(rg.CaracsMagie, f.CaracMagie): // vide : sans magie
 		return nil, invalide("carac_magie : %s.", strings.Join(rg.CaracsMagie, ", "))
 	case f.CaracMagie != "" && !dans(Caracs, f.CaracMagie):
 		return nil, invalide("carac_magie : %s.", strings.Join(Caracs, ", "))
@@ -266,6 +267,9 @@ func normaliser(raw []byte, niveau int, rg *regles.Feuille, effets []EffetVoie, 
 		}
 		if strings.TrimSpace(a.Nom) == "" {
 			a.Nom = "Attaque"
+		}
+		if a.BonusDm < -20 || a.BonusDm > 20 {
+			return nil, invalide("attaques.%d.bonus_dm : de -20 à +20.", i)
 		}
 	}
 	if f.Voies == nil {
@@ -348,7 +352,9 @@ func (f *Feuille) calculer(niveau int, rg *regles.Feuille, bonus map[string]int)
 	c.attaque = map[string]int{
 		"C": niveau + c.carac.FOR + f.AttDivers.C + bonus["att_C"],
 		"D": niveau + c.carac.DEX + f.AttDivers.D + bonus["att_D"],
-		"M": niveau + c.carac.Get(f.CaracMagie) + f.AttDivers.M + bonus["att_M"],
+	}
+	if !f.SansMagie() {
+		c.attaque["M"] = niveau + c.carac.Get(f.CaracMagie) + f.AttDivers.M + bonus["att_M"]
 	}
 	return c
 }
@@ -425,7 +431,12 @@ func (f *Feuille) Deriver(niveau int, rg *regles.Feuille) {
 	f.Carac, f.Init, f.Defense = t.carac, t.init, t.def
 	f.Attaques = append(sansAttaquesObjets(f.Attaques), f.attaquesObjets()...)
 	for i := range f.Attaques {
-		f.Attaques[i].Bonus = t.attaque[f.Attaques[i].Type] + f.Attaques[i].Mod
+		a := &f.Attaques[i]
+		a.Bonus = t.attaque[a.Type] + a.Mod
+		if a.Type == "M" && f.SansMagie() {
+			a.Bonus = 0 // sans magie, pas d'attaque magique : la feuille l'affiche « – », le combat ne la propose pas
+		}
+		a.DmTotal, a.DmDetail = degats(a, rg.Degats[a.Type], t.carac)
 	}
 	f.Effets, f.bonus = nil, map[string]int{}
 	if len(detail) > 0 {
@@ -452,6 +463,38 @@ func (f *Feuille) Deriver(niveau int, rg *regles.Feuille) {
 	f.Pc, f.Pr = min(f.Pc, f.PcMax), min(f.Pr, f.PrMax)
 }
 
+// SansMagie : une feuille sans caractéristique de magie n'a pas d'attaque magique.
+func (f *Feuille) SansMagie() bool { return f.CaracMagie == "" }
+
+// degats : les DM d'une attaque, sa formule (Dm) augmentée du modificateur de la caractéristique
+// que les règles ajoutent à ce type d'attaque (carac, vide : aucune) et de son bonus de DM, et leur
+// détail (« 1d8 + FOR (+2) + 1 »). Sans formule, rien.
+func degats(a *Attaque, carac string, mods Carac) (string, string) {
+	dm := strings.TrimSpace(a.Dm)
+	if dm == "" {
+		return "", ""
+	}
+	n, detail := a.BonusDm, dm
+	if carac != "" {
+		m := mods.Get(carac)
+		n += m
+		detail += fmt.Sprintf(" + %s (%+d)", carac, m)
+	}
+	if b := a.BonusDm; b > 0 {
+		detail += fmt.Sprintf(" + %d", b)
+	} else if b < 0 {
+		detail += fmt.Sprintf(" − %d", -b)
+	}
+	total := dm
+	if n != 0 {
+		total = fmt.Sprintf("%s%+d", dm, n)
+	}
+	if detail == dm {
+		return total, ""
+	}
+	return total, detail
+}
+
 // PvMax, PmMaxTotal, RdTotal, ValeurTotale : les valeurs saisies, avec les bonus des capacités.
 func (f *Feuille) PvMax() int                { return f.Pv + f.bonus["pv"] }
 func (f *Feuille) PmMaxTotal() int           { return f.PmMax + f.bonus["pm"] }
@@ -463,6 +506,9 @@ func (f *Feuille) ValeurTotale(k string) int { return f.Valeurs.Get(k) + f.bonus
 func (f Feuille) Stockage() []byte {
 	f.Effets = nil
 	f.Attaques = sansAttaquesObjets(slices.Clone(f.Attaques))
+	for i := range f.Attaques {
+		f.Attaques[i].DmTotal, f.Attaques[i].DmDetail = "", ""
+	}
 	return f.JSON()
 }
 

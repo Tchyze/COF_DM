@@ -708,7 +708,17 @@ func resumeRegles(rg *regles.Regles) map[string]any {
 }
 
 func (s *Serveur) reglesLire(w http.ResponseWriter, r *http.Request) {
-	repondre(w, 200, s.lireRegles())
+	rg := s.lireRegles()
+	var m map[string]any
+	b, _ := json.Marshal(rg)
+	_ = json.Unmarshal(b, &m)
+	// ce que la partie « personnage » ne définit pas (calculé, jamais rangé)
+	manque := rg.Personnage.Manques()
+	if manque == nil {
+		manque = []regles.Manque{}
+	}
+	m["personnage_manque"] = manque
+	repondre(w, 200, m)
 }
 
 // emplacementsLire : où se portent les objets (ceux du fichier de règles, sinon ceux par défaut),

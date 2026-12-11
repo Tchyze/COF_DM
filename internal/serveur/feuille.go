@@ -209,6 +209,10 @@ func (s *Serveur) vueFeuille(e store.Entite, f fiches.Feuille, modifie float64, 
 	rg := orVide(s.lireRegles().Personnage)
 	m["regles"] = rg
 	m["emplacements"] = rg.LesEmplacements() // ceux des règles, sinon ceux par défaut
+	// ce que les règles de la feuille ne définissent pas (défense de base…) : la feuille l'annonce
+	if l := s.lireRegles().Personnage.Manques(); len(l) > 0 {
+		m["regles_manquent"] = l
+	}
 	// les PM max que ce PJ gagne à chaque niveau, selon son profil (montée de niveau)
 	if pm := rg.Montee.GainPmDe(profilDe(e)); pm > 0 {
 		m["montee_pm"] = pm
