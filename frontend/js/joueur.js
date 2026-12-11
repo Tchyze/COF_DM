@@ -75,7 +75,7 @@ async function vueFiche() {
       ${p.recit?.length ? `<section class="panneau" id="p-recit"></section>` : ""}
     </div>`;
   if ($("#p-recit", vue)) peindreRecit($("#p-recit", vue));
-  await panneauFeuille($("#p-feuille", vue), { id: p.id, nom: p.nom, data: { profil: p.profil } }, { peutEcrire: etat.edition && !fige(), joueur: true, fige: fige() });
+  await panneauFeuille($("#p-feuille", vue), { id: p.id, nom: p.nom, data: { profil: p.profil } }, { peutEcrire: etat.edition && !fige(), joueur: true, fige: fige(), proposer: !fige(), desJoueur: fonction("des") });
 }
 
 // La fin d'un PJ (mort ou parti) : date du monde, séance, circonstance ; ce que le MJ en a noté.

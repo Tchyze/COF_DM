@@ -1054,3 +1054,9 @@ button.vote.par-mj{border-style:dotted}
 .fp-rappel{white-space:pre-wrap;border-left:3px solid var(--line2);padding:4px 10px;color:var(--muted);max-height:12em;overflow:auto}
 .fp-cumul{border:1px solid var(--line2);border-radius:var(--r);padding:6px 10px}
 .fp-cumul label{gap:6px}
+.fp-propositions{list-style:none;padding:0;margin:8px 0 0;display:flex;flex-direction:column;gap:4px}
+.fp-propositions li{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}
+.fp-propositions li button{margin-left:auto}
+.fp-prop-attente{color:var(--accent)}
+.fp-prop-ok{color:var(--ok)}
+.fp-prop-non{color:var(--muted)}
