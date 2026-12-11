@@ -20,6 +20,10 @@ func TestListeParCampagne(t *testing.T) {
 	b.fiche("pnj", "Dalia", nil)
 	b.fiche("quete", "Le phare", map[string]any{"campagne": marches})
 	b.fiche("quete", "Sans attache", nil)
+	ancien := b.fiche("pnj", "Éloi", nil)
+	if c, _ := b.local("POST", fmt.Sprintf("/api/entites/%v/archive", ancien), map[string]any{"archive": true}); c != 200 {
+		t.Fatal("archive")
+	}
 	noms := func(u string) string {
 		c, v := b.local("GET", u, nil)
 		if c != 200 {
@@ -46,6 +50,7 @@ func TestListeParCampagne(t *testing.T) {
 		fmt.Sprintf("/api/entites?type=pnj&campagne=%v&sans_campagne=1", brumes): "Bérénice,Corentin",
 		"/api/entites?type=pnj&sans_campagne=1&q=Dalia":                          "Dalia",
 		"/api/entites?type=pnj&sans_campagne=1&q=Aubin":                          "",
+		"/api/entites?type=pnj&sans_campagne=1&archives=1":                       "Dalia,Éloi",
 	} {
 		if got := noms(u); got != voulu {
 			t.Errorf("%s : %q, attendu %q", u, got, voulu)

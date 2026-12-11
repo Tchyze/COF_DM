@@ -1,5 +1,5 @@
 // Liste des fiches d'un type, en cartes, avec filtres.
-import { $, $$, esc, api, delai } from "../ui.js";
+import { $, $$, esc, api, delai, universOnglet } from "../ui.js";
 import { typeDe, vignette, valeurCourte, texteDate } from "../schema.js";
 
 /** Valeur d'une carte, sans lien (la carte entière est déjà un lien). */
@@ -14,12 +14,15 @@ function valeurCarte(type, ch, v, refs) {
 const memoire = {}; // filtres gardés par type pendant la session
 
 // Campagne choisie dans les listes : une seule pour tous les types, gardée pour la session de l'onglet.
-// "" : toutes ; "aucune" : sans campagne ; sinon l'identifiant de la campagne.
-const CLE_CAMPAGNE = "cof-liste-campagne";
-let campagneChoisie = (() => { try { return sessionStorage.getItem(CLE_CAMPAGNE) || ""; } catch { return ""; } })();
-function retenirCampagne(v) {
-  campagneChoisie = v;
-  try { sessionStorage.setItem(CLE_CAMPAGNE, v); } catch { /* stockage indisponible */ }
+// "" : toutes ; "aucune" : sans campagne ; sinon l'identifiant de la campagne. Chaque univers numérote
+// ses fiches : le nom de la campagne est gardé avec son identifiant, et le choix n'est repris que si
+// les deux se retrouvent dans l'univers ouvert (clé propre à l'univers de l'onglet, s'il en a un).
+const cleCampagne = () => "cof-liste-campagne" + (universOnglet() ? ":" + universOnglet() : "");
+let campagneChoisie = "", nomChoisi = "";
+try { ({ id: campagneChoisie = "", nom: nomChoisi = "" } = JSON.parse(sessionStorage.getItem(cleCampagne()) || "{}")); } catch { /* rien de gardé */ }
+function retenirCampagne(v, nom = "") {
+  campagneChoisie = v; nomChoisi = nom;
+  try { sessionStorage.setItem(cleCampagne(), JSON.stringify({ id: v, nom })); } catch { /* stockage indisponible */ }
 }
 
 /** Le champ par lequel une fiche de ce type se rattache à une campagne (schéma), s'il y en a un. */
@@ -36,7 +39,7 @@ export async function mount(el, type, params) {
   if (champCampagne(t)) {
     try { campagnes = await api("GET", "/api/entites?type=campagne&limite=1000"); lues = true; } catch { /* liste sans ce choix */ }
   }
-  if (lues && campagneChoisie && campagneChoisie !== "aucune" && !campagnes.some(c => String(c.id) === campagneChoisie)) retenirCampagne("");
+  if (lues && campagneChoisie && campagneChoisie !== "aucune" && !campagnes.some(c => String(c.id) === campagneChoisie && c.nom === nomChoisi)) retenirCampagne("");
   const parCampagne = campagnes.length > 0;
   el.innerHTML = `
     <div class="entete" data-type="${type}">${vignette({ type }, 42)}<h1>${esc(t.pluriel)}</h1><span class="compte" id="compte"></span><span class="sp"></span>
@@ -92,7 +95,7 @@ export async function mount(el, type, params) {
   };
   $("#q", el).oninput = delai(e => { f.q = e.target.value; charger(); });
   $("#arch", el).onchange = e => { f.archives = e.target.checked; charger(); };
-  if (parCampagne) $("#campagne", el).onchange = e => { retenirCampagne(e.target.value); charger(); };
+  if (parCampagne) $("#campagne", el).onchange = e => { retenirCampagne(e.target.value, campagnes.find(c => String(c.id) === e.target.value)?.nom || ""); charger(); };
   const puces = $("#puces", el);
   if (puces) puces.onclick = e => {
     const b = e.target.closest("button[data-v]");
