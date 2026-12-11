@@ -281,6 +281,7 @@ func (s *Serveur) routes() {
 	s.routesCombats()
 	s.routesFeuille()
 	s.routesEffets()
+	s.routesUtiliser()
 	s.routesTable()
 	s.routesPreparation()
 	s.routesApres()
