@@ -155,9 +155,14 @@ func (f *Feuille) Arreter(id int) (EffetActif, bool) {
 // Expirer retire les effets actifs qui prennent fin à cet événement et les renvoie : « jour » (le
 // Nouveau jour), « repos:<clé> » (ce repos ; nouveauJour : il vaut un nouveau jour), « combat » (la
 // fin d'un combat, et les effets en rounds qui y restaient).
-func (f *Feuille) Expirer(evenement string, nouveauJour bool) []EffetActif {
+// benefiquesSeuls (un repos ou un Nouveau jour fait par le joueur) : seuls les effets bénéfiques
+// prennent fin ; un malus reste au MJ.
+func (f *Feuille) Expirer(evenement string, nouveauJour, benefiquesSeuls bool) []EffetActif {
 	cle, repos := strings.CutPrefix(evenement, "repos:")
 	finit := func(e EffetActif) bool {
+		if benefiquesSeuls && !e.Benefique() {
+			return false
+		}
 		switch e.Duree.Genre {
 		case "jour":
 			return evenement == "jour" || (repos && nouveauJour)
@@ -178,6 +183,20 @@ func (f *Feuille) Expirer(evenement string, nouveauJour bool) []EffetActif {
 	}
 	f.EffetsActifs = gardes
 	return finis
+}
+
+// Benefique : l'effet n'apporte que du bon (bonus tous positifs, effet récurrent qui rend) ; un
+// effet mixte compte comme un malus.
+func (e EffetActif) Benefique() bool {
+	if len(e.Bonus) == 0 && e.Recurrent == nil {
+		return false
+	}
+	for _, b := range e.Bonus {
+		if b.Valeur < 0 {
+			return false
+		}
+	}
+	return e.Recurrent == nil || !e.Recurrent.Perte
 }
 
 // verifierEffetsActifs : les effets actifs d'une feuille relue ou reçue, bornés et numérotés.

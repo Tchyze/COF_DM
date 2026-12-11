@@ -145,7 +145,7 @@ func reposDe(rg *regles.Feuille, cle string) *regles.Repos {
 // expirerA : retire de la feuille les effets actifs qui prennent fin à cet événement (« jour », ou
 // « repos:<clé> », un repos des règles, qui peut valoir un nouveau jour) et dit lesquels, pour le
 // journal (vide : aucun).
-func (s *Serveur) expirerA(f *fiches.Feuille, evenement string) string {
+func (s *Serveur) expirerA(f *fiches.Feuille, evenement string, benefiquesSeuls bool) string {
 	nouveauJour := false
 	if cle, ok := strings.CutPrefix(evenement, "repos:"); ok {
 		r := reposDe(s.lireRegles().Personnage, cle)
@@ -156,7 +156,7 @@ func (s *Serveur) expirerA(f *fiches.Feuille, evenement string) string {
 	} else if evenement != "jour" {
 		return ""
 	}
-	finis := f.Expirer(evenement, nouveauJour)
+	finis := f.Expirer(evenement, nouveauJour, benefiquesSeuls)
 	if len(finis) == 0 {
 		return ""
 	}

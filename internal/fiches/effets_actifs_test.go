@@ -97,7 +97,7 @@ func TestEffetsActifsExpirationPlafonne(t *testing.T) {
 		if f.PvMax() != 20 || *f.PvActuel != cas.pv || f.PmMaxTotal() != 8 || f.Pm != 8 {
 			t.Fatalf("avec l'effet : %d/%d, PM %d/%d", *f.PvActuel, f.PvMax(), f.Pm, f.PmMaxTotal())
 		}
-		if finis := f.Expirer("jour", false); len(finis) != 1 {
+		if finis := f.Expirer("jour", false, false); len(finis) != 1 {
 			t.Fatalf("expiré : %+v", finis)
 		}
 		f.Deriver(2, rg)
@@ -142,12 +142,35 @@ func TestEffetsActifsExpiration(t *testing.T) {
 		{"combat", false, "combat,rounds"},
 	} {
 		f := tous()
-		if got := noms(f.Expirer(cas.evt, cas.jour)); got != cas.fin {
+		if got := noms(f.Expirer(cas.evt, cas.jour, false)); got != cas.fin {
 			t.Fatalf("%s (jour %v) : %s, attendu %s", cas.evt, cas.jour, got, cas.fin)
 		}
 	}
 	f := tous()
 	if _, ok := f.Arreter(f.EffetsActifs[5].ID); !ok || len(f.EffetsActifs) != 5 {
 		t.Fatal("arrêté par le MJ")
+	}
+}
+
+// Un effet est bénéfique s'il n'apporte que du bon ; un effet mixte compte comme un malus. Le
+// joueur (benefiquesSeuls) ne met fin qu'aux bénéfiques.
+func TestEffetsActifsBenefiques(t *testing.T) {
+	jour := modele.DureeEffet{Genre: "jour"}
+	f := &Feuille{EffetsActifs: []EffetActif{
+		{ID: 1, Origine: "bon", Bonus: []BonusActif{{Cible: "def", Valeur: 1}}, Duree: jour},
+		{ID: 2, Origine: "malus", Bonus: []BonusActif{{Cible: "def", Valeur: -1}}, Duree: jour},
+		{ID: 3, Origine: "mixte", Bonus: []BonusActif{{Cible: "FOR", Valeur: 2}, {Cible: "def", Valeur: -2}}, Duree: jour},
+		{ID: 4, Origine: "soin", Recurrent: &modele.Recurrent{Cible: "pv", Formule: "1"}, Duree: jour},
+		{ID: 5, Origine: "poison", Recurrent: &modele.Recurrent{Cible: "pv", Formule: "1", Perte: true}, Duree: jour},
+	}}
+	var fins []string
+	for _, x := range f.Expirer("jour", false, true) {
+		fins = append(fins, x.Origine)
+	}
+	if strings.Join(fins, ",") != "bon,soin" || len(f.EffetsActifs) != 3 {
+		t.Fatalf("finis %v, restent %v", fins, f.EffetsActifs)
+	}
+	if len(f.Expirer("jour", false, false)) != 3 || len(f.EffetsActifs) != 0 {
+		t.Fatalf("le MJ met fin à tous : %v", f.EffetsActifs)
 	}
 }

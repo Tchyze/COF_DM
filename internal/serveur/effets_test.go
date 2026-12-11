@@ -155,16 +155,42 @@ func TestEffetsActifsJoueurs(t *testing.T) {
 			t.Fatalf("effets changés par la feuille du joueur : %d %s", c, corps)
 		}
 	}
-	// ni ne met fin à un malus du MJ en notant un repos ou un Nouveau jour sur sa feuille
-	b.local("POST", fmt.Sprintf("/api/feuilles/%v/effets", pj), map[string]any{"origine": "Brume de cendre", "effet": map[string]any{"bonus": []any{map[string]any{"cible": "def", "valeur": -3}}, "duree": map[string]any{"genre": "jour"}}, "modifie": 0})
-	b.local("POST", fmt.Sprintf("/api/feuilles/%v/effets", pj), map[string]any{"origine": "Givre lent", "effet": map[string]any{"bonus": []any{map[string]any{"cible": "init", "valeur": -2}}, "duree": map[string]any{"genre": "repos"}}})
-	for _, ev := range []string{"jour", "repos:halte", "repos:nuit"} {
-		if c, corps = b.joueurLibre("PUT", u, map[string]any{"pv": 15, "evenement": ev}, true); c != 200 || !strings.Contains(corps, "Brume de cendre") || !strings.Contains(corps, "Givre lent") {
-			t.Fatalf("effet terminé par le joueur (%s) : %d %s", ev, c, corps)
+	// son repos ou son Nouveau jour met fin aux effets bénéfiques, jamais à un malus ni à un
+	// effet mixte, qui restent au MJ
+	poserMJ := func(origine, genre string, bonus ...map[string]any) {
+		l := make([]any, len(bonus))
+		for i, x := range bonus {
+			l[i] = x
+		}
+		if c, v := b.local("POST", fmt.Sprintf("/api/feuilles/%v/effets", pj), map[string]any{"origine": origine, "effet": map[string]any{"bonus": l, "duree": map[string]any{"genre": genre}}}); c != 200 {
+			t.Fatalf("%s : %d %v", origine, c, v)
 		}
 	}
-	// le joueur ne change pas l'utilisation d'un objet de sa feuille
+	bonus := func(cible string, valeur int) map[string]any { return map[string]any{"cible": cible, "valeur": valeur} }
+	poserMJ("Brume de cendre", "jour", bonus("def", -3))
+	poserMJ("Sève claire", "jour", bonus("def", 1))
+	poserMJ("Rage froide", "jour", bonus("FOR", 2), bonus("def", -2))
+	poserMJ("Givre lent", "repos", bonus("init", -2))
+	poserMJ("Souffle vif", "repos", bonus("init", 2))
+	c, corps = b.joueurLibre("PUT", u, map[string]any{"pv": 15, "evenement": "jour"}, true)
+	if c != 200 || strings.Contains(corps, "Sève claire") || !strings.Contains(corps, "Brume de cendre") || !strings.Contains(corps, "Rage froide") || !strings.Contains(corps, "Souffle vif") {
+		t.Fatalf("Nouveau jour du joueur : %d %s", c, corps)
+	}
+	c, corps = b.joueurLibre("PUT", u, map[string]any{"pv": 15, "evenement": "repos:halte"}, true)
+	if c != 200 || strings.Contains(corps, "Souffle vif") || !strings.Contains(corps, "Givre lent") || !strings.Contains(corps, "Brume de cendre") || !strings.Contains(corps, "Rage froide") {
+		t.Fatalf("repos du joueur : %d %s", c, corps)
+	}
+	// le Nouveau jour du MJ, lui, met fin aux malus
+	if c, corps = b.joueurLibre("GET", u, nil, true); c != 200 {
+		t.Fatal(c)
+	}
+	b.local("POST", "/api/feuilles/nouveau-jour", map[string]any{"pj": []any{pj}})
 	_, v := b.local("GET", u, nil)
+	if txt := toJSON(v); strings.Contains(txt, "Brume de cendre") || strings.Contains(txt, "Rage froide") || !strings.Contains(txt, "Givre lent") {
+		t.Fatalf("Nouveau jour du MJ : %s", txt)
+	}
+	// le joueur ne change pas l'utilisation d'un objet de sa feuille
+	_, v = b.local("GET", u, nil)
 	inv := v["inventaire"].([]any)
 	inv[0].(map[string]any)["utilisation"] = map[string]any{"conso": "illimite"}
 	if c, corps = b.joueurLibre("PUT", u, map[string]any{"pv": 15, "inventaire": inv}, true); c != 200 || !strings.Contains(corps, `"restantes":2`) || strings.Contains(corps, "illimite") {
@@ -209,9 +235,22 @@ func TestEffetsActifsCompteJoueur(t *testing.T) {
 	if c, _, _ := b.proxy("POST", fmt.Sprintf("/api/feuilles/%v/effets/1/arreter", pj), map[string]any{}, joueuse); c != 403 {
 		t.Fatalf("effet arrêté par le compte joueur : %d", c)
 	}
-	c, v, _ = b.proxy("PUT", fmt.Sprintf("/api/entites/%v/feuille", pj), map[string]any{"pv": 10, "effets_actifs": []any{}, "evenement": "jour"}, joueuse)
+	c, v, _ = b.proxy("PUT", fmt.Sprintf("/api/entites/%v/feuille", pj), map[string]any{"pv": 10, "effets_actifs": []any{}}, joueuse)
 	if c != 200 || !strings.Contains(toJSON(v), "Égide de saule") {
 		t.Fatalf("effets retirés par le compte joueur : %d %v", c, v)
+	}
+	// son Nouveau jour : l'effet bénéfique prend fin, le malus et l'effet mixte restent
+	for _, x := range []map[string]any{
+		{"origine": "Brume de cendre", "effet": map[string]any{"bonus": []any{map[string]any{"cible": "def", "valeur": -3}}, "duree": map[string]any{"genre": "jour"}}},
+		{"origine": "Rage froide", "effet": map[string]any{"bonus": []any{map[string]any{"cible": "FOR", "valeur": 2}, map[string]any{"cible": "def", "valeur": -2}}, "duree": map[string]any{"genre": "jour"}}},
+	} {
+		if c, v, _ := b.proxy("POST", fmt.Sprintf("/api/feuilles/%v/effets", pj), x, mj); c != 200 {
+			t.Fatalf("%v : %d %v", x["origine"], c, v)
+		}
+	}
+	c, v, _ = b.proxy("PUT", fmt.Sprintf("/api/entites/%v/feuille", pj), map[string]any{"pv": 10, "evenement": "jour"}, joueuse)
+	if txt := toJSON(v); c != 200 || strings.Contains(txt, "Égide de saule") || !strings.Contains(txt, "Brume de cendre") || !strings.Contains(txt, "Rage froide") {
+		t.Fatalf("Nouveau jour du compte joueur : %d %s", c, txt)
 	}
 }
 

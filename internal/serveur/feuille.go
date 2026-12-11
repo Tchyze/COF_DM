@@ -93,7 +93,7 @@ func (s *Serveur) nouveauJour(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		rendues := f.RemettreAZero("jour")
-		detail := s.expirerA(f, "jour")
+		detail := s.expirerA(f, "jour", false)
 		if rendues == 0 && detail == "" {
 			continue
 		}
@@ -295,11 +295,6 @@ func (s *Serveur) enregistrerFeuille(w http.ResponseWriter, r *http.Request, e s
 		Evenement string  `json:"evenement"`
 	}
 	_ = json.Unmarshal(corps, &attendu)
-	if garderNotes {
-		// un joueur ne met fin à aucun effet : le repos ou le jour qu'il note sur sa feuille ne
-		// retire pas un malus posé par le MJ (seuls le MJ et ses routes les arrêtent)
-		attendu.Evenement = ""
-	}
 	ancienne, _, _, errAncienne := s.feuilleDe(e)
 	if errAncienne != nil {
 		ancienne = nil
@@ -357,7 +352,8 @@ func (s *Serveur) enregistrerFeuille(w http.ResponseWriter, r *http.Request, e s
 		}
 	}
 	action, detail := "feuille de personnage", ""
-	if detail = s.expirerA(f, attendu.Evenement); detail != "" {
+	// un joueur ne met fin qu'aux effets bénéfiques : un malus reste au MJ
+	if detail = s.expirerA(f, attendu.Evenement, garderNotes); detail != "" {
 		action = "effets terminés"
 		f.Deriver(niveauDe(e), orVide(s.lireRegles().Personnage)) // PV et PM plafonnés au nouveau maximum
 	}
