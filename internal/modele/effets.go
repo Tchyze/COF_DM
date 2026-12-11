@@ -325,3 +325,98 @@ func versCarte(v any) any {
 	_ = json.Unmarshal(b, &m)
 	return m
 }
+
+// libellesEffet : le nom d'une cible, en clair.
+var libellesEffet = map[string]string{"def": "DEF", "init": "Init", "rd": "RD", "pv": "PV max", "pm": "PM max", "att": "ATK",
+	"att_c": "ATK contact", "att_d": "ATK distance", "att_m": "ATK magique", "dm": "DM", "dm_c": "DM contact", "dm_d": "DM distance",
+	"dm_m": "DM magique", "arme_att": "ATK de l'arme choisie", "arme_dm": "DM de l'arme choisie"}
+
+// LibelleEffet : le nom d'une cible d'effet, en clair (« DM contact »).
+func LibelleEffet(c string) string {
+	if l, ok := libellesEffet[c]; ok {
+		return l
+	}
+	return c
+}
+
+// Texte : un effet en clair, sans le nom des repos (« rend 1d8+3 PV ; FOR +2, jusqu'au prochain
+// repos »).
+func (e *Effet) Texte() string {
+	if e == nil {
+		return ""
+	}
+	var l []string
+	sens := func(i Immediat) string {
+		if i.Perte {
+			return "retire " + i.Formule + " " + strings.ToUpper(i.Cible)
+		}
+		return "rend " + i.Formule + " " + strings.ToUpper(i.Cible)
+	}
+	for _, i := range e.Immediat {
+		l = append(l, sens(i))
+	}
+	var b []string
+	for _, x := range e.Bonus {
+		v := fmt.Sprintf("%s %+d", LibelleEffet(x.Cible), x.Valeur)
+		if x.ParRang {
+			v += " × rang"
+		}
+		if x.Niveau {
+			v += " + niveau"
+		}
+		if x.Carac != "" {
+			v += " + mod. " + x.Carac
+		}
+		b = append(b, v)
+	}
+	if e.Recurrent != nil {
+		b = append(b, sens(*e.Recurrent)+" à chaque tour")
+	}
+	if len(b) > 0 && e.Duree != nil {
+		l = append(l, strings.Join(b, ", ")+", "+e.Duree.Texte())
+	}
+	return strings.Join(l, " ; ")
+}
+
+// Texte : une durée en clair (« 3 rounds », « jusqu'au prochain repos »).
+func (d DureeEffet) Texte() string {
+	switch d.Genre {
+	case "rounds":
+		return fmt.Sprintf("%d round%s", d.Rounds, map[bool]string{true: "s"}[d.Rounds > 1])
+	case "combat":
+		return "jusqu'à la fin du combat"
+	case "repos":
+		if d.Repos != "" {
+			return "jusqu'au repos « " + d.Repos + " »"
+		}
+		return "jusqu'au prochain repos"
+	case "jour":
+		return "jusqu'au Nouveau jour"
+	}
+	return "jusqu'à ce que le MJ l'arrête"
+}
+
+// Texte : la consommation d'un objet en clair (« charges : 2 / 5, rechargées au Nouveau jour »).
+func (u *UtilisationObjet) Texte() string {
+	if u == nil {
+		return ""
+	}
+	conso := map[string]string{"exemplaire": "un exemplaire par utilisation", "illimite": "sans limite"}[u.Conso]
+	if c := u.Charges; u.Conso == "charges" && c != nil {
+		conso = fmt.Sprintf("charges : %d / %d", c.Restantes, c.Max)
+		switch {
+		case c.Recharge == "jour":
+			conso += ", rechargées au Nouveau jour"
+		case c.Recharge == "repos":
+			conso += ", rechargées au repos"
+		case strings.HasPrefix(c.Recharge, "repos:"):
+			conso += ", rechargées au repos « " + strings.TrimPrefix(c.Recharge, "repos:") + " »"
+		case c.Vide:
+			conso += ", reste vide à la fin"
+		}
+	}
+	if t := u.Effet.Texte(); t != "" {
+		return t + " (" + conso + ")"
+	}
+	return conso
+}

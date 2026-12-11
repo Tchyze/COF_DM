@@ -84,3 +84,13 @@ func TestLireCharges(t *testing.T) {
 		t.Fatal("cibles des effets")
 	}
 }
+
+// Un effet et une utilisation se lisent en clair.
+func TestTexteEffet(t *testing.T) {
+	u, _ := NormaliserUtilisation(map[string]any{"conso": "charges", "charges": map[string]any{"restantes": 2, "max": 5, "recharge": "jour"},
+		"effet": map[string]any{"immediat": []any{map[string]any{"cible": "pv", "formule": "1d8+3"}},
+			"bonus": []any{map[string]any{"cible": "FOR", "valeur": 2}}, "duree": map[string]any{"genre": "rounds", "rounds": 3}}})
+	if got := u.Texte(); got != "rend 1d8+3 PV ; FOR +2, 3 rounds (charges : 2 / 5, rechargées au Nouveau jour)" {
+		t.Fatalf("texte : %q", got)
+	}
+}

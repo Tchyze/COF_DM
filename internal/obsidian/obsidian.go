@@ -857,5 +857,8 @@ func chiffres(v any) string {
 		}
 		l = append(l, ligne)
 	}
+	if t := c.Utilisation.Texte(); t != "" {
+		l = append(l, "- Utilisation : "+t)
+	}
 	return strings.Join(l, "\n")
 }
