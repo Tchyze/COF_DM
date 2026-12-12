@@ -2,8 +2,13 @@ package serveur
 
 import (
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/gorilla/websocket"
 
 	"github.com/Tchyze/cof_dm/internal/comptes"
 )
@@ -191,8 +196,10 @@ func TestPropositionsCompteJoueur(t *testing.T) {
 			t.Fatalf("%s par le compte joueur : %d", route, c)
 		}
 	}
-	if c, _, _ := b.proxy("GET", "/api/feuilles/propositions", nil, joueuse); c != 403 {
-		t.Fatalf("liste par le compte joueur : %d", c)
+	for _, route := range []string{"/api/feuilles/propositions", "/api/feuilles/propositions/direct"} {
+		if c, _, _ := b.proxy("GET", route, nil, joueuse); c != 403 {
+			t.Fatalf("%s par le compte joueur : %d", route, c)
+		}
 	}
 	// l'auditeur lit la liste, ne tranche rien
 	audit := b.connecter("audit")
@@ -210,5 +217,50 @@ func TestPropositionsCompteJoueur(t *testing.T) {
 	}
 	if c, v, _ = b.proxy("POST", fmt.Sprintf("/api/feuilles/%v/propositions/1/valider", pj), map[string]any{}, mj); c != 200 || v["pv_actuel"] != float64(7) {
 		t.Fatalf("validée : %d %v", c, v)
+	}
+}
+
+// Le direct du MJ : prévenu de chaque proposition qui arrive, est retirée ou tranchée, sans nom ni
+// chiffre ; fermé à la page des joueurs et aux autres sites.
+func TestPropositionsDirect(t *testing.T) {
+	b, _ := bancReseau(t)
+	pj, u := feuilleUtiliser(t, b)
+	b.local("POST", "/api/acces/joueurs", map[string]any{"active": true})
+	_, v := b.local("GET", u, nil)
+	fiole := fmt.Sprintf("ligne:%v", ligneNommee(v, "Fiole d'ambre")["id"])
+	if c, _ := b.joueurLibre("GET", "/api/feuilles/propositions/direct", nil, true); c == 200 || c == 101 {
+		t.Fatalf("direct du MJ par la page des joueurs : %d", c)
+	}
+	srv := httptest.NewServer(b.s)
+	defer srv.Close()
+	adresse := "ws" + strings.TrimPrefix(srv.URL, "http") + "/api/feuilles/propositions/direct"
+	if _, rep, err := websocket.DefaultDialer.Dial(adresse, http.Header{"Origin": {"http://ailleurs.example"}}); err == nil || rep == nil || rep.StatusCode != 403 {
+		t.Fatalf("connexion depuis un autre site acceptée : %v", err)
+	}
+	conn, _, err := websocket.DefaultDialer.Dial(adresse, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	lire := func() string {
+		t.Helper()
+		_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+		_, m, err := conn.ReadMessage()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(m)
+	}
+	if m := lire(); m != `{"relie":false,"type":"etat"}` {
+		t.Fatalf("à la connexion : %s", m)
+	}
+	url := fmt.Sprintf("/api/joueur/pj/%v/utiliser", pj)
+	b.joueurLibre("POST", url, map[string]any{"source": fiole, "jets": []int{3}}, true)
+	if m := lire(); m != `{"type":"propositions"}` {
+		t.Fatalf("proposition : %s", m)
+	}
+	b.local("POST", fmt.Sprintf("/api/feuilles/%v/propositions/1/refuser", pj), map[string]any{})
+	if m := lire(); m != `{"type":"propositions"}` {
+		t.Fatalf("refus : %s", m)
 	}
 }

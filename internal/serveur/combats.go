@@ -48,6 +48,9 @@ func (s *Serveur) Fermer() {
 	if s.joueurs != nil {
 		s.joueurs.fermer()
 	}
+	if s.mj != nil {
+		s.mj.fermer()
+	}
 }
 
 // ---------------------------------------------------------------- combats ouverts

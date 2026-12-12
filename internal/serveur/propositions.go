@@ -1,6 +1,7 @@
 package serveur
 
 import (
+	"encoding/json"
 	"net/http"
 	"slices"
 	"strconv"
@@ -13,14 +14,18 @@ import (
 
 // Propositions d'utilisation (1.7.0) : le joueur propose, depuis sa page et même feuille verrouillée,
 // d'utiliser un objet ou une capacité de son PJ, avec son jet ; le MJ voit la proposition arriver
-// (GET /api/feuilles/propositions, que son écran relit souvent), la valide (l'utilisation se fait
-// alors comme par POST …/utiliser, jets corrigés au besoin) ou la refuse. Rien ne s'applique sans
-// lui. Le joueur ne reçoit jamais que ce qu'il voit déjà : le rappel vient de la description de la
-// capacité, des notes de sa ligne, ou des champs montrables d'un objet du monde partagé.
+// en direct (GET /api/feuilles/propositions/direct le prévient, et il relit alors la liste
+// GET /api/feuilles/propositions ; sans le direct, il la relit de temps en temps), la valide
+// (l'utilisation se fait alors comme par POST …/utiliser, jets corrigés au besoin) ou la refuse.
+// Rien ne s'applique sans lui. Le joueur ne reçoit jamais que ce qu'il voit déjà : le rappel vient
+// de la description de la capacité, des notes de sa ligne, ou des champs montrables d'un objet du
+// monde partagé.
 
 // routesPropositions : celles du MJ. Sur une copie reliée, elles passent par le serveur, où les
 // joueurs proposent.
 func (s *Serveur) routesPropositions() {
+	s.mj = &diffusion{s: s, ecrans: map[*ecran]int64{}}
+	s.mux.HandleFunc("GET /api/feuilles/propositions/direct", s.propositionsDirect)
 	s.mux.HandleFunc("GET /api/feuilles/propositions", s.parServeurMsg(s.listerPropositions, false, msgPropositionsServeur))
 	s.mux.HandleFunc("POST /api/feuilles/{id}/propositions/{n}/valider", s.parServeurMsg(s.validerProposition, true, msgPropositionsServeur))
 	s.mux.HandleFunc("POST /api/feuilles/{id}/propositions/{n}/refuser", s.parServeurMsg(s.refuserProposition, true, msgPropositionsServeur))
@@ -131,6 +136,7 @@ func (s *Serveur) proposerUtilisation(pj func(http.ResponseWriter, *http.Request
 			return
 		}
 		s.joueurs.fiche(e.ID)
+		s.mj.propositions()
 		s.repondreFeuille(w, e, f.PourJoueur(), modifie, true)
 	}
 }
@@ -178,6 +184,7 @@ func (s *Serveur) retirerProposition(pj func(http.ResponseWriter, *http.Request)
 			return
 		}
 		s.joueurs.fiche(e.ID)
+		s.mj.propositions()
 		s.repondreFeuille(w, e, f.PourJoueur(), modifie, true)
 	}
 }
@@ -312,6 +319,7 @@ func (s *Serveur) validerProposition(w http.ResponseWriter, r *http.Request) {
 		f.Trancher(p.ID, "validee", u.Texte, u.ID)
 		return " (proposée par le " + p.Par + ")"
 	})
+	s.mj.propositions() // les autres écrans du MJ la retirent
 }
 
 // refuserProposition : {"source"?, "motif"?, "modifie"?} : le MJ refuse ; rien ne se fait, le
@@ -346,5 +354,48 @@ func (s *Serveur) refuserProposition(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.joueurs.fiche(e.ID)
+	s.mj.propositions()
 	s.repondreFeuille(w, e, *f, modifie, true)
+}
+
+// propositions : les écrans du MJ relisent la liste des propositions.
+func (d *diffusion) propositions() { d.envoyer(map[string]any{"type": "propositions"}) }
+
+// propositionsDirect : les écrans du MJ (et de l'auditeur) sont prévenus de toute proposition qui
+// arrive, est retirée ou tranchée ; ils relisent alors la liste. Rien d'autre n'y passe, ni nom ni
+// chiffre. Sur une copie reliée, les joueurs proposent sur le serveur : « relie » dit à l'écran de
+// relire la liste de temps en temps.
+func (s *Serveur) propositionsDirect(w http.ResponseWriter, r *http.Request) {
+	droits := s.droitsDuSuivi(r)
+	conn, err := versWebSocket.Upgrade(w, r, nil)
+	if err != nil {
+		return
+	}
+	defer s.surveiller(conn, r, droits)()
+	e := &ecran{conn: conn, envoi: make(chan []byte, 16)}
+	go e.ecrire()
+	debut, _ := json.Marshal(map[string]any{"type": "etat", "relie": s.estRelie()})
+	s.mj.mu.Lock()
+	s.mj.ecrans[e] = sansRestriction
+	e.envoyer(debut)
+	s.mj.mu.Unlock()
+	defer func() {
+		s.mj.mu.Lock()
+		delete(s.mj.ecrans, e)
+		s.mj.mu.Unlock()
+		close(e.envoi)
+	}()
+	conn.SetReadLimit(4096)
+	for {
+		_ = conn.SetReadDeadline(time.Now().Add(90 * time.Second))
+		_, data, err := conn.ReadMessage()
+		if err != nil {
+			return
+		}
+		if strings.Contains(string(data), `"ping"`) {
+			s.mj.mu.Lock()
+			e.envoyer([]byte(`{"type":"pong"}`))
+			s.mj.mu.Unlock()
+		}
+	}
 }
