@@ -62,23 +62,31 @@ func noterEcart(ecarts map[int64]ecartEffets, pj int64, avant, apres []fiches.Ef
 }
 
 // defaire : les effets actuels l, sans ce que l'action a changé (ajoutés retirés, retirés remis,
-// changés rendus comme avant), ce qui a changé depuis sur la feuille gardé.
+// changés rendus comme avant), ce qui a changé depuis sur la feuille gardé. Un effet se reconnaît
+// à son numéro, sa pose et son origine : la feuille réutilise les numéros libérés, et un effet
+// remis dont le numéro a été repris en prend un libre.
 func (x ecartEffets) defaire(l []fiches.EffetActif) []fiches.EffetActif {
-	trouve := func(l []fiches.EffetActif, id int) int {
-		return slices.IndexFunc(l, func(e fiches.EffetActif) bool { return e.ID == id })
+	meme := func(a, b fiches.EffetActif) bool { return a.ID == b.ID && a.Le == b.Le && a.Origine == b.Origine }
+	trouve := func(l []fiches.EffetActif, e fiches.EffetActif) int {
+		return slices.IndexFunc(l, func(x fiches.EffetActif) bool { return meme(x, e) })
 	}
 	out := slices.Clone(l)
 	for _, e := range x.Apres {
-		if trouve(x.Avant, e.ID) < 0 {
-			if i := trouve(out, e.ID); i >= 0 {
+		if trouve(x.Avant, e) < 0 {
+			if i := trouve(out, e); i >= 0 {
 				out = slices.Delete(out, i, i+1)
 			}
 		}
 	}
 	for _, e := range x.Avant {
-		i, j := trouve(out, e.ID), trouve(x.Apres, e.ID)
+		i, j := trouve(out, e), trouve(x.Apres, e)
 		switch {
 		case j < 0 && i < 0:
+			if slices.ContainsFunc(out, func(y fiches.EffetActif) bool { return y.ID == e.ID }) {
+				for _, y := range out {
+					e.ID = max(e.ID, y.ID+1)
+				}
+			}
 			out = append(out, e)
 		case j >= 0 && i >= 0 && !reflect.DeepEqual(x.Apres[j], e):
 			out[i] = e

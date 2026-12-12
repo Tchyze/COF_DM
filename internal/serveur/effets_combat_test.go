@@ -200,3 +200,28 @@ func TestEffetsCombatJoueurs(t *testing.T) {
 		}
 	}
 }
+
+// « Annuler » ne défait que ce que l'action a fait, même quand la feuille a repris depuis le numéro
+// d'un effet (arrêté, puis un autre posé) : l'autre effet reste, et un effet remis dont le numéro
+// est pris en reçoit un libre.
+func TestEffetsCombatDefaire(t *testing.T) {
+	poix := fiches.EffetActif{ID: 1, Origine: "Poix", Le: 10}
+	rage := fiches.EffetActif{ID: 1, Origine: "Rage", Le: 20}
+	// l'action annulée avait posé Poix ; Poix arrêté depuis, Rage posé avec son numéro
+	x := ecartEffets{Avant: nil, Apres: []fiches.EffetActif{poix}}
+	if l := x.defaire([]fiches.EffetActif{rage}); len(l) != 1 || l[0].Origine != "Rage" {
+		t.Fatalf("Rage retiré à la place de Poix : %+v", l)
+	}
+	// l'action annulée avait terminé Givre (n° 2) ; Sève a pris le n° 2 depuis : Givre revient en n° 3
+	givre := fiches.EffetActif{ID: 2, Origine: "Givre", Le: 5, Restant: 1}
+	seve := fiches.EffetActif{ID: 2, Origine: "Sève", Le: 30}
+	x = ecartEffets{Avant: []fiches.EffetActif{givre}, Apres: nil}
+	if l := x.defaire([]fiches.EffetActif{seve}); len(l) != 2 || l[0].Origine != "Sève" || l[1].Origine != "Givre" || l[1].ID != 3 {
+		t.Fatalf("Givre non rétabli : %+v", l)
+	}
+	// un round décompté : rendu
+	x = ecartEffets{Avant: []fiches.EffetActif{givre}, Apres: []fiches.EffetActif{{ID: 2, Origine: "Givre", Le: 5, Restant: 0}}}
+	if l := x.defaire([]fiches.EffetActif{{ID: 2, Origine: "Givre", Le: 5, Restant: 0}}); len(l) != 1 || l[0].Restant != 1 {
+		t.Fatalf("round non rendu : %+v", l)
+	}
+}
