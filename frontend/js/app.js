@@ -29,6 +29,8 @@ import { boutonInstaller } from "./installer.js";
 import { initBadgeMaj } from "./majour.js";
 import { initDes } from "./des.js";
 import { initCloche } from "./cloche.js";
+// la mini-fiche des liens montre les champs du MJ : jamais importée par les pages des joueurs
+import { initApercu, fermerApercu } from "./apercu.js";
 
 const GROUPES = [
   ["Monde", ["pnj", "lieu", "faction", "objet", "lore", "evenement"]],
@@ -70,7 +72,7 @@ async function route() {
   }
   if (typeof nettoyage === "function") nettoyage();
   nettoyage = null;
-  $("#apercu").hidden = true;
+  fermerApercu();
   $("#app").classList.remove("menu-ouvert");
   // écran du MJ et écran de combat : toute la fenêtre, menu replié
   $("#app").classList.toggle("plein", nom === "table" || (nom === "combat" && !!a));
@@ -165,7 +167,7 @@ async function dessinerNav() {
   const { parts } = lireHash();
   marquerActif(!parts[0] ? "accueil" : parts[0] === "t" ? parts[1] : parts[0] === "f" ? fiche.typeCourant() : parts[0]);
 }
-window.addEventListener("cof-change", () => { dessinerNav(); apercus.clear(); });
+window.addEventListener("cof-change", dessinerNav);
 
 // ---------------------------------------------------------------- recherche rapide
 /** Ouvre une fiche trouvée : dans sa page, ou là où la vue en cours le demande (tiroir de l'écran du MJ). */
@@ -215,33 +217,6 @@ export function extrait(x) {
     .replace(/[*_=~`]{1,2}/g, "").replace(/(^|\s)#{1,6}\s/g, "$1").replace(/\s+/g, " ");
   return esc(propre).replace(/«/g, "<mark>").replace(/»/g, "</mark>");
 }
-
-// ---------------------------------------------------------------- aperçu au survol des liens
-const apercus = new Map();
-let survole = null;
-document.addEventListener("mouseover", async e => {
-  const a = e.target.closest("a.wl[data-nom], a.lien-fiche[data-id]");
-  if (!a || a === survole) return;
-  survole = a;
-  const cle = a.dataset.id ? "id:" + a.dataset.id : "nom:" + a.dataset.nom.toLowerCase();
-  if (!apercus.has(cle)) {
-    apercus.set(cle, (a.dataset.id
-      ? api("GET", "/api/entites/" + a.dataset.id).then(f => ({ ...f, resume: f.data.resume || f.data.impression || f.data.but || f.data.pitch || "" }))
-      : api("GET", "/api/resoudre?nom=" + encodeURIComponent(a.dataset.nom))).catch(() => null));
-  }
-  const f = await apercus.get(cle);
-  if (survole !== a || !f) return;
-  const box = $("#apercu");
-  box.innerHTML = `${vignette(f, 54)}<div style="min-width:0"><b>${esc(f.nom)}</b>${badgeType(f.type)}${f.resume ? `<p>${esc(String(f.resume).slice(0, 220))}</p>` : ""}</div>`;
-  box.hidden = false;
-  const r = a.getBoundingClientRect();
-  const h = box.offsetHeight, w = box.offsetWidth;
-  box.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + "px";
-  box.style.top = (r.bottom + h + 12 > innerHeight ? r.top - h - 6 : r.bottom + 6) + "px";
-});
-document.addEventListener("mouseout", e => {
-  if (survole && !survole.contains(e.relatedTarget)) { survole = null; $("#apercu").hidden = true; }
-});
 
 /** La version, en petit à côté de Thème : « v1.2.0 », une version d'essai mise en évidence
  * (« v1.2.1-test.4 »), ou la version de développement et son commit. Sur le bureau, elle mène aux
@@ -451,6 +426,7 @@ function ecranSecondFacteur(marque, facteurs) {
   if (!acces.lecture_seule) initPastilleMontre(); // ce qui est montré à la table, à retirer d'un clic
   initClocheMJ();
   initPropositions(); // les propositions d'utilisation des joueurs, en direct
+  initApercu(); // mini-fiche au survol des liens [[Nom]] (MJ et auditeur)
   route();
 })();
 // Message du MJ : un mot à tous les joueurs d'une campagne, à sens unique (cloche et téléphone).
