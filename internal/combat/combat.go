@@ -151,8 +151,9 @@ type Etat struct {
 	Fin         string                 `json:"fin"`         // fin proposée : victoire ou defaite
 	FinIgnoree  string                 `json:"fin_ignoree"` // le MJ a choisi de continuer
 	Recap       *Recap                 `json:"recap"`
-	Courbe      []PointPv              `json:"courbe"`         // PV des PJ au début de chaque round
-	Jets        []JetAttendu           `json:"jets,omitempty"` // jets des effets récurrents à saisir (dés virtuels coupés)
+	Courbe      []PointPv              `json:"courbe"`           // PV des PJ au début de chaque round
+	Jets        []JetAttendu           `json:"jets,omitempty"`   // jets des effets récurrents à saisir (dés virtuels coupés)
+	JetsN       int                    `json:"jets_n,omitempty"` // dernier numéro de jet donné (jamais repris)
 	source      string                 // auteur des dégâts en cours d'application
 	rg          *regles.Combat         // règles de l'univers (nil : combat minimal)
 	saisie      bool                   // les jets des effets récurrents se saisissent (voir SaisirDes)
@@ -1053,6 +1054,10 @@ func (st *Etat) appliquer(p Action) error {
 		etaitCourant := i == st.Tour
 		st.Ordre = append(st.Ordre[:i], st.Ordre[i+1:]...)
 		delete(st.Cbts, c.ID)
+		// ses jets d'effets récurrents attendus partent avec lui
+		if st.Jets = slices.DeleteFunc(st.Jets, func(j JetAttendu) bool { return j.Cbt == c.ID }); len(st.Jets) == 0 {
+			st.Jets = nil
+		}
 		for _, o := range st.Cbts {
 			if o.Cible != nil && *o.Cible == c.ID {
 				o.Cible = nil

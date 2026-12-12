@@ -555,6 +555,12 @@ func (f Feuille) PourJoueur() Feuille {
 			f.EffetsActifs[i] = e
 		}
 	}
+	// les effets d'avant un cumul ne servent qu'à l'annulation, que le joueur ne fait pas : ils
+	// nommeraient un effet caché
+	f.Usages = slices.Clone(f.Usages)
+	for i := range f.Usages {
+		f.Usages[i].Remplaces = nil
+	}
 	return f
 }
 

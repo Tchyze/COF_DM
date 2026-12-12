@@ -272,7 +272,7 @@ func TestUtiliserCharges(t *testing.T) {
 	_, autre := b.local("POST", "/api/entites", map[string]any{"type": "pj", "nom": "Brune", "data": map[string]any{"statut": "actif"}})
 	b.local("PATCH", fmt.Sprintf("/api/entites/%v", cierge), map[string]any{"data": map[string]any{"detenteur": autre["id"]}})
 	annuler := fmt.Sprintf("/api/feuilles/%v/usages/%v/annuler", pj, usage)
-	if c, r := b.local("POST", annuler, map[string]any{}); c != 409 || !strings.Contains(fmt.Sprint(r["detail"]), "chez Brune") {
+	if c, r := b.local("POST", annuler, map[string]any{}); c != 422 || !strings.Contains(fmt.Sprint(r["detail"]), "chez Brune") {
 		t.Fatalf("annulation d'un objet donné depuis : %d %v", c, r)
 	}
 	if _, e := b.local("GET", fmt.Sprintf("/api/entites/%v", cierge), nil); e["data"].(map[string]any)["detenteur"] != autre["id"] {

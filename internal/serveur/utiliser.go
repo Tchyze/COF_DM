@@ -449,7 +449,7 @@ func (s *Serveur) annulerUsage(w http.ResponseWriter, r *http.Request) {
 				if p, err := s.store.Lire(d); err == nil {
 					nom = p.Nom
 				}
-				erreur(w, 409, fmt.Sprintf("« %s » est maintenant chez %s : l'annulation ne le reprend pas.", x.Nom, nom))
+				erreur(w, 422, fmt.Sprintf("« %s » est maintenant chez %s : l'annulation ne le reprend pas.", x.Nom, nom))
 				return
 			}
 		}

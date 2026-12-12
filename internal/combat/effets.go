@@ -316,11 +316,8 @@ func (st *Etat) effetsFinTour(c *Combattant) {
 			continue
 		}
 		if _, err := strconv.Atoi(strings.TrimSpace(r.Formule)); err != nil && st.saisie {
-			id := 1
-			for _, x := range st.Jets {
-				id = max(id, x.ID+1)
-			}
-			st.Jets = append(st.Jets, JetAttendu{ID: id, Cbt: c.ID, Origine: e.Origine, Formule: r.Formule, Cible: r.Cible, Perte: r.Perte})
+			st.JetsN++ // un numéro jamais repris : un écran en retard ne saisit pas un autre jet
+			st.Jets = append(st.Jets, JetAttendu{ID: st.JetsN, Cbt: c.ID, Origine: e.Origine, Formule: r.Formule, Cible: r.Cible, Perte: r.Perte})
 			st.log(fmt.Sprintf("%s : %s (%s), jet à saisir.", gras(c.Nom), e.Origine, r.Formule), "etat")
 			continue
 		}
