@@ -451,7 +451,7 @@ func (s *Serveur) feuilleLireLibre(w http.ResponseWriter, r *http.Request) {
 		erreurFiche(w, err)
 		return
 	}
-	s.repondreFeuille(w, e, f.PourJoueur(), modifie, existe)
+	s.repondreFeuille(w, e, s.vuJoueur(e, f), modifie, existe)
 }
 
 // feuilleEcrireLibre : quand le MJ a déverrouillé les feuilles, un joueur tient la sienne (tout,

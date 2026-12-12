@@ -316,7 +316,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
   }
   function effetsActifsHTML(l) {
     return `<h3 style="margin-top:12px" class="fp-effets-titre">Effets actifs${mj && F.existe ? ` <span class="sp"></span><button class="petit" id="fp-effet-ajout" title="Poser à la main un bonus ou un malus temporaire">＋ Effet</button>` : ""}</h3>
-      ${l.length ? `<ul class="fp-effets">${l.map(a => `<li><span class="fp-temp-pastille" aria-hidden="true"></span><b>${esc(a.origine)}</b> <span>${esc(texteActif(a))}</span>
+      ${l.length ? `<ul class="fp-effets">${l.map(a => `<li><span class="fp-temp-pastille" aria-hidden="true"></span>${a.cache && !mj ? `<b>✦ effet</b>` : `<b>${esc(a.origine)}</b>${a.cache ? ` <span class="hint" title="Caché aux joueurs et à la table : ils n'en voient que « effet » et sa durée">🙈 caché</span>` : ""} <span>${esc(texteActif(a))}</span>`}
         <span class="hint">${esc(dureeActif(a))}</span>${mj ? `<button class="ghost petit" data-arreter="${a.id}" title="Arrêter cet effet maintenant">Arrêter</button>` : ""}</li>`).join("")}</ul>` : `<p class="hint">Aucun effet en cours.</p>`}`;
   }
   function armerEffets() {
@@ -387,7 +387,8 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
     const texteDe = () => ligne?.utilisation ? texteUtilisation(ligne.utilisation, R().repos) : a.texte;
     const cumulHTML = () => conflits.length ? `<fieldset class="fp-cumul"><legend>D'autres effets changent déjà ${esc(conflits.map(c => c.libelle).join(", "))}</legend>
           <p class="hint">${conflits.map(c => `${esc(c.libelle)} : ${c.actuels.map(x => `${esc(x.origine)} ${signe(x.valeur)}`).join(", ")} ; ${esc(a.nom)} ${signe(c.nouveau)}`).join("<br>")}</p>
-          ${(a.modes || Object.keys(MODES)).map((m, i) => `<label class="ligne"><input type="radio" name="cumul" value="${m}"${i ? "" : " checked"}> ${esc(MODES[m] || m)}</label>`).join("")}</fieldset>` : "";
+          ${conflits.some(c => c.oppose) ? `<p class="hint">Un bonus face à un malus : « Cumuler » les fait compter tous les deux.</p>` : ""}
+      ${(a.modes || Object.keys(MODES)).map(m => `<label class="ligne"><input type="radio" name="cumul" value="${m}"${m === "cumuler" ? " checked" : ""}> ${esc(MODES[m] || m)}</label>`).join("")}</fieldset>` : "";
     const { voile, fermer } = dialogue(`Utiliser « ${a.nom} »`, `<form class="colonne fp-utiliser-boite" style="gap:8px">
         ${a.rappel ? `<p class="fp-rappel">${esc(a.rappel)}</p>` : ""}
         <p><b>Ce qui va se passer</b> : ${esc(texteDe() || "rien de chiffré")}${a.genre === "capacite" && a.reste ? ` <span class="hint">(${esc(a.reste)} restantes)</span>` : ""}</p>
@@ -438,6 +439,8 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
         <label class="champ"><span>Origine <small>ce qui le donne : un sort, une potion…</small></span><input data-p="origine" required maxlength="120"></label>
         <div data-p="effet"></div>
         <label class="champ" data-p="arme-zone" hidden><span>Arme visée</span><select data-p="arme">${armes.map((a, i) => `<option value="${i}">${esc(a.nom)}</option>`).join("")}</select></label>
+        <label class="t-coche"><input type="checkbox" data-p="cache"> Effet caché</label>
+        <p class="hint" style="margin:-4px 0 0">Caché : le joueur et la table n'en voient que « effet » et sa durée.</p>
         <p class="alerte" data-p="err" hidden></p>
         <div class="ligne"><button type="submit" class="primary">Poser</button><button type="button" class="ghost" data-p="annuler">Annuler</button></div></form>`, { piege: true, croix: true, classe: "fp-effet-boite" });
     const q = k => $(`[data-p=${k}]`, voile);
@@ -453,7 +456,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
       const a = armes[+q("arme").value];
       try {
         const r = await api("POST", `/api/feuilles/${fiche.id}/effets`, { origine: q("origine").value.trim(), effet: effet || {},
-          arme: veutArme() && a ? { objet: a.objet || 0, nom: a.nom } : undefined, modifie: F.modifie });
+          arme: veutArme() && a ? { objet: a.objet || 0, nom: a.nom } : undefined, cache: q("cache").checked || undefined, modifie: F.modifie });
         fermer();
         toast("Effet posé.");
         changer(r);

@@ -92,7 +92,8 @@ function montrer(p, dOffice = false) {
   let conflits = p.conflits || [];
   const cumulHTML = () => conflits.length ? `<fieldset class="fp-cumul"><legend>D'autres effets changent déjà ${esc(conflits.map(c => c.libelle).join(", "))}</legend>
       <p class="hint">${conflits.map(c => `${esc(c.libelle)} : ${c.actuels.map(x => `${esc(x.origine)} ${signe(x.valeur)}`).join(", ")} ; ${esc(p.nom)} ${signe(c.nouveau)}`).join("<br>")}</p>
-      ${(p.modes || Object.keys(MODES)).map((m, i) => `<label class="ligne"><input type="radio" name="cumul" value="${m}"${i ? "" : " checked"}> ${esc(MODES[m] || m)}</label>`).join("")}</fieldset>` : "";
+      ${conflits.some(c => c.oppose) ? `<p class="hint">Un bonus face à un malus : « Cumuler » les fait compter tous les deux.</p>` : ""}
+      ${(p.modes || Object.keys(MODES)).map(m => `<label class="ligne"><input type="radio" name="cumul" value="${m}"${m === "cumuler" ? " checked" : ""}> ${esc(MODES[m] || m)}</label>`).join("")}</fieldset>` : "";
   const { voile, fermer: fermerBoite } = dialogue(`${p.pj_nom} propose : « ${p.nom} »`, `<form class="colonne fp-utiliser-boite" style="gap:8px">
       <p class="hint">${esc(p.par || "")}${p.le ? ` · ${new Date(p.le * 1000).toLocaleTimeString("fr-FR", { timeStyle: "short" })}` : ""}</p>
       ${p.absente ? `<p class="alerte">Ce qu'il propose n'est plus sur sa feuille : refusez la proposition.</p>` : ""}

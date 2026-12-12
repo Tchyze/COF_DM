@@ -33,6 +33,7 @@ func (s *Serveur) poserEffet(w http.ResponseWriter, r *http.Request) {
 		Effet   map[string]any    `json:"effet"`
 		Arme    *fiches.ArmeVisee `json:"arme"`
 		Rang    int               `json:"rang"`
+		Cache   bool              `json:"cache"`
 		Modifie float64           `json:"modifie"`
 	}
 	if err := lireJSON(r, &in); err != nil {
@@ -43,7 +44,7 @@ func (s *Serveur) poserEffet(w http.ResponseWriter, r *http.Request) {
 	if !ok || refusHorsJeu(w, e) {
 		return
 	}
-	actif, err := s.poserSurFeuille(e, f, in.Origine, in.Effet, in.Arme, in.Rang, auteurDe(r))
+	actif, err := s.poserSurFeuille(e, f, in.Origine, in.Effet, in.Arme, in.Rang, in.Cache, auteurDe(r))
 	var refus refusEffet
 	if errors.As(err, &refus) {
 		erreur(w, 422, string(refus))
@@ -64,7 +65,7 @@ func (r refusEffet) Error() string { return string(r) }
 // poserSurFeuille pose sur la feuille f du PJ e l'effet décrit (la forme de modele.Effet), ses
 // bonus figés au rang donné ; arme : l'attaque visée (exigée par arme_att et arme_dm). La feuille
 // n'est pas écrite. Erreur refusEffet : l'effet est refusé.
-func (s *Serveur) poserSurFeuille(e store.Entite, f *fiches.Feuille, origine string, effet map[string]any, arme *fiches.ArmeVisee, rang int, par string) (fiches.EffetActif, error) {
+func (s *Serveur) poserSurFeuille(e store.Entite, f *fiches.Feuille, origine string, effet map[string]any, arme *fiches.ArmeVisee, rang int, cache bool, par string) (fiches.EffetActif, error) {
 	eff, err := modele.NormaliserEffet(effet)
 	if err != nil {
 		return fiches.EffetActif{}, refusEffet("Effet : " + err.Error() + ".")
@@ -72,7 +73,7 @@ func (s *Serveur) poserSurFeuille(e store.Entite, f *fiches.Feuille, origine str
 	if eff == nil || (len(eff.Bonus) == 0 && eff.Recurrent == nil) {
 		return fiches.EffetActif{}, refusEffet("Cet effet ne change rien sur la durée : un bonus, un malus ou un effet récurrent est attendu.")
 	}
-	actif := fiches.EffetActif{Origine: origine, Recurrent: eff.Recurrent, Duree: *eff.Duree, Par: par, Le: float64(time.Now().UnixMilli()) / 1000}
+	actif := fiches.EffetActif{Origine: origine, Recurrent: eff.Recurrent, Duree: *eff.Duree, Par: par, Le: float64(time.Now().UnixMilli()) / 1000, Cache: cache}
 	if fiches.VeutArme(eff.Bonus) {
 		a := f.TrouverArme(arme)
 		if a == nil {

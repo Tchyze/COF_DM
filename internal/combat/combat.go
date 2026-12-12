@@ -151,14 +151,22 @@ type Etat struct {
 	Fin         string                 `json:"fin"`         // fin proposée : victoire ou defaite
 	FinIgnoree  string                 `json:"fin_ignoree"` // le MJ a choisi de continuer
 	Recap       *Recap                 `json:"recap"`
-	Courbe      []PointPv              `json:"courbe"` // PV des PJ au début de chaque round
+	Courbe      []PointPv              `json:"courbe"`           // PV des PJ au début de chaque round
+	Jets        []JetAttendu           `json:"jets,omitempty"`   // jets des effets récurrents à saisir (dés virtuels coupés)
+	JetsN       int                    `json:"jets_n,omitempty"` // dernier numéro de jet donné (jamais repris)
 	source      string                 // auteur des dégâts en cours d'application
 	rg          *regles.Combat         // règles de l'univers (nil : combat minimal)
+	saisie      bool                   // les jets des effets récurrents se saisissent (voir SaisirDes)
 }
 
 // Regler donne au combat les règles de l'univers. À appeler après chaque relecture : elles ne sont
 // pas enregistrées avec lui.
 func (st *Etat) Regler(rg *regles.Combat) { st.rg = rg }
+
+// SaisirDes : vrai quand les dés virtuels sont coupés : le jet d'un effet récurrent (une formule
+// de dés) n'est pas lancé par le serveur mais saisi par le MJ (Jets, action « jet_recurrent »).
+// À appeler, comme Regler, avant chaque action.
+func (st *Etat) SaisirDes(oui bool) { st.saisie = oui }
 
 // FicheCombat : ce qu'il faut d'une fiche (monstre, personnage ou saisie libre) pour combattre.
 type FicheCombat struct {
@@ -939,7 +947,7 @@ type Action struct {
 	Camp       string                     `json:"camp"`
 	Fiche      *FicheCombat               `json:"fiche"`
 	Alias      string                     `json:"alias"`    // ajouter : nom d'affichage (numéroté pour un groupe)
-	Cache      bool                       `json:"cache"`    // ajouter : caché aux joueurs (embuscade)
+	Cache      bool                       `json:"cache"`    // ajouter : caché aux joueurs (embuscade) ; effet : effet caché aux joueurs et à la table
 	Act        string                     `json:"act"`      // attaque : "A", "L", "LS" (suite de la capacité) ou "G" (gratuite)
 	CoutPm     int                        `json:"cout_pm"`  // attaque : points de mana dépensés (sort)
 	Capacite   string                     `json:"capacite"` // attaque, capacite : la capacité utilisée (sa clé)
@@ -1046,6 +1054,10 @@ func (st *Etat) appliquer(p Action) error {
 		etaitCourant := i == st.Tour
 		st.Ordre = append(st.Ordre[:i], st.Ordre[i+1:]...)
 		delete(st.Cbts, c.ID)
+		// ses jets d'effets récurrents attendus partent avec lui
+		if st.Jets = slices.DeleteFunc(st.Jets, func(j JetAttendu) bool { return j.Cbt == c.ID }); len(st.Jets) == 0 {
+			st.Jets = nil
+		}
 		for _, o := range st.Cbts {
 			if o.Cible != nil && *o.Cible == c.ID {
 				o.Cible = nil
@@ -1136,6 +1148,8 @@ func (st *Etat) appliquer(p Action) error {
 			suffixe = fmt.Sprintf(" (%d rounds).", d)
 		}
 		st.log(gras(c.Nom)+" est "+strings.ToLower(p.Etat)+suffixe, "etat")
+	case "jet_recurrent":
+		return st.jetRecurrent(p)
 	case "effet":
 		return st.poserEffet(p)
 	case "arreter_effet":

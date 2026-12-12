@@ -836,6 +836,7 @@ func outils() []outil {
 				"effet":   objet("L'effet : bonus, recurrent, duree"),
 				"arme":    objet("L'attaque visée : {objet : l'id de la ligne d'inventaire de l'arme (absent pour une attaque sans objet), nom : le nom de l'attaque}"),
 				"rang":    entier("Rang, pour un bonus par_rang (0 à 20)"),
+				"cache":   booleen("Effet caché : le joueur et la table n'en voient que « effet » et sa durée"),
 			},
 			Requis: []string{"id", "origine", "effet"},
 			Faire: func(c *Client, a arguments) (any, error) {
@@ -843,7 +844,7 @@ func outils() []outil {
 				if err != nil {
 					return nil, err
 				}
-				return c.appel("POST", chemin("/api/feuilles/%d/effets", id), nil, a.copier("origine", "effet", "arme", "rang"))
+				return c.appel("POST", chemin("/api/feuilles/%d/effets", id), nil, a.copier("origine", "effet", "arme", "rang", "cache"))
 			},
 		},
 		{

@@ -137,7 +137,7 @@ func (s *Serveur) proposerUtilisation(pj func(http.ResponseWriter, *http.Request
 		}
 		s.joueurs.fiche(e.ID)
 		s.mj.propositions()
-		s.repondreFeuille(w, e, f.PourJoueur(), modifie, true)
+		s.repondreFeuille(w, e, s.vuJoueur(e, f), modifie, true)
 	}
 }
 
@@ -185,7 +185,7 @@ func (s *Serveur) retirerProposition(pj func(http.ResponseWriter, *http.Request)
 		}
 		s.joueurs.fiche(e.ID)
 		s.mj.propositions()
-		s.repondreFeuille(w, e, f.PourJoueur(), modifie, true)
+		s.repondreFeuille(w, e, s.vuJoueur(e, f), modifie, true)
 	}
 }
 

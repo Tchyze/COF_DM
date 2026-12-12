@@ -49,8 +49,12 @@ func TestCumuler(t *testing.T) {
 		return EffetActif{Origine: "n", Source: "ligne:9", Bonus: []BonusActif{{Cible: "def", Valeur: v}, {Cible: "rd", Valeur: 1}}, Duree: jour}
 	}
 	f := base()
-	if c := f.Conflits(nouveau(3)); len(c) != 1 || c[0].Cible != "def" || c[0].Actuels[0].Origine != "a" {
+	if c := f.Conflits(nouveau(3)); len(c) != 1 || c[0].Cible != "def" || c[0].Actuels[0].Origine != "a" || c[0].Oppose {
 		t.Fatalf("conflits : %+v", c)
+	}
+	// un malus face à un bonus : signalé (la fenêtre propose « cumuler »), « cumuler » est le premier mode
+	if c := f.Conflits(nouveau(-2)); len(c) != 1 || !c[0].Oppose || ModesCumul[0] != "cumuler" {
+		t.Fatalf("bonus face à un malus : %+v %v", c, ModesCumul)
 	}
 	// plus fort, nouveau gagne : « a » perd sa DEF
 	e := nouveau(3)

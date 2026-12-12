@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -392,7 +393,7 @@ func (s *Serveur) enregistrerFeuille(w http.ResponseWriter, r *http.Request, e s
 		s.salles.recalerFeuille(e.ID, true) // repos du MJ en combat ; jamais pour un joueur
 	}
 	if garderNotes {
-		*f = f.PourJoueur()
+		*f = s.vuJoueur(e, f)
 	}
 	s.joueurs.fiche(e.ID)
 	s.repondreFeuille(w, e, *f, modifie, true)
@@ -429,7 +430,16 @@ func (s *Serveur) feuilleLireJoueur(w http.ResponseWriter, r *http.Request) {
 		erreurFiche(w, err)
 		return
 	}
-	s.repondreFeuille(w, e, f.PourJoueur(), modifie, existe)
+	s.repondreFeuille(w, e, s.vuJoueur(e, f), modifie, existe)
+}
+
+// vuJoueur : la feuille f du PJ e telle que la voit son joueur (sans notes du MJ, effets cachés
+// réduits à « effet »), recalculée pour que les textes dérivés ne nomment pas l'effet caché.
+func (s *Serveur) vuJoueur(e store.Entite, f *fiches.Feuille) fiches.Feuille {
+	g := f.PourJoueur()
+	g.Attaques = slices.Clone(g.Attaques)
+	g.Deriver(niveauDe(e), orVide(s.lireRegles().Personnage))
+	return g
 }
 
 // feuilleEcrireJoueur : quand l'édition par les joueurs est ouverte, le joueur tient lui-même la
@@ -557,7 +567,7 @@ func (s *Serveur) monter(w http.ResponseWriter, r *http.Request, e store.Entite,
 	e.Data["niveau"] = float64(niveau)
 	vue := *f
 	if joueur {
-		vue = f.PourJoueur()
+		vue = s.vuJoueur(e, f)
 	}
 	out := s.vueFeuille(e, vue, modifie, true)
 	out["montee"] = ligne

@@ -187,7 +187,7 @@ func (s *Serveur) effetSurFeuille(st *combat.Etat, c *combat.Combattant, a comba
 			}
 		}
 	}
-	actif, err := s.poserSurFeuille(e, fe, strings.TrimSpace(a.Origine), a.Effet, arme, 0, auteur)
+	actif, err := s.poserSurFeuille(e, fe, strings.TrimSpace(a.Origine), a.Effet, arme, 0, a.Cache, auteur)
 	if err != nil {
 		return combat.ErrAction(err.Error())
 	}
@@ -338,10 +338,14 @@ func (h *salles) recalerSalle(sa *salle, id, pj int64, avecPv bool) {
 }
 
 // nomEffetVu : ce que la table voit d'un effet en combat : son origine, et les rounds qui lui
-// restent ; jamais ses valeurs (le bonus d'un adversaire en dirait trop).
+// restent (« effet » s'il est caché) ; jamais ses valeurs (le bonus d'un adversaire en dirait trop).
 func nomEffetVu(e combat.EffetCombat) string {
-	if e.Duree.Genre == "rounds" && e.Restant > 0 {
-		return fmt.Sprintf("%s (%d r.)", e.Origine, e.Restant)
+	nom := e.Origine
+	if e.Cache {
+		nom = fiches.NomCache
 	}
-	return e.Origine
+	if e.Duree.Genre == "rounds" && e.Restant > 0 {
+		return fmt.Sprintf("%s (%d r.)", nom, e.Restant)
+	}
+	return nom
 }

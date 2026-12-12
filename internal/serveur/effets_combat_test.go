@@ -225,3 +225,108 @@ func TestEffetsCombatDefaire(t *testing.T) {
 		t.Fatalf("round non rendu : %+v", l)
 	}
 }
+
+// Un effet caché : le joueur (sa feuille lue, la réponse de son écriture, l'historique d'une
+// utilisation qui l'a remplacé) et la table (combat réduit) n'en voient que « effet » et sa durée,
+// jamais son nom ni qui l'a posé ; le MJ voit tout. Posé depuis la feuille ou depuis le combat.
+func TestEffetCache(t *testing.T) {
+	b, _ := bancReseau(t)
+	pj, fu, agir, etat := b.combatAuGue()
+	_, v := b.local("GET", fu, nil)
+	inv := append(v["inventaire"].([]any), map[string]any{"nom": "Plaque de saule", "quantite": 1,
+		"utilisation": map[string]any{"effet": map[string]any{"bonus": []any{map[string]any{"cible": "def", "valeur": 2}}, "duree": map[string]any{"genre": "combat"}}}})
+	b.local("PUT", fu, map[string]any{"attaques": []any{map[string]any{"nom": "Épée", "type": "C", "dm": "1d8"}}, "inventaire": inv})
+	poser := func(origine string, def int) {
+		t.Helper()
+		if c, v := b.local("POST", fmt.Sprintf("/api/feuilles/%v/effets", pj), map[string]any{"origine": origine, "cache": true,
+			"effet": map[string]any{"bonus": []any{map[string]any{"cible": "def", "valeur": def}, map[string]any{"cible": "dm", "valeur": 1}}, "duree": map[string]any{"genre": "rounds", "rounds": 3}}}); c != 200 {
+			t.Fatalf("effet caché : %d %v", c, v)
+		}
+	}
+	poser("Marque du Veilleur", -1)
+	// une utilisation remplace la marque : sa copie part dans l'historique (pour l'annulation)
+	_, v = b.local("GET", fu, nil)
+	plaque := fmt.Sprintf("ligne:%v", ligneNommee(v, "Plaque de saule")["id"])
+	if c, v := b.local("POST", fmt.Sprintf("/api/feuilles/%v/utiliser", pj), map[string]any{"source": plaque, "cumul": "remplacer"}); c != 200 {
+		t.Fatalf("plaque : %d %v", c, v)
+	}
+	poser("Marque du Veilleur", -1)
+	// posés depuis le combat : sur le PJ (sa feuille le porte) et sur le loup
+	for nom, origine := range map[string]string{"Aldric": "Voile de suie", "Loup": "Souffle de cendre"} {
+		if c, v := agir(map[string]any{"type": "effet", "id": etat()[nom]["id"], "origine": origine, "cache": true,
+			"effet": map[string]any{"bonus": []any{map[string]any{"cible": "def", "valeur": -1}}, "duree": map[string]any{"genre": "combat"}}}); c != 200 {
+			t.Fatalf("effet caché sur %s : %d %v", nom, c, v)
+		}
+	}
+	_, f := b.local("GET", fu, nil)
+	for _, x := range []string{"Marque du Veilleur", "Voile de suie"} {
+		if !strings.Contains(fmt.Sprint(f), x) {
+			t.Fatalf("le MJ ne voit pas « %s » : %v", x, f["effets_actifs"])
+		}
+	}
+	if !strings.Contains(fmt.Sprint(f["usages"]), "Marque du Veilleur") {
+		t.Fatalf("le MJ n'a plus de quoi annuler : %v", f["usages"])
+	}
+	b.local("POST", "/api/acces/joueurs", map[string]any{"active": true})
+	b.local("PUT", "/api/joueurs/edition", map[string]any{"active": true})
+	_, feuille := b.joueurLibre("GET", fu, nil, false)
+	if strings.Count(feuille, `"origine":"effet"`) != 2 {
+		t.Fatalf("feuille du joueur sans les effets cachés : %s", feuille)
+	}
+	var lue map[string]any
+	json.Unmarshal([]byte(feuille), &lue)
+	c, ecrit := b.joueurLibre("PUT", fu, lue, true)
+	if c != 200 {
+		t.Fatalf("écriture du joueur : %d %s", c, ecrit)
+	}
+	// le joueur a renvoyé « effet » : la feuille garde les vrais noms
+	if _, f := b.local("GET", fu, nil); !strings.Contains(fmt.Sprint(f["effets_actifs"]), "Voile de suie") {
+		t.Fatalf("noms perdus après l'écriture du joueur : %v", f["effets_actifs"])
+	}
+	vu, _ := json.Marshal(b.s.combatJoueurs(0, false))
+	for _, x := range []string{feuille, ecrit, string(vu)} {
+		for _, secret := range []string{"Marque", "Veilleur", "Voile", "suie", "Souffle", "cendre"} {
+			if strings.Contains(x, secret) {
+				t.Fatalf("« %s » vu par les joueurs : %s", secret, x)
+			}
+		}
+	}
+	if !strings.Contains(string(vu), `"effet (3 r.)"`) || !strings.Contains(string(vu), `"effet"`) {
+		t.Fatalf("combat vu par la table : %s", vu)
+	}
+}
+
+// Dés virtuels coupés : le jet d'un effet récurrent sur un PJ attend le MJ (jets), qui le saisit ;
+// les PV vont sur la feuille ; « terminer » efface les jets encore attendus.
+func TestEffetsCombatJetSaisiServeur(t *testing.T) {
+	b := nouveau(t)
+	_, fu, agir, etat := b.combatAuGue()
+	if c, _ := b.local("PUT", "/api/fonctionnalites", map[string]bool{"des": false}); c != 200 {
+		t.Fatal("dés virtuels")
+	}
+	if c, v := agir(map[string]any{"type": "effet", "id": etat()["Aldric"]["id"], "origine": "Sève claire",
+		"effet": map[string]any{"recurrent": map[string]any{"cible": "pv", "formule": "1d4"}, "duree": map[string]any{"genre": "combat"}}}); c != 200 {
+		t.Fatalf("effet : %d %v", c, v)
+	}
+	c, v := agir(map[string]any{"type": "suivant"})
+	jets, _ := v["etat"].(map[string]any)["jets"].([]any)
+	if c != 200 || len(jets) != 1 || etat()["Aldric"]["pv"] != float64(15) {
+		t.Fatalf("fin du tour : %d jets %v, PV %v", c, jets, etat()["Aldric"]["pv"])
+	}
+	n := jets[0].(map[string]any)["id"]
+	if c, v := agir(map[string]any{"type": "jet_recurrent", "cle": fmt.Sprint(n), "valeur": 3}); c != 200 || etat()["Aldric"]["pv"] != float64(18) {
+		t.Fatalf("jet saisi : %d %v", c, v)
+	}
+	if _, f := b.local("GET", fu, nil); f["pv_actuel"] != float64(18) {
+		t.Fatalf("PV de la feuille : %v", f["pv_actuel"])
+	}
+	if c, _ := agir(map[string]any{"type": "jet_recurrent", "cle": fmt.Sprint(n), "valeur": 3}); c == 200 {
+		t.Fatal("jet appliqué deux fois")
+	}
+	agir(map[string]any{"type": "suivant"})
+	agir(map[string]any{"type": "suivant"})
+	_, v = agir(map[string]any{"type": "terminer"})
+	if j := v["etat"].(map[string]any)["jets"]; j != nil {
+		t.Fatalf("jets après la fin : %v", j)
+	}
+}

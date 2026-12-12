@@ -205,6 +205,7 @@ func (h *salles) agir(id int64, a combat.Action, auteur string) (sa *salle, err 
 			return nil, err
 		}
 		sa.etat.Regler(h.s.lireRegles().Combat)
+		sa.etat.SaisirDes(!h.s.store.Active("des")) // dés virtuels coupés : les jets des effets récurrents se saisissent
 		if c := sa.etat.Courant(); a.Type == "suivant" && c != nil {
 			copie := *c
 			fini = &copie // son tour s'achève : la feuille d'un PJ décompte ses effets en rounds
@@ -867,7 +868,7 @@ func preparerEffet(a *combat.Action) error {
 	if eff == nil || eff.Duree == nil {
 		return combat.ErrAction("Décrivez l'effet : un bonus, un malus ou un effet récurrent, et sa durée.")
 	}
-	p := &fiches.EffetActif{Origine: a.Origine, Recurrent: eff.Recurrent, Duree: *eff.Duree, Le: float64(time.Now().UnixMilli()) / 1000}
+	p := &fiches.EffetActif{Origine: a.Origine, Recurrent: eff.Recurrent, Duree: *eff.Duree, Le: float64(time.Now().UnixMilli()) / 1000, Cache: a.Cache}
 	for _, b := range eff.Bonus {
 		if b.ParRang || b.Niveau || b.Carac != "" {
 			return combat.ErrAction("Sur un PNJ ou un monstre, un bonus vaut une valeur fixe (ni rang, ni niveau, ni caractéristique).")

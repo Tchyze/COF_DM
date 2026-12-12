@@ -26,7 +26,12 @@ type EffetActif struct {
 	Restant   int               `json:"restant,omitempty"` // rounds restants (durée en rounds)
 	Par       string            `json:"par,omitempty"`     // qui l'a posé
 	Le        float64           `json:"le,omitempty"`      // quand (secondes)
+	// Cache : caché aux joueurs et à la table, qui n'en voient que « effet » et sa durée
+	Cache bool `json:"cache,omitempty"`
 }
+
+// NomCache : ce que les joueurs et la table voient de l'origine d'un effet caché.
+const NomCache = "effet"
 
 // BonusActif : un bonus figé (Valeur, signée) sur une cible de modele.CiblesEffet.
 type BonusActif struct {

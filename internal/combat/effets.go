@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/Tchyze/cof_dm/internal/fiches"
+	"github.com/Tchyze/cof_dm/internal/modele"
 )
 
 // Effets temporaires en combat (1.7.0). Sur un PJ relié à sa feuille, la feuille les porte : le
@@ -295,45 +296,36 @@ func (st *Etat) finirEffet(c *Combattant, i int, pourquoi string, noter bool) {
 	}
 }
 
+// JetAttendu : le jet d'un effet récurrent que le MJ saisit (dés virtuels coupés).
+type JetAttendu struct {
+	ID      int    `json:"id"`
+	Cbt     string `json:"cbt"`     // le porteur
+	Origine string `json:"origine"` // l'effet
+	Formule string `json:"formule"`
+	Cible   string `json:"cible"` // pv ou pm
+	Perte   bool   `json:"perte"`
+}
+
 // effetsFinTour : à la fin du tour de c, ses effets récurrents agissent (dés lancés par le
-// serveur), puis la durée des effets que le combat porte décompte.
+// serveur, ou jet à saisir quand les dés virtuels sont coupés ; une valeur fixe s'applique
+// seule), puis la durée des effets que le combat porte décompte.
 func (st *Etat) effetsFinTour(c *Combattant) {
 	for _, e := range slices.Clone(c.Effets) {
 		r := e.Recurrent
 		if r == nil {
 			continue
 		}
+		if _, err := strconv.Atoi(strings.TrimSpace(r.Formule)); err != nil && st.saisie {
+			st.JetsN++ // un numéro jamais repris : un écran en retard ne saisit pas un autre jet
+			st.Jets = append(st.Jets, JetAttendu{ID: st.JetsN, Cbt: c.ID, Origine: e.Origine, Formule: r.Formule, Cible: r.Cible, Perte: r.Perte})
+			st.log(fmt.Sprintf("%s : %s (%s), jet à saisir.", gras(c.Nom), e.Origine, r.Formule), "etat")
+			continue
+		}
 		res, err := lancerOuNombre(r.Formule)
 		if err != nil {
 			continue
 		}
-		n := res.Total
-		if n <= 0 {
-			continue
-		}
-		pourquoi := fmt.Sprintf("%s : %s (%s → %d)", gras(c.Nom), e.Origine, r.Formule, n)
-		switch {
-		case r.Cible == "pm":
-			if c.PmMax <= 0 {
-				continue
-			}
-			avant := c.Pm
-			if r.Perte {
-				c.Pm = max(0, c.Pm-n)
-			} else {
-				c.Pm = min(c.PmMax, c.Pm+n)
-			}
-			st.log(fmt.Sprintf("%s, PM %d → %d", pourquoi, avant, c.Pm), "")
-		case r.Perte:
-			src := st.source
-			st.source = ""
-			_ = st.modifierPv(c.ID, -n, pourquoi+", "+strconv.Itoa(n)+" DM")
-			st.source = src
-		case c.Pv <= 0 && c.Camp != "pj":
-			continue // un adversaire ou un allié hors de combat ne se relève pas seul
-		default:
-			_ = st.modifierPv(c.ID, n, pourquoi)
-		}
+		st.appliquerRecurrent(c, e.Origine, *r, res.Total, r.Formule)
 	}
 	for i := 0; i < len(c.Effets); i++ {
 		e := &c.Effets[i]
@@ -347,9 +339,65 @@ func (st *Etat) effetsFinTour(c *Combattant) {
 	}
 }
 
+// appliquerRecurrent : l'effet récurrent origine de c agit avec le total n (formule : pour le
+// journal).
+func (st *Etat) appliquerRecurrent(c *Combattant, origine string, r modele.Recurrent, n int, formule string) {
+	if n <= 0 {
+		return
+	}
+	pourquoi := fmt.Sprintf("%s : %s (%s → %d)", gras(c.Nom), origine, formule, n)
+	switch {
+	case r.Cible == "pm":
+		if c.PmMax <= 0 {
+			return
+		}
+		avant := c.Pm
+		if r.Perte {
+			c.Pm = max(0, c.Pm-n)
+		} else {
+			c.Pm = min(c.PmMax, c.Pm+n)
+		}
+		st.log(fmt.Sprintf("%s, PM %d → %d", pourquoi, avant, c.Pm), "")
+	case r.Perte:
+		src := st.source
+		st.source = ""
+		_ = st.modifierPv(c.ID, -n, pourquoi+", "+strconv.Itoa(n)+" DM")
+		st.source = src
+	case c.Pv <= 0 && c.Camp != "pj":
+		// un adversaire ou un allié hors de combat ne se relève pas seul
+	default:
+		_ = st.modifierPv(c.ID, n, pourquoi)
+	}
+}
+
+// jetRecurrent : le MJ saisit le jet attendu (cle : son numéro ; valeur : le total, 0 à 999).
+func (st *Etat) jetRecurrent(p Action) error {
+	n, err := strconv.Atoi(p.Cle)
+	i := slices.IndexFunc(st.Jets, func(j JetAttendu) bool { return j.ID == n })
+	if err != nil || i < 0 {
+		return ErrAction("Ce jet n'est plus attendu.")
+	}
+	v := p.valeurInt()
+	if v < 0 || v > 999 {
+		return ErrAction("Le jet va de 0 à 999.")
+	}
+	j := st.Jets[i]
+	st.Jets = slices.Delete(st.Jets, i, i+1)
+	if len(st.Jets) == 0 {
+		st.Jets = nil
+	}
+	c := st.Cbts[j.Cbt]
+	if c == nil {
+		return nil // le porteur a quitté le combat
+	}
+	st.appliquerRecurrent(c, j.Origine, modele.Recurrent{Cible: j.Cible, Formule: j.Formule, Perte: j.Perte}, v, j.Formule)
+	return nil
+}
+
 // finEffetsCombat : à la fin du combat, les effets qu'il porte prennent fin (ceux d'un PJ, sur sa
 // feuille, par le serveur).
 func (st *Etat) finEffetsCombat() {
+	st.Jets = nil
 	for _, id := range st.Ordre {
 		c := st.Cbts[id]
 		for i := 0; i < len(c.Effets); i++ {
