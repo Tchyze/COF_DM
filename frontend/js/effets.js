@@ -115,7 +115,7 @@ export function editeurEffet(conteneur, valeur, { capacite = false, immediat = t
       <div class="ligne ef-duree"><label class="champ"><span>Durée</span><select data-d="genre">${opts(Object.entries(DUREES).filter(([k]) => !durees || durees.includes(k)).map(([k, n]) => [k, k === "rounds" ? "un nombre de rounds" : n]), d.genre)}</select></label>
         <label class="champ" data-si="rounds"><span>Rounds</span><input data-d="rounds" type="number" min="1" max="999" value="${esc(d.rounds || 3)}" style="width:6em"></label>
         <label class="champ" data-si="repos"><span>Repos</span><select data-d="repos"><option value="">n'importe lequel</option></select></label></div>
-      <p class="hint" data-si="rounds">En rounds, il ne compte qu'en combat ; posé hors combat, il s'arrête à la main.</p>
+      <p class="hint" data-si="rounds">En rounds, il ne compte qu'en combat, à la fin du tour du porteur, et prend fin avec le combat ; posé hors combat, il attend le prochain.</p>
     </div>`;
   const genre = $("[data-d=genre]", conteneur);
   const montrer = () => $$("[data-si]", conteneur).forEach(x => { x.hidden = x.dataset.si !== genre.value; });

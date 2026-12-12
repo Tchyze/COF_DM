@@ -22,6 +22,9 @@ type EffetCombat struct {
 	fiches.EffetActif
 	Feuille  bool     `json:"feuille,omitempty"`  // copie d'un effet de la feuille du PJ
 	Attaques []string `json:"attaques,omitempty"` // les attaques que ses bonus ont changées (combat)
+	// Ecarts : ce que ses bonus ont vraiment changé aux PV max, PM max et à la RD (bornés à la
+	// pose), retiré tel quel à la fin
+	Ecarts map[string]int `json:"ecarts,omitempty"`
 }
 
 // effetsCombatMax : le plus d'effets que le combat porte sur un combattant.
@@ -34,10 +37,15 @@ var CiblesCombat = []string{"pv", "pm", "def", "init", "rd", "att", "att_c", "at
 // GenresCombat : les durées d'un effet porté par le combat.
 var GenresCombat = []string{"rounds", "combat", "main"}
 
-// porteParFeuille : le combattant est un PJ de l'univers, dont la feuille porte les effets.
-func (c *Combattant) porteParFeuille() bool {
+// PorteParFeuille : le combattant est un PJ de l'univers, dont la feuille porte les effets.
+func (c *Combattant) PorteParFeuille() bool {
 	return c.Ref != nil && c.Ref.Kind == "pj" && c.Ref.ID != 0
 }
+
+func (c *Combattant) porteParFeuille() bool { return c.PorteParFeuille() }
+
+// Noter ajoute une ligne au journal du combat (une action que le serveur a faite sur une feuille).
+func (st *Etat) Noter(texte string) { st.log(texte, "etat") }
 
 // visees : les attaques du combattant que vise un bonus sur cible (nil : aucune attaque).
 func (c *Combattant) visees(cible string, arme *fiches.ArmeVisee, parmi []string) []int {
@@ -74,9 +82,6 @@ func ajouterDm(f string, v int) string {
 	if v == 0 {
 		return f
 	}
-	if strings.TrimSpace(f) == "" {
-		return strconv.Itoa(max(0, v))
-	}
 	return f + fmt.Sprintf("%+d", v)
 }
 
@@ -101,21 +106,39 @@ func retirerDm(f string, v int) string {
 // appliquerEffet ajoute (sens 1) ou retire (sens -1) les bonus d'un effet porté par le combat. À
 // la fin d'un bonus de PV ou de PM max, les valeurs actuelles sont plafonnées, jamais remontées.
 func (c *Combattant) appliquerEffet(e *EffetCombat, sens int) {
+	// borné à la pose ; retiré tel qu'il a été appliqué
+	ecart := func(cible string, val *int, v, plancher int) {
+		if sens > 0 {
+			n := max(plancher, *val+v) - *val
+			*val += n
+			if e.Ecarts == nil {
+				e.Ecarts = map[string]int{}
+			}
+			e.Ecarts[cible] += n
+			return
+		}
+		n, ok := e.Ecarts[cible]
+		if !ok {
+			n = -v
+		}
+		*val = max(plancher, *val-n)
+		delete(e.Ecarts, cible)
+	}
 	for _, b := range e.Bonus {
 		v := b.Valeur * sens
 		switch b.Cible {
 		case "pv":
-			c.PvMax = max(1, c.PvMax+v)
+			ecart("pv", &c.PvMax, b.Valeur, 1)
 			c.Pv = min(c.Pv, c.PvMax)
 		case "pm":
-			c.PmMax = max(0, c.PmMax+v)
+			ecart("pm", &c.PmMax, b.Valeur, 0)
 			c.Pm = min(c.Pm, c.PmMax)
 		case "def":
 			c.Defense += v
 		case "init":
 			c.Init += v
 		case "rd":
-			c.Rd += v
+			ecart("rd", &c.Rd, b.Valeur, 0)
 		default:
 			var parmi []string
 			if sens < 0 {
@@ -126,7 +149,11 @@ func (c *Combattant) appliquerEffet(e *EffetCombat, sens int) {
 			}
 			for _, i := range c.visees(b.Cible, e.Arme, parmi) {
 				a := &c.Attaques[i]
-				if strings.HasPrefix(b.Cible, "dm") || b.Cible == "arme_dm" {
+				dm := strings.HasPrefix(b.Cible, "dm") || b.Cible == "arme_dm"
+				if dm && sens > 0 && strings.TrimSpace(a.Dm) == "" {
+					continue // pas de formule : rien à quoi ajouter un terme
+				}
+				if dm {
 					if sens > 0 {
 						a.Dm = ajouterDm(a.Dm, b.Valeur)
 					} else {
@@ -167,7 +194,7 @@ func texteDuree(e fiches.EffetActif) string {
 func texteEffet(e fiches.EffetActif) string { return e.TexteBonus() }
 
 // poserEffet : le MJ pose un effet sur un combattant que le combat porte (pas un PJ relié à sa
-// feuille). Le même effet (même origine) déjà là est remplacé : sa durée repart.
+// feuille). Le même effet (même origine, même arme) déjà là est remplacé : sa durée repart.
 func (st *Etat) poserEffet(p Action) error {
 	c, err := st.get(p.ID)
 	if err != nil {
@@ -188,8 +215,8 @@ func (st *Etat) poserEffet(p Action) error {
 		return ErrAction("Cet effet ne change rien sur la durée : un bonus, un malus ou un effet récurrent est attendu.")
 	case !slices.Contains(GenresCombat, e.Duree.Genre):
 		return ErrAction("En combat, un effet dure des rounds, jusqu'à la fin du combat, ou jusqu'à ce que le MJ l'arrête.")
-	case e.Duree.Genre == "rounds" && (e.Duree.Rounds < 1 || e.Duree.Rounds > 99):
-		return ErrAction("Durée : de 1 à 99 rounds.")
+	case e.Duree.Genre == "rounds" && (e.Duree.Rounds < 1 || e.Duree.Rounds > 999):
+		return ErrAction("Durée : de 1 à 999 rounds.")
 	}
 	for _, b := range e.Bonus {
 		if !slices.Contains(CiblesCombat, b.Cible) {
@@ -210,7 +237,7 @@ func (st *Etat) poserEffet(p Action) error {
 	id := 1
 	for i := 0; i < len(c.Effets); i++ {
 		x := c.Effets[i]
-		if !x.Feuille && x.Origine == e.Origine {
+		if !x.Feuille && x.Origine == e.Origine && nomArme(x.Arme) == nomArme(e.Arme) {
 			st.finirEffet(c, i, "", false) // renouvelé : la pose le note
 			i--
 			continue
@@ -228,6 +255,13 @@ func (st *Etat) poserEffet(p Action) error {
 	c.Effets = append(c.Effets, e)
 	st.log(fmt.Sprintf("%s : %s (%s, %s).", gras(c.Nom), e.Origine, texteEffet(e.EffetActif), texteDuree(e.EffetActif)), "etat")
 	return nil
+}
+
+func nomArme(a *fiches.ArmeVisee) string {
+	if a == nil {
+		return ""
+	}
+	return a.Nom
 }
 
 // arreterEffet : le MJ arrête un effet porté par le combat.
@@ -295,8 +329,10 @@ func (st *Etat) effetsFinTour(c *Combattant) {
 			st.source = ""
 			_ = st.modifierPv(c.ID, -n, pourquoi+", "+strconv.Itoa(n)+" DM")
 			st.source = src
+		case c.Pv <= 0 && c.Camp != "pj":
+			continue // un adversaire ou un allié hors de combat ne se relève pas seul
 		default:
-			_ = st.modifierPv(c.ID, n, "")
+			_ = st.modifierPv(c.ID, n, pourquoi)
 		}
 	}
 	for i := 0; i < len(c.Effets); i++ {
@@ -325,35 +361,71 @@ func (st *Etat) finEffetsCombat() {
 	}
 }
 
-// RafraichirPJ : la feuille du PJ pj vient de changer (effet posé, arrêté ou expiré, objet
-// utilisé…) ; ses combattants en reprennent les valeurs (f, d'après la feuille, effets compris) et
-// la copie des effets. avecPv : les PV, PM et PC aussi (sinon ils restent ceux du combat, plafonnés
-// au nouveau maximum). Vrai si st change.
-func (st *Etat) RafraichirPJ(pj int64, f FicheCombat, avecPv bool) bool {
+// RafraichirPJ : les effets de la feuille du PJ pj ont changé (posé, arrêté, expiré…) ; avant et
+// apres : ses valeurs de combat d'après la feuille avec l'ancienne copie de ses effets, puis avec
+// les nouveaux. Ses combattants prennent l'écart (une valeur que le MJ a changée en combat le
+// garde) et la nouvelle copie des effets. avecPv : les PV, PM et PC de la feuille aussi (sinon ils
+// restent ceux du combat, plafonnés au nouveau maximum). Vrai si st change.
+func (st *Etat) RafraichirPJ(pj int64, avant, apres FicheCombat, avecPv bool) bool {
 	change := false
 	for _, c := range st.Cbts {
 		if !c.porteParFeuille() || c.Ref.ID != pj {
 			continue
 		}
-		avant := fmt.Sprintf("%v", *c)
-		pvMax := max(1, f.Pv)
-		pmMax := max(0, f.PmMax, f.Pm)
-		c.Init, c.Defense, c.PvMax, c.Rd, c.Crit, c.PmMax = f.Init, f.Defense, pvMax, f.Rd, f.Crit, pmMax
-		c.Attaques = append([]fiches.Attaque{}, f.Attaques...)
-		c.Carac = f.Carac
-		if avecPv {
-			c.Pv = pvMax
-			if f.PvActuel != nil {
-				c.Pv = *f.PvActuel
+		etait := fmt.Sprintf("%v", *c)
+		c.Init += apres.Init - avant.Init
+		c.Defense += apres.Defense - avant.Defense
+		c.PvMax = max(1, c.PvMax+apres.Pv-avant.Pv)
+		c.Rd = max(0, c.Rd+apres.Rd-avant.Rd)
+		c.PmMax = max(0, c.PmMax+apres.PmMax-avant.PmMax)
+		c.Sag += sagDe(apres) - sagDe(avant)
+		ca, cb, cc := &c.Carac, avant.Carac, apres.Carac
+		ca.FOR += cc.FOR - cb.FOR
+		ca.DEX += cc.DEX - cb.DEX
+		ca.CON += cc.CON - cb.CON
+		ca.INT += cc.INT - cb.INT
+		ca.SAG += cc.SAG - cb.SAG
+		ca.CHA += cc.CHA - cb.CHA
+		for _, ap := range apres.Attaques {
+			k := slices.IndexFunc(avant.Attaques, func(x fiches.Attaque) bool { return x.Nom == ap.Nom })
+			m := slices.IndexFunc(c.Attaques, func(x fiches.Attaque) bool { return x.Nom == ap.Nom })
+			if k < 0 || m < 0 {
+				continue
 			}
-			c.Pm, c.Pc = f.Pm, f.Pc
+			av, a := avant.Attaques[k], &c.Attaques[m]
+			a.Bonus += ap.Bonus - av.Bonus
+			if ap.Dm != av.Dm && a.Dm == av.Dm {
+				a.Dm = ap.Dm // réécrite par le MJ en combat : gardée
+			}
+		}
+		if avecPv {
+			c.Pv = c.PvMax
+			if apres.PvActuel != nil {
+				c.Pv = *apres.PvActuel
+			}
+			c.Pm, c.Pc = apres.Pm, apres.Pc
 		}
 		c.Pv = max(0, min(c.Pv, c.PvMax))
 		c.Pm = max(0, min(c.Pm, c.PmMax))
-		c.Effets = effetsDeFeuille(f.Effets)
-		change = change || fmt.Sprintf("%v", *c) != avant
+		c.Effets = effetsDeFeuille(apres.Effets)
+		change = change || fmt.Sprintf("%v", *c) != etait
 	}
 	return change
+}
+
+// EffetsPJ : la copie des effets de la feuille du PJ pj dans ce combat (ok : il s'y bat).
+func (st *Etat) EffetsPJ(pj int64) (l []fiches.EffetActif, ok bool) {
+	for _, c := range st.Cbts {
+		if c.porteParFeuille() && c.Ref.ID == pj {
+			for _, e := range c.Effets {
+				if e.Feuille {
+					l = append(l, e.EffetActif)
+				}
+			}
+			return l, true
+		}
+	}
+	return nil, false
 }
 
 // DecalerPJ : décale les PV et PM des combattants du PJ pj (un instantané de l'historique, quand
@@ -384,3 +456,6 @@ func effetsDeFeuille(l []fiches.EffetActif) []EffetCombat {
 	}
 	return out
 }
+
+// Entier : la valeur de l'action, en nombre entier (l'identifiant d'un effet à arrêter).
+func (p Action) Entier() int { return p.valeurInt() }

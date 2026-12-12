@@ -609,6 +609,8 @@ func (st *Etat) modifierPv(id string, delta int, pourquoi string) error {
 			pourquoi = fmt.Sprintf("%s subit %d DM", gras(c.Nom), -delta)
 		}
 		st.log(fmt.Sprintf("%s (PV %d → %d)", pourquoi, avant, c.Pv), "")
+	} else if pourquoi != "" {
+		st.log(fmt.Sprintf("%s, %d PV rendus (PV %d → %d)", pourquoi, delta, avant, c.Pv), "")
 	} else {
 		st.log(fmt.Sprintf("%s récupère %d PV (PV %d → %d)", gras(c.Nom), delta, avant, c.Pv), "")
 	}

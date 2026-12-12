@@ -107,18 +107,48 @@ func TestEffetsCombatFeuille(t *testing.T) {
 	if h.Pv != 8 || h.Effets[0].Restant != 3 {
 		t.Fatalf("fin du tour : PV %d, %d rounds (le serveur décompte sur la feuille)", h.Pv, h.Effets[0].Restant)
 	}
-	// la feuille change : DEF 17, effet terminé, PV 11 (avecPv) ou gardés
+	// le MJ a mis la DEF à 30 en combat ; la feuille perd l'effet et gagne DEF +2 : le combat prend
+	// l'écart (32), et la copie des effets
+	h.Defense = 30
+	apres := f
+	apres.Defense, apres.Effets = 17, nil
 	pv = 11
-	f.Defense, f.Effets = 17, nil
-	if !st.RafraichirPJ(7, f, false) || h.Defense != 17 || h.Pv != 8 || len(h.Effets) != 0 {
+	if !st.RafraichirPJ(7, f, apres, false) || h.Defense != 32 || h.Pv != 8 || len(h.Effets) != 0 {
 		t.Fatalf("rafraîchi sans PV : DEF %d, PV %d, %+v", h.Defense, h.Pv, h.Effets)
 	}
-	if !st.RafraichirPJ(7, f, true) || h.Pv != 11 {
+	if !st.RafraichirPJ(7, apres, apres, true) || h.Pv != 11 {
 		t.Fatalf("rafraîchi avec PV : %d", h.Pv)
 	}
-	f.Pv = 9 // PV max en baisse : plafonnés
-	st.RafraichirPJ(7, f, false)
+	moins := apres
+	moins.Pv = 9 // PV max en baisse de 3 : 9, PV plafonnés
+	st.RafraichirPJ(7, apres, moins, false)
 	if h.Pv != 9 || h.PvMax != 9 {
 		t.Fatalf("plafonnés : %d/%d", h.Pv, h.PvMax)
+	}
+}
+
+// Un bonus borné à la pose (PV max, PM max, RD) se retire de ce qu'il a vraiment changé ; une
+// formule de DM vide n'est pas touchée ; deux effets de même origine sur deux armes coexistent.
+func TestEffetsCombatBornes(t *testing.T) {
+	loup := FicheCombat{Nom: "Loup", Init: 12, Defense: 12, Pv: 3, Rd: 1, Attaques: []fiches.Attaque{{Nom: "Morsure", Type: "C", Bonus: 3, Dm: "1d6"}, {Nom: "Griffe", Type: "C", Bonus: 2}}}
+	l := DepuisFiche(loup, "ennemi", "", "monstre")
+	st := Nouveau("Essai", []*Combattant{l}, essai)
+	e := fiches.EffetActif{Origine: "Fange", Bonus: []fiches.BonusActif{{Cible: "pv", Valeur: -5}, {Cible: "pm", Valeur: -2}, {Cible: "rd", Valeur: -4}, {Cible: "dm", Valeur: 2}}, Duree: modele.DureeEffet{Genre: "main"}}
+	if err := st.Appliquer(Action{Type: "effet", ID: l.ID, Pose: &e}); err != nil {
+		t.Fatal(err)
+	}
+	if l.PvMax != 1 || l.PmMax != 0 || l.Rd != 0 || l.Attaques[0].Dm != "1d6+2" || l.Attaques[1].Dm != "" {
+		t.Fatalf("posé : PV %d, PM %d, RD %d, %+v", l.PvMax, l.PmMax, l.Rd, l.Attaques)
+	}
+	st.Appliquer(Action{Type: "arreter_effet", ID: l.ID, Valeur: valeur(l.Effets[0].ID)})
+	if l.PvMax != 3 || l.PmMax != 0 || l.Rd != 1 || l.Attaques[0].Dm != "1d6" || l.Attaques[1].Dm != "" {
+		t.Fatalf("arrêté : PV %d, PM %d, RD %d, %+v", l.PvMax, l.PmMax, l.Rd, l.Attaques)
+	}
+	for _, arme := range []string{"Morsure", "Griffe", "Morsure"} {
+		b := fiches.EffetActif{Origine: "Aiguisé", Bonus: []fiches.BonusActif{{Cible: "arme_att", Valeur: 1}}, Arme: &fiches.ArmeVisee{Nom: arme}, Duree: modele.DureeEffet{Genre: "combat"}}
+		st.Appliquer(Action{Type: "effet", ID: l.ID, Pose: &b})
+	}
+	if len(l.Effets) != 2 || l.Attaques[0].Bonus != 4 || l.Attaques[1].Bonus != 3 {
+		t.Fatalf("même origine, deux armes : %+v %+v", l.Effets, l.Attaques)
 	}
 }

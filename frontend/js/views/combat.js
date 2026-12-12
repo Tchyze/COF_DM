@@ -327,26 +327,16 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
       }
     });
   };
-  // Un effet sur un PJ va sur sa feuille (le combat le reçoit par le suivi) ; sur un autre
-  // combattant, le combat le porte : bonus en valeurs fixes, durée de combat seulement.
-  const parFeuille = async (chemin, corps) => {
-    if (lectureSeule()) { toast("Votre compte suit ce combat sans pouvoir y agir.", true); return false; }
-    if (perdue) { toast(MSG_PERDUE, true); return false; }
-    try { await api("POST", chemin, corps); return true; }
-    catch (e) { if (e.status === 503) connexionPerdue(); else toast(e.message, true); return false; }
-  };
-  function arreterEffet(id, n) {
-    const c = st.cbts[id], e = (c?.effets || []).find(x => x.id === n);
-    if (!e) return;
-    if (e.feuille && pjFeuille(c)) parFeuille(`/api/feuilles/${c.ref.id}/effets/${n}/arreter`, {}).then(ok => ok && toast(`${e.origine} : arrêté.`));
-    else send({ type: "arreter_effet", id, valeur: n });
-  }
+  // Un effet sur un PJ va sur sa feuille (le serveur l'y pose, et le combat suit) ; sur un autre
+  // combattant, le combat le porte : bonus en valeurs fixes, durée de combat seulement. Dans les
+  // deux cas, c'est une action du combat (« Annuler » la défait).
+  const arreterEffet = (id, n) => send({ type: "arreter_effet", id, valeur: n });
   function poserEffet(id) {
     const c = st.cbts[id];
     if (!c) return;
     const pj = pjFeuille(c), armes = c.attaques || [];
     const { voile, fermer } = dialogue(`Poser un effet : ${c.nom}`, `<form class="colonne" style="gap:8px">
-        <p class="hint">${pj ? "Sur un PJ, l'effet va sur sa feuille : il dure au-delà du combat si sa durée le dit." : "Le combat porte cet effet : il prend fin avec le combat au plus tard."}</p>
+        <p class="hint">${pj ? "Sur un PJ, l'effet va sur sa feuille : il dure au-delà du combat si sa durée le dit (en rounds, il prend fin avec le combat)." : "Le combat porte cet effet : il prend fin avec le combat au plus tard."}</p>
         <label class="champ"><span>Origine <small>ce qui le donne : un sort, une potion…</small></span><input data-p="origine" required maxlength="120"></label>
         <div data-p="effet"></div>
         <label class="champ" data-p="arme-zone" hidden><span>Arme visée</span><select data-p="arme">${armes.map((a, i) => `<option value="${i}">${esc(a.nom)}</option>`).join("")}</select></label>
@@ -360,13 +350,12 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     voile.addEventListener("click", () => setTimeout(majArme));
     q("annuler").onclick = fermer;
     q("origine").focus();
-    $("form", voile).onsubmit = async ev => {
+    $("form", voile).onsubmit = ev => {
       ev.preventDefault();
       const effet = ed.valeur(), origine = q("origine").value.trim(), arme = veutArme() ? armes[+q("arme").value] : null;
       if (!effet) { q("err").textContent = "Décrivez l'effet : un bonus, un malus ou un effet récurrent."; q("err").hidden = false; return; }
-      if (pj) {
-        if (await parFeuille(`/api/feuilles/${c.ref.id}/effets`, { origine, effet, arme: arme ? { objet: arme.objet || 0, nom: arme.nom } : undefined })) { fermer(); toast("Effet posé sur la feuille."); }
-      } else { fermer(); send({ type: "effet", id, origine, effet, arme: arme?.nom || "" }); }
+      fermer();
+      send({ type: "effet", id, origine, effet, arme: arme?.nom || "" });
     };
   }
 

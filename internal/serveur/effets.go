@@ -2,6 +2,7 @@ package serveur
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -42,40 +43,54 @@ func (s *Serveur) poserEffet(w http.ResponseWriter, r *http.Request) {
 	if !ok || refusHorsJeu(w, e) {
 		return
 	}
-	eff, err := modele.NormaliserEffet(in.Effet)
-	if err != nil {
-		erreur(w, 422, "Effet : "+err.Error()+".")
+	actif, err := s.poserSurFeuille(e, f, in.Origine, in.Effet, in.Arme, in.Rang, auteurDe(r))
+	var refus refusEffet
+	if errors.As(err, &refus) {
+		erreur(w, 422, string(refus))
 		return
+	}
+	if err != nil {
+		erreurFiche(w, err)
+		return
+	}
+	s.ecrireEffets(w, r, e, f, in.Modifie, "effet posé", actif.Origine+" : "+s.texteEffet(actif))
+}
+
+// refusEffet : un effet que la feuille ne peut pas recevoir (422, avec ce message).
+type refusEffet string
+
+func (r refusEffet) Error() string { return string(r) }
+
+// poserSurFeuille pose sur la feuille f du PJ e l'effet décrit (la forme de modele.Effet), ses
+// bonus figés au rang donné ; arme : l'attaque visée (exigée par arme_att et arme_dm). La feuille
+// n'est pas écrite. Erreur refusEffet : l'effet est refusé.
+func (s *Serveur) poserSurFeuille(e store.Entite, f *fiches.Feuille, origine string, effet map[string]any, arme *fiches.ArmeVisee, rang int, par string) (fiches.EffetActif, error) {
+	eff, err := modele.NormaliserEffet(effet)
+	if err != nil {
+		return fiches.EffetActif{}, refusEffet("Effet : " + err.Error() + ".")
 	}
 	if eff == nil || (len(eff.Bonus) == 0 && eff.Recurrent == nil) {
-		erreur(w, 422, "Cet effet ne change rien sur la durée : un bonus, un malus ou un effet récurrent est attendu.")
-		return
+		return fiches.EffetActif{}, refusEffet("Cet effet ne change rien sur la durée : un bonus, un malus ou un effet récurrent est attendu.")
 	}
-	actif := fiches.EffetActif{Origine: in.Origine, Recurrent: eff.Recurrent, Duree: *eff.Duree, Par: auteurDe(r), Le: float64(time.Now().UnixMilli()) / 1000}
+	actif := fiches.EffetActif{Origine: origine, Recurrent: eff.Recurrent, Duree: *eff.Duree, Par: par, Le: float64(time.Now().UnixMilli()) / 1000}
 	if fiches.VeutArme(eff.Bonus) {
-		a := f.TrouverArme(in.Arme)
+		a := f.TrouverArme(arme)
 		if a == nil {
-			erreur(w, 422, "Choisissez l'arme de la feuille que vise cet effet.")
-			return
+			return fiches.EffetActif{}, refusEffet("Choisissez l'arme de la feuille que vise cet effet.")
 		}
 		actif.Arme = &fiches.ArmeVisee{Objet: a.Objet, Nom: a.Nom}
 	}
-	if in.Rang < 0 || in.Rang > 20 {
-		erreur(w, 422, "Rang : de 0 à 20.")
-		return
+	if rang < 0 || rang > 20 {
+		return fiches.EffetActif{}, refusEffet("Rang : de 0 à 20.")
 	}
 	// figé sur les caractéristiques sans les effets temporaires : renouveler un effet qui augmente
 	// lui-même la caractéristique dont il dépend ne le gonfle pas
 	actifs := f.EffetsActifs
 	f.EffetsActifs = nil
 	f.Deriver(niveauDe(e), orVide(s.lireRegles().Personnage))
-	actif.Bonus = f.FigerBonus(eff.Bonus, niveauDe(e), in.Rang)
+	actif.Bonus = f.FigerBonus(eff.Bonus, niveauDe(e), rang)
 	f.EffetsActifs = actifs
-	if actif, err = f.Poser(actif); err != nil {
-		erreurFiche(w, err)
-		return
-	}
-	s.ecrireEffets(w, r, e, f, in.Modifie, "effet posé", actif.Origine+" : "+s.texteEffet(actif))
+	return f.Poser(actif)
 }
 
 // arreterEffet : le MJ arrête un effet actif avant son terme.
@@ -114,7 +129,7 @@ func (s *Serveur) ecrireEffets(w http.ResponseWriter, r *http.Request, e store.E
 		return
 	}
 	s.joueurs.fiche(e.ID)
-	s.salles.recalerFeuille(e.ID) // en combat, il paraît aussitôt
+	s.salles.recalerFeuille(e.ID, true) // en combat, il paraît aussitôt
 	s.repondreFeuille(w, e, *f, modifie, true)
 }
 

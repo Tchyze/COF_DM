@@ -69,6 +69,7 @@ type salle struct {
 	mu      sync.Mutex
 	etat    *combat.Etat
 	hist    [][]byte
+	ecarts  []map[int64]ecartEffets // par instantané de hist : ce que l'action a changé aux effets des feuilles
 	ecrans  map[*ecran]bool
 	reporte map[int64]string // dernières valeurs (PV, PC, PM, utilisations) reportées sur les feuilles des PJ
 }
@@ -175,6 +176,8 @@ func (h *salles) agir(id int64, a combat.Action, auteur string) (sa *salle, err 
 	defer sa.mu.Unlock()
 	avant, _ := json.Marshal(sa.etat)
 	var fini *combat.Combattant
+	// ecarts : ce que l'action change aux effets des feuilles, que « Annuler » défera
+	ecarts, empiler := map[int64]ecartEffets{}, false
 	// une erreur imprévue du moteur ne doit pas laisser un état à moitié modifié
 	defer func() {
 		if e := recover(); e != nil {
@@ -187,9 +190,16 @@ func (h *salles) agir(id int64, a combat.Action, auteur string) (sa *salle, err 
 		if len(sa.hist) == 0 {
 			return nil, combat.ErrAction("Rien à annuler.")
 		}
-		sa.etat = restaurer(sa.hist[len(sa.hist)-1])
-		sa.hist = sa.hist[:len(sa.hist)-1]
-		h.s.feuillesAnnuler(sa.etat)
+		instantane, ecarts := sa.depiler()
+		sa.etat = restaurer(instantane)
+		h.s.feuillesAnnuler(sa.etat, ecarts, sa.reporte, auteur)
+	} else if c := sa.etat.Cbts[a.ID]; (a.Type == "effet" || a.Type == "arreter_effet") && c != nil && c.PorteParFeuille() {
+		// sur un PJ, l'effet se pose ou s'arrête sur sa feuille ; le combat suit
+		if err := h.s.effetSurFeuille(sa.etat, c, a, auteur, ecarts, sa.reporte); err != nil {
+			sa.etat = restaurer(avant)
+			return nil, err
+		}
+		empiler = true
 	} else {
 		if err := h.s.preparerAction(&a); err != nil {
 			return nil, err
@@ -203,12 +213,13 @@ func (h *salles) agir(id int64, a combat.Action, auteur string) (sa *salle, err 
 			sa.etat = restaurer(avant)
 			return nil, err
 		}
-		if sa.hist = append(sa.hist, avant); len(sa.hist) > histMax {
-			sa.hist = sa.hist[1:]
-		}
+		empiler = true
 	}
 	h.s.reporterSurFeuilles(sa.etat, sa.reporte)
-	h.s.feuillesApres(sa.etat, a, fini, sa.reporte, auteur)
+	if empiler {
+		h.s.feuillesApres(sa.etat, a, fini, sa.reporte, auteur, ecarts)
+		sa.empiler(avant, ecarts)
+	}
 	data, _ := json.Marshal(sa.etat)
 	if _, err := h.s.store.MajDoc(collCombats, id, data, sa.etat.Nom, ""); err != nil {
 		log.Printf("enregistrement du combat %d : %v", id, err)
@@ -299,7 +310,6 @@ func (s *Serveur) reporterSurFeuilles(st *combat.Etat, deja map[int64]string) {
 // zéro) ; les combats en cours où il se bat adoptent ses utilisations, historique des annulations
 // compris, pour que leur prochain report ne les défasse pas.
 func (h *salles) recaler(pj int64, utils map[string]fiches.Utilisation) {
-	defer h.recalerFeuille(pj) // valeurs, effets, PV et PM de la feuille (effets_combat.go)
 	docs, err := h.s.store.ListerDocs(collCombats)
 	if err != nil {
 		return
@@ -421,16 +431,22 @@ func (s *Serveur) ficheCombat(kind string, id int64) (*combat.FicheCombat, error
 		if err != nil || !existe {
 			return nil, combat.ErrAction(e.Nom + " n'a pas encore de feuille de personnage.")
 		}
-		// avec les bonus des capacités atteintes
-		f := combat.FicheCombat{ID: id, Nom: e.Nom, Init: fe.Init, Defense: fe.Defense, Pv: fe.PvMax(), PvActuel: fe.PvActuel,
-			Rd: fe.RdTotal(), Crit: fe.Crit, Pc: fe.Pc, Pm: fe.Pm, PmMax: fe.PmMaxTotal(), Attaques: attaquesCombat(fe), Capacites: fe.Capacites,
-			Voies: capacitesAcquises(fe.Voies), Carac: fe.Carac, Actives: s.capacitesActives(fe), Effets: fe.EffetsActifs}
-		f.Valeurs = &struct {
-			SAG int `json:"SAG"`
-		}{fe.ValeurTotale("SAG")}
+		f := s.ficheDePJ(e, fe)
 		return &f, nil
 	}
 	return nil, combat.ErrAction("Fiche inconnue.")
+}
+
+// ficheDePJ : ce qu'il faut pour combattre d'après la feuille fe du PJ e, avec les bonus des
+// capacités atteintes et des effets actifs.
+func (s *Serveur) ficheDePJ(e store.Entite, fe *fiches.Feuille) combat.FicheCombat {
+	f := combat.FicheCombat{ID: e.ID, Nom: e.Nom, Init: fe.Init, Defense: fe.Defense, Pv: fe.PvMax(), PvActuel: fe.PvActuel,
+		Rd: fe.RdTotal(), Crit: fe.Crit, Pc: fe.Pc, Pm: fe.Pm, PmMax: fe.PmMaxTotal(), Attaques: attaquesCombat(fe), Capacites: fe.Capacites,
+		Voies: capacitesAcquises(fe.Voies), Carac: fe.Carac, Actives: s.capacitesActives(fe), Effets: fe.EffetsActifs}
+	f.Valeurs = &struct {
+		SAG int `json:"SAG"`
+	}{fe.ValeurTotale("SAG")}
+	return f
 }
 
 // capacitesAcquises : les capacités des voies d'un PJ jusqu'à son rang dans chacune.
