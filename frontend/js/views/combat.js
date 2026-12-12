@@ -341,7 +341,8 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
         <label class="champ"><span>Origine <small>ce qui le donne : un sort, une potion…</small></span><input data-p="origine" required maxlength="120"></label>
         <div data-p="effet"></div>
         <label class="champ" data-p="arme-zone" hidden><span>Arme visée</span><select data-p="arme">${armes.map((a, i) => `<option value="${i}">${esc(a.nom)}</option>`).join("")}</select></label>
-        <label class="t-coche"><input type="checkbox" data-p="cache"> Effet caché <small class="hint">la table et les joueurs n'en voient que « effet » et sa durée</small></label>
+        <label class="t-coche"><input type="checkbox" data-p="cache"> Effet caché</label>
+        <p class="hint" style="margin:-4px 0 0">Caché : la table et les joueurs n'en voient que « effet » et sa durée.</p>
         <p class="alerte" data-p="err" hidden></p>
         <div class="ligne"><button type="submit" class="primary">Poser</button><button type="button" class="ghost" data-p="annuler">Annuler</button></div></form>`, { piege: true, croix: true, classe: "fp-effet-boite" });
     const q = k => $(`[data-p=${k}]`, voile);
