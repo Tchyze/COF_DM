@@ -173,6 +173,16 @@ func idFiche(c *Client, a arguments) (int64, error) {
 	return r.ID, nil
 }
 
+// formeEffet : la forme d'un effet (objet, ligne d'inventaire, capacité, effet posé), pour les
+// descriptions des outils qui en écrivent.
+const formeEffet = "effet : {immediat: [{cible (pv ou pm), formule (5 ou 1d8+3), perte (vrai : retire)}], " +
+	"bonus: [{cible (FOR…CHA, def, init, pv, pm, rd, att, att_c, att_d, att_m, dm, dm_c, dm_d, dm_m, arme_att, arme_dm), valeur (négative : malus), par_rang, niveau, carac}], " +
+	"recurrent: {cible (pv ou pm), formule, perte} (à la fin de chaque tour du porteur en combat), " +
+	"duree: {genre (rounds, combat, repos, jour, main), rounds, repos (clé d'un repos des règles, vide : n'importe lequel)}}"
+
+// formeUtilisation : la forme de l'utilisation d'un objet.
+const formeUtilisation = "utilisation : {" + formeEffet + ", conso (exemplaire, charges, illimite), charges: {restantes, max, recharge (jour, repos, repos:<clé>, vide : aucune), vide (vrai : l'objet reste à 0 charge)}}"
+
 var proprieteFiche = map[string]any{
 	"id":  entier("Identifiant de la fiche"),
 	"nom": texte("Nom exact de la fiche, à défaut de l'identifiant"),
@@ -348,7 +358,7 @@ func outils() []outil {
 			Description: "Sans « id », crée l'élément ; avec, le remplace en entier (lire d'abord l'élément avec « element_bibliotheque » et renvoyer tous ses champs). " +
 				"Voie : nom, etiquette (officielle ou maison), type (profil, peuple, prestige, autre), description, rangs : [{nom, texte, limitee, sort, " +
 				"bonus: [{cible (pv, pm, def, init, att, att_c, att_d, att_m, rd, ou FOR…CHA), valeur, par_rang, niveau, carac}], " +
-				"action: {genre (sort, attaque, soin, etat, autre), cout_pm, attaque (C, D, M), bonus, degats, soin, etat}, utilisations: {fois, par (combat, jour, repos:<clé>, main)}}]. " +
+				"action: {genre (sort, attaque, soin, etat, autre), cout_pm, attaque (C, D, M), bonus, degats, soin, etat}, utilisations: {fois, par (combat, jour, repos:<clé>, main)}, " + formeEffet + " (ce que fait la capacité quand le PJ l'utilise)}]. " +
 				"Profil : nom, etiquette, famille, dv, carac_magie, armes, armures, equipement, description, voies (noms). Peuple : nom, etiquette, caracs (texte), modificateurs ({\"DEX\": 2}), description, voies. " +
 				"Renommer une voie la renomme aussi sur les feuilles et dans les profils et les peuples. N'utiliser que ce que le MJ fournit : aucun texte des livres.",
 			Proprietes: map[string]any{
@@ -765,15 +775,88 @@ func outils() []outil {
 		},
 		{
 			Nom: "nouveau_jour", Fonction: "feuilles", Titre: "Nouveau jour",
-			Description: "Un nouveau jour commence : les capacités « par jour » des PJ redeviennent utilisables (leurs compteurs sur la feuille sont remis à zéro). Sans « pj », tous les PJ en jeu ; un PJ mort, parti ou archivé n'est jamais touché.",
+			Description: "Un nouveau jour commence : les capacités « par jour » des PJ redeviennent utilisables (leurs compteurs sur la feuille sont remis à zéro), leurs effets actifs « jusqu'au Nouveau jour » prennent fin et les charges de leurs objets qui se rechargent au jour reviennent. Sans « pj », tous les PJ en jeu ; un PJ mort, parti ou archivé n'est jamais touché.",
 			Proprietes:  map[string]any{"pj": entiers("Identifiants des PJ (absent : tous)")},
 			Faire: func(c *Client, a arguments) (any, error) {
 				return c.appel("POST", "/api/feuilles/nouveau-jour", nil, a.copier("pj"))
 			},
 		},
 		{
+			Nom: "effets_actifs", Fonction: "feuilles", Titre: "Effets actifs d'un PJ", Lecture: true,
+			Description: "Ce qui agit sur un PJ et ce qu'il peut utiliser : ses effets actifs (origine, bonus figés, arme visée, effet récurrent, durée, rounds restants), " +
+				"ses utilisables (objets de l'inventaire et capacités de la bibliothèque qui ont un effet : ce qu'ils font, ce qui reste), ses dernières utilisations, et les propositions de ses joueurs en attente du MJ.",
+			Proprietes: proprieteFiche,
+			Faire: func(c *Client, a arguments) (any, error) {
+				id, err := idFiche(c, a)
+				if err != nil {
+					return nil, err
+				}
+				b, err := c.appel("GET", chemin("/api/entites/%d/feuille", id), nil, nil)
+				if err != nil {
+					return nil, err
+				}
+				var f map[string]any
+				if err := json.Unmarshal(b, &f); err != nil {
+					return nil, err
+				}
+				out := map[string]any{"pj": id}
+				for _, k := range []string{"effets_actifs", "utilisables", "usages", "propositions"} {
+					if v, ok := f[k]; ok && v != nil {
+						out[k] = v
+					}
+				}
+				return out, nil
+			},
+		},
+		{
+			Nom: "propositions_en_attente", Fonction: "feuilles", Titre: "Propositions des joueurs en attente", Lecture: true,
+			Description: "Les objets et capacités que les joueurs proposent d'utiliser, en attente du MJ (PJ, ce qui va se passer, jet du joueur). Seul le MJ les valide ou les refuse, dans l'application : aucun outil ne le fait à sa place.",
+			Faire:       lire("/api/feuilles/propositions"),
+		},
+		{
+			Nom: "poser_effet", Fonction: "feuilles", Titre: "Poser un effet sur un PJ",
+			Description: "Pose à la main un effet temporaire sur la feuille d'un PJ (un sort d'un PNJ, une potion déjà bue…), noté au journal ; en combat, le combat le reçoit aussitôt. " +
+				"origine : ce qui le donne ; " + formeEffet + ", sans « immediat » (un soin se fait sur les PV de la feuille) ; au moins un bonus ou un effet récurrent. " +
+				"arme : {objet, nom}, une attaque de la feuille, exigée pour arme_att et arme_dm ; rang : le rang pour par_rang. Les valeurs sont figées à la pose. Le même effet (même origine, même arme) renouvelle sa durée.",
+			Proprietes: map[string]any{
+				"id":      entier("Identifiant du PJ"),
+				"origine": texte("Ce qui donne l'effet (120 caractères au plus)"),
+				"effet":   objet("L'effet : bonus, recurrent, duree"),
+				"arme":    objet("L'attaque visée : {objet, nom}"),
+				"rang":    entier("Rang, pour un bonus par_rang (0 à 20)"),
+			},
+			Requis: []string{"id", "origine", "effet"},
+			Faire: func(c *Client, a arguments) (any, error) {
+				id, err := a.id("id")
+				if err != nil {
+					return nil, err
+				}
+				return c.appel("POST", chemin("/api/feuilles/%d/effets", id), nil, a.copier("origine", "effet", "arme", "rang"))
+			},
+		},
+		{
+			Nom: "arreter_effet", Fonction: "feuilles", Titre: "Arrêter un effet actif", Destructif: true,
+			Description: "Arrête avant son terme l'effet actif « effet » (son id, voir « effets_actifs ») d'un PJ, noté au journal ; ses bonus cessent (PV et PM plafonnés au nouveau maximum, jamais remontés).",
+			Proprietes: map[string]any{
+				"id":    entier("Identifiant du PJ"),
+				"effet": entier("Identifiant de l'effet actif"),
+			},
+			Requis: []string{"id", "effet"},
+			Faire: func(c *Client, a arguments) (any, error) {
+				id, err := a.id("id")
+				if err != nil {
+					return nil, err
+				}
+				n, err := a.id("effet")
+				if err != nil {
+					return nil, err
+				}
+				return c.appel("POST", chemin("/api/feuilles/%d/effets/%d/arreter", id, n), nil, map[string]any{})
+			},
+		},
+		{
 			Nom: "modifier_feuille", Fonction: "feuilles", Titre: "Modifier une feuille de personnage",
-			Description: "Modifie la feuille de personnage d'un PJ : seuls les champs donnés changent (pv_actuel, pc, pr, pm, inventaire, bourse, attaques, voies…). Une liste (attaques, voies, inventaire) se donne en entier. Inventaire : [{id, fiche, nom, quantite, porte, emplacement, bonus: [{cible, valeur}], arme: {type, dm, mod, bonus_dm, portee}, notes}] ; garder l'id d'un objet existant ; « fiche » : une fiche Objet du monde, dont la ligne prend le nom et les chiffres (champ « equipement » de la fiche) et dont le PJ devient le détenteur (changer le détenteur de la fiche Objet la met dans l'inventaire de ce PJ, ou l'en retire) ; un objet porté a un emplacement (regles.emplacements de la feuille), un seul par emplacement ; ses bonus (cibles des capacités : def, init, att, pv…) et son arme (ligne d'attaque) ne comptent que porté. Le niveau se change sur la fiche du PJ, pas ici. Attaque ou arme : dm, les dés seuls (1d8) ; mod, le bonus d'attaque ; bonus_dm, le bonus de DM ; la caractéristique que les règles ajoutent aux DM (regles.degats) s'ajoute d'elle-même (dm_total, dm_detail). carac_magie vide : PJ sans magie, sans attaque magique. Les valeurs dérivées (modificateurs, DEF, initiative, DM) sont recalculées ; regles_manquent dit ce que les règles de la feuille ne définissent pas (défense de base…).",
+			Description: "Modifie la feuille de personnage d'un PJ : seuls les champs donnés changent (pv_actuel, pc, pr, pm, inventaire, bourse, attaques, voies…). Une liste (attaques, voies, inventaire) se donne en entier. Inventaire : [{id, fiche, nom, quantite, porte, emplacement, bonus: [{cible, valeur}], arme: {type, dm, mod, bonus_dm, portee}, notes}] ; garder l'id d'un objet existant ; « fiche » : une fiche Objet du monde, dont la ligne prend le nom et les chiffres (champ « equipement » de la fiche) et dont le PJ devient le détenteur (changer le détenteur de la fiche Objet la met dans l'inventaire de ce PJ, ou l'en retire) ; un objet porté a un emplacement (regles.emplacements de la feuille), un seul par emplacement ; une ligne peut porter son " + formeUtilisation + " ; ses bonus (cibles des capacités : def, init, att, pv…) et son arme (ligne d'attaque) ne comptent que porté. Le niveau se change sur la fiche du PJ, pas ici. Attaque ou arme : dm, les dés seuls (1d8) ; mod, le bonus d'attaque ; bonus_dm, le bonus de DM ; la caractéristique que les règles ajoutent aux DM (regles.degats) s'ajoute d'elle-même (dm_total, dm_detail). carac_magie vide : PJ sans magie, sans attaque magique. Les valeurs dérivées (modificateurs, DEF, initiative, DM) sont recalculées ; regles_manquent dit ce que les règles de la feuille ne définissent pas (défense de base…).",
 			Proprietes: map[string]any{
 				"id":     entier("Identifiant du PJ"),
 				"champs": objet("Champs de la feuille à changer"),

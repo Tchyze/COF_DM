@@ -442,3 +442,48 @@ func TestAvancerTemps(t *testing.T) {
 		t.Fatalf("confirmé : %v", v)
 	}
 }
+
+// Les effets par les outils : poser un effet sur un PJ, le lire avec ce qu'il peut utiliser,
+// l'arrêter ; les propositions des joueurs se lisent, aucun outil ne les tranche ; coupées avec
+// les feuilles.
+func TestEffetsOutils(t *testing.T) {
+	b := nouveau(t)
+	pj := b.json("creer_fiche", map[string]any{"type": "pj", "nom": "Aldric"})["id"]
+	b.json("modifier_feuille", map[string]any{"id": pj, "champs": map[string]any{"pv": 20, "inventaire": []any{map[string]any{"nom": "Fiole d'ambre", "quantite": 2,
+		"utilisation": map[string]any{"conso": "exemplaire", "effet": map[string]any{"immediat": []any{map[string]any{"cible": "pv", "formule": "1d4"}}}}}}}})
+	f := b.json("poser_effet", map[string]any{"id": pj, "origine": "Sève claire",
+		"effet": map[string]any{"bonus": []any{map[string]any{"cible": "def", "valeur": 2}}, "duree": map[string]any{"genre": "jour"}}})
+	if l, _ := f["effets_actifs"].([]any); len(l) != 1 {
+		t.Fatalf("poser_effet : %v", f["effets_actifs"])
+	}
+	b.outil("poser_effet", map[string]any{"id": pj, "origine": "Vide", "effet": map[string]any{"immediat": []any{map[string]any{"cible": "pv", "formule": "3"}}}}, true)
+	e := b.json("effets_actifs", map[string]any{"nom": "Aldric"})
+	actifs, _ := e["effets_actifs"].([]any)
+	utilisables, _ := e["utilisables"].([]any)
+	if len(actifs) != 1 || len(utilisables) != 1 || utilisables[0].(map[string]any)["nom"] != "Fiole d'ambre" {
+		t.Fatalf("effets_actifs : %v", e)
+	}
+	n := actifs[0].(map[string]any)["id"]
+	if f := b.json("arreter_effet", map[string]any{"id": pj, "effet": n}); f["effets_actifs"] != nil {
+		t.Fatalf("arreter_effet : %v", f["effets_actifs"])
+	}
+	b.outil("arreter_effet", map[string]any{"id": pj, "effet": n}, true) // plus actif
+	if p := b.json("propositions_en_attente", nil); p["propositions"] == nil {
+		t.Fatalf("propositions_en_attente : %v", p)
+	}
+	// aucun outil ne valide ni ne refuse une proposition d'utilisation
+	for _, x := range b.rpc("tools/list", nil)["result"].(map[string]any)["tools"].([]any) {
+		nom := x.(map[string]any)["name"].(string)
+		if strings.Contains(nom, "valider") || strings.Contains(nom, "utiliser") || (strings.Contains(nom, "proposition") && nom != "propositions_en_attente") {
+			t.Fatalf("outil qui tranche à la place du MJ : %s", nom)
+		}
+	}
+	if _, err := b.st.ReglerFonctionnalites(map[string]bool{"feuilles": false}, "test"); err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range b.rpc("tools/list", nil)["result"].(map[string]any)["tools"].([]any) {
+		if nom := x.(map[string]any)["name"].(string); nom == "effets_actifs" || nom == "poser_effet" || nom == "arreter_effet" || nom == "propositions_en_attente" {
+			t.Fatalf("outil %s proposé, feuilles coupées", nom)
+		}
+	}
+}
