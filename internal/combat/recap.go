@@ -130,6 +130,7 @@ func (st *Etat) verifierFin() {
 func (st *Etat) terminer() {
 	st.Termine, st.Fin = true, ""
 	st.FinA = time.Now().Unix()
+	st.finEffetsCombat()
 	st.Recap = st.CalculerRecap()
 	st.log("Fin du combat.", "turn")
 }

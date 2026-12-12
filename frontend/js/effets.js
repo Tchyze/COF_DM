@@ -81,22 +81,24 @@ export function texteActif(a) {
 
 /**
  * Saisie d'un effet dans `conteneur`. capacite : les bonus peuvent valoir × rang (rang atteint dans
- * la voie). immediat : false pour ne saisir que ce qui dure (effet posé à la main). valeur() : null
- * si rien.
+ * la voie). immediat : false pour ne saisir que ce qui dure (effet posé à la main). fixe : des valeurs
+ * seulement (ni niveau ni caractéristique : effet sur un PNJ ou un monstre en combat) ; durees : les
+ * genres de durée proposés (tous par défaut). valeur() : null si rien.
  */
-export function editeurEffet(conteneur, valeur, { capacite = false, immediat = true, auChangement } = {}) {
+export function editeurEffet(conteneur, valeur, { capacite = false, immediat = true, fixe = false, durees = null, auChangement } = {}) {
   const v = valeur || {};
   const ligneImm = (i = { cible: "pv", formule: "", perte: false }) => `<div class="ef-imm ligne">
       <select data-i="perte" aria-label="Rendre ou retirer">${opts([["", "Rend"], ["1", "Retire"]], i.perte ? "1" : "")}</select>
       <input data-i="formule" value="${esc(i.formule || "")}" placeholder="5 ou 1d8+3" aria-label="Valeur ou formule de dés" style="width:9em">
       <select data-i="cible" aria-label="PV ou PM">${opts([["pv", "PV"], ["pm", "PM"]], i.cible)}</select>
       <button type="button" class="ghost petit" data-retirer aria-label="Retirer">✕</button></div>`;
-  const ligneBonus = (b = { cible: "FOR", valeur: 1 }) => `<div class="ef-bonus ligne">
-      <select data-b="cible" aria-label="Ce qui change">${opts(Object.entries(CIBLES_EFFET), b.cible)}</select>
+  const cibles = Object.entries(CIBLES_EFFET).filter(([k]) => !fixe || !CARACS.includes(k));
+  const ligneBonus = (b = { cible: fixe ? "def" : "FOR", valeur: 1 }) => `<div class="ef-bonus ligne">
+      <select data-b="cible" aria-label="Ce qui change">${opts(cibles, b.cible)}</select>
       <input data-b="valeur" type="number" min="-20" max="20" value="${esc(b.valeur ?? 0)}" aria-label="Bonus (négatif : malus)" style="width:5em">
       ${capacite ? `<label class="hint"><input type="checkbox" data-b="par_rang"${b.par_rang ? " checked" : ""}> × rang</label>` : ""}
-      <label class="hint"><input type="checkbox" data-b="niveau"${b.niveau ? " checked" : ""}> + niveau</label>
-      <select data-b="carac" aria-label="Plus le modificateur de">${opts([["", "+ mod. : aucun"], ...CARACS.map(c => [c, `+ mod. ${c}`])], b.carac || "")}</select>
+      ${fixe ? "" : `<label class="hint"><input type="checkbox" data-b="niveau"${b.niveau ? " checked" : ""}> + niveau</label>
+      <select data-b="carac" aria-label="Plus le modificateur de">${opts([["", "+ mod. : aucun"], ...CARACS.map(c => [c, `+ mod. ${c}`])], b.carac || "")}</select>`}
       <button type="button" class="ghost petit" data-retirer aria-label="Retirer">✕</button></div>`;
   const r = v.recurrent, d = v.duree || { genre: "combat" };
   conteneur.innerHTML = `<div class="colonne ef-editeur" style="gap:6px">
@@ -110,10 +112,10 @@ export function editeurEffet(conteneur, valeur, { capacite = false, immediat = t
         <select data-r="perte" aria-label="Rendre ou retirer">${opts([["", "rend"], ["1", "retire"]], r?.perte ? "1" : "")}</select>
         <input data-r="formule" value="${esc(r?.formule || "")}" placeholder="1d4" aria-label="Valeur ou formule de dés" style="width:7em">
         <select data-r="cible" aria-label="PV ou PM">${opts([["pv", "PV"], ["pm", "PM"]], r?.cible || "pv")}</select></div>
-      <div class="ligne ef-duree"><label class="champ"><span>Durée</span><select data-d="genre">${opts(Object.entries(DUREES).map(([k, n]) => [k, k === "rounds" ? "un nombre de rounds" : n]), d.genre)}</select></label>
+      <div class="ligne ef-duree"><label class="champ"><span>Durée</span><select data-d="genre">${opts(Object.entries(DUREES).filter(([k]) => !durees || durees.includes(k)).map(([k, n]) => [k, k === "rounds" ? "un nombre de rounds" : n]), d.genre)}</select></label>
         <label class="champ" data-si="rounds"><span>Rounds</span><input data-d="rounds" type="number" min="1" max="999" value="${esc(d.rounds || 3)}" style="width:6em"></label>
         <label class="champ" data-si="repos"><span>Repos</span><select data-d="repos"><option value="">n'importe lequel</option></select></label></div>
-      <p class="hint" data-si="rounds">En rounds, il ne compte qu'en combat ; posé hors combat, il s'arrête à la main.</p>
+      <p class="hint" data-si="rounds">En rounds, il ne compte qu'en combat, à la fin du tour du porteur, et prend fin avec le combat ; posé hors combat, il attend le prochain.</p>
     </div>`;
   const genre = $("[data-d=genre]", conteneur);
   const montrer = () => $$("[data-si]", conteneur).forEach(x => { x.hidden = x.dataset.si !== genre.value; });
@@ -138,7 +140,7 @@ export function editeurEffet(conteneur, valeur, { capacite = false, immediat = t
     valeur() {
       const imm = $$(".ef-imm", conteneur).map(x => ({ cible: $("[data-i=cible]", x).value, formule: $("[data-i=formule]", x).value.trim(), perte: !!$("[data-i=perte]", x).value || undefined })).filter(i => i.formule);
       const bonus = $$(".ef-bonus", conteneur).map(x => ({ cible: $("[data-b=cible]", x).value, valeur: +$("[data-b=valeur]", x).value || 0,
-        par_rang: $("[data-b=par_rang]", x)?.checked || undefined, niveau: $("[data-b=niveau]", x).checked || undefined, carac: $("[data-b=carac]", x).value || undefined }))
+        par_rang: $("[data-b=par_rang]", x)?.checked || undefined, niveau: $("[data-b=niveau]", x)?.checked || undefined, carac: $("[data-b=carac]", x)?.value || undefined }))
         .filter(b => b.valeur || b.niveau || b.carac);
       const rec = $("[data-r=on]", conteneur).checked && $("[data-r=formule]", conteneur).value.trim()
         ? { cible: $("[data-r=cible]", conteneur).value, formule: $("[data-r=formule]", conteneur).value.trim(), perte: !!$("[data-r=perte]", conteneur).value || undefined } : undefined;

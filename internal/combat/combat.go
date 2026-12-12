@@ -83,6 +83,7 @@ type Combattant struct {
 	Actives     []CapaciteActive `json:"actives,omitempty"` // capacités de la bibliothèque qui agissent en combat (PJ)
 	Usages      map[string]int   `json:"usages,omitempty"`  // utilisations de ces capacités dans ce combat, par clé
 	Etats       map[string]Duree `json:"etats"`
+	Effets      []EffetCombat    `json:"effets,omitempty"` // effets temporaires (voir effets.go)
 	Act         map[string]bool  `json:"act"`
 	Cible       *string          `json:"cible"`
 	// Ce que la table en voit (afficheur, page des joueurs) : le nom d'affichage (vide : son nom),
@@ -182,6 +183,8 @@ type FicheCombat struct {
 	} `json:"valeurs"`
 	Actives []CapaciteActive `json:"actives"`
 	Sbire   bool             `json:"sbire,omitempty"` // monstre marqué « disparaît en tombant »
+	// Effets : les effets actifs de la feuille d'un PJ (copiés sur son combattant, Feuille : vrai)
+	Effets []fiches.EffetActif `json:"effets,omitempty"`
 }
 
 // CapaciteActive : une capacité de la bibliothèque, atteinte par un PJ, qui a une action en combat
@@ -291,7 +294,7 @@ func DepuisFiche(f FicheCombat, camp, nom, kind string) *Combattant {
 		Actives:  append([]CapaciteActive(nil), f.Actives...),
 		Attaques: atks, Capacites: f.Capacites, Sag: sagDe(f),
 		Carac: f.Carac, Superieures: append([]string{}, f.Superieures...),
-		Etats: map[string]Duree{}, Act: nouvellesActions(), Sbire: f.Sbire,
+		Etats: map[string]Duree{}, Act: nouvellesActions(), Sbire: f.Sbire, Effets: effetsDeFeuille(f.Effets),
 	}
 }
 
@@ -527,6 +530,7 @@ func (st *Etat) finTour(c *Combattant) {
 			c.Etats[e] = d - 1
 		}
 	}
+	st.effetsFinTour(c)
 }
 
 func (st *Etat) suivant() error {
@@ -605,6 +609,8 @@ func (st *Etat) modifierPv(id string, delta int, pourquoi string) error {
 			pourquoi = fmt.Sprintf("%s subit %d DM", gras(c.Nom), -delta)
 		}
 		st.log(fmt.Sprintf("%s (PV %d → %d)", pourquoi, avant, c.Pv), "")
+	} else if pourquoi != "" {
+		st.log(fmt.Sprintf("%s, %d PV rendus (PV %d → %d)", pourquoi, delta, avant, c.Pv), "")
 	} else {
 		st.log(fmt.Sprintf("%s récupère %d PV (PV %d → %d)", gras(c.Nom), delta, avant, c.Pv), "")
 	}
@@ -938,6 +944,12 @@ type Action struct {
 	CoutPm     int                        `json:"cout_pm"`  // attaque : points de mana dépensés (sort)
 	Capacite   string                     `json:"capacite"` // attaque, capacite : la capacité utilisée (sa clé)
 	Soin       string                     `json:"soin"`     // capacite : formule des PV rendus à la cible
+	// effet : l'effet posé (Effet, sa description reçue ; Origine ; Arme : le nom de l'attaque visée
+	// par arme_att et arme_dm). Pose : l'effet préparé par le serveur, jamais reçu de l'écran.
+	Effet   map[string]any     `json:"effet"`
+	Origine string             `json:"origine"`
+	Arme    string             `json:"arme"`
+	Pose    *fiches.EffetActif `json:"-"`
 }
 
 func (p Action) valeurInt() int {
@@ -1124,6 +1136,10 @@ func (st *Etat) appliquer(p Action) error {
 			suffixe = fmt.Sprintf(" (%d rounds).", d)
 		}
 		st.log(gras(c.Nom)+" est "+strings.ToLower(p.Etat)+suffixe, "etat")
+	case "effet":
+		return st.poserEffet(p)
+	case "arreter_effet":
+		return st.arreterEffet(p)
 	case "retirer_etat":
 		c, err := st.get(p.ID)
 		if err != nil {

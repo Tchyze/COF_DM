@@ -17,6 +17,7 @@ import (
 
 	"github.com/Tchyze/cof_dm/internal/combat"
 	"github.com/Tchyze/cof_dm/internal/fiches"
+	"github.com/Tchyze/cof_dm/internal/modele"
 	"github.com/Tchyze/cof_dm/internal/store"
 )
 
@@ -68,6 +69,7 @@ type salle struct {
 	mu      sync.Mutex
 	etat    *combat.Etat
 	hist    [][]byte
+	ecarts  []map[int64]ecartEffets // par instantané de hist : ce que l'action a changé aux effets des feuilles
 	ecrans  map[*ecran]bool
 	reporte map[int64]string // dernières valeurs (PV, PC, PM, utilisations) reportées sur les feuilles des PJ
 }
@@ -173,6 +175,9 @@ func (h *salles) agir(id int64, a combat.Action, auteur string) (sa *salle, err 
 	sa.mu.Lock()
 	defer sa.mu.Unlock()
 	avant, _ := json.Marshal(sa.etat)
+	var fini *combat.Combattant
+	// ecarts : ce que l'action change aux effets des feuilles, que « Annuler » défera
+	ecarts, empiler := map[int64]ecartEffets{}, false
 	// une erreur imprévue du moteur ne doit pas laisser un état à moitié modifié
 	defer func() {
 		if e := recover(); e != nil {
@@ -185,22 +190,36 @@ func (h *salles) agir(id int64, a combat.Action, auteur string) (sa *salle, err 
 		if len(sa.hist) == 0 {
 			return nil, combat.ErrAction("Rien à annuler.")
 		}
-		sa.etat = restaurer(sa.hist[len(sa.hist)-1])
-		sa.hist = sa.hist[:len(sa.hist)-1]
+		instantane, ecarts := sa.depiler()
+		sa.etat = restaurer(instantane)
+		h.s.feuillesAnnuler(sa.etat, ecarts, sa.reporte, auteur)
+	} else if c := sa.etat.Cbts[a.ID]; (a.Type == "effet" || a.Type == "arreter_effet") && c != nil && c.PorteParFeuille() {
+		// sur un PJ, l'effet se pose ou s'arrête sur sa feuille ; le combat suit
+		if err := h.s.effetSurFeuille(sa.etat, c, a, auteur, ecarts, sa.reporte); err != nil {
+			sa.etat = restaurer(avant)
+			return nil, err
+		}
+		empiler = true
 	} else {
 		if err := h.s.preparerAction(&a); err != nil {
 			return nil, err
 		}
 		sa.etat.Regler(h.s.lireRegles().Combat)
+		if c := sa.etat.Courant(); a.Type == "suivant" && c != nil {
+			copie := *c
+			fini = &copie // son tour s'achève : la feuille d'un PJ décompte ses effets en rounds
+		}
 		if err := sa.etat.Appliquer(a); err != nil {
 			sa.etat = restaurer(avant)
 			return nil, err
 		}
-		if sa.hist = append(sa.hist, avant); len(sa.hist) > histMax {
-			sa.hist = sa.hist[1:]
-		}
+		empiler = true
 	}
 	h.s.reporterSurFeuilles(sa.etat, sa.reporte)
+	if empiler {
+		h.s.feuillesApres(sa.etat, a, fini, sa.reporte, auteur, ecarts)
+		sa.empiler(avant, ecarts)
+	}
 	data, _ := json.Marshal(sa.etat)
 	if _, err := h.s.store.MajDoc(collCombats, id, data, sa.etat.Nom, ""); err != nil {
 		log.Printf("enregistrement du combat %d : %v", id, err)
@@ -412,16 +431,22 @@ func (s *Serveur) ficheCombat(kind string, id int64) (*combat.FicheCombat, error
 		if err != nil || !existe {
 			return nil, combat.ErrAction(e.Nom + " n'a pas encore de feuille de personnage.")
 		}
-		// avec les bonus des capacités atteintes
-		f := combat.FicheCombat{ID: id, Nom: e.Nom, Init: fe.Init, Defense: fe.Defense, Pv: fe.PvMax(), PvActuel: fe.PvActuel,
-			Rd: fe.RdTotal(), Crit: fe.Crit, Pc: fe.Pc, Pm: fe.Pm, PmMax: fe.PmMaxTotal(), Attaques: attaquesCombat(fe), Capacites: fe.Capacites,
-			Voies: capacitesAcquises(fe.Voies), Carac: fe.Carac, Actives: s.capacitesActives(fe)}
-		f.Valeurs = &struct {
-			SAG int `json:"SAG"`
-		}{fe.ValeurTotale("SAG")}
+		f := s.ficheDePJ(e, fe)
 		return &f, nil
 	}
 	return nil, combat.ErrAction("Fiche inconnue.")
+}
+
+// ficheDePJ : ce qu'il faut pour combattre d'après la feuille fe du PJ e, avec les bonus des
+// capacités atteintes et des effets actifs.
+func (s *Serveur) ficheDePJ(e store.Entite, fe *fiches.Feuille) combat.FicheCombat {
+	f := combat.FicheCombat{ID: e.ID, Nom: e.Nom, Init: fe.Init, Defense: fe.Defense, Pv: fe.PvMax(), PvActuel: fe.PvActuel,
+		Rd: fe.RdTotal(), Crit: fe.Crit, Pc: fe.Pc, Pm: fe.Pm, PmMax: fe.PmMaxTotal(), Attaques: attaquesCombat(fe), Capacites: fe.Capacites,
+		Voies: capacitesAcquises(fe.Voies), Carac: fe.Carac, Actives: s.capacitesActives(fe), Effets: fe.EffetsActifs}
+	f.Valeurs = &struct {
+		SAG int `json:"SAG"`
+	}{fe.ValeurTotale("SAG")}
+	return f
 }
 
 // capacitesAcquises : les capacités des voies d'un PJ jusqu'à son rang dans chacune.
@@ -445,6 +470,9 @@ func capacitesAcquises(voies []fiches.Voie) []string {
 // preparerAction résout côté serveur la fiche d'une action « ajouter » : un écran ne fournit que
 // la référence, jamais les statistiques d'un monstre, d'un PNJ ou d'un PJ de l'univers.
 func (s *Serveur) preparerAction(a *combat.Action) error {
+	if a.Type == "effet" {
+		return preparerEffet(a)
+	}
 	if a.Type != "ajouter" {
 		return nil
 	}
@@ -826,4 +854,31 @@ func (e *ecran) ecrire() {
 			}
 		}
 	}
+}
+
+// preparerEffet : l'effet que le MJ pose sur un combattant que le combat porte (PNJ, monstre),
+// d'après sa description (la forme de modele.Effet) : chaque bonus vaut sa valeur saisie (un PNJ
+// ou un monstre n'a ni rang ni niveau de PJ). Le moteur vérifie le reste (cibles, durée).
+func preparerEffet(a *combat.Action) error {
+	eff, err := modele.NormaliserEffet(a.Effet)
+	if err != nil {
+		return combat.ErrAction("Effet : " + err.Error() + ".")
+	}
+	if eff == nil || eff.Duree == nil {
+		return combat.ErrAction("Décrivez l'effet : un bonus, un malus ou un effet récurrent, et sa durée.")
+	}
+	p := &fiches.EffetActif{Origine: a.Origine, Recurrent: eff.Recurrent, Duree: *eff.Duree, Le: float64(time.Now().UnixMilli()) / 1000}
+	for _, b := range eff.Bonus {
+		if b.ParRang || b.Niveau || b.Carac != "" {
+			return combat.ErrAction("Sur un PNJ ou un monstre, un bonus vaut une valeur fixe (ni rang, ni niveau, ni caractéristique).")
+		}
+		if b.Valeur != 0 {
+			p.Bonus = append(p.Bonus, fiches.BonusActif{Cible: b.Cible, Valeur: b.Valeur})
+		}
+	}
+	if a.Arme != "" {
+		p.Arme = &fiches.ArmeVisee{Nom: a.Arme}
+	}
+	a.Pose = p
+	return nil
 }

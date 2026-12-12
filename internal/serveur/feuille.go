@@ -113,6 +113,7 @@ func (s *Serveur) nouveauJour(w http.ResponseWriter, r *http.Request) {
 		s.chargesPleines(liees, auteurDe(r))
 		s.joueurs.fiche(id)
 		s.salles.recaler(id, f.Utilisations)
+		s.salles.recalerFeuille(id, true)
 		n++
 	}
 	repondre(w, 200, map[string]int{"feuilles": n})
@@ -358,9 +359,10 @@ func (s *Serveur) enregistrerFeuille(w http.ResponseWriter, r *http.Request, e s
 			f.Notes, f.Niveaux, f.PointsCapacite, f.NiveauAccorde = ancienne.Notes, ancienne.Niveaux, ancienne.PointsCapacite, ancienne.NiveauAccorde
 		}
 	}
-	action, detail := "feuille de personnage", ""
+	action, detail, effetsFinis := "feuille de personnage", "", false
 	// un joueur ne met fin qu'aux effets bénéfiques : un malus reste au MJ
 	if detail = s.expirerA(f, attendu.Evenement, garderNotes); detail != "" {
+		effetsFinis = true
 		action = "effets terminés"
 		f.Deriver(niveauDe(e), orVide(s.lireRegles().Personnage)) // PV et PM plafonnés au nouveau maximum
 	}
@@ -386,6 +388,9 @@ func (s *Serveur) enregistrerFeuille(w http.ResponseWriter, r *http.Request, e s
 	s.suivreDetenteurs(e.ID, avant, f.Inventaire, auteurDe(r))
 	s.chargesPleines(liees, auteurDe(r))
 	s.salles.recaler(e.ID, f.Utilisations)
+	if !garderNotes && effetsFinis {
+		s.salles.recalerFeuille(e.ID, true) // repos du MJ en combat ; jamais pour un joueur
+	}
 	if garderNotes {
 		*f = f.PourJoueur()
 	}

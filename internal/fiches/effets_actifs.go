@@ -185,6 +185,24 @@ func (f *Feuille) Expirer(evenement string, nouveauJour, benefiquesSeuls bool) [
 	return finis
 }
 
+// DecompterRound : le tour du porteur s'achève en combat : les effets en rounds perdent un round ;
+// ceux qui n'en ont plus prennent fin (renvoyés). change : un effet en rounds a décompté.
+func (f *Feuille) DecompterRound() (finis []EffetActif, change bool) {
+	var gardes []EffetActif
+	for _, e := range f.EffetsActifs {
+		if e.Duree.Genre == "rounds" {
+			change = true
+			if e.Restant--; e.Restant <= 0 {
+				finis = append(finis, e)
+				continue
+			}
+		}
+		gardes = append(gardes, e)
+	}
+	f.EffetsActifs = gardes
+	return finis, change
+}
+
 // Benefique : l'effet n'apporte que du bon (bonus tous positifs, effet récurrent qui rend) ; un
 // effet mixte compte comme un malus.
 func (e EffetActif) Benefique() bool {

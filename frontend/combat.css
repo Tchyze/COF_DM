@@ -96,6 +96,7 @@
 .combat .chips{display:flex;flex-wrap:wrap;gap:4px}
 .combat .chip{display:inline-flex;align-items:center;gap:2px;font-size:.8rem;border-radius:999px;padding:1px 2px 1px 8px;border:1px solid var(--warn);color:var(--warn)}
 .combat .chip button{border:0;background:transparent;padding:0 6px;color:inherit;min-height:24px}
+.combat .chip.effet{border-color:var(--accent);color:var(--accent)}
 .combat .target{font-size:.84rem;color:var(--muted)}
 .combat .target b{color:var(--ink)}
 .combat .side{display:flex;flex-direction:column;gap:4px}

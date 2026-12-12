@@ -342,6 +342,7 @@ func (s *Serveur) faireUtiliser(w http.ResponseWriter, r *http.Request, e store.
 	}
 	s.suivreDetenteurs(e.ID, inv, f.Inventaire, auteurDe(r))
 	s.salles.recaler(e.ID, f.Utilisations)
+	s.salles.recalerFeuille(e.ID, true) // en combat : PV, PM et effets
 	s.joueurs.fiche(e.ID)
 	v := s.vueFeuille(e, *f, modifie, true)
 	v["usage"] = usage
@@ -522,6 +523,7 @@ func (s *Serveur) annulerUsage(w http.ResponseWriter, r *http.Request) {
 	}
 	s.suivreDetenteurs(e.ID, avantInv, f.Inventaire, auteurDe(r))
 	s.salles.recaler(e.ID, f.Utilisations)
+	s.salles.recalerFeuille(e.ID, true) // en combat : PV, PM et effets
 	s.joueurs.fiche(e.ID)
 	s.repondreFeuille(w, e, *f, modifie, true)
 }
