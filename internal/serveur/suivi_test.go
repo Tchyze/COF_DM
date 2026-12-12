@@ -167,6 +167,23 @@ func TestDirectCombatDroitsRevus(t *testing.T) {
 	coupe(t, conn, "session fermée")
 }
 
+// Le direct des propositions : un MJ ou un auditeur retiré de l'univers n'en est plus prévenu.
+func TestDirectPropositionsDroitsRevus(t *testing.T) {
+	_, reg, connecter, ts, id := bancSuivi(t)
+	mj, lectrice := connecter("meneur"), connecter("lectrice")
+	donner(reg, "meneur", id, comptes.MJ)
+	donner(reg, "lectrice", id, comptes.Auditeur)
+	const chemin = "/api/feuilles/propositions/direct"
+	conn := ecranDirect(t, ts, lectrice, chemin)
+	resteBranche(t, conn)
+	reg.Modifier("lectrice", func(c *comptes.Compte) error { delete(c.Roles, id); return nil })
+	coupe(t, conn, "auditeur retiré")
+	conn = ecranDirect(t, ts, mj, chemin)
+	resteBranche(t, conn)
+	mj.faire("POST", "/api/acces/deconnexion", nil)
+	coupe(t, conn, "session fermée")
+}
+
 // À la maison : la page des joueurs refermée, ou le réseau, coupe qui la suivait sans compte.
 func TestDirectPageLibreDroitsRevus(t *testing.T) {
 	b := nouvelleAppli(t, t.TempDir())

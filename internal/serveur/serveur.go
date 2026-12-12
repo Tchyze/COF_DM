@@ -94,6 +94,7 @@ type Serveur struct {
 	joueur    *http.ServeMux // mode serveur : les seules routes ouvertes au rôle « joueur »
 	salles    *salles        // combats suivis ou joués
 	joueurs   *diffusion     // appareils qui suivent la page des joueurs
+	mj        *diffusion     // écrans du MJ prévenus des propositions des joueurs
 	libre     *http.ServeMux // à la maison : les seules routes de la page des joueurs, sans mot de passe
 	jets      *tableJets     // lanceur de dés : les derniers jets de la partie
 	montre    *tableMontre   // afficheur de table : ce que le MJ montre à la table

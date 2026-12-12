@@ -1,8 +1,11 @@
 // Les propositions des joueurs (1.7.0) : un joueur propose d'utiliser un objet ou une capacité de
 // son PJ ; la fenêtre s'ouvre chez le MJ, où qu'il soit dans l'application, avec le rappel, ce qui
-// va se passer et le jet du joueur (qu'il peut corriger) : il valide ou refuse. Relu toutes les
-// 5 secondes tant que l'écran est visible ; rien pour un compte qui ne fait que lire.
-import { $, $$, esc, api, toast, dialogue } from "./ui.js";
+// va se passer et le jet du joueur (qu'il peut corriger) : il valide ou refuse. Sur l'écran de
+// combat (et l'écran du MJ, qui le contient), un bandeau l'annonce sans rien bloquer : la fenêtre
+// ne s'ouvre que si le MJ la demande. Le serveur prévient en direct (WebSocket) ; la liste n'est
+// relue de temps en temps qu'en secours : direct coupé, ou copie reliée (les joueurs proposent sur
+// le serveur). Rien pour un compte qui ne fait que lire.
+import { $, $$, esc, api, toast, dialogue, lien } from "./ui.js";
 import { actif } from "./schema.js";
 
 const signe = n => (n >= 0 ? "+" : "−") + Math.abs(n);
@@ -10,24 +13,82 @@ const MODES = { cumuler: "Cumuler : les deux comptent", fort: "Le plus fort : ga
 const cle = p => `${p.pj}:${p.id}`;
 const plusTard = new Map(); // proposition → moment où la remontrer
 let ouverte = null;
+let enAttente = []; // les propositions à montrer, les plus anciennes d'abord
+let relireListe = () => {}; // relit la liste (un signal reçu pendant que la fenêtre était ouverte)
+let ouverteDOffice = false; // la fenêtre ouverte s'est ouverte d'elle-même
+let replier = () => {}; // referme la fenêtre ouverte sans rien décider : elle revient en bandeau
+
+// sans fenêtre bloquante : l'écran de combat, et l'écran du MJ qui le contient
+const ecranCombat = () => /^#\/(combat|table)(\/|$)/.test(location.hash);
 
 export function initPropositions() {
   if (window.cofAcces?.lecture_seule) return;
+  let direct = false, relie = false, attente = 1000;
   const relire = async () => {
     if (ouverte || document.visibilityState !== "visible" || !actif("feuilles")) return;
     let l;
     try { l = (await api("GET", "/api/feuilles/propositions")).propositions || []; }
-    catch { return; } // serveur injoignable (copie reliée) : on réessaie plus tard
-    const p = l.find(x => (plusTard.get(cle(x)) || 0) < Date.now());
-    if (p) montrer(p);
+    catch { afficher(); return; } // serveur injoignable (copie reliée) : la liste connue, et on réessaie plus tard
+    for (const [k, t] of plusTard) if (t < Date.now()) plusTard.delete(k);
+    enAttente = l.filter(x => !plusTard.has(cle(x)));
+    afficher();
   };
-  relire();
-  setInterval(relire, 5000);
+  relireListe = relire;
+  const brancher = () => {
+    if (!actif("feuilles")) return;
+    const sock = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}${lien("/api/feuilles/propositions/direct")}`);
+    sock.onopen = () => { direct = true; attente = 1000; };
+    sock.onmessage = ev => {
+      let m;
+      try { m = JSON.parse(ev.data); } catch { return; }
+      if (m.type === "etat") { relie = !!m.relie; relire(); }
+      else if (m.type === "propositions") relire();
+    };
+    sock.onclose = () => {
+      direct = false;
+      setTimeout(brancher, attente);
+      attente = Math.min(attente * 2, 30000);
+    };
+  };
+  brancher();
+  // en secours seulement : sans direct, ou sur une copie reliée
+  setInterval(() => { if (!direct || relie) relire(); }, 5000);
+  // « Plus tard » écoulé : la proposition revient
+  setInterval(() => { if (plusTard.size) relire(); }, 30000);
   document.addEventListener("visibilitychange", relire);
+  window.addEventListener("hashchange", () => {
+    // une fenêtre ouverte d'office se replie en bandeau sur l'écran de combat
+    if (ouverte && ouverteDOffice && ecranCombat()) replier();
+    afficher();
+  });
 }
 
-function montrer(p) {
+// afficher : la fenêtre (hors combat), ou le bandeau (écran de combat)
+function afficher() {
+  if (ouverte) return;
+  const p = enAttente[0];
+  let b = $("#prop-bandeau");
+  if (!p || !ecranCombat()) {
+    if (b) b.remove();
+    if (p) montrer(p, true);
+    return;
+  }
+  if (!b) {
+    b = document.createElement("div");
+    b.id = "prop-bandeau";
+    b.setAttribute("role", "status");
+    document.body.append(b);
+  }
+  b.innerHTML = `<span>⏳ <b>${esc(p.pj_nom)}</b> propose « ${esc(p.nom)} »${enAttente.length > 1 ? ` <span class="hint">(+${enAttente.length - 1})</span>` : ""}</span>
+    <button type="button" class="primary petit" data-p="voir">Voir</button><button type="button" class="ghost petit" data-p="tard">Plus tard</button>`;
+  $("[data-p=voir]", b).onclick = () => { b.remove(); montrer(p); };
+  $("[data-p=tard]", b).onclick = () => { plusTard.set(cle(p), Date.now() + 120000); enAttente.shift(); afficher(); };
+}
+
+// montrer : la fenêtre de validation ; dOffice : ouverte sans que le MJ l'ait demandée
+function montrer(p, dOffice = false) {
   ouverte = cle(p);
+  ouverteDOffice = dOffice;
   let conflits = p.conflits || [];
   const cumulHTML = () => conflits.length ? `<fieldset class="fp-cumul"><legend>D'autres effets changent déjà ${esc(conflits.map(c => c.libelle).join(", "))}</legend>
       <p class="hint">${conflits.map(c => `${esc(c.libelle)} : ${c.actuels.map(x => `${esc(x.origine)} ${signe(x.valeur)}`).join(", ")} ; ${esc(p.nom)} ${signe(c.nouveau)}`).join("<br>")}</p>
@@ -48,7 +109,10 @@ function montrer(p) {
         <button type="button" data-p="refuser">Refuser</button><span class="sp"></span><button type="button" class="ghost" data-p="tard">Plus tard</button></div></form>`, { piege: true, bloque: true, classe: "fp-effet-boite" });
   const q = k => $(`[data-p=${k}]`, voile);
   const base = `/api/feuilles/${p.pj}/propositions/${p.id}`;
-  const fermer = () => { fermerBoite(); ouverte = null; };
+  // la liste se relit, puis la suivante se montre : un signal reçu pendant que la fenêtre était
+  // ouverte n'est pas perdu
+  const fermer = () => { fermerBoite(); ouverte = null; enAttente = enAttente.filter(x => cle(x) !== cle(p)); relireListe(); };
+  replier = () => { fermerBoite(); ouverte = null; };
   const fait = message => {
     fermer();
     toast(message);
