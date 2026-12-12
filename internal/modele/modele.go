@@ -251,6 +251,7 @@ var Types = []Type{
 			{Cle: "resume", Nom: "Résumé", Genre: Long},
 			{Cle: "butin", Nom: "Butin & récompenses", Genre: Long},
 			{Cle: "preparation", Nom: "Préparation", Genre: Long, Secret: true, Groupe: "MJ", Aide: "Réservée au MJ : elle peut nommer des secrets et leurs indices"},
+			{Cle: "deroule", Nom: "Déroulé", Genre: Long, Secret: true, Groupe: "MJ", Aide: "Texte de la séance : ## scène, > à lire aux joueurs, [[PNJ]] : « réplique »"},
 			{Cle: "notes", Nom: "Notes du MJ", Genre: Long, Secret: true, Groupe: "MJ"},
 		},
 	},
