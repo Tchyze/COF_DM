@@ -263,4 +263,23 @@ func TestPropositionsDirect(t *testing.T) {
 	if m := lire(); m != `{"type":"propositions"}` {
 		t.Fatalf("refus : %s", m)
 	}
+	b.joueurLibre("POST", url, map[string]any{"source": fiole, "jets": []int{3}}, true)
+	lire()
+	b.joueurLibre("POST", fmt.Sprintf("/api/joueur/pj/%v/propositions/2/retirer", pj), map[string]any{}, true)
+	if m := lire(); m != `{"type":"propositions"}` {
+		t.Fatalf("retrait : %s", m)
+	}
+	b.joueurLibre("POST", url, map[string]any{"source": fiole, "jets": []int{3}}, true)
+	lire()
+	if c, v := b.local("POST", fmt.Sprintf("/api/feuilles/%v/propositions/2/valider", pj), map[string]any{}); c != 200 {
+		t.Fatalf("validation : %d %v", c, v)
+	}
+	if m := lire(); m != `{"type":"propositions"}` {
+		t.Fatalf("validation : %s", m)
+	}
+	// feuilles coupées : 404, avant tout WebSocket
+	b.local("PUT", "/api/fonctionnalites", map[string]any{"feuilles": false})
+	if c, _ := b.local("GET", "/api/feuilles/propositions/direct", nil); c != 404 {
+		t.Fatalf("feuilles coupées : %d", c)
+	}
 }

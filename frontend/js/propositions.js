@@ -14,6 +14,9 @@ const cle = p => `${p.pj}:${p.id}`;
 const plusTard = new Map(); // proposition → moment où la remontrer
 let ouverte = null;
 let enAttente = []; // les propositions à montrer, les plus anciennes d'abord
+let relireListe = () => {}; // relit la liste (un signal reçu pendant que la fenêtre était ouverte)
+let ouverteDOffice = false; // la fenêtre ouverte s'est ouverte d'elle-même
+let replier = () => {}; // referme la fenêtre ouverte sans rien décider : elle revient en bandeau
 
 // sans fenêtre bloquante : l'écran de combat, et l'écran du MJ qui le contient
 const ecranCombat = () => /^#\/(combat|table)(\/|$)/.test(location.hash);
@@ -26,9 +29,11 @@ export function initPropositions() {
     let l;
     try { l = (await api("GET", "/api/feuilles/propositions")).propositions || []; }
     catch { return; } // serveur injoignable (copie reliée) : on réessaie plus tard
-    enAttente = l.filter(x => (plusTard.get(cle(x)) || 0) < Date.now());
+    for (const [k, t] of plusTard) if (t < Date.now()) plusTard.delete(k);
+    enAttente = l.filter(x => !plusTard.has(cle(x)));
     afficher();
   };
+  relireListe = relire;
   const brancher = () => {
     if (!actif("feuilles")) return;
     const sock = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}${lien("/api/feuilles/propositions/direct")}`);
@@ -51,7 +56,11 @@ export function initPropositions() {
   // « Plus tard » écoulé : la proposition revient
   setInterval(() => { if (plusTard.size) relire(); }, 30000);
   document.addEventListener("visibilitychange", relire);
-  window.addEventListener("hashchange", afficher);
+  window.addEventListener("hashchange", () => {
+    // une fenêtre ouverte d'office se replie en bandeau sur l'écran de combat
+    if (ouverte && ouverteDOffice && ecranCombat()) replier();
+    afficher();
+  });
 }
 
 // afficher : la fenêtre (hors combat), ou le bandeau (écran de combat)
@@ -61,7 +70,7 @@ function afficher() {
   let b = $("#prop-bandeau");
   if (!p || !ecranCombat()) {
     if (b) b.remove();
-    if (p) montrer(p);
+    if (p) montrer(p, true);
     return;
   }
   if (!b) {
@@ -76,8 +85,10 @@ function afficher() {
   $("[data-p=tard]", b).onclick = () => { plusTard.set(cle(p), Date.now() + 120000); enAttente.shift(); afficher(); };
 }
 
-function montrer(p) {
+// montrer : la fenêtre de validation ; dOffice : ouverte sans que le MJ l'ait demandée
+function montrer(p, dOffice = false) {
   ouverte = cle(p);
+  ouverteDOffice = dOffice;
   let conflits = p.conflits || [];
   const cumulHTML = () => conflits.length ? `<fieldset class="fp-cumul"><legend>D'autres effets changent déjà ${esc(conflits.map(c => c.libelle).join(", "))}</legend>
       <p class="hint">${conflits.map(c => `${esc(c.libelle)} : ${c.actuels.map(x => `${esc(x.origine)} ${signe(x.valeur)}`).join(", ")} ; ${esc(p.nom)} ${signe(c.nouveau)}`).join("<br>")}</p>
@@ -98,8 +109,10 @@ function montrer(p) {
         <button type="button" data-p="refuser">Refuser</button><span class="sp"></span><button type="button" class="ghost" data-p="tard">Plus tard</button></div></form>`, { piege: true, bloque: true, classe: "fp-effet-boite" });
   const q = k => $(`[data-p=${k}]`, voile);
   const base = `/api/feuilles/${p.pj}/propositions/${p.id}`;
-  // la suivante se montre aussitôt (la liste se relit au prochain signal du serveur)
-  const fermer = () => { fermerBoite(); ouverte = null; enAttente = enAttente.filter(x => cle(x) !== cle(p)); afficher(); };
+  // la suivante se montre aussitôt, puis la liste se relit : un signal reçu pendant que la fenêtre
+  // était ouverte n'est pas perdu
+  const fermer = () => { fermerBoite(); ouverte = null; enAttente = enAttente.filter(x => cle(x) !== cle(p)); afficher(); relireListe(); };
+  replier = () => { fermerBoite(); ouverte = null; };
   const fait = message => {
     fermer();
     toast(message);
