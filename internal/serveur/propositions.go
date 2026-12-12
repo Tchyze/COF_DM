@@ -96,8 +96,10 @@ func (s *Serveur) proposerUtilisation(pj func(http.ResponseWriter, *http.Request
 		}
 		u := l[i]
 		if in.Essai {
+			actif, _, _ := s.preparer(r, e, f, u, in.Arme)
 			repondre(w, 200, map[string]any{"source": u.Source, "nom": u.Nom, "genre": u.Genre, "rappel": s.rappelJoueur(u),
-				"texte": u.Texte, "reste": u.Reste, "epuise": u.Epuise, "des": u.Des, "arme": u.Arme})
+				"texte": u.Texte, "reste": u.Reste, "epuise": u.Epuise, "des": u.Des, "arme": u.Arme,
+				"avertissements": f.Avertissements(u.Effet, actif, true)})
 			return
 		}
 		switch {
@@ -205,8 +207,10 @@ type propositionMJ struct {
 	Armes    []fiches.ArmeVisee `json:"armes,omitempty"`
 	Conflits []fiches.Conflit   `json:"conflits,omitempty"`
 	Modes    []string           `json:"modes"`
-	Modifie  float64            `json:"modifie"`
-	Absente  bool               `json:"absente,omitempty"` // ce qu'il proposait n'est plus sur la feuille
+	// Avertissements : sans rien bloquer, PV ou PM déjà au maximum, effet déjà actif
+	Avertissements []string `json:"avertissements,omitempty"`
+	Modifie        float64  `json:"modifie"`
+	Absente        bool     `json:"absente,omitempty"` // ce qu'il proposait n'est plus sur la feuille
 }
 
 // listerPropositions : les propositions qui attendent le MJ, de tous les PJ, les plus anciennes
@@ -244,7 +248,9 @@ func (s *Serveur) listerPropositions(w http.ResponseWriter, r *http.Request) {
 			}
 			u := l[i]
 			v.Genre, v.Rappel, v.Resume, v.Reste, v.Epuise, v.Des, v.VeutArme = u.Genre, s.rappelDe(u), u.Texte, u.Reste, u.Epuise, u.Des, u.Arme
-			_, v.Conflits, _ = s.preparer(r, e, f, u, p.Arme)
+			var actif *fiches.EffetActif
+			actif, v.Conflits, _ = s.preparer(r, e, f, u, p.Arme)
+			v.Avertissements = f.Avertissements(u.Effet, actif, false)
 			out = append(out, v)
 		}
 	}

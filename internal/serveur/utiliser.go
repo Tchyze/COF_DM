@@ -34,7 +34,7 @@ type utilisable struct {
 	Genre  string        `json:"genre"` // objet ou capacite
 	Effet  *modele.Effet `json:"effet,omitempty"`
 	Texte  string        `json:"texte"`           // ce que fait l'utilisation, en clair
-	Reste  string        `json:"reste,omitempty"` // « ×2 », « 2 / 5 charges », « 1 / 2 par jour »
+	Reste  string        `json:"reste,omitempty"` // ce qui reste : « ×2 », « 2 / 5 charges restantes », « 1 / 2 restantes »
 	Epuise bool          `json:"epuise,omitempty"`
 	Des    []string      `json:"des,omitempty"` // les formules à lancer (effets immédiats avec dés)
 	Arme   bool          `json:"arme,omitempty"`
@@ -77,7 +77,7 @@ func (s *Serveur) utilisables(f *fiches.Feuille) []utilisable {
 		switch u.Conso {
 		case "charges":
 			if c := u.Charges; c != nil {
-				x.Reste = fmt.Sprintf("%d / %d charges", c.Restantes, c.Max)
+				x.Reste = fmt.Sprintf("%d / %d charges restantes", c.Restantes, c.Max)
 				x.Epuise = c.Restantes <= 0
 			}
 		case "illimite":
@@ -103,7 +103,7 @@ func (s *Serveur) utilisables(f *fiches.Feuille) []utilisable {
 			if u := c.Utilisations; u != nil && u.Par != "combat" {
 				x.fois, x.par = u.Fois, u.Par
 				deja := f.Utilisations[x.cle].N
-				x.Reste = fmt.Sprintf("%d / %d", max(0, u.Fois-deja), u.Fois)
+				x.Reste = fmt.Sprintf("%d / %d restantes", max(0, u.Fois-deja), u.Fois)
 				x.Epuise = deja >= u.Fois
 			}
 			x.Des, x.Arme = desDe(c.Effet), fiches.VeutArme(c.Effet.Bonus)
@@ -206,7 +206,8 @@ func (s *Serveur) faireUtiliser(w http.ResponseWriter, r *http.Request, e store.
 	actif, conflits, armeManque := s.preparer(r, e, f, u, in.Arme)
 	if in.Essai {
 		repondre(w, 200, map[string]any{"source": u.Source, "nom": u.Nom, "genre": u.Genre, "rappel": s.rappelDe(u), "texte": u.Texte,
-			"reste": u.Reste, "epuise": u.Epuise, "des": u.Des, "arme": u.Arme, "conflits": conflits, "modes": fiches.ModesCumul})
+			"reste": u.Reste, "epuise": u.Epuise, "des": u.Des, "arme": u.Arme, "conflits": conflits, "modes": fiches.ModesCumul,
+			"avertissements": f.Avertissements(u.Effet, actif, false)})
 		return
 	}
 	switch {

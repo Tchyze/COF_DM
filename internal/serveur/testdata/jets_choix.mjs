@@ -1,19 +1,28 @@
-// Les jets saisis et les propositions tranchées ailleurs (frontend/js/jets-choix.js), lancé par
-// TestJetsChoixJS. Chaque échec s'écrit sur stderr ; code de sortie 0 seulement si tout passe.
-const { formuleLisible, libelleJet, trancheeAilleurs } = await import(process.argv[2]);
+// Les jets saisis, les compteurs, les avertissements et les propositions tranchées ailleurs
+// (frontend/js/jets-choix.js), lancé par TestJetsChoixJS. Chaque échec s'écrit sur stderr ; code
+// de sortie 0 seulement si tout passe.
+const { libelleJet, texteRestantes, lignesAvertissements, trancheeAilleurs } = await import(process.argv[2]);
 let echecs = 0;
 const voir = (quoi, obtenu, attendu) => {
   if (JSON.stringify(obtenu) !== JSON.stringify(attendu)) { echecs++; console.error(`${quoi} : ${JSON.stringify(obtenu)}, attendu ${JSON.stringify(attendu)}`); }
 };
 
-// 1. le libellé dit qu'on saisit le total, avec la formule lisible
-voir("1d8+2", libelleJet("1d8+2"), "Total du jet (1d8 + 2)");
+// 1. le libellé, le même partout : le total attendu, la formule telle qu'écrite
+voir("1d8+2", libelleJet("1d8+2"), "Total du jet (1d8+2)");
 voir("1d4", libelleJet("1d4"), "Total du jet (1d4)");
-voir("2d6-1", formuleLisible("2d6-1"), "2d6 − 1");
-voir("espaces", formuleLisible(" 1d6 +  1d4 + 3 "), "1d6 + 1d4 + 3");
-voir("déjà lisible", formuleLisible("1d8 + 2"), "1d8 + 2");
+voir("espaces autour", libelleJet(" 2d6-1 "), "Total du jet (2d6-1)");
 
-// 2. la fenêtre d'une proposition se ferme quand la liste relue ne la porte plus
+// 2. les compteurs : ce qui reste, jamais ce qui a servi
+voir("tout utilisé", texteRestantes(0, 2), "0 / 2 restantes");
+voir("rien utilisé", texteRestantes(2, 2), "2 / 2 restantes");
+voir("borné", texteRestantes(-1, 2), "0 / 2 restantes");
+
+// 3. les avertissements : une ligne chacun, rien s'il n'y en a pas
+voir("deux", lignesAvertissements(["PV déjà au maximum", "Effet déjà actif : ne fait que renouveler sa durée"]),
+  ["⚠ PV déjà au maximum.", "⚠ Effet déjà actif : ne fait que renouveler sa durée."]);
+voir("aucun", lignesAvertissements(undefined), []);
+
+// 4. la fenêtre d'une proposition se ferme quand la liste relue ne la porte plus
 const cle = p => `${p.pj}:${p.id}`;
 const liste = [{ pj: 4, id: 1 }, { pj: 5, id: 2 }];
 voir("toujours en attente", trancheeAilleurs("4:1", liste, { cle }), false);
