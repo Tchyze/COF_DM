@@ -551,7 +551,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     const html = l.map(j => {
       const c = st.cbts[j.cbt], quoi = `${j.cible.toUpperCase()} ${j.perte ? "perdus" : "rendus"}`;
       return `<div class="banner jet-rec" data-n="${j.id}">🎲 <b>${esc(j.origine)}</b> sur ${esc(c?.nom || "?")} : ${esc(j.formule)} ${quoi}
-        <label class="jet-total">${esc(libelleJet(j.formule))}
+        <label class="jet-saisie">${esc(libelleJet(j.formule))}
         <input type="number" min="0" max="999" inputmode="numeric" class="q" id="jr-${j.id}" aria-label="${esc(libelleJet(j.formule))} pour ${esc(j.origine)}"></label>
         <button type="button" class="primary" data-a="jetRec" data-n="${j.id}">Appliquer</button></div>`;
     }).join("");

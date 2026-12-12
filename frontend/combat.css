@@ -61,7 +61,7 @@
 .combat .banner{border:1px solid var(--warn);color:var(--warn);border-radius:var(--r);padding:8px 12px;margin-bottom:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .combat .banner.jet-rec{border-color:var(--accent);color:var(--ink)}
 .combat .banner.jet-rec .q{width:6em}
-.combat .banner.jet-rec .jet-total{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.combat .banner.jet-rec .jet-saisie{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
 .combat .cgrid{display:grid;grid-template-columns:minmax(300px,1fr) minmax(340px,1.15fr) minmax(260px,.85fr);gap:16px;align-items:start}
 .combat .col{display:flex;flex-direction:column;gap:12px;min-width:0}
 .combat .panes{display:none}

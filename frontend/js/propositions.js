@@ -18,6 +18,7 @@ let enAttente = []; // les propositions à montrer, les plus anciennes d'abord
 let relireListe = () => {}; // relit la liste (un signal reçu pendant que la fenêtre était ouverte)
 let ouverteDOffice = false; // la fenêtre ouverte s'est ouverte d'elle-même
 let replier = () => {}; // referme la fenêtre ouverte sans rien décider : elle revient en bandeau
+let tour = 0; // relectures : seule la dernière partie compte
 let envoi = false; // la décision du MJ part : sa réponse conclut, pas le direct
 
 // sans fenêtre bloquante : l'écran de combat, et l'écran du MJ qui le contient
@@ -28,14 +29,16 @@ export function initPropositions() {
   let direct = false, relie = false, attente = 1000;
   const relire = async () => {
     if (document.visibilityState !== "visible" || !actif("feuilles")) return;
+    const n = ++tour;
     let l;
     try { l = (await api("GET", "/api/feuilles/propositions")).propositions || []; }
-    catch { afficher(); return; } // serveur injoignable (copie reliée) : la liste connue, et on réessaie plus tard
+    catch { if (n === tour) afficher(); return; } // serveur injoignable (copie reliée) : la liste connue, et on réessaie plus tard
+    if (n !== tour) return; // une relecture plus récente est partie : la sienne fait foi
     // la proposition à l'écran a été tranchée ailleurs (autre onglet, autre écran, API) : sa
     // fenêtre se ferme, et la suivante se montre
     if (trancheeAilleurs(ouverte, l, { cle, enCours: envoi })) {
       replier();
-      toast("Cette proposition a été tranchée ailleurs : elle n'attend plus.");
+      toast("Cette proposition n'attend plus : tranchée ou retirée ailleurs.");
     }
     for (const [k, t] of plusTard) if (t < Date.now()) plusTard.delete(k);
     enAttente = l.filter(x => !plusTard.has(cle(x)));
