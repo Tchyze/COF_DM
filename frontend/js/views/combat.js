@@ -4,6 +4,7 @@
 // elles, le combat est minimal.
 import { $, $$, esc, api, toast, armer, lien, dialogue } from "../ui.js";
 import { editeurEffet, texteActif, texteDuree } from "../effets.js";
+import { libelleJet } from "../jets-choix.js";
 import { recapHTML, recapMarkdown } from "../recap.js";
 import { actif as fonctionActive } from "../schema.js";
 import { texteButin } from "../composants.js";
@@ -550,7 +551,8 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     const html = l.map(j => {
       const c = st.cbts[j.cbt], quoi = `${j.cible.toUpperCase()} ${j.perte ? "perdus" : "rendus"}`;
       return `<div class="banner jet-rec" data-n="${j.id}">🎲 <b>${esc(j.origine)}</b> sur ${esc(c?.nom || "?")} : ${esc(j.formule)} ${quoi}
-        <input type="number" min="0" max="999" inputmode="numeric" class="q" id="jr-${j.id}" placeholder="Jet" aria-label="Jet de ${esc(j.formule)} pour ${esc(j.origine)}">
+        <label class="jet-saisie">${esc(libelleJet(j.formule))}
+        <input type="number" min="0" max="999" inputmode="numeric" class="q" id="jr-${j.id}" aria-label="${esc(libelleJet(j.formule))} pour ${esc(j.origine)}"></label>
         <button type="button" class="primary" data-a="jetRec" data-n="${j.id}">Appliquer</button></div>`;
     }).join("");
     if (html !== jetsHTML) { $e("#jetsRec").innerHTML = jetsHTML = html; }
