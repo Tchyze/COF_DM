@@ -6,8 +6,14 @@
 /** Le libellé d'un champ de jet, le même partout : le total attendu, avec la formule telle qu'écrite. */
 export const libelleJet = f => `Total du jet (${String(f ?? "").trim()})`;
 
-/** Un compteur, toujours dans le même sens : ce qui reste (« 0 / 2 restantes »), comme le serveur. */
-export const texteRestantes = (reste, fois) => `${Math.max(0, Math.min(fois, reste))} / ${fois} restantes`;
+/**
+ * Un compteur, toujours dans le même sens : ce qui reste, accordé comme le serveur (singulier pour
+ * 0 ou 1) : « 1 / 2 restante », « 2 / 2 restantes ».
+ */
+export function texteRestantes(reste, fois) {
+  const n = Math.max(0, Math.min(fois, reste));
+  return `${n} / ${fois} restante${n > 1 ? "s" : ""}`;
+}
 
 /** Les avertissements d'un aperçu (sans rien bloquer), en lignes à afficher. */
 export const lignesAvertissements = l => (Array.isArray(l) ? l : []).filter(x => typeof x === "string" && x).map(x => `⚠ ${x}.`);

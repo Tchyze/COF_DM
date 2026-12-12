@@ -123,7 +123,7 @@ func TestUtiliserCapacite(t *testing.T) {
 	url := fmt.Sprintf("/api/feuilles/%v/utiliser", pj)
 	source := "capacite:voie du saule#1"
 	c, a := b.local("POST", url, map[string]any{"source": source, "essai": true})
-	if c != 200 || a["rappel"] != "RAPPEL-CAPACITE" || a["reste"] != "1 / 1 restantes" {
+	if c != 200 || a["rappel"] != "RAPPEL-CAPACITE" || a["reste"] != "1 / 1 restante" {
 		t.Fatalf("aperçu : %d %v", c, a)
 	}
 	c, v := b.local("POST", url, map[string]any{"source": source})

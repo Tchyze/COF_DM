@@ -9,6 +9,7 @@ import { monterNiveau, annulerMontee, accorderNiveau, texteMontee } from "../niv
 import { actif as fonctionActive } from "../schema.js";
 import { editeurEffet, editeurUtilisation, texteActif, texteDuree, texteUtilisation, CIBLES_EFFET } from "../effets.js";
 import { libelleJet, lignesAvertissements, texteRestantes } from "../jets-choix.js";
+import { touchee, ligneSomme } from "../valeurs-choix.js";
 
 export const CARACS = ["FOR", "DEX", "CON", "INT", "SAG", "CHA"];
 const TYPES = { C: "Contact", D: "Distance", M: "Magique" };
@@ -45,9 +46,10 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
   const dureeActif = a => (a ? texteDuree(a.duree, R().repos, a.restant) : "");
   const nomSource = d => d.actif ? `${d.effet}, ${dureeActif(actif(d.actif))}` : d.objet || `${d.capacite} (${d.voie}, rang ${d.rang})`;
   function avecBonus(k, base = E().base[k], affiche = String) {
-    const b = E().bonus[k];
-    if (!b) return esc(affiche(base));
+    const b = E().bonus[k] || 0;
     const directs = E().detail.filter(touche(k));
+    // des bonus qui s'annulent (FOR −2 et +2) touchent quand même la valeur : elle reste en évidence
+    if (!touchee(b, directs)) return esc(affiche(base));
     const sources = directs.map(d => `${terme(d.valeur)} ${nomSource(d)}`);
     // le reste vient de la caractéristique dont la valeur dépend, augmentée par un objet ou une capacité
     const reste = b - directs.reduce((n, d) => n + d.valeur, 0);
@@ -57,17 +59,19 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
     // la couleur : or si un effet temporaire y est pour quelque chose, sinon bleu (objet), sinon vert
     const temp = directs.some(d => d.actif) || (reste && parCarac.some(d => d.actif));
     const objet = directs.some(d => d.objet) || (reste && parCarac.some(d => d.objet));
-    const titre = `${LIBELLES[k] || k} ${affiche(base + b)} = ${affiche(base)} ${terme(b)}\n${sources.join(", ")}`;
+    const titre = b ? `${LIBELLES[k] || k} ${affiche(base + b)} = ${affiche(base)} ${terme(b)}\n${sources.join(", ")}`
+      : `${ligneSomme(LIBELLES[k] || k, base, directs, d => d.effet || d.objet || d.capacite, affiche)}\n${sources.join(", ")}`;
     return `<span class="fp-avec ${temp ? "fp-temp" : objet ? "fp-objet" : "fp-bonus"}" title="${esc(titre)}">${esc(affiche(base + b))}</span>`;
   }
   // le jet d'une attaque ; un effet sur l'arme choisie le met en or, avec son origine au survol
   const tempsArme = (a, genre) => (a.temp || []).filter(t => t.startsWith(genre + " ")).join("\n");
   function jetAttaque(a) {
     const k = "att_" + a.type, bt = a.bonus_temp || 0;
-    if (!bt) return avecBonus(k, a.bonus - (E().bonus[k] || 0), signe);
-    return `<span class="fp-avec fp-temp" title="${esc(`ATK ${signe(a.bonus)} = ${signe(a.bonus - bt)} ${terme(bt)}\n${tempsArme(a, "ATK")}`)}">${esc(signe(a.bonus))}</span>`;
+    // un effet sur l'arme, même s'il s'annule avec un autre, la met en or
+    if (!bt && !tempsArme(a, "ATK")) return avecBonus(k, a.bonus - (E().bonus[k] || 0), signe);
+    return `<span class="fp-avec fp-temp" title="${esc(`ATK ${signe(a.bonus)} = ${signe(a.bonus - bt)}${bt ? ` ${terme(bt)}` : ""}\n${tempsArme(a, "ATK")}`)}">${esc(signe(a.bonus))}</span>`;
   }
-  const AB = (k, total) => (E().bonus[k] ? avecBonus(k) : esc(total));
+  const AB = (k, total) => (touchee(E().bonus[k], E().detail.filter(touche(k))) ? avecBonus(k) : esc(total));
   const pvMax = () => F.pv + (E().bonus.pv || 0);
   const pmMax = () => F.pm_max + (E().bonus.pm || 0);
   const maxDe = k => (k === "pm" ? pmMax() : F[k + "_max"]);
@@ -203,7 +207,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
           ${compteur("pc", "PC")}${compteur("pr", "PR")}${compteur("pm", "PM")}
         </div>
         <div class="carac">${CARACS.map(k => `<span><small>${k}</small>${AB(k, F.valeurs[k])} (${signe(F.carac[k])})</span>`).join("")}</div>
-        ${F.attaques.length ? `<ul class="attaques">${F.attaques.map(a => `<li><b>${esc(a.nom)}</b>${a.objet ? ` <span class="hint" title="Arme portée, dans l'inventaire">🗡</span>` : ""} ${a.type === "M" && !F.carac_magie ? `<span title="Sans caractéristique de magie : pas d'attaque magique">–</span>` : jetAttaque(a)}${a.dm_total || a.dm ? `, DM ${a.dm_temp ? `<span class="fp-avec fp-temp" title="${esc(tempsArme(a, "DM"))}">${esc(a.dm_total)}</span>` : esc(a.dm_total || a.dm)}${a.dm_detail ? ` <span class="hint">(${esc(a.dm_detail)})</span>` : ""}` : ""}${a.portee ? ` · ${esc(a.portee)}` : ""}${a.notes ? ` <span class="hint">${esc(a.notes)}</span>` : ""}</li>`).join("")}</ul>` : ""}
+        ${F.attaques.length ? `<ul class="attaques">${F.attaques.map(a => `<li><b>${esc(a.nom)}</b>${a.objet ? ` <span class="hint" title="Arme portée, dans l'inventaire">🗡</span>` : ""} ${a.type === "M" && !F.carac_magie ? `<span title="Sans caractéristique de magie : pas d'attaque magique">–</span>` : jetAttaque(a)}${a.dm_total || a.dm ? `, DM ${a.dm_temp || tempsArme(a, "DM") ? `<span class="fp-avec fp-temp" title="${esc(tempsArme(a, "DM"))}">${esc(a.dm_total)}</span>` : esc(a.dm_total || a.dm)}${a.dm_detail ? ` <span class="hint">(${esc(a.dm_detail)})</span>` : ""}` : ""}${a.portee ? ` · ${esc(a.portee)}` : ""}${a.notes ? ` <span class="hint">${esc(a.notes)}</span>` : ""}</li>`).join("")}</ul>` : ""}
         ${peutEcrire && dmFixes().length ? `<p class="hint fp-doublon">⚠ À vérifier : ${dmFixes().map(esc).join(", ")}. Les règles ajoutent déjà une caractéristique aux DM : un bonus écrit dans la formule compterait deux fois. Mettez les dés seuls dans « DM » et le reste dans le bonus de DM de l'arme.</p>` : ""}
         ${peutEcrire && doublons().length ? `<p class="hint fp-doublon">⚠ À vérifier : ${doublons().map(esc).join(", ")} s'ajoute${doublons().length > 1 ? "nt" : ""} aux bonus des capacités. Un bonus saisi à la main pour la même capacité compterait deux fois.</p>` : ""}
         ${peutEcrire && (R().repos?.length || comptees().length || effetsJour()) ? `<div class="ligne">${(R().repos || []).map((r, i) => `<button class="petit" data-repos="${i}" title="${esc(r.aide || "")}">${esc(r.libelle)}</button>`).join("")}
