@@ -8,7 +8,7 @@ import { selecteur } from "../composants.js";
 import { monterNiveau, annulerMontee, accorderNiveau, texteMontee } from "../niveau.js";
 import { actif as fonctionActive } from "../schema.js";
 import { editeurEffet, editeurUtilisation, texteActif, texteDuree, texteUtilisation, CIBLES_EFFET } from "../effets.js";
-import { libelleJet } from "../jets-choix.js";
+import { libelleJet, lignesAvertissements, texteRestantes } from "../jets-choix.js";
 
 export const CARACS = ["FOR", "DEX", "CON", "INT", "SAG", "CHA"];
 const TYPES = { C: "Contact", D: "Distance", M: "Magique" };
@@ -339,6 +339,23 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
       catch (e) { toast(e.message, true); }
     }));
   }
+  // avertir sans bloquer (PV déjà au maximum, effet déjà actif), d'après l'aperçu du serveur
+  const avertHTML = l => lignesAvertissements(l).map(x => `<p class="alerte fp-avert">${esc(x)}</p>`).join("");
+  // un effet sur l'arme choisie : « déjà actif » dépend de l'arme ; l'aperçu se relit à chaque choix
+  function suivreArme(voile, a, armes, url, corps) {
+    const sel = $("[data-p=arme]", voile);
+    if (!a.arme || !sel) return;
+    const relire = async () => {
+      const x = armes[+sel.value];
+      if (!x) return;
+      try {
+        const b = await api("POST", url, { ...corps, essai: true, arme: { objet: x.objet || 0, nom: x.nom } });
+        $("[data-p=avert]", voile).innerHTML = avertHTML(b.avertissements);
+      } catch { /* l'aperçu d'avant reste */ }
+    };
+    sel.addEventListener("change", relire);
+    relire();
+  }
   // la fenêtre du joueur : le rappel, ce qui se passera si le MJ valide, son jet réel à saisir
   // (« Lancer » si les dés virtuels sont là), l'arme visée
   async function proposerUsage(source, changer) {
@@ -350,7 +367,8 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
     const { voile, fermer } = dialogue(`Utiliser « ${a.nom} »`, `<form class="colonne fp-utiliser-boite" style="gap:8px">
         ${a.rappel ? `<p class="fp-rappel">${esc(a.rappel)}</p>` : ""}
         <p><b>Si le MJ valide</b> : ${esc(texte || "rien de chiffré")}</p>
-        ${(a.des || []).map((f, i) => `<label class="champ"><span>${esc(libelleJet(f))} <small>votre jet réel, modificateur compris</small></span>
+        <div data-p="avert">${avertHTML(a.avertissements)}</div>
+        ${(a.des || []).map((f, i) => `<label class="champ"><span>${esc(libelleJet(f))}</span>
           <span class="ligne"><input type="number" min="0" max="999" required data-jet="${i}" style="width:7em">${desJoueur ? `<button type="button" class="petit" data-lancer="${i}" data-formule="${esc(f)}">🎲 Lancer</button>` : ""}</span></label>`).join("")}
         ${a.arme ? `<label class="champ"><span>Arme visée</span><select data-p="arme">${armes.map((x, i) => `<option value="${i}">${esc(x.nom)}</option>`).join("")}</select></label>` : ""}
         ${a.epuise ? `<p class="alerte">Plus rien à utiliser (${esc(a.reste)}).</p>` : ""}
@@ -358,6 +376,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
         <div class="ligne"><button type="submit" class="primary"${a.epuise ? " disabled" : ""}>Proposer au MJ</button><button type="button" class="ghost" data-p="annuler">Annuler</button></div></form>`, { piege: true, croix: true, classe: "fp-effet-boite" });
     const q = k => $(`[data-p=${k}]`, voile);
     q("annuler").onclick = fermer;
+    suivreArme(voile, a, armes, url, { source });
     $$("[data-lancer]", voile).forEach(b => {
       b.onclick = async () => {
         try { $(`[data-jet="${b.dataset.lancer}"]`, voile).value = (await api("POST", "/api/joueur/des", { formule: b.dataset.formule, libelle: a.nom, pj: fiche.id })).total; }
@@ -392,8 +411,9 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
       ${(a.modes || Object.keys(MODES)).map(m => `<label class="ligne"><input type="radio" name="cumul" value="${m}"${m === "cumuler" ? " checked" : ""}> ${esc(MODES[m] || m)}</label>`).join("")}</fieldset>` : "";
     const { voile, fermer } = dialogue(`Utiliser « ${a.nom} »`, `<form class="colonne fp-utiliser-boite" style="gap:8px">
         ${a.rappel ? `<p class="fp-rappel">${esc(a.rappel)}</p>` : ""}
-        <p><b>Ce qui va se passer</b> : ${esc(texteDe() || "rien de chiffré")}${a.genre === "capacite" && a.reste ? ` <span class="hint">(${esc(a.reste)} restantes)</span>` : ""}</p>
-        ${(a.des || []).map((f, i) => `<label class="champ"><span>${esc(libelleJet(f))} <small>le jet réel, modificateur compris</small></span>
+        <p><b>Ce qui va se passer</b> : ${esc(texteDe() || "rien de chiffré")}${a.genre === "capacite" && a.reste ? ` <span class="hint">(${esc(a.reste)})</span>` : ""}</p>
+        <div data-p="avert">${avertHTML(a.avertissements)}</div>
+        ${(a.des || []).map((f, i) => `<label class="champ"><span>${esc(libelleJet(f))}</span>
           <span class="ligne"><input type="number" min="0" max="999" required data-jet="${i}" style="width:7em">${des ? `<button type="button" class="petit" data-lancer="${i}" data-formule="${esc(f)}">🎲 Lancer</button>` : ""}</span></label>`).join("")}
         ${a.arme ? `<label class="champ"><span>Arme visée</span><select data-p="arme">${armes.map((x, i) => `<option value="${i}">${esc(x.nom)}</option>`).join("")}</select></label>` : ""}
         <div data-p="cumul">${cumulHTML()}</div>
@@ -402,6 +422,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
         <div class="ligne"><button type="submit" class="primary"${a.epuise ? " disabled" : ""}>Utiliser</button><button type="button" class="ghost" data-p="annuler">Annuler</button></div></form>`, { piege: true, croix: true, classe: "fp-effet-boite" });
     const q = k => $(`[data-p=${k}]`, voile);
     q("annuler").onclick = fermer;
+    suivreArme(voile, a, armes, `/api/feuilles/${fiche.id}/utiliser`, { source });
     $$("[data-lancer]", voile).forEach(b => {
       b.onclick = async () => {
         try {
@@ -514,7 +535,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
     return `<h3 style="margin-top:12px">Utilisations</h3><ul class="fp-utils">${l.map(x => {
       const n = x.par === "combat" ? null : (F.utilisations?.[x.cle]?.n || 0);
       return `<li><b>${esc(x.nom)}</b> <span class="hint">${esc(x.voie)}, rang ${x.rang}</span> ·
-        ${n === null ? `${x.fois} ${libPar(x.par)} <span class="hint">(comptées dans le combat)</span>` : `<span class="${n >= x.fois ? "fp-epuise" : ""}">${n}/${x.fois}</span> ${esc(libPar(x.par))}`}
+        ${n === null ? `${x.fois} ${libPar(x.par)} <span class="hint">(comptées dans le combat)</span>` : `<span class="${n >= x.fois ? "fp-epuise" : ""}">${texteRestantes(x.fois - n, x.fois)}</span> ${esc(libPar(x.par))}`}
         ${peutEcrire && n !== null ? `${n < x.fois ? `<button class="ghost petit" data-util="plus" data-cle="${esc(x.cle)}" title="Utilisée hors combat">＋1</button>` : ""}${n ? `<button class="ghost petit" data-util="zero" data-cle="${esc(x.cle)}" title="Remettre à zéro">↺</button>` : ""}` : ""}</li>`;
     }).join("")}</ul>`;
   }

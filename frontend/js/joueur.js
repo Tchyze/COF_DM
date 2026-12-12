@@ -9,6 +9,7 @@ import { boutonInstaller } from "./installer.js";
 import { panneauFeuille, CARACS } from "./views/feuille.js";
 import { monterNiveau } from "./niveau.js";
 import { lignesEffets, libellePar, voieLiee } from "./capacites.js";
+import { texteRestantes } from "./jets-choix.js";
 import { recapHTML, recapMarkdown, dateCourte } from "./recap.js";
 import { ligneJet, DES_RAPIDES } from "./des.js";
 import { rendu } from "./md.js";
@@ -230,7 +231,7 @@ async function vueVoies() {
           <b>${esc(c?.nom || "—")}</b>${c?.limitee ? " (L)" : ""}${c?.sort ? "*" : ""}${acquis ? ` <span class="badge">acquis</span>` : ""}
           ${c?.texte ? `<div class="bst-texte">${esc(c.texte)}</div>` : ""}
           ${lignesEffets(c || {}, repos).length ? `<ul class="hint">${lignesEffets(c, repos).map(l => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}
-          ${acquis && faites !== null ? `<div class="hint">Utilisée ${faites}/${u.fois} ${esc(libellePar(u.par, repos))}</div>` : ""}
+          ${acquis && faites !== null ? `<div class="hint">${texteRestantes(u.fois - faites, u.fois)} ${esc(libellePar(u.par, repos))}</div>` : ""}
         </div></li>`;
       }).join("")}</ol></section>`;
   };

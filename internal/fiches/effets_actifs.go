@@ -387,3 +387,51 @@ func abs(n int) int {
 	}
 	return n
 }
+
+// Avertissements : ce que le MJ (et le joueur qui propose) doit savoir avant d'utiliser eff, sans
+// rien bloquer : des PV ou des PM rendus alors qu'ils sont déjà au maximum, un effet temporaire
+// (actif, nil s'il n'y en a pas) déjà en cours, que l'utilisation ne fera que renouveler. La feuille
+// est dérivée (maximums avec les bonus). pourJoueur : un effet caché n'est jamais cité.
+func (f *Feuille) Avertissements(eff *modele.Effet, actif *EffetActif, pourJoueur bool) []string {
+	if eff == nil {
+		return nil
+	}
+	var out []string
+	utile := false
+	for _, x := range eff.Immediat {
+		if x.Perte {
+			utile = true
+			continue
+		}
+		var a string
+		switch x.Cible {
+		case "pv":
+			pv := f.PvMax()
+			if f.PvActuel != nil {
+				pv = *f.PvActuel
+			}
+			if f.PvMax() > 0 && pv >= f.PvMax() {
+				a = "PV déjà au maximum"
+			}
+		case "pm":
+			if f.PmMaxTotal() > 0 && f.Pm >= f.PmMaxTotal() {
+				a = "PM déjà au maximum"
+			}
+		}
+		if a == "" {
+			utile = true
+		} else if !slices.Contains(out, a) {
+			out = append(out, a)
+		}
+	}
+	if actif != nil {
+		if i := f.indexMeme(*actif); i >= 0 && !(pourJoueur && f.EffetsActifs[i].Cache) {
+			if utile {
+				out = append(out, "Effet déjà actif : sa durée sera renouvelée")
+			} else {
+				out = append(out, "Effet déjà actif : ne fait que renouveler sa durée")
+			}
+		}
+	}
+	return out
+}

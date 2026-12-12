@@ -7,7 +7,7 @@
 // le serveur). Rien pour un compte qui ne fait que lire.
 import { $, $$, esc, api, toast, dialogue, lien } from "./ui.js";
 import { actif } from "./schema.js";
-import { libelleJet, trancheeAilleurs } from "./jets-choix.js";
+import { libelleJet, lignesAvertissements, trancheeAilleurs } from "./jets-choix.js";
 
 const signe = n => (n >= 0 ? "+" : "−") + Math.abs(n);
 const MODES = { cumuler: "Cumuler : les deux comptent", fort: "Le plus fort : garder la plus grande valeur", remplacer: "Remplacer : retirer l'autre effet" };
@@ -110,7 +110,9 @@ function montrer(p, dOffice = false) {
       ${p.absente ? `<p class="alerte">Ce qu'il propose n'est plus sur sa feuille : refusez la proposition.</p>` : ""}
       ${p.rappel ? `<p class="fp-rappel">${esc(p.rappel)}</p>` : ""}
       ${p.absente ? "" : `<p><b>Ce qui va se passer</b> : ${esc(p.resume || "rien de chiffré")}</p>`}
-      ${(p.des || []).map((f, i) => `<label class="champ"><span>${esc(libelleJet(f))} <small>jet du joueur, à corriger au besoin</small></span>
+      ${p.absente ? "" : lignesAvertissements(p.avertissements).map(x => `<p class="alerte fp-avert">${esc(x)}</p>`).join("")}
+      ${p.des?.length ? `<p class="hint">Le jet du joueur est déjà saisi : corrigez-le au besoin.</p>` : ""}
+      ${(p.des || []).map((f, i) => `<label class="champ"><span>${esc(libelleJet(f))}</span>
         <input type="number" min="0" max="999" required data-jet="${i}" value="${esc(String(p.jets?.[i] ?? ""))}" style="width:7em"></label>`).join("")}
       ${p.veut_arme ? `<label class="champ"><span>Arme visée</span><select data-p="arme">${(p.armes || []).map((x, i) => `<option value="${i}"${x.nom === p.arme?.nom && (x.objet || 0) === (p.arme?.objet || 0) ? " selected" : ""}>${esc(x.nom)}</option>`).join("")}</select></label>` : ""}
       <div data-p="cumul">${cumulHTML()}</div>
