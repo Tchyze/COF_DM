@@ -12,10 +12,11 @@ voir("1d8+2", libelleJet("1d8+2"), "Total du jet (1d8+2)");
 voir("1d4", libelleJet("1d4"), "Total du jet (1d4)");
 voir("espaces autour", libelleJet(" 2d6-1 "), "Total du jet (2d6-1)");
 
-// 2. les compteurs : ce qui reste, jamais ce qui a servi
-voir("tout utilisé", texteRestantes(0, 2), "0 / 2 restantes");
+// 2. les compteurs : ce qui reste, jamais ce qui a servi ; singulier pour 0 ou 1
+voir("tout utilisé", texteRestantes(0, 2), "0 / 2 restante");
+voir("une", texteRestantes(1, 1), "1 / 1 restante");
 voir("rien utilisé", texteRestantes(2, 2), "2 / 2 restantes");
-voir("borné", texteRestantes(-1, 2), "0 / 2 restantes");
+voir("borné", texteRestantes(-1, 2), "0 / 2 restante");
 
 // 3. les avertissements : une ligne chacun, rien s'il n'y en a pas
 voir("deux", lignesAvertissements(["PV déjà au maximum", "Effet déjà actif : ne fait que renouveler sa durée"]),

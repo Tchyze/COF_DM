@@ -162,3 +162,19 @@ func orVideListe(v any) []any {
 	l, _ := v.([]any)
 	return l
 }
+
+// Ce qui reste, accordé : singulier pour 0 ou 1, pluriel au-delà (retour d'essai du MJ).
+func TestTexteRestantes(t *testing.T) {
+	for _, c := range []struct {
+		reste, max int
+		unite      string
+		attendu    string
+	}{
+		{0, 2, "", "0 / 2 restante"}, {1, 1, "", "1 / 1 restante"}, {2, 2, "", "2 / 2 restantes"},
+		{0, 4, "charge", "0 / 4 charge restante"}, {1, 4, "charge", "1 / 4 charge restante"}, {3, 4, "charge", "3 / 4 charges restantes"},
+	} {
+		if s := texteRestantes(c.reste, c.max, c.unite); s != c.attendu {
+			t.Errorf("%d / %d %s : %q, attendu %q", c.reste, c.max, c.unite, s, c.attendu)
+		}
+	}
+}

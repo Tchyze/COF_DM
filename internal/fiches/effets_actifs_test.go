@@ -174,3 +174,26 @@ func TestEffetsActifsBenefiques(t *testing.T) {
 		t.Fatalf("le MJ met fin à tous : %v", f.EffetsActifs)
 	}
 }
+
+// Des effets qui s'annulent (FOR −2 et +2) : la valeur ne bouge pas, mais le détail garde les deux
+// termes, que l'écran montre (mise en évidence et survol).
+func TestEffetsActifsSommeNulle(t *testing.T) {
+	f := feuilleEssai(t)
+	poser(t, f, EffetActif{Origine: "Venin", Bonus: []BonusActif{{Cible: "FOR", Valeur: -2}}, Duree: modele.DureeEffet{Genre: "jour"}})
+	poser(t, f, EffetActif{Origine: "Renfort", Bonus: []BonusActif{{Cible: "FOR", Valeur: 2}}, Duree: modele.DureeEffet{Genre: "jour"}})
+	if f.Effets == nil {
+		t.Fatal("effets absents")
+	}
+	if _, ok := f.Effets.Bonus["FOR"]; ok || f.Carac.FOR != 1 {
+		t.Fatalf("FOR changée : %v, mod. %d", f.Effets.Bonus, f.Carac.FOR)
+	}
+	n := 0
+	for _, d := range f.Effets.Detail {
+		if d.Cible == "FOR" {
+			n++
+		}
+	}
+	if n != 2 {
+		t.Fatalf("détail de FOR : %d termes, 2 attendus (%+v)", n, f.Effets.Detail)
+	}
+}

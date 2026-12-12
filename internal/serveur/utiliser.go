@@ -34,7 +34,7 @@ type utilisable struct {
 	Genre  string        `json:"genre"` // objet ou capacite
 	Effet  *modele.Effet `json:"effet,omitempty"`
 	Texte  string        `json:"texte"`           // ce que fait l'utilisation, en clair
-	Reste  string        `json:"reste,omitempty"` // ce qui reste : « ×2 », « 2 / 5 charges restantes », « 1 / 2 restantes »
+	Reste  string        `json:"reste,omitempty"` // ce qui reste : « ×2 », « 2 / 5 charges restantes », « 1 / 2 restante »
 	Epuise bool          `json:"epuise,omitempty"`
 	Des    []string      `json:"des,omitempty"` // les formules à lancer (effets immédiats avec dés)
 	Arme   bool          `json:"arme,omitempty"`
@@ -63,6 +63,20 @@ func desDe(e *modele.Effet) []string {
 	return out
 }
 
+// texteRestantes : ce qui reste, accordé (singulier pour 0 ou 1) : « 1 / 2 restante », « 2 / 2
+// restantes », « 0 / 4 charge restante », « 3 / 4 charges restantes ». Comme texteRestantes de
+// frontend/js/jets-choix.js.
+func texteRestantes(reste, max int, unite string) string {
+	s := ""
+	if reste > 1 {
+		s = "s"
+	}
+	if unite != "" {
+		return fmt.Sprintf("%d / %d %s%s restante%s", reste, max, unite, s, s)
+	}
+	return fmt.Sprintf("%d / %d restante%s", reste, max, s)
+}
+
 // utilisables : les objets de l'inventaire qui ont une utilisation, puis les capacités de la
 // bibliothèque atteintes qui ont un effet.
 func (s *Serveur) utilisables(f *fiches.Feuille) []utilisable {
@@ -77,7 +91,7 @@ func (s *Serveur) utilisables(f *fiches.Feuille) []utilisable {
 		switch u.Conso {
 		case "charges":
 			if c := u.Charges; c != nil {
-				x.Reste = fmt.Sprintf("%d / %d charges restantes", c.Restantes, c.Max)
+				x.Reste = texteRestantes(c.Restantes, c.Max, "charge")
 				x.Epuise = c.Restantes <= 0
 			}
 		case "illimite":
@@ -103,7 +117,7 @@ func (s *Serveur) utilisables(f *fiches.Feuille) []utilisable {
 			if u := c.Utilisations; u != nil && u.Par != "combat" {
 				x.fois, x.par = u.Fois, u.Par
 				deja := f.Utilisations[x.cle].N
-				x.Reste = fmt.Sprintf("%d / %d restantes", max(0, u.Fois-deja), u.Fois)
+				x.Reste = texteRestantes(max(0, u.Fois-deja), u.Fois, "")
 				x.Epuise = deja >= u.Fois
 			}
 			x.Des, x.Arme = desDe(c.Effet), fiches.VeutArme(c.Effet.Bonus)
