@@ -4,13 +4,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 )
 
 // Avertir sans bloquer (retour d'essai du MJ, 1.7.0) : l'aperçu d'une utilisation (MJ et joueur)
 // et la liste des propositions disent « PV déjà au maximum » quand l'effet immédiat ne peut rien
 // rendre, et « Effet déjà actif » quand l'effet temporaire ne fera que renouveler sa durée ;
-// l'utilisation reste permise. L'effet caché : TestAvertissements (fiches).
+// l'utilisation reste permise. Un effet caché n'est jamais cité au joueur ; un effet sur l'arme
+// choisie ne compte que pour cette arme.
 func TestUtiliserAvertissements(t *testing.T) {
 	b, _ := bancReseau(t)
 	pj, u := feuilleUtiliser(t, b)
@@ -80,6 +82,65 @@ func TestUtiliserAvertissements(t *testing.T) {
 	p := l["propositions"].([]any)[0].(map[string]any)
 	if fmt.Sprint(p["avertissements"]) != fmt.Sprint([]string{maxPV, renouvelle}) {
 		t.Fatalf("proposition chez le MJ : %v", p["avertissements"])
+	}
+
+	// un effet caché de même source (la pierre, cachée par le MJ) : le MJ est averti, le joueur
+	// n'en apprend rien par son aperçu
+	raw, _, err := b.s.store.LireFeuille(int64(pj))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var brut map[string]any
+	if err := json.Unmarshal(raw, &brut); err != nil {
+		t.Fatal(err)
+	}
+	cachee := false
+	for _, x := range brut["effets_actifs"].([]any) {
+		if e := x.(map[string]any); e["source"] == pierre {
+			e["cache"], cachee = true, true
+		}
+	}
+	raw, _ = json.Marshal(brut)
+	if _, err := b.s.store.EcrireFeuille(int64(pj), raw, 0, "essai"); err != nil || !cachee {
+		t.Fatalf("pierre cachée : %v %v", err, cachee)
+	}
+	if a := avert(map[string]any{"source": pierre, "essai": true}); !slices.Equal(a, []string{renouvelle}) {
+		t.Fatalf("pierre cachée, le MJ : %v", a)
+	}
+	c, corps = b.joueurLibre("POST", urlJ, map[string]any{"source": pierre, "essai": true}, true)
+	aj.Avertissements = nil
+	if c != 200 || json.Unmarshal([]byte(corps), &aj) != nil || len(aj.Avertissements) != 0 || strings.Contains(corps, "déjà actif") {
+		t.Fatalf("pierre cachée, le joueur : %d %s", c, corps)
+	}
+
+	// un effet sur l'arme choisie : « déjà actif » pour cette arme seulement
+	_, v = b.local("GET", u, nil)
+	v["attaques"] = append(v["attaques"].([]any), map[string]any{"nom": "Dague", "type": "C", "dm": "1d4"})
+	v["inventaire"] = append(v["inventaire"].([]any), map[string]any{"nom": "Huile de lame", "quantite": 1, "utilisation": map[string]any{
+		"conso": "charges", "charges": map[string]any{"restantes": 2, "max": 3},
+		"effet": map[string]any{"bonus": []any{map[string]any{"cible": "arme_dm", "valeur": 1}}, "duree": map[string]any{"genre": "combat"}}}})
+	if c, v = b.local("PUT", u, v); c != 200 {
+		t.Fatalf("huile : %d %v", c, v)
+	}
+	huile := ligneNommee(v, "Huile de lame")
+	sh := fmt.Sprintf("ligne:%v", huile["id"])
+	for _, x := range v["utilisables"].([]any) {
+		if o := x.(map[string]any); o["source"] == sh && o["reste"] != "2 / 3 charges restantes" {
+			t.Fatalf("charges : %v", o["reste"])
+		}
+	}
+	epee, dague := map[string]any{"objet": 0, "nom": "Épée"}, map[string]any{"objet": 0, "nom": "Dague"}
+	if c, v := b.local("POST", url, map[string]any{"source": sh, "arme": epee}); c != 200 {
+		t.Fatalf("huile sur l'épée : %d %v", c, v)
+	}
+	if a := avert(map[string]any{"source": sh, "essai": true, "arme": epee}); !slices.Equal(a, []string{renouvelle}) {
+		t.Fatalf("huile, épée : %v", a)
+	}
+	if a := avert(map[string]any{"source": sh, "essai": true, "arme": dague}); len(a) != 0 {
+		t.Fatalf("huile, dague : %v", a)
+	}
+	if a := avert(map[string]any{"source": sh, "essai": true}); len(a) != 0 {
+		t.Fatalf("huile, sans arme : %v", a)
 	}
 
 }

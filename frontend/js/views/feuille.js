@@ -340,16 +340,17 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
     }));
   }
   // avertir sans bloquer (PV déjà au maximum, effet déjà actif), d'après l'aperçu du serveur
-  const avertHTML = l => lignesAvertissements(l).map(x => `<p class="alerte fp-avert">${esc(x)}</p>`).join("");
+  const avertHTML = l => lignesAvertissements(l).map(x => `<p class="alerte">${esc(x)}</p>`).join("");
   // un effet sur l'arme choisie : « déjà actif » dépend de l'arme ; l'aperçu se relit à chaque choix
   function suivreArme(voile, a, armes, url, corps) {
     const sel = $("[data-p=arme]", voile);
     if (!a.arme || !sel) return;
     const relire = async () => {
-      const x = armes[+sel.value];
+      const choisie = sel.value, x = armes[+choisie];
       if (!x) return;
       try {
         const b = await api("POST", url, { ...corps, essai: true, arme: { objet: x.objet || 0, nom: x.nom } });
+        if (sel.value !== choisie) return; // une autre arme choisie entre-temps : sa réponse fait foi
         $("[data-p=avert]", voile).innerHTML = avertHTML(b.avertissements);
       } catch { /* l'aperçu d'avant reste */ }
     };

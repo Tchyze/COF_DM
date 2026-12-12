@@ -96,6 +96,9 @@ function afficher() {
   $("[data-p=tard]", b).onclick = () => { plusTard.set(cle(p), Date.now() + 120000); enAttente.shift(); afficher(); };
 }
 
+// avertir sans bloquer (PV déjà au maximum, effet déjà actif), d'après le serveur
+const avertHTML = l => lignesAvertissements(l).map(x => `<p class="alerte">${esc(x)}</p>`).join("");
+
 // montrer : la fenêtre de validation ; dOffice : ouverte sans que le MJ l'ait demandée
 function montrer(p, dOffice = false) {
   ouverte = cle(p);
@@ -110,7 +113,7 @@ function montrer(p, dOffice = false) {
       ${p.absente ? `<p class="alerte">Ce qu'il propose n'est plus sur sa feuille : refusez la proposition.</p>` : ""}
       ${p.rappel ? `<p class="fp-rappel">${esc(p.rappel)}</p>` : ""}
       ${p.absente ? "" : `<p><b>Ce qui va se passer</b> : ${esc(p.resume || "rien de chiffré")}</p>`}
-      ${p.absente ? "" : lignesAvertissements(p.avertissements).map(x => `<p class="alerte fp-avert">${esc(x)}</p>`).join("")}
+      <div data-p="avert">${p.absente ? "" : avertHTML(p.avertissements)}</div>
       ${p.des?.length ? `<p class="hint">Le jet du joueur est déjà saisi : corrigez-le au besoin.</p>` : ""}
       ${(p.des || []).map((f, i) => `<label class="champ"><span>${esc(libelleJet(f))}</span>
         <input type="number" min="0" max="999" required data-jet="${i}" value="${esc(String(p.jets?.[i] ?? ""))}" style="width:7em"></label>`).join("")}
@@ -123,6 +126,15 @@ function montrer(p, dOffice = false) {
         <button type="button" data-p="refuser">Refuser</button><span class="sp"></span><button type="button" class="ghost" data-p="tard">Plus tard</button></div></form>`, { piege: true, bloque: true, classe: "fp-effet-boite" });
   const q = k => $(`[data-p=${k}]`, voile);
   const base = `/api/feuilles/${p.pj}/propositions/${p.id}`;
+  // le MJ change l'arme visée : « effet déjà actif » dépend de l'arme, l'aperçu se relit
+  if (p.veut_arme && !p.absente) q("arme").addEventListener("change", async () => {
+    const choisie = q("arme").value, x = (p.armes || [])[+choisie];
+    if (!x) return;
+    try {
+      const b = await api("POST", `/api/feuilles/${p.pj}/utiliser`, { source: p.source, essai: true, arme: { objet: x.objet || 0, nom: x.nom } });
+      if (q("arme").value === choisie) q("avert").innerHTML = avertHTML(b.avertissements);
+    } catch { /* l'aperçu d'avant reste */ }
+  });
   // la liste se relit, puis la suivante se montre : un signal reçu pendant que la fenêtre était
   // ouverte n'est pas perdu
   const fermer = () => { fermerBoite(); ouverte = null; enAttente = enAttente.filter(x => cle(x) !== cle(p)); relireListe(); };
