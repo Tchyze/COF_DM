@@ -8,6 +8,7 @@ import { panneauFeuille } from "./feuille.js";
 import { reposDesRegles } from "../effets.js";
 import { organigramme } from "./organigramme.js";
 import { ouvrirMontrer } from "../montrer.js";
+import { ouvrirDeroule } from "../deroule.js";
 import { texteConflits, horaires, texteJour } from "./agenda.js";
 import { panneauTemps } from "../temps.js";
 import { visibleSi, nomAdapte, dialogueFin, contextePartage, casePartage } from "../fin.js";
@@ -102,6 +103,7 @@ function lecture(el, f) {
           <a href="#/f/${f.id}/modifier"><button class="primary">✎ Modifier</button></a>
           ${fonctionActive("graphe") ? `<a href="#/graphe/${f.id}"><button>🕸 Graphe</button></a>` : ""}
           ${f.type === "seance" && fonctionActive("seances") ? `<a href="#/preparer/${f.id}"><button title="Rassembler les quêtes, secrets, PNJ et rencontres de la campagne">🧭 Préparer</button></a>` : ""}
+          ${f.type === "seance" && fonctionActive("seances") ? `<button id="deroule" title="Lire le déroulé de la séance comme un livre : scènes, textes à lire, répliques des PNJ">📖 Déroulé</button>` : ""}
           ${f.type === "seance" && !window.cofAcces?.lecture_seule && fonctionActive("seances") ? `<a href="#/apres/${f.id}"><button title="Reporter ce qui s'est passé et préparer la séance suivante">✅ Après la séance</button></a>` : ""}
           ${liensCreation(f)}
           <span style="flex:1"></span>
@@ -174,6 +176,7 @@ function lecture(el, f) {
     } catch (err) { toast(err.message, true); }
   });
   if ($("#montrer", el)) $("#montrer", el).onclick = () => ouvrirMontrer(f);
+  if ($("#deroule", el)) $("#deroule", el).onclick = () => ouvrirDeroule(f);
   const partager = $("#partager", el);
   if (partager) partager.onclick = async () => {
     try {

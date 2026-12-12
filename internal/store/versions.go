@@ -71,9 +71,11 @@ import "strconv"
 // effets actifs (« effets_actifs », qu'un « cache » réduit à « effet » pour les joueurs), ses dernières
 // utilisations, pour les annuler (« usages »), et les utilisations proposées par le joueur
 // (« propositions »).
+//
+// Modèle 15 : le déroulé d'une séance (« deroule », réservé au MJ), lu comme un livre depuis sa fiche.
 const (
 	VersionProtocole = 1
-	VersionModele    = 14
+	VersionModele    = 15
 )
 
 // MetaModele : le modèle le plus récent qui a ouvert cet univers. Une application plus ancienne
