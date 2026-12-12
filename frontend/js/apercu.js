@@ -110,12 +110,14 @@ export function fermerApercu() {
 }
 
 async function ouvrir(a, m) {
-  clearTimeout(tOuvrir); clearTimeout(tFermer);
+  clearTimeout(tOuvrir);
+  if (m === "toucher") clearTimeout(tFermer); // à la souris, une fermeture programmée (pointeur parti) tient
   vise = a; mode = m;
   const n = ++jeton;
   if (m === "toucher") peindre(a, `<p class="hint">Chargement…</p>`);
   const f = await ficheDuLien(a);
   if (n !== jeton) return; // un autre lien entre-temps, ou fermée
+  if (!a.isConnected) { fermerApercu(); return; } // la page a été repeinte : plus de lien où la placer
   if (f) peindre(a, contenuApercu(f), f.nom);
   else if (m === "toucher") peindre(a, `<p class="hint">Aperçu indisponible : « Ouvrir la fiche » suit le lien.</p>`);
   else fermerApercu();
@@ -144,10 +146,15 @@ function placer(a) {
   boite.style.top = Math.max(8, top) + "px";
 }
 
+/** L'identifiant de la fiche d'un lien #/f/<id> (pas /modifier), pour le tiroir de l'écran du MJ ; sinon 0. */
+const idTiroir = a => window.cofOuvrirFiche ? +(/^#\/f\/(\d+)$/.exec(a?.getAttribute("href") || "")?.[1] || 0) : 0;
+
 function suivre(a) {
   fermerApercu();
-  if (a?.isConnected) { passer = a; a.click(); } // le clic suit son cours : tiroir de l'écran du MJ ou page de la fiche
-  else if (a) location.hash = a.getAttribute("href");
+  if (!a) return;
+  if (a.isConnected) { passer = a; a.click(); } // le clic suit son cours : tiroir de l'écran du MJ ou page de la fiche
+  else if (idTiroir(a)) window.cofOuvrirFiche(idTiroir(a)); // lien repeint entre-temps : l'écran du MJ reste ouvert
+  else location.hash = a.getAttribute("href");
 }
 
 /** Branche l'aperçu des liens sur la page (une fois, au démarrage de l'interface du MJ). */
@@ -159,8 +166,8 @@ export function initApercu() {
 
   document.addEventListener("pointerdown", e => {
     pointeur = e.pointerType || "mouse";
-    // au toucher, un appui ailleurs ferme (un appui sur un autre lien en ouvre l'aperçu : voir click)
-    if (mode === "toucher" && !boite.contains(e.target) && !e.target.closest?.(CIBLES)) fermerApercu();
+    // un appui ailleurs ferme ; au toucher, un appui sur un autre lien en ouvre l'aperçu (voir click)
+    if (!boite.hidden && !boite.contains(e.target) && !(mode === "toucher" && e.target.closest?.(CIBLES))) fermerApercu();
   }, true);
 
   document.addEventListener("pointerover", e => {
@@ -181,6 +188,8 @@ export function initApercu() {
     if (!boite.contains(e.target) && !vise.contains(e.target)) return;
     const vers = e.relatedTarget;
     if (vers && (boite.contains(vers) || vise.contains(vers))) return;
+    if (!boite.contains(e.target)) { clearTimeout(tOuvrir); jeton++; } // pas encore ouverte : elle ne s'ouvrira pas
+    if (boite.hidden) { vise = null; return; }
     clearTimeout(tFermer);
     tFermer = setTimeout(fermerApercu, DELAI_FERMETURE);
   });
@@ -191,7 +200,7 @@ export function initApercu() {
     const a = e.target.closest?.(CIBLES);
     if (!a) return;
     if (a === passer) { passer = null; return; }
-    if (pointeur !== "touch" || !a.matches("a.wl")) { fermerApercu(); return; }
+    if ((e.pointerType || pointeur) !== "touch" || !a.matches("a.wl")) { fermerApercu(); return; }
     if (mode === "toucher" && vise === a && !boite.hidden) { fermerApercu(); return; } // second appui : suit le lien
     e.preventDefault(); e.stopPropagation();
     ouvrir(a, "toucher");
@@ -200,10 +209,15 @@ export function initApercu() {
   boite.addEventListener("click", e => {
     if (e.target.closest("[data-fermer]")) { fermerApercu(); return; }
     if (e.target.closest("[data-ouvrir]")) { suivre(vise); return; }
-    if (e.target.closest("a")) setTimeout(fermerApercu); // un lien de la mini-fiche : elle se ferme une fois suivi
+    const a = e.target.closest("a");
+    if (!a) return;
+    // sur l'écran du MJ, une fiche s'ouvre dans son tiroir (comme depuis la fenêtre « Temps en jeu »)
+    if (idTiroir(a) && !e.ctrlKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); const id = idTiroir(a); fermerApercu(); window.cofOuvrirFiche(id); return; }
+    setTimeout(fermerApercu); // un autre lien : la mini-fiche se ferme une fois suivi
   });
 
   document.addEventListener("keydown", e => {
+    pointeur = "mouse"; // au clavier, Entrée sur un lien le suit
     if (e.key === "Escape" && boite && !boite.hidden) { e.stopPropagation(); fermerApercu(); }
   }, true);
   // la mini-fiche suit le lien : un défilement (hors d'elle) ou un redimensionnement la ferme
