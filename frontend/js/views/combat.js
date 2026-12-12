@@ -160,6 +160,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
       </div>
     </div>
     <div id="banner"></div>
+    <div id="jetsRec"></div>
     <div class="panes"><div class="seg" role="tablist" id="paneSeg">
       <button data-pane="ordre" aria-pressed="true">Ordre</button><button data-pane="tour" aria-pressed="false">Tour</button><button data-pane="action" aria-pressed="false">Action</button>
     </div></div>
@@ -340,6 +341,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
         <label class="champ"><span>Origine <small>ce qui le donne : un sort, une potion…</small></span><input data-p="origine" required maxlength="120"></label>
         <div data-p="effet"></div>
         <label class="champ" data-p="arme-zone" hidden><span>Arme visée</span><select data-p="arme">${armes.map((a, i) => `<option value="${i}">${esc(a.nom)}</option>`).join("")}</select></label>
+        <label class="t-coche"><input type="checkbox" data-p="cache"> Effet caché <small class="hint">la table et les joueurs n'en voient que « effet » et sa durée</small></label>
         <p class="alerte" data-p="err" hidden></p>
         <div class="ligne"><button type="submit" class="primary">Poser</button><button type="button" class="ghost" data-p="annuler">Annuler</button></div></form>`, { piege: true, croix: true, classe: "fp-effet-boite" });
     const q = k => $(`[data-p=${k}]`, voile);
@@ -355,7 +357,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
       const effet = ed.valeur(), origine = q("origine").value.trim(), arme = veutArme() ? armes[+q("arme").value] : null;
       if (!effet) { q("err").textContent = "Décrivez l'effet : un bonus, un malus ou un effet récurrent."; q("err").hidden = false; return; }
       fermer();
-      send({ type: "effet", id, origine, effet, arme: arme?.nom || "" });
+      send({ type: "effet", id, origine, effet, arme: arme?.nom || "", cache: q("cache").checked });
     };
   }
 
@@ -388,7 +390,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
   const etatsDe = c => Object.keys(c.etats || {});
   // effets temporaires (1.7.0) : une puce par effet, ce qu'il fait en survol ; arret : le bouton ×
   const pjFeuille = c => c.ref?.kind === "pj" && c.ref.id;
-  const effetsChips = (c, arret) => (c.effets || []).map(e => `<span class="chip effet" title="${esc(texteActif(e))} · ${esc(texteDuree(e.duree, null, e.restant))}">✦ ${esc(e.origine)}${e.duree?.genre === "rounds" && e.restant ? " " + e.restant + "r" : ""}${arret ? `<button data-a="rmEffet" data-id="${esc(c.id)}" data-n="${e.id}" aria-label="Arrêter ${esc(e.origine)}">×</button>` : ""}</span>`).join("");
+  const effetsChips = (c, arret) => (c.effets || []).map(e => `<span class="chip effet" title="${esc(texteActif(e))} · ${esc(texteDuree(e.duree, null, e.restant))}${e.cache ? " · caché à la table" : ""}">✦ ${e.cache ? "🙈 " : ""}${esc(e.origine)}${e.duree?.genre === "rounds" && e.restant ? " " + e.restant + "r" : ""}${arret ? `<button data-a="rmEffet" data-id="${esc(c.id)}" data-n="${e.id}" aria-label="Arrêter ${esc(e.origine)}">×</button>` : ""}</span>`).join("");
 
   /* --- connexion temps réel --- */
   function connecter() {
@@ -535,7 +537,22 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
       : st.fin ? `<div class="banner fin ${st.fin}">${st.fin === "victoire" ? "Tous les adversaires sont à terre." : "Tous les PJ sont à terre."}
           <button type="button" class="primary" data-a="finTerminer">Terminer le combat</button><button type="button" class="ghost" data-a="finContinuer">Continuer</button></div>` : "";
     gererFin();
+    rendreJets();
     rendreOrdre(); rendreActif(); rendreSelects(); rendreVs(); rendreResultat(); rendreTest(); rendreJournal();
+  }
+
+  // Dés virtuels coupés : le jet d'un effet récurrent attend que le MJ le saisisse (fin du tour du
+  // porteur). Le bandeau ne se refait que s'il change, pour ne pas effacer un jet en cours de saisie.
+  let jetsHTML = "";
+  function rendreJets() {
+    const l = st.termine ? [] : (st.jets || []);
+    const html = l.map(j => {
+      const c = st.cbts[j.cbt], quoi = `${j.cible.toUpperCase()} ${j.perte ? "perdus" : "rendus"}`;
+      return `<div class="banner jet-rec" data-n="${j.id}">🎲 <b>${esc(j.origine)}</b> sur ${esc(c?.nom || "?")} : ${esc(j.formule)} ${quoi}
+        <input type="number" min="0" max="999" inputmode="numeric" class="q" id="jr-${j.id}" placeholder="Jet" aria-label="Jet de ${esc(j.formule)} pour ${esc(j.origine)}">
+        <button type="button" class="primary" data-a="jetRec" data-n="${j.id}">Appliquer</button></div>`;
+    }).join("");
+    if (html !== jetsHTML) { $e("#jetsRec").innerHTML = jetsHTML = html; }
   }
 
   // Une ligne par combattant, de hauteur constante. Le détail (attaques, capacités, états à retirer,
@@ -1025,6 +1042,11 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     else if (a === "viser") { fermerFenetres(); ui.tgt = id; ui.tgtAuto = false; ui.resFerme = st.resultat?.evt || 0; if (ui.att === id) ui.att = cur()?.id; rendreSelects(); rendreVs(); rendreResultat(); setPane("action"); toast(`Cible : ${st.cbts[id].nom}`); }
     else if (a === "rmEtat") send({ type: "retirer_etat", id, etat: b.dataset.e });
     else if (a === "effetPour") poserEffet(id);
+    else if (a === "jetRec") {
+      const q = $e("#jr-" + b.dataset.n);
+      if (q.value === "") { q.focus(); toast("Saisissez le jet."); return; }
+      send({ type: "jet_recurrent", cle: b.dataset.n, valeur: Math.trunc(+q.value) });
+    }
     else if (a === "rmEffet") arreterEffet(id, +b.dataset.n);
     else if (a === "applyDm") send({ type: "appliquer_dm", valeur: +$e("#rDm").value || 0 });
     else if (a === "applyDes") appliquerDes();

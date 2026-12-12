@@ -546,6 +546,15 @@ func (f Feuille) Stockage() []byte {
 // PourJoueur renvoie la feuille telle que le joueur la voit : sans les notes du MJ.
 func (f Feuille) PourJoueur() Feuille {
 	f.Notes = ""
+	// un effet caché : ni son nom, ni d'où il vient, ni qui l'a posé (à recalculer ensuite pour les
+	// textes dérivés : détail des effets, attaques)
+	f.EffetsActifs = slices.Clone(f.EffetsActifs)
+	for i, e := range f.EffetsActifs {
+		if e.Cache {
+			e.Origine, e.Source, e.Par = NomCache, "", ""
+			f.EffetsActifs[i] = e
+		}
+	}
 	return f
 }
 

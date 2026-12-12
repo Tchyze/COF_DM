@@ -441,6 +441,19 @@ func (s *Serveur) annulerUsage(w http.ResponseWriter, r *http.Request) {
 		erreur(w, 404, "Cette utilisation ne s'annule plus.")
 		return
 	}
+	// un objet du monde passé depuis chez un autre PJ : l'annulation ne le lui reprend pas (choix du MJ)
+	if (u.Conso == "exemplaire" || u.Conso == "charges") && u.Ligne != nil && u.Ligne.Fiche != 0 && f.Ligne(u.Ligne.ID) == nil {
+		if x, err := s.store.Lire(u.Ligne.Fiche); err == nil && x.Type == "objet" {
+			if d := detenteurDe(x); d != 0 && d != e.ID {
+				nom := "un autre PJ"
+				if p, err := s.store.Lire(d); err == nil {
+					nom = p.Nom
+				}
+				erreur(w, 409, fmt.Sprintf("« %s » est maintenant chez %s : l'annulation ne le reprend pas.", x.Nom, nom))
+				return
+			}
+		}
+	}
 	avantInv := slices.Clone(f.Inventaire)
 	// les effets renouvelés ou remplacés que d'autres utilisations remettraient à leur annulation :
 	// celui-ci n'a plus lieu d'être, aucune ne le fera revenir

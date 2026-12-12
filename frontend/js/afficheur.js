@@ -22,8 +22,11 @@ const portraits = new Map(); // fiche → adresse de son image principale ("" : 
 const CAMPS = { pj: "PJ", allie: "Allié", ennemi: "Adversaire" };
 const etatsDe = c => Object.keys(c.etats || {}).sort((a, b) => a.localeCompare(b, "fr"));
 const tombe = c => c.pv <= 0;
-// effets temporaires : leur origine et les rounds restants, jamais leurs valeurs (comme pour les joueurs)
-const effetsDe = c => (c.effets || []).map(e => e.duree?.genre === "rounds" && e.restant > 0 ? `${e.origine} (${e.restant} r.)` : e.origine);
+// effets temporaires : leur origine (« effet » s'il est caché) et les rounds restants, jamais leurs valeurs (comme pour les joueurs)
+const effetsDe = c => (c.effets || []).map(e => {
+  const nom = e.cache ? "effet" : e.origine; // caché : ni son nom, ni ses valeurs
+  return `✦ ${nom}${e.duree?.genre === "rounds" && e.restant > 0 ? ` (${e.restant} r.)` : ""}`;
+});
 
 /** La place d'un combattant, réduite à ce qui s'affiche : jamais les PV d'un adversaire ou d'un allié. */
 export function vueCombattant(c, i, st) {

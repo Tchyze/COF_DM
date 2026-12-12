@@ -156,6 +156,8 @@ type Conflit struct {
 	Libelle string         `json:"libelle"`
 	Nouveau int            `json:"nouveau"`
 	Actuels []BonusOrigine `json:"actuels"`
+	// Oppose : un bonus face à un malus (signes contraires) ; la fenêtre propose alors « cumuler »
+	Oppose bool `json:"oppose,omitempty"`
 }
 
 // BonusOrigine : un bonus actif et l'effet qui le donne.
@@ -186,6 +188,7 @@ func (f *Feuille) Conflits(e EffetActif) []Conflit {
 			for _, y := range x.Bonus {
 				if cibleEgale(e, b.Cible, x, y.Cible) {
 					c.Actuels = append(c.Actuels, BonusOrigine{Origine: x.Origine, Valeur: y.Valeur})
+					c.Oppose = c.Oppose || (y.Valeur > 0) != (b.Valeur > 0)
 				}
 			}
 		}

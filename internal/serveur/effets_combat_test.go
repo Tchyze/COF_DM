@@ -225,3 +225,39 @@ func TestEffetsCombatDefaire(t *testing.T) {
 		t.Fatalf("round non rendu : %+v", l)
 	}
 }
+
+// Un effet caché : le joueur (sa feuille, page des joueurs) et la table (combat réduit) n'en voient
+// que « effet » et sa durée, jamais son nom ni qui l'a posé ; le MJ voit tout.
+func TestEffetCache(t *testing.T) {
+	b, _ := bancReseau(t)
+	pj, fu, agir, etat := b.combatAuGue()
+	b.local("PUT", fu, map[string]any{"attaques": []any{map[string]any{"nom": "Épée", "type": "C", "dm": "1d8"}}})
+	if c, v := b.local("POST", fmt.Sprintf("/api/feuilles/%v/effets", pj), map[string]any{"origine": "Marque du Veilleur", "cache": true,
+		"effet": map[string]any{"bonus": []any{map[string]any{"cible": "def", "valeur": -1}, map[string]any{"cible": "dm", "valeur": 1}}, "duree": map[string]any{"genre": "rounds", "rounds": 3}}}); c != 200 {
+		t.Fatalf("effet caché : %d %v", c, v)
+	}
+	if c, v := agir(map[string]any{"type": "effet", "id": etat()["Loup"]["id"], "origine": "Souffle de cendre", "cache": true,
+		"effet": map[string]any{"bonus": []any{map[string]any{"cible": "def", "valeur": -1}}, "duree": map[string]any{"genre": "combat"}}}); c != 200 {
+		t.Fatalf("effet caché sur le loup : %d %v", c, v)
+	}
+	// le MJ voit le nom
+	if _, f := b.local("GET", fu, nil); !strings.Contains(fmt.Sprint(f["effets_actifs"]), "Marque du Veilleur") {
+		t.Fatalf("le MJ ne voit pas l'effet : %v", f["effets_actifs"])
+	}
+	b.local("POST", "/api/acces/joueurs", map[string]any{"active": true})
+	_, feuille := b.joueurLibre("GET", fu, nil, false)
+	if !strings.Contains(feuille, `"origine":"effet"`) {
+		t.Fatalf("feuille du joueur sans l'effet caché : %s", feuille)
+	}
+	vu, _ := json.Marshal(b.s.combatJoueurs(0, false))
+	for _, x := range []string{feuille, string(vu)} {
+		for _, secret := range []string{"Marque", "Veilleur", "Souffle", "cendre"} {
+			if strings.Contains(x, secret) {
+				t.Fatalf("« %s » vu par les joueurs : %s", secret, x)
+			}
+		}
+	}
+	if !strings.Contains(string(vu), `"effet (3 r.)"`) || !strings.Contains(string(vu), `"effet"`) {
+		t.Fatalf("combat vu par la table : %s", vu)
+	}
+}

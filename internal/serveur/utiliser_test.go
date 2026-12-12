@@ -262,6 +262,27 @@ func TestUtiliserCharges(t *testing.T) {
 	if _, e := b.local("GET", fmt.Sprintf("/api/entites/%v", cierge), nil); e["data"].(map[string]any)["detenteur"] != nil {
 		t.Fatalf("détenteur du cierge : %v", e["data"])
 	}
+	// le cierge passe ensuite chez un autre PJ : l'annulation est refusée, rien n'est repris
+	var usage any
+	for _, x := range v["usages"].([]any) {
+		if x.(map[string]any)["nom"] == "Cierge d'aube" {
+			usage = x.(map[string]any)["id"]
+		}
+	}
+	_, autre := b.local("POST", "/api/entites", map[string]any{"type": "pj", "nom": "Brune", "data": map[string]any{"statut": "actif"}})
+	b.local("PATCH", fmt.Sprintf("/api/entites/%v", cierge), map[string]any{"data": map[string]any{"detenteur": autre["id"]}})
+	annuler := fmt.Sprintf("/api/feuilles/%v/usages/%v/annuler", pj, usage)
+	if c, r := b.local("POST", annuler, map[string]any{}); c != 409 || !strings.Contains(fmt.Sprint(r["detail"]), "chez Brune") {
+		t.Fatalf("annulation d'un objet donné depuis : %d %v", c, r)
+	}
+	if _, e := b.local("GET", fmt.Sprintf("/api/entites/%v", cierge), nil); e["data"].(map[string]any)["detenteur"] != autre["id"] {
+		t.Fatalf("le cierge a été repris : %v", e["data"])
+	}
+	// sans détenteur, l'annulation le rend
+	b.local("PATCH", fmt.Sprintf("/api/entites/%v", cierge), map[string]any{"data": map[string]any{"detenteur": nil}})
+	if c, r := b.local("POST", annuler, map[string]any{}); c != 200 || ligneNommee(r, "Cierge d'aube") == nil {
+		t.Fatalf("annulation sans détenteur : %d %v", c, r["inventaire"])
+	}
 }
 
 // L'arme visée est exigée ; un PJ mort ne s'utilise pas.

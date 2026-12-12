@@ -2,6 +2,7 @@ package combat
 
 import (
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -150,5 +151,34 @@ func TestEffetsCombatBornes(t *testing.T) {
 	}
 	if len(l.Effets) != 2 || l.Attaques[0].Bonus != 4 || l.Attaques[1].Bonus != 3 {
 		t.Fatalf("même origine, deux armes : %+v %+v", l.Effets, l.Attaques)
+	}
+}
+
+// Dés virtuels coupés : le jet d'un effet récurrent (formule de dés) se saisit ; une valeur fixe
+// s'applique seule ; « terminer » efface les jets encore attendus.
+func TestEffetsCombatJetSaisi(t *testing.T) {
+	l := DepuisFiche(FicheCombat{Nom: "Loup", Init: 12, Defense: 12, Pv: 20}, "ennemi", "", "monstre")
+	st := Nouveau("Essai", []*Combattant{l}, essai)
+	st.SaisirDes(true)
+	for _, x := range []struct{ o, f string }{{"Poison", "1d4"}, {"Braise", "2"}} {
+		e := fiches.EffetActif{Origine: x.o, Recurrent: &modele.Recurrent{Cible: "pv", Formule: x.f, Perte: true}, Duree: modele.DureeEffet{Genre: "combat"}}
+		if err := st.Appliquer(Action{Type: "effet", ID: l.ID, Pose: &e}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	st.Appliquer(Action{Type: "suivant"})
+	if l.Pv != 18 || len(st.Jets) != 1 || st.Jets[0].Origine != "Poison" || st.Jets[0].Formule != "1d4" {
+		t.Fatalf("fin du tour : PV %d, jets %+v", l.Pv, st.Jets)
+	}
+	if err := st.Appliquer(Action{Type: "jet_recurrent", Cle: "9", Valeur: valeur(3)}); err == nil {
+		t.Fatal("jet inconnu accepté")
+	}
+	if err := st.Appliquer(Action{Type: "jet_recurrent", Cle: strconv.Itoa(st.Jets[0].ID), Valeur: valeur(3)}); err != nil || l.Pv != 15 || st.Jets != nil {
+		t.Fatalf("jet saisi : %v, PV %d, %+v", err, l.Pv, st.Jets)
+	}
+	st.Appliquer(Action{Type: "suivant"})
+	st.Appliquer(Action{Type: "terminer"})
+	if st.Jets != nil {
+		t.Fatalf("jets après la fin : %+v", st.Jets)
 	}
 }
