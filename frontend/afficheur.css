@@ -59,6 +59,7 @@ body.souris .aff-outils,.aff-outils:has(.conn:not([hidden])){opacity:1}
 .aff-etiquettes{display:flex;flex-wrap:wrap;gap:.6vmin;align-items:center}
 .aff-etiquettes .tag,.aff-etiquettes .chip{font-size:.7em}
 .aff-etiquettes .chip{background:color-mix(in srgb,var(--warn) 18%,transparent);border:1px solid var(--warn);color:var(--ink);border-radius:999px;padding:.05em .6em}
+.aff-etiquettes .chip.effet{background:color-mix(in srgb,var(--accent) 18%,transparent);border-color:var(--accent)}
 .aff-tombe{color:var(--mort)}
 
 .aff-portrait{flex:none;width:5.5vmin;height:5.5vmin;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:var(--surface2);border:2px solid var(--line2);font:700 1.1em var(--f-display);color:var(--muted)}

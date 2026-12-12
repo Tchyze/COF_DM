@@ -150,6 +150,7 @@ type placeJoueur struct {
 	Courant bool     `json:"courant"`
 	Suivant bool     `json:"suivant"`
 	Etats   []string `json:"etats"`
+	Effets  []string `json:"effets,omitempty"` // effets temporaires : leur origine et les rounds restants, jamais leurs valeurs
 }
 
 type combatJoueur struct {
@@ -176,6 +177,9 @@ func reduire(st *combat.Etat) *combatJoueur {
 			p.Etats = append(p.Etats, e)
 		}
 		sort.Strings(p.Etats)
+		for _, e := range c.Effets {
+			p.Effets = append(p.Effets, nomEffetVu(e))
+		}
 		cj.Ordre = append(cj.Ordre, p)
 	}
 	// prochain à jouer : le premier combattant en état d'agir après le courant

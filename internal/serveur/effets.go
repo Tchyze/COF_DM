@@ -114,6 +114,7 @@ func (s *Serveur) ecrireEffets(w http.ResponseWriter, r *http.Request, e store.E
 		return
 	}
 	s.joueurs.fiche(e.ID)
+	s.salles.recalerFeuille(e.ID) // en combat, il paraît aussitôt
 	s.repondreFeuille(w, e, *f, modifie, true)
 }
 

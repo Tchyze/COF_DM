@@ -2,7 +2,8 @@
 // serveur fait foi : chaque action part en POST, l'état revient par la réponse et par le WebSocket.
 // Les valeurs (dé, critique, point de chance) et les états viennent des règles de l'univers ; sans
 // elles, le combat est minimal.
-import { $, $$, esc, api, toast, armer, lien } from "../ui.js";
+import { $, $$, esc, api, toast, armer, lien, dialogue } from "../ui.js";
+import { editeurEffet, texteActif, texteDuree } from "../effets.js";
 import { recapHTML, recapMarkdown } from "../recap.js";
 import { actif as fonctionActive } from "../schema.js";
 import { texteButin } from "../composants.js";
@@ -326,6 +327,49 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
       }
     });
   };
+  // Un effet sur un PJ va sur sa feuille (le combat le reçoit par le suivi) ; sur un autre
+  // combattant, le combat le porte : bonus en valeurs fixes, durée de combat seulement.
+  const parFeuille = async (chemin, corps) => {
+    if (lectureSeule()) { toast("Votre compte suit ce combat sans pouvoir y agir.", true); return false; }
+    if (perdue) { toast(MSG_PERDUE, true); return false; }
+    try { await api("POST", chemin, corps); return true; }
+    catch (e) { if (e.status === 503) connexionPerdue(); else toast(e.message, true); return false; }
+  };
+  function arreterEffet(id, n) {
+    const c = st.cbts[id], e = (c?.effets || []).find(x => x.id === n);
+    if (!e) return;
+    if (e.feuille && pjFeuille(c)) parFeuille(`/api/feuilles/${c.ref.id}/effets/${n}/arreter`, {}).then(ok => ok && toast(`${e.origine} : arrêté.`));
+    else send({ type: "arreter_effet", id, valeur: n });
+  }
+  function poserEffet(id) {
+    const c = st.cbts[id];
+    if (!c) return;
+    const pj = pjFeuille(c), armes = c.attaques || [];
+    const { voile, fermer } = dialogue(`Poser un effet : ${c.nom}`, `<form class="colonne" style="gap:8px">
+        <p class="hint">${pj ? "Sur un PJ, l'effet va sur sa feuille : il dure au-delà du combat si sa durée le dit." : "Le combat porte cet effet : il prend fin avec le combat au plus tard."}</p>
+        <label class="champ"><span>Origine <small>ce qui le donne : un sort, une potion…</small></span><input data-p="origine" required maxlength="120"></label>
+        <div data-p="effet"></div>
+        <label class="champ" data-p="arme-zone" hidden><span>Arme visée</span><select data-p="arme">${armes.map((a, i) => `<option value="${i}">${esc(a.nom)}</option>`).join("")}</select></label>
+        <p class="alerte" data-p="err" hidden></p>
+        <div class="ligne"><button type="submit" class="primary">Poser</button><button type="button" class="ghost" data-p="annuler">Annuler</button></div></form>`, { piege: true, croix: true, classe: "fp-effet-boite" });
+    const q = k => $(`[data-p=${k}]`, voile);
+    const ed = editeurEffet(q("effet"), { duree: { genre: "rounds", rounds: 3 } }, { immediat: false, fixe: !pj, durees: pj ? null : ["rounds", "combat", "main"] });
+    const veutArme = () => (ed.valeur()?.bonus || []).some(b => b.cible.startsWith("arme_"));
+    const majArme = () => { q("arme-zone").hidden = !veutArme(); };
+    voile.addEventListener("change", majArme);
+    voile.addEventListener("click", () => setTimeout(majArme));
+    q("annuler").onclick = fermer;
+    q("origine").focus();
+    $("form", voile).onsubmit = async ev => {
+      ev.preventDefault();
+      const effet = ed.valeur(), origine = q("origine").value.trim(), arme = veutArme() ? armes[+q("arme").value] : null;
+      if (!effet) { q("err").textContent = "Décrivez l'effet : un bonus, un malus ou un effet récurrent."; q("err").hidden = false; return; }
+      if (pj) {
+        if (await parFeuille(`/api/feuilles/${c.ref.id}/effets`, { origine, effet, arme: arme ? { objet: arme.objet || 0, nom: arme.nom } : undefined })) { fermer(); toast("Effet posé sur la feuille."); }
+      } else { fermer(); send({ type: "effet", id, origine, effet, arme: arme?.nom || "" }); }
+    };
+  }
+
   // Combat joué sur le serveur, connexion perdue : les actions sont bloquées, rien ne continue ici,
   // et l'écran reprend seul quand le serveur répond de nouveau.
   function connexionPerdue() {
@@ -353,6 +397,9 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
   const cur = () => st && st.ordre.length ? st.cbts[st.ordre[st.tour]] : null;
   const foes = (a, b) => (a.camp === "ennemi") !== (b.camp === "ennemi");
   const etatsDe = c => Object.keys(c.etats || {});
+  // effets temporaires (1.7.0) : une puce par effet, ce qu'il fait en survol ; arret : le bouton ×
+  const pjFeuille = c => c.ref?.kind === "pj" && c.ref.id;
+  const effetsChips = (c, arret) => (c.effets || []).map(e => `<span class="chip effet" title="${esc(texteActif(e))} · ${esc(texteDuree(e.duree, null, e.restant))}">✦ ${esc(e.origine)}${e.duree?.genre === "rounds" && e.restant ? " " + e.restant + "r" : ""}${arret ? `<button data-a="rmEffet" data-id="${esc(c.id)}" data-n="${e.id}" aria-label="Arrêter ${esc(e.origine)}">×</button>` : ""}</span>`).join("");
 
   /* --- connexion temps réel --- */
   function connecter() {
@@ -508,7 +555,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     const c = st.cbts[id], courant = st.ordre[st.tour] === id, down = c.pv <= 0;
     const [, base, numero] = /^(.*?)(\s+\d+)?$/.exec(c.nom);
     const pct = Math.round(c.pv / c.pvMax * 100), cls = pct <= 25 ? "low" : pct <= 50 ? "mid" : "";
-    const chips = etatsDe(c).map(e => `<span class="chip" title="${esc(ETATS[e]?.description || "")}">${esc(e)}${typeof c.etats[e] === "number" ? " " + c.etats[e] + "r" : ""}</span>`).join("");
+    const chips = etatsDe(c).map(e => `<span class="chip" title="${esc(ETATS[e]?.description || "")}">${esc(e)}${typeof c.etats[e] === "number" ? " " + c.etats[e] + "r" : ""}</span>`).join("") + effetsChips(c, false);
     return `<li class="cbt ${c.camp}${courant ? " current" : ""}${down ? " down" : ""}" data-pv>
       <div class="init num">${c.init}</div>
       <div class="main">
@@ -618,7 +665,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     if (!c) { fermerFenetres(); return; }
     const id = c.id, t = st.cbts[c.cible];
     const by = st.ordre.map(i => st.cbts[i]).filter(o => o.cible === id && o.pv > 0).map(o => o.nom);
-    const chips = etatsDe(c).map(e => `<span class="chip" title="${esc(ETATS[e]?.description || "")}">${esc(e)}${typeof c.etats[e] === "number" ? " " + c.etats[e] + "r" : ""}<button data-a="rmEtat" data-id="${id}" data-e="${esc(e)}" aria-label="Retirer ${esc(e)}">×</button></span>`).join("");
+    const chips = etatsDe(c).map(e => `<span class="chip" title="${esc(ETATS[e]?.description || "")}">${esc(e)}${typeof c.etats[e] === "number" ? " " + c.etats[e] + "r" : ""}<button data-a="rmEtat" data-id="${id}" data-e="${esc(e)}" aria-label="Retirer ${esc(e)}">×</button></span>`).join("") + effetsChips(c, true);
     $e("#fCbt h2").textContent = c.nom;
     patch($e("#ficheCbt"), `<div class="table-vue">${c.cache ? `<button data-a="reveler" data-id="${id}" class="primary">👁 Révéler aux joueurs</button>` : `<button data-a="cacher" data-id="${id}" class="ghost">🙈 Cacher aux joueurs</button>`}${c.alias ? ` <span class="hint">À la table : « ${esc(c.alias)} »</span>` : ""}${c.sbire ? ` <span class="hint">· disparaît en tombant</span>` : ""}</div>
       <div class="stats">${CAMP[c.camp]} · Init ${c.init} · ${c.pv} / ${c.pvMax} PV · DEF ${c.defense}${c.rd ? " · RD " + c.rd : ""}${c.camp === "pj" ? " · PC " + c.pc : ""}${c.pmMax ? ` · <span class="pm">PM ${c.pm} / ${c.pmMax}</span>` : ""}${CRIT && c.crit >= 2 && c.crit < DE ? ` · critique sur ${c.crit}–${DE}` : ""}</div>
@@ -647,6 +694,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
         <button type="button" data-a="viser" data-id="${id}">🎯 Prendre pour cible</button>
         <button type="button" data-a="tester" data-id="${id}">🎲 Test de caractéristique</button>
         <button type="button" data-a="etatPour" data-id="${id}">Appliquer un état</button>
+        <button type="button" data-a="effetPour" data-id="${id}">✦ Poser un effet</button>
         <button type="button" data-a="edit" data-id="${id}">✎ Modifier</button>
         <button type="button" data-a="up" data-id="${id}">▲ Monter dans l'ordre</button>
         <button type="button" data-a="down" data-id="${id}">▼ Descendre dans l'ordre</button>
@@ -987,6 +1035,8 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     else if (a === "etatPour") { ouvrir("fEtat"); $e("#eWho").value = id; }
     else if (a === "viser") { fermerFenetres(); ui.tgt = id; ui.tgtAuto = false; ui.resFerme = st.resultat?.evt || 0; if (ui.att === id) ui.att = cur()?.id; rendreSelects(); rendreVs(); rendreResultat(); setPane("action"); toast(`Cible : ${st.cbts[id].nom}`); }
     else if (a === "rmEtat") send({ type: "retirer_etat", id, etat: b.dataset.e });
+    else if (a === "effetPour") poserEffet(id);
+    else if (a === "rmEffet") arreterEffet(id, +b.dataset.n);
     else if (a === "applyDm") send({ type: "appliquer_dm", valeur: +$e("#rDm").value || 0 });
     else if (a === "applyDes") appliquerDes();
     else if (a === "nouvelleAttaque") { ui.resFerme = st.resultat?.evt || 0; rendreResultat(); (virtuel(st.cbts[ui.att]) ? $e("#bAtk") : $e("#aNat")).focus(); }

@@ -1,0 +1,124 @@
+package combat
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/Tchyze/cof_dm/internal/fiches"
+	"github.com/Tchyze/cof_dm/internal/modele"
+)
+
+func valeur(n int) json.RawMessage { b, _ := json.Marshal(n); return b }
+
+// Un effet porté par le combat (monstre) : ses bonus changent les valeurs à la pose, le récurrent
+// agit à la fin du tour du porteur, la durée décompte puis l'effet se retire ; même origine :
+// renouvelé ; fin du combat : retiré. Un PJ relié à sa feuille le reçoit par sa feuille.
+func TestEffetsCombat(t *testing.T) {
+	loup := FicheCombat{Nom: "Loup", Init: 12, Defense: 12, Pv: 20, Attaques: []fiches.Attaque{{Nom: "Morsure", Type: "C", Bonus: 3, Dm: "1d6"}, {Nom: "Hurlement", Type: "M", Bonus: 1, Dm: "1d4"}}}
+	heros := FicheCombat{ID: 7, Nom: "Héros", Init: 15, Defense: 15, Pv: 12}
+	cbts := []*Combattant{DepuisFiche(loup, "ennemi", "", "monstre"), DepuisFiche(heros, "pj", "", "pj")}
+	st := Nouveau("Essai", cbts, essai)
+	l, h := cbts[0], cbts[1]
+	poser := func(id string, e fiches.EffetActif) error {
+		return st.Appliquer(Action{Type: "effet", ID: id, Pose: &e})
+	}
+	// sur un PJ relié : par sa feuille
+	if err := poser(h.ID, fiches.EffetActif{Origine: "Givre", Bonus: []fiches.BonusActif{{Cible: "def", Valeur: -2}}, Duree: modele.DureeEffet{Genre: "rounds", Rounds: 2}}); err == nil {
+		t.Fatal("effet posé par le combat sur un PJ relié")
+	}
+	// refus : caractéristique, durée hors combat, arme absente
+	for _, e := range []fiches.EffetActif{
+		{Origine: "Force", Bonus: []fiches.BonusActif{{Cible: "FOR", Valeur: 2}}, Duree: modele.DureeEffet{Genre: "combat"}},
+		{Origine: "Jour", Bonus: []fiches.BonusActif{{Cible: "def", Valeur: 2}}, Duree: modele.DureeEffet{Genre: "jour"}},
+		{Origine: "Croc", Bonus: []fiches.BonusActif{{Cible: "arme_dm", Valeur: 2}}, Arme: &fiches.ArmeVisee{Nom: "Griffe"}, Duree: modele.DureeEffet{Genre: "combat"}},
+	} {
+		if err := poser(l.ID, e); err == nil {
+			t.Fatalf("effet accepté : %+v", e)
+		}
+	}
+	givre := fiches.EffetActif{Origine: "Givre", Bonus: []fiches.BonusActif{{Cible: "def", Valeur: -2}, {Cible: "dm_c", Valeur: 2}, {Cible: "pv", Valeur: 5}},
+		Recurrent: &modele.Recurrent{Cible: "pv", Formule: "3", Perte: true}, Duree: modele.DureeEffet{Genre: "rounds", Rounds: 2}}
+	if err := poser(l.ID, givre); err != nil {
+		t.Fatal(err)
+	}
+	if l.Defense != 10 || l.Attaques[0].Dm != "1d6+2" || l.Attaques[1].Dm != "1d4" || l.PvMax != 25 || l.Pv != 20 || len(l.Effets) != 1 || l.Effets[0].Restant != 2 {
+		t.Fatalf("après la pose : DEF %d, DM %q %q, PV %d/%d, %+v", l.Defense, l.Attaques[0].Dm, l.Attaques[1].Dm, l.Pv, l.PvMax, l.Effets)
+	}
+	// renouvelé : rien ne s'ajoute deux fois
+	if err := poser(l.ID, givre); err != nil || l.Defense != 10 || l.Attaques[0].Dm != "1d6+2" || len(l.Effets) != 1 {
+		t.Fatalf("renouvelé : %v, DEF %d, DM %q", err, l.Defense, l.Attaques[0].Dm)
+	}
+	// le héros joue : rien ne change pour le loup ; le loup finit son tour : 3 PV, 1 round
+	st.Appliquer(Action{Type: "suivant"})
+	if l.Pv != 20 || l.Effets[0].Restant != 2 {
+		t.Fatalf("fin du tour du héros : PV %d, %d rounds", l.Pv, l.Effets[0].Restant)
+	}
+	st.Appliquer(Action{Type: "suivant"})
+	if l.Pv != 17 || l.Effets[0].Restant != 1 {
+		t.Fatalf("fin du tour du loup : PV %d, %d rounds", l.Pv, l.Effets[0].Restant)
+	}
+	st.Appliquer(Action{Type: "suivant"})
+	st.Appliquer(Action{Type: "suivant"})
+	if l.Pv != 14 || len(l.Effets) != 0 || l.Defense != 12 || l.Attaques[0].Dm != "1d6" || l.PvMax != 20 {
+		t.Fatalf("expiré : PV %d/%d, DEF %d, DM %q, %+v", l.Pv, l.PvMax, l.Defense, l.Attaques[0].Dm, l.Effets)
+	}
+	// le MJ a réécrit la formule entre-temps : le retrait ne touche que son terme
+	st.Appliquer(Action{Type: "effet", ID: l.ID, Pose: &fiches.EffetActif{Origine: "Croc", Bonus: []fiches.BonusActif{{Cible: "arme_dm", Valeur: 1}}, Arme: &fiches.ArmeVisee{Nom: "Morsure"}, Duree: modele.DureeEffet{Genre: "main"}}})
+	l.Attaques[0].Dm = "1d6+1+12"
+	if err := st.Appliquer(Action{Type: "arreter_effet", ID: l.ID, Valeur: valeur(l.Effets[0].ID)}); err != nil || l.Attaques[0].Dm != "1d6+12" {
+		t.Fatalf("arrêté : %v, DM %q", err, l.Attaques[0].Dm)
+	}
+	// fin du combat : les effets que le combat porte s'en vont
+	st.Appliquer(Action{Type: "effet", ID: l.ID, Pose: &fiches.EffetActif{Origine: "Rage", Bonus: []fiches.BonusActif{{Cible: "att", Valeur: 2}}, Duree: modele.DureeEffet{Genre: "combat"}}})
+	if l.Attaques[0].Bonus != 5 || l.Attaques[1].Bonus != 3 {
+		t.Fatalf("attaque +2 : %+v", l.Attaques)
+	}
+	st.Appliquer(Action{Type: "terminer"})
+	if len(l.Effets) != 0 || l.Attaques[0].Bonus != 3 {
+		t.Fatalf("fin du combat : %+v %+v", l.Effets, l.Attaques)
+	}
+	journal := ""
+	for _, x := range st.Log {
+		journal += x.T + "\n"
+	}
+	for _, attendu := range []string{"**Loup** : Givre", "n'est plus sous Givre", "Rage (fin du combat)", "3 DM"} {
+		if !strings.Contains(journal, attendu) {
+			t.Fatalf("journal sans %q :\n%s", attendu, journal)
+		}
+	}
+}
+
+// Les effets de la feuille d'un PJ : copiés sur son combattant ; leur récurrent agit en combat ;
+// RafraichirPJ reprend les valeurs de la feuille, PV compris ou non.
+func TestEffetsCombatFeuille(t *testing.T) {
+	pv := 10
+	poison := fiches.EffetActif{ID: 1, Origine: "Venin", Recurrent: &modele.Recurrent{Cible: "pv", Formule: "2", Perte: true}, Duree: modele.DureeEffet{Genre: "rounds", Rounds: 3}, Restant: 3}
+	f := FicheCombat{ID: 7, Nom: "Héros", Init: 15, Defense: 15, Pv: 12, PvActuel: &pv, Effets: []fiches.EffetActif{poison}}
+	h := DepuisFiche(f, "pj", "", "pj")
+	st := Nouveau("Essai", []*Combattant{h}, essai)
+	if len(h.Effets) != 1 || !h.Effets[0].Feuille {
+		t.Fatalf("copie des effets de la feuille : %+v", h.Effets)
+	}
+	if err := st.Appliquer(Action{Type: "arreter_effet", ID: h.ID, Valeur: valeur(1)}); err == nil {
+		t.Fatal("effet de la feuille arrêté par le combat")
+	}
+	st.Appliquer(Action{Type: "suivant"})
+	if h.Pv != 8 || h.Effets[0].Restant != 3 {
+		t.Fatalf("fin du tour : PV %d, %d rounds (le serveur décompte sur la feuille)", h.Pv, h.Effets[0].Restant)
+	}
+	// la feuille change : DEF 17, effet terminé, PV 11 (avecPv) ou gardés
+	pv = 11
+	f.Defense, f.Effets = 17, nil
+	if !st.RafraichirPJ(7, f, false) || h.Defense != 17 || h.Pv != 8 || len(h.Effets) != 0 {
+		t.Fatalf("rafraîchi sans PV : DEF %d, PV %d, %+v", h.Defense, h.Pv, h.Effets)
+	}
+	if !st.RafraichirPJ(7, f, true) || h.Pv != 11 {
+		t.Fatalf("rafraîchi avec PV : %d", h.Pv)
+	}
+	f.Pv = 9 // PV max en baisse : plafonnés
+	st.RafraichirPJ(7, f, false)
+	if h.Pv != 9 || h.PvMax != 9 {
+		t.Fatalf("plafonnés : %d/%d", h.Pv, h.PvMax)
+	}
+}

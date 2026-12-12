@@ -261,7 +261,7 @@ function vueCombat() {
     ${suivant ? `<div class="ensuite ${moi(suivant) ? "moi" : ""}"><span class="hint">Ensuite</span> <b>${esc(suivant.nom)}</b>${moi(suivant) ? ` <span class="flag-moi petit">préparez-vous</span>` : ""}</div>` : ""}
     <ol class="ordre-joueurs">${c.ordre.map(p => `
       <li class="${p.camp}${p.courant ? " courant" : ""}${p.suivant ? " suivant" : ""}${moi(p) ? " moi" : ""}${p.a_terre ? " terre" : ""}">
-        <span class="qui-etats"><span class="nom">${esc(p.nom)}</span>${p.etats.map(e => `<span class="chip">${esc(e)}</span>`).join("")}</span>
+        <span class="qui-etats"><span class="nom">${esc(p.nom)}</span>${p.etats.map(e => `<span class="chip">${esc(e)}</span>`).join("")}${(p.effets || []).map(e => `<span class="chip effet">${esc(e)}</span>`).join("")}</span>
         <span class="etiquettes"><span class="tag ${p.camp}">${CAMPS[p.camp] || ""}</span>${p.a_terre ? `<span class="tag">À terre</span>` : ""}${p.courant ? `<span class="flag">Joue</span>` : p.suivant ? `<span class="tag">Ensuite</span>` : ""}</span>
       </li>`).join("")}</ol>
   </section>`;
