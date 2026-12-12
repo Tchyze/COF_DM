@@ -127,14 +127,19 @@ function montrer(p, dOffice = false) {
   const q = k => $(`[data-p=${k}]`, voile);
   const base = `/api/feuilles/${p.pj}/propositions/${p.id}`;
   // le MJ change l'arme visée : « effet déjà actif » dépend de l'arme, l'aperçu se relit
-  if (p.veut_arme && !p.absente) q("arme").addEventListener("change", async () => {
-    const choisie = q("arme").value, x = (p.armes || [])[+choisie];
+  const relireArme = async () => {
+    const choisie = q("arme")?.value, x = (p.armes || [])[+choisie];
     if (!x) return;
     try {
       const b = await api("POST", `/api/feuilles/${p.pj}/utiliser`, { source: p.source, essai: true, arme: { objet: x.objet || 0, nom: x.nom } });
-      if (q("arme").value === choisie) q("avert").innerHTML = avertHTML(b.avertissements);
+      if (q("arme")?.value === choisie) q("avert").innerHTML = avertHTML(b.avertissements);
     } catch { /* l'aperçu d'avant reste */ }
-  });
+  };
+  if (p.veut_arme && !p.absente && q("arme")) {
+    q("arme").addEventListener("change", relireArme);
+    // l'arme du joueur n'est plus sur la feuille : la fenêtre montre la première, l'aperçu la suit
+    if (!(p.armes || []).some(x => x.nom === p.arme?.nom && (x.objet || 0) === (p.arme?.objet || 0))) relireArme();
+  }
   // la liste se relit, puis la suivante se montre : un signal reçu pendant que la fenêtre était
   // ouverte n'est pas perdu
   const fermer = () => { fermerBoite(); ouverte = null; enAttente = enAttente.filter(x => cle(x) !== cle(p)); relireListe(); };

@@ -84,6 +84,12 @@ func TestUtiliserAvertissements(t *testing.T) {
 		t.Fatalf("proposition chez le MJ : %v", p["avertissements"])
 	}
 
+	// la pierre, visible : le joueur est averti comme le MJ
+	c, corps = b.joueurLibre("POST", urlJ, map[string]any{"source": pierre, "essai": true}, true)
+	aj.Avertissements = nil
+	if c != 200 || json.Unmarshal([]byte(corps), &aj) != nil || !slices.Equal(aj.Avertissements, []string{renouvelle}) {
+		t.Fatalf("pierre visible, le joueur : %d %s", c, corps)
+	}
 	// un effet caché de même source (la pierre, cachée par le MJ) : le MJ est averti, le joueur
 	// n'en apprend rien par son aperçu
 	raw, _, err := b.s.store.LireFeuille(int64(pj))
@@ -124,10 +130,17 @@ func TestUtiliserAvertissements(t *testing.T) {
 	}
 	huile := ligneNommee(v, "Huile de lame")
 	sh := fmt.Sprintf("ligne:%v", huile["id"])
+	trouvee := false
 	for _, x := range v["utilisables"].([]any) {
-		if o := x.(map[string]any); o["source"] == sh && o["reste"] != "2 / 3 charges restantes" {
-			t.Fatalf("charges : %v", o["reste"])
+		if o := x.(map[string]any); o["source"] == sh {
+			trouvee = true
+			if o["reste"] != "2 / 3 charges restantes" {
+				t.Fatalf("charges : %v", o["reste"])
+			}
 		}
+	}
+	if !trouvee {
+		t.Fatalf("huile absente des utilisables : %v", v["utilisables"])
 	}
 	epee, dague := map[string]any{"objet": 0, "nom": "Épée"}, map[string]any{"objet": 0, "nom": "Dague"}
 	if c, v := b.local("POST", url, map[string]any{"source": sh, "arme": epee}); c != 200 {
