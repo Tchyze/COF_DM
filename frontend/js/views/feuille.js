@@ -55,12 +55,13 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
     const reste = b - directs.reduce((n, d) => n + d.valeur, 0);
     const carac = { def: "DEX", init: "DEX", att_C: "FOR", att_D: "DEX", att_M: F.carac_magie }[k];
     const parCarac = E().detail.filter(d => d.cible === carac);
-    if (reste) sources.push(`${terme(reste)} par ${carac || "une caractéristique"}${parCarac.length ? ` (${[...new Set(parCarac.map(d => d.effet || d.objet || d.capacite))].join(", ")})` : ""}`);
+    const parLaCarac = reste ? `${terme(reste)} par ${carac || "une caractéristique"}${parCarac.length ? ` (${[...new Set(parCarac.map(d => d.effet || d.objet || d.capacite))].join(", ")})` : ""}` : "";
+    if (parLaCarac) sources.push(parLaCarac);
     // la couleur : or si un effet temporaire y est pour quelque chose, sinon bleu (objet), sinon vert
     const temp = directs.some(d => d.actif) || (reste && parCarac.some(d => d.actif));
     const objet = directs.some(d => d.objet) || (reste && parCarac.some(d => d.objet));
     const titre = b ? `${LIBELLES[k] || k} ${affiche(base + b)} = ${affiche(base)} ${terme(b)}\n${sources.join(", ")}`
-      : `${ligneSomme(LIBELLES[k] || k, base, directs, d => d.effet || d.objet || d.capacite, affiche)}\n${sources.join(", ")}`;
+      : `${ligneSomme(LIBELLES[k] || k, base, directs, d => d.effet || d.objet || d.capacite, affiche, parLaCarac ? [parLaCarac] : [])}\n${sources.join(", ")}`;
     return `<span class="fp-avec ${temp ? "fp-temp" : objet ? "fp-objet" : "fp-bonus"}" title="${esc(titre)}">${esc(affiche(base + b))}</span>`;
   }
   // le jet d'une attaque ; un effet sur l'arme choisie le met en or, avec son origine au survol
