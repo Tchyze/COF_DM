@@ -2,7 +2,7 @@
 
 Fichier de passation : où en est le projet, comment on y travaille, les décisions prises et ce qu'il reste à faire. À lire avant de reprendre le travail, et à tenir à jour à la fin de chaque lot. Ce fichier est public : rien sur l'installation du MJ (machine, chemins, fichiers, sauvegardes), qui va dans `LOCAL.md`, hors dépôt.
 
-Dernière mise à jour : 12 décembre 2026 (1.6.5 publiée : PR 75 à 78 ; 1.7.0 en préparation : objets et capacités utilisables, sous-lots A à F tous fusionnés sans essai, PR 79 à 85 ; essayés par le MJ le 12 décembre 2026, deux retours corrigés par la PR 86, fusionnée ; aucun tag sans sa demande).
+Dernière mise à jour : 12 décembre 2026 (1.6.5 publiée : PR 75 à 78 ; 1.7.0 en préparation : objets et capacités utilisables, sous-lots A à F tous fusionnés sans essai, PR 79 à 85 ; essayés par le MJ le 12 décembre 2026, retours corrigés par les PR 86 et 87, fusionnées ; aucun tag sans sa demande).
 
 ## Où on en est
 
@@ -47,7 +47,7 @@ Dernière mise à jour : 12 décembre 2026 (1.6.5 publiée : PR 75 à 78 ; 1.7.0
   - une proposition tranchée ailleurs (autre onglet, API) laissait sa fenêtre ouverte chez le MJ (« Valider » disait « n'attend plus ») : au signal du direct, la liste relue ne la porte plus, la fenêtre se ferme avec « Cette proposition n'attend plus : tranchée ou retirée ailleurs », la suivante se montre ; le bandeau suit la liste ; rien ne se ferme pendant la décision du MJ lui-même (`jets-choix.js`, `TestJetsChoixJS`, `TestPropositionsDirect`) ;
   - le champ d'un jet attend le total : libellé « Total du jet (1d8 + 2) » chez le MJ (utiliser, valider une proposition), chez le joueur et dans le bandeau des jets récurrents.
   À revoir après fusion : ces deux points seulement.
-  **Essai dans le navigateur** (12 décembre 2026) : tout passe ; trois retouches (branche `fix/compteurs-avertissements`) :
+  **Essai dans le navigateur** (12 décembre 2026) : tout passe ; trois retouches, **PR 87**, fusionnée le 12 décembre 2026 (Tests vert, relecteur propre, écrans vus à 1300 et 390 px) :
   - compteurs dans un seul sens, ce qui reste : « 0 / 2 restantes » dans l'encart « Utiliser », la section « Utilisations » de la feuille et les voies de la page des joueurs (« 2 / 4 charges restantes » pour un objet) ;
   - avertir sans bloquer dans les fenêtres d'utilisation (MJ et joueur) et de validation : « PV déjà au maximum » (ou PM) quand l'effet immédiat ne peut rien rendre, « Effet déjà actif : ne fait que renouveler sa durée » (« sa durée sera renouvelée » si l'utilisation fait autre chose d'utile) ; pour un effet sur l'arme choisie, relu à chaque choix d'arme ; jamais un effet caché cité au joueur (`avertissements` des aperçus et des propositions, `TestAvertissements`, `TestUtiliserAvertissements`) ;
   - libellé du jet le même partout, la formule telle qu'écrite : « Total du jet (1d8+2) », sans texte en plus sous le champ.
