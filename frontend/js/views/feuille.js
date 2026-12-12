@@ -8,6 +8,7 @@ import { selecteur } from "../composants.js";
 import { monterNiveau, annulerMontee, accorderNiveau, texteMontee } from "../niveau.js";
 import { actif as fonctionActive } from "../schema.js";
 import { editeurEffet, editeurUtilisation, texteActif, texteDuree, texteUtilisation, CIBLES_EFFET } from "../effets.js";
+import { libelleJet } from "../jets-choix.js";
 
 export const CARACS = ["FOR", "DEX", "CON", "INT", "SAG", "CHA"];
 const TYPES = { C: "Contact", D: "Distance", M: "Magique" };
@@ -349,7 +350,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
     const { voile, fermer } = dialogue(`Utiliser « ${a.nom} »`, `<form class="colonne fp-utiliser-boite" style="gap:8px">
         ${a.rappel ? `<p class="fp-rappel">${esc(a.rappel)}</p>` : ""}
         <p><b>Si le MJ valide</b> : ${esc(texte || "rien de chiffré")}</p>
-        ${(a.des || []).map((f, i) => `<label class="champ"><span>Lancez ${esc(f)} <small>le résultat de votre jet, total compris</small></span>
+        ${(a.des || []).map((f, i) => `<label class="champ"><span>${esc(libelleJet(f))} <small>votre jet réel, modificateur compris</small></span>
           <span class="ligne"><input type="number" min="0" max="999" required data-jet="${i}" style="width:7em">${desJoueur ? `<button type="button" class="petit" data-lancer="${i}" data-formule="${esc(f)}">🎲 Lancer</button>` : ""}</span></label>`).join("")}
         ${a.arme ? `<label class="champ"><span>Arme visée</span><select data-p="arme">${armes.map((x, i) => `<option value="${i}">${esc(x.nom)}</option>`).join("")}</select></label>` : ""}
         ${a.epuise ? `<p class="alerte">Plus rien à utiliser (${esc(a.reste)}).</p>` : ""}
@@ -392,7 +393,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
     const { voile, fermer } = dialogue(`Utiliser « ${a.nom} »`, `<form class="colonne fp-utiliser-boite" style="gap:8px">
         ${a.rappel ? `<p class="fp-rappel">${esc(a.rappel)}</p>` : ""}
         <p><b>Ce qui va se passer</b> : ${esc(texteDe() || "rien de chiffré")}${a.genre === "capacite" && a.reste ? ` <span class="hint">(${esc(a.reste)} restantes)</span>` : ""}</p>
-        ${(a.des || []).map((f, i) => `<label class="champ"><span>Lancez ${esc(f)} <small>le résultat du jet réel, total compris</small></span>
+        ${(a.des || []).map((f, i) => `<label class="champ"><span>${esc(libelleJet(f))} <small>le jet réel, modificateur compris</small></span>
           <span class="ligne"><input type="number" min="0" max="999" required data-jet="${i}" style="width:7em">${des ? `<button type="button" class="petit" data-lancer="${i}" data-formule="${esc(f)}">🎲 Lancer</button>` : ""}</span></label>`).join("")}
         ${a.arme ? `<label class="champ"><span>Arme visée</span><select data-p="arme">${armes.map((x, i) => `<option value="${i}">${esc(x.nom)}</option>`).join("")}</select></label>` : ""}
         <div data-p="cumul">${cumulHTML()}</div>

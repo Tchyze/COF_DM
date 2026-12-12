@@ -7,6 +7,7 @@
 // le serveur). Rien pour un compte qui ne fait que lire.
 import { $, $$, esc, api, toast, dialogue, lien } from "./ui.js";
 import { actif } from "./schema.js";
+import { libelleJet, trancheeAilleurs } from "./jets-choix.js";
 
 const signe = n => (n >= 0 ? "+" : "−") + Math.abs(n);
 const MODES = { cumuler: "Cumuler : les deux comptent", fort: "Le plus fort : garder la plus grande valeur", remplacer: "Remplacer : retirer l'autre effet" };
@@ -17,6 +18,7 @@ let enAttente = []; // les propositions à montrer, les plus anciennes d'abord
 let relireListe = () => {}; // relit la liste (un signal reçu pendant que la fenêtre était ouverte)
 let ouverteDOffice = false; // la fenêtre ouverte s'est ouverte d'elle-même
 let replier = () => {}; // referme la fenêtre ouverte sans rien décider : elle revient en bandeau
+let envoi = false; // la décision du MJ part : sa réponse conclut, pas le direct
 
 // sans fenêtre bloquante : l'écran de combat, et l'écran du MJ qui le contient
 const ecranCombat = () => /^#\/(combat|table)(\/|$)/.test(location.hash);
@@ -25,10 +27,16 @@ export function initPropositions() {
   if (window.cofAcces?.lecture_seule) return;
   let direct = false, relie = false, attente = 1000;
   const relire = async () => {
-    if (ouverte || document.visibilityState !== "visible" || !actif("feuilles")) return;
+    if (document.visibilityState !== "visible" || !actif("feuilles")) return;
     let l;
     try { l = (await api("GET", "/api/feuilles/propositions")).propositions || []; }
     catch { afficher(); return; } // serveur injoignable (copie reliée) : la liste connue, et on réessaie plus tard
+    // la proposition à l'écran a été tranchée ailleurs (autre onglet, autre écran, API) : sa
+    // fenêtre se ferme, et la suivante se montre
+    if (trancheeAilleurs(ouverte, l, { cle, enCours: envoi })) {
+      replier();
+      toast("Cette proposition a été tranchée ailleurs : elle n'attend plus.");
+    }
     for (const [k, t] of plusTard) if (t < Date.now()) plusTard.delete(k);
     enAttente = l.filter(x => !plusTard.has(cle(x)));
     afficher();
@@ -99,7 +107,7 @@ function montrer(p, dOffice = false) {
       ${p.absente ? `<p class="alerte">Ce qu'il propose n'est plus sur sa feuille : refusez la proposition.</p>` : ""}
       ${p.rappel ? `<p class="fp-rappel">${esc(p.rappel)}</p>` : ""}
       ${p.absente ? "" : `<p><b>Ce qui va se passer</b> : ${esc(p.resume || "rien de chiffré")}</p>`}
-      ${(p.des || []).map((f, i) => `<label class="champ"><span>Jet du joueur : ${esc(f)} <small>à corriger au besoin</small></span>
+      ${(p.des || []).map((f, i) => `<label class="champ"><span>${esc(libelleJet(f))} <small>jet du joueur, à corriger au besoin</small></span>
         <input type="number" min="0" max="999" required data-jet="${i}" value="${esc(String(p.jets?.[i] ?? ""))}" style="width:7em"></label>`).join("")}
       ${p.veut_arme ? `<label class="champ"><span>Arme visée</span><select data-p="arme">${(p.armes || []).map((x, i) => `<option value="${i}"${x.nom === p.arme?.nom && (x.objet || 0) === (p.arme?.objet || 0) ? " selected" : ""}>${esc(x.nom)}</option>`).join("")}</select></label>` : ""}
       <div data-p="cumul">${cumulHTML()}</div>
@@ -127,12 +135,15 @@ function montrer(p, dOffice = false) {
   };
   q("tard").onclick = () => { plusTard.set(cle(p), Date.now() + 120000); fermer(); };
   q("refuser").onclick = async () => {
+    envoi = true;
     try { await api("POST", `${base}/refuser`, { source: p.source, modifie: p.modifie, motif: q("motif").value.trim() }); fait(`Proposition refusée : ${p.pj_nom}, « ${p.nom} ».`); }
     catch (ex) { if (ex.status === 404) fait("Cette proposition n'attend plus."); else echec(ex); }
+    finally { envoi = false; }
   };
   $("form", voile).onsubmit = async e => {
     e.preventDefault();
     const arme = p.veut_arme ? (p.armes || [])[+q("arme").value] : null;
+    envoi = true;
     try {
       const r = await api("POST", `${base}/valider`, { source: p.source, modifie: p.modifie,
         jets: $$("[data-jet]", voile).map(x => +x.value),
@@ -140,5 +151,6 @@ function montrer(p, dOffice = false) {
         cumul: conflits.length ? $("[name=cumul]:checked", voile)?.value : undefined });
       fait(`${p.pj_nom}, « ${p.nom} » : ${r.usage?.texte || "fait"}.`);
     } catch (ex) { if (ex.status === 404) fait("Cette proposition n'attend plus."); else echec(ex); }
+    finally { envoi = false; }
   };
 }

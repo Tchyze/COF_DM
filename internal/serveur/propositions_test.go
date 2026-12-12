@@ -259,16 +259,28 @@ func TestPropositionsDirect(t *testing.T) {
 	if m := lire(); m != `{"type":"propositions"}` {
 		t.Fatalf("proposition : %s", m)
 	}
+	// à chaque signal, la liste relue par l'écran du MJ ne porte plus la proposition tranchée
+	// ailleurs : sa fenêtre se ferme (frontend/js/jets-choix.js, TestJetsChoixJS)
+	attend := func(quoi string, n int) {
+		t.Helper()
+		_, v := b.local("GET", "/api/feuilles/propositions", nil)
+		if l := v["propositions"].([]any); len(l) != n {
+			t.Fatalf("%s : %d propositions en attente, %d attendues (%v)", quoi, len(l), n, l)
+		}
+	}
+	attend("proposée", 1)
 	b.local("POST", fmt.Sprintf("/api/feuilles/%v/propositions/1/refuser", pj), map[string]any{})
 	if m := lire(); m != `{"type":"propositions"}` {
 		t.Fatalf("refus : %s", m)
 	}
+	attend("refusée", 0)
 	b.joueurLibre("POST", url, map[string]any{"source": fiole, "jets": []int{3}}, true)
 	lire()
 	b.joueurLibre("POST", fmt.Sprintf("/api/joueur/pj/%v/propositions/2/retirer", pj), map[string]any{}, true)
 	if m := lire(); m != `{"type":"propositions"}` {
 		t.Fatalf("retrait : %s", m)
 	}
+	attend("retirée", 0)
 	b.joueurLibre("POST", url, map[string]any{"source": fiole, "jets": []int{3}}, true)
 	lire()
 	if c, v := b.local("POST", fmt.Sprintf("/api/feuilles/%v/propositions/2/valider", pj), map[string]any{}); c != 200 {
@@ -277,6 +289,7 @@ func TestPropositionsDirect(t *testing.T) {
 	if m := lire(); m != `{"type":"propositions"}` {
 		t.Fatalf("validation : %s", m)
 	}
+	attend("validée", 0)
 	// feuilles coupées : 404, avant tout WebSocket
 	b.local("PUT", "/api/fonctionnalites", map[string]any{"feuilles": false})
 	if c, _ := b.local("GET", "/api/feuilles/propositions/direct", nil); c != 404 {
