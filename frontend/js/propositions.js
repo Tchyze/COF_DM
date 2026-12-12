@@ -28,7 +28,7 @@ export function initPropositions() {
     if (ouverte || document.visibilityState !== "visible" || !actif("feuilles")) return;
     let l;
     try { l = (await api("GET", "/api/feuilles/propositions")).propositions || []; }
-    catch { return; } // serveur injoignable (copie reliée) : on réessaie plus tard
+    catch { afficher(); return; } // serveur injoignable (copie reliée) : la liste connue, et on réessaie plus tard
     for (const [k, t] of plusTard) if (t < Date.now()) plusTard.delete(k);
     enAttente = l.filter(x => !plusTard.has(cle(x)));
     afficher();
@@ -109,9 +109,9 @@ function montrer(p, dOffice = false) {
         <button type="button" data-p="refuser">Refuser</button><span class="sp"></span><button type="button" class="ghost" data-p="tard">Plus tard</button></div></form>`, { piege: true, bloque: true, classe: "fp-effet-boite" });
   const q = k => $(`[data-p=${k}]`, voile);
   const base = `/api/feuilles/${p.pj}/propositions/${p.id}`;
-  // la suivante se montre aussitôt, puis la liste se relit : un signal reçu pendant que la fenêtre
-  // était ouverte n'est pas perdu
-  const fermer = () => { fermerBoite(); ouverte = null; enAttente = enAttente.filter(x => cle(x) !== cle(p)); afficher(); relireListe(); };
+  // la liste se relit, puis la suivante se montre : un signal reçu pendant que la fenêtre était
+  // ouverte n'est pas perdu
+  const fermer = () => { fermerBoite(); ouverte = null; enAttente = enAttente.filter(x => cle(x) !== cle(p)); relireListe(); };
   replier = () => { fermerBoite(); ouverte = null; };
   const fait = message => {
     fermer();
