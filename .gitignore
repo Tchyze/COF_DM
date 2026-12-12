@@ -24,3 +24,9 @@
 
 # Python
 __pycache__/
+
+# Claude Code : seuls les agents et les réglages partagés sont suivis, jamais les réglages locaux
+/.claude/*
+!/.claude/agents/
+!/.claude/settings.json
+/.claude/settings.local.json
