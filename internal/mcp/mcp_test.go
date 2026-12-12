@@ -471,6 +471,25 @@ func TestEffetsOutils(t *testing.T) {
 	if p := b.json("propositions_en_attente", nil); p["propositions"] == nil {
 		t.Fatalf("propositions_en_attente : %v", p)
 	}
+	// une proposition du joueur (faite par l'API) : en attente, puis refusée par le MJ, elle n'y est plus
+	if _, err := b.mcp.api.appel("POST", fmt.Sprintf("/api/joueur/pj/%v/utiliser", pj), nil, map[string]any{"source": "ligne:1", "jets": []int{3}}); err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := b.json("propositions_en_attente", nil)["propositions"].([]any); len(l) != 1 {
+		t.Fatalf("propositions_en_attente : %v", l)
+	}
+	e = b.json("effets_actifs", map[string]any{"id": pj})
+	attente, _ := e["propositions_en_attente"].([]any)
+	if len(attente) != 1 {
+		t.Fatalf("effets_actifs, proposition en attente : %v", e)
+	}
+	np := attente[0].(map[string]any)["id"]
+	if _, err := b.mcp.api.appel("POST", fmt.Sprintf("/api/feuilles/%v/propositions/%v/refuser", pj, np), nil, map[string]any{"motif": "Pas maintenant"}); err != nil {
+		t.Fatal(err)
+	}
+	if e = b.json("effets_actifs", map[string]any{"id": pj}); e["propositions_en_attente"] != nil {
+		t.Fatalf("proposition refusée encore en attente : %v", e)
+	}
 	// aucun outil ne valide ni ne refuse une proposition d'utilisation
 	for _, x := range b.rpc("tools/list", nil)["result"].(map[string]any)["tools"].([]any) {
 		nom := x.(map[string]any)["name"].(string)
