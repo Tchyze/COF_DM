@@ -819,7 +819,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
         h += `<div class="calc">Dégâts à lancer : ${esc(r.dm_expr || "pas de formule")}${r.verdict === "crit" && CRIT > 1 ? ` · critique : total × ${CRIT}` : ""}${r.rd ? ` · RD ${r.rd}` : ""}</div>
           <div class="dmrow des"><label class="s">Total des dés<input type="number" min="0" id="rDes" data-keep="no" inputmode="numeric" aria-label="Total des dés de dégâts, bonus compris"></label>
             <button class="primary big" data-a="applyDes" title="Appliquer à ${esc(t.nom)}">Appliquer</button><button class="ghost" data-a="skipDm">Ignorer</button>
-            <span class="num apercu" id="rApercu"></span></div>`;
+            <span class="num calcul-dm" id="rApercu"></span></div>`;
       } else {
         if (r.sans_dm) h += `<p class="hint">Pas de formule de dégâts : saisissez les DM à appliquer.</p>`;
         else if (r.brut !== null) h += `<div class="calc">DM ${esc(r.dm_detail)} = ${r.brut}${r.rd ? ` − RD ${r.rd} = ${r.final}` : ""}</div>`;

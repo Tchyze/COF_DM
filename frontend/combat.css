@@ -258,9 +258,9 @@
 .combat .ligne1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .combat #modeInfo{font-size:.8rem;min-height:28px}
 .combat .result{padding:8px 10px;gap:5px}
-.combat .apercu{font-weight:600}
+.combat .calcul-dm{font-weight:600}
 .combat .result .dmrow.des{align-items:flex-end}
-.combat .result .dmrow.des .apercu{flex:1 1 100%}
+.combat .result .dmrow.des .calcul-dm{flex:1 1 100%}
 .combat .raccourcis{display:flex;flex-wrap:wrap;gap:6px}
 .combat .raccourcis button{flex:1 1 auto}
 @container hote (max-height:760px){
