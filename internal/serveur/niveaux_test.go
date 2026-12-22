@@ -10,9 +10,12 @@ import (
 )
 
 // Règles d'essai pour la montée de niveau, inventées : aucune valeur ne vient d'un livre.
-const reglesMontee = `{"format":"cof-dm-regles","personnage":{"niveau_max":7,"rang_max":4,
-	"montee":{"pv":["dv","con"],"pv_fixe":1,"points":3,"couts":[1,2],"couts_origine":{"sang":[3]},"niveau_min":[0,0,0,6],"report":true,
-		"pm":[{"profils":["Sourcier"],"gain":2}],"etapes":[{"cle":"don","libelle":"Don rare","niveaux":[6]}]}}}`
+var reglesMontee = packEssai(`{"champs":[{"cle":"dv","nom":"Dé","genre":"de"},{"cle":"carac_magie","nom":"Magie","genre":"carac"},{"cle":"gain_pm","nom":"PM par niveau","genre":"nombre"}],
+ "parcours":{"types":[{"cle":"voie","nom":"Voie","rang_max":4,"plusieurs":true},{"cle":"metier","nom":"Métier","champ_pj":"metier"},{"cle":"gens","nom":"Gens","champ_pj":"origine"}],
+  "elements":[{"type":"metier","nom":"Sourcier","champs":{"gain_pm":2}}]},
+ "progression":{"niveau_max":7,"gains":[{"cible":"ressource.pv.max","formule":"de_saisi + mod.con + 1","de":"champ.dv"},{"cible":"ressource.pm.max","formule":"champ.gain_pm"}],
+  "points":3,"cout_rang":"origine == 'sang' ? 3 : min(rang, 2)","rang_permis":"niveau >= (rang == 4 ? 6 : 0)","report":true,
+  "etapes":[{"cle":"don","nom":"Don rare","niveaux":[6]}]}}`)
 
 func niveauFiche(b *banc, id string) any {
 	_, v := b.local("GET", "/api/entites/"+id, nil)
@@ -96,7 +99,7 @@ func TestMonteeLibre(t *testing.T) {
 // minimal des rangs (par origine), report des points, PM du profil, étapes en plus, niveau maximum.
 func TestMonteeRegles(t *testing.T) {
 	b := nouveau(t)
-	b.local("POST", "/api/regles/import", reglesMontee)
+	b.local("POST", "/api/pack/import", reglesMontee)
 	id := strconv.Itoa(int(b.fiche("pj", "Bérénice", map[string]any{"niveau": 4, "profil": "sourcier"})))
 	u := "/api/feuilles/" + id + "/niveau"
 	b.local("PUT", "/api/entites/"+id+"/feuille", map[string]any{"pv": 20, "pm": 3, "pm_max": 5, "capacites": "Nage",

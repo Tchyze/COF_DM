@@ -131,7 +131,7 @@ func (s *Serveur) proposerUtilisation(pj func(http.ResponseWriter, *http.Request
 			erreurFiche(w, err)
 			return
 		}
-		f.Deriver(niveauDe(e), orVide(s.lireRegles().Personnage))
+		f.Deriver(niveauDe(e), orVide(s.reglesFeuille()))
 		modifie, err = s.store.EcrireFeuilleNotee(e.ID, f.Stockage(), modifie, "utilisation proposée", p.Nom+texteJets(p.Jets), par)
 		if err != nil {
 			erreurStore(w, err)
@@ -139,7 +139,7 @@ func (s *Serveur) proposerUtilisation(pj func(http.ResponseWriter, *http.Request
 		}
 		s.joueurs.fiche(e.ID)
 		s.mj.propositions()
-		s.repondreFeuille(w, e, s.vuJoueur(e, f), modifie, true)
+		repondre(w, 200, s.vueFeuilleJoueur(e, s.vuJoueur(e, f), modifie, true))
 	}
 }
 
@@ -178,7 +178,7 @@ func (s *Serveur) retirerProposition(pj func(http.ResponseWriter, *http.Request)
 			return
 		}
 		f.Trancher(n, "", "", 0)
-		f.Deriver(niveauDe(e), orVide(s.lireRegles().Personnage))
+		f.Deriver(niveauDe(e), orVide(s.reglesFeuille()))
 		par := "joueur de " + e.Nom
 		modifie, err = s.store.EcrireFeuilleNotee(e.ID, f.Stockage(), modifie, "proposition retirée", p.Nom, par)
 		if err != nil {
@@ -187,7 +187,7 @@ func (s *Serveur) retirerProposition(pj func(http.ResponseWriter, *http.Request)
 		}
 		s.joueurs.fiche(e.ID)
 		s.mj.propositions()
-		s.repondreFeuille(w, e, s.vuJoueur(e, f), modifie, true)
+		repondre(w, 200, s.vueFeuilleJoueur(e, s.vuJoueur(e, f), modifie, true))
 	}
 }
 
@@ -349,7 +349,7 @@ func (s *Serveur) refuserProposition(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f.Trancher(p.ID, "refusee", strings.TrimSpace(in.Motif), 0)
-	f.Deriver(niveauDe(e), orVide(s.lireRegles().Personnage))
+	f.Deriver(niveauDe(e), orVide(s.reglesFeuille()))
 	detail := p.Nom + " (proposée par le " + p.Par + ")"
 	if m := strings.TrimSpace(in.Motif); m != "" {
 		detail += " : " + m

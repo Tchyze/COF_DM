@@ -73,9 +73,13 @@ import "strconv"
 // (« propositions »).
 //
 // Modèle 15 : le déroulé d'une séance (« deroule », réservé au MJ), lu comme un livre depuis sa fiche.
+//
+// Modèle 16 : le pack système (réglage « pack », collection « parcours ») remplace le fichier de
+// règles (réglage « regles ») et les profils, peuples et voies (collections « profils »,
+// « peuples », « voies ») ; versionDonnees 8, et rien d'antérieur ne s'ouvre plus.
 const (
 	VersionProtocole = 1
-	VersionModele    = 15
+	VersionModele    = 16
 )
 
 // MetaModele : le modèle le plus récent qui a ouvert cet univers. Une application plus ancienne
@@ -85,7 +89,7 @@ const MetaModele = "version_modele"
 // MsgTropRecent : un univers ou un export venu d'une version plus récente de COF DM.
 const MsgTropRecent = "Cet univers vient d'une version plus récente de COF DM : mettez l'application à jour pour l'ouvrir."
 
-// verifierVersions refuse un univers plus récent que l'application (modèle ou forme des données),
+// verifierVersions refuse un univers plus récent que l'application (modèle ou forme des données ; les plus anciens le sont par refuserAncien),
 // puis y note le modèle de l'application s'il est plus ancien.
 func verifierVersions(q execer) error {
 	if metaEntier(q, MetaModele) > VersionModele || metaEntier(q, "version_donnees") > donneesCourantes() {
@@ -113,6 +117,9 @@ func (s *Store) Modele() int64 {
 // verifierExport refuse un export plus récent que l'application.
 func verifierExport(x Export) error {
 	donnees, _ := strconv.ParseInt(x.Donnees, 10, 64)
+	if donnees < donneesMin {
+		return invalide("Cet export vient d'une version plus ancienne de COF DM, que celle-ci ne sait plus lire.")
+	}
 	if x.Modele > VersionModele || donnees > donneesCourantes() {
 		return invalide("Cet export vient d'une version plus récente de COF DM : mettez l'application à jour avant de le restaurer.")
 	}

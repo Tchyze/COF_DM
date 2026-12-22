@@ -14,7 +14,7 @@ Quatorze types de fiches, chacun avec ses champs propres, ses images et ses tags
 
 | Type | Principaux champs |
 |---|---|
-| 👤 PNJ | en une phrase, ce qu'il veut, alias, statut (vivant, mort, disparu, inconnu), attitude envers les PJ, peuple et profil (listes du fichier de règles), sexe, âge, métier, allégeance apparente (une faction), où le trouver, campagnes, apparence, personnalité, voix & tics, rôle ; combat : un monstre du bestiaire qui lui sert de profil ; MJ : secrets, notes |
+| 👤 PNJ | en une phrase, ce qu'il veut, alias, statut (vivant, mort, disparu, inconnu), attitude envers les PJ, peuple et profil (listes du pack système), sexe, âge, métier, allégeance apparente (une faction), où le trouver, campagnes, apparence, personnalité, voix & tics, rôle ; combat : un monstre du bestiaire qui lui sert de profil ; MJ : secrets, notes |
 | 🏰 Lieu | impression, catégorie, état, population, danger, fait partie de (hiérarchie), dirigeant (PNJ, PJ ou faction), campagnes, description, lieux notables, rumeurs ; MJ : secrets |
 | ⚑ Faction | but, catégorie, statut, fait partie de (branches), siège, dirigeant (PNJ ou PJ), attitude envers les PJ, campagnes, description, symbole & devise, effectif, ressources ; MJ : secrets |
 | 🗝 Objet | catégorie, rareté, prix (pc / pa / po), magique, identifié par les PJ, charges, poids, créateur, détenteur, campagnes, effets, histoire ; MJ : secrets / malédiction |
@@ -196,7 +196,7 @@ server {
     }
 
     # images, imports de fiches et de règles, synchronisation d'un bureau
-    location ~ ^/api/(import/fiches|sync|sync/images/[^/]+|entites/[0-9]+/medias|(bestiaire|reference|regles)/import|bibliotheque)$ {
+    location ~ ^/api/(import/fiches|sync|sync/images/[^/]+|entites/[0-9]+/medias|(bestiaire|pack)/import|bibliotheque)$ {
         client_max_body_size 64m;
         proxy_pass http://127.0.0.1:8100;
     }
@@ -447,7 +447,7 @@ location = /api/restaurer {
   client_max_body_size 300m;
   include conf.d/include/proxy.conf;
 }
-location ~ ^/api/(import/fiches|sync|sync/images/[^/]+|entites/[0-9]+/medias|(bestiaire|reference|regles)/import|bibliotheque)$ {
+location ~ ^/api/(import/fiches|sync|sync/images/[^/]+|entites/[0-9]+/medias|(bestiaire|pack)/import|bibliotheque)$ {
   client_max_body_size 64m;
   include conf.d/include/proxy.conf;
 }
@@ -500,7 +500,7 @@ Un clic sur la zone ouvre le panneau : passer de **Client seul** à **Serveur** 
 - **Client seul** ou **Changer de serveur** : les copies du serveur quitté restent sur l'ordinateur, **en pause**. Vous pouvez y travailler ; leurs changements partiront quand vous vous reconnecterez à ce serveur. La page **Synchronisation** permet aussi de **détacher** une copie, qui devient un univers local indépendant.
 - Tant que l'application est reliée, elle ne répond plus au réseau local, même si la case est cochée : la tablette et les joueurs passent par le serveur.
 - Les changements se fusionnent **champ par champ**. Si le même champ a changé des deux côtés, la valeur du serveur reste en place partout, et la vôtre attend dans la liste **Conflits**, où vous choisissez. Une fiche supprimée d'un côté et modifiée de l'autre est gardée et signalée.
-- Tout voyage (fiches, relations, images, feuilles, bestiaire, règles, calendrier, journal, combats terminés), sauf un combat en cours, qui se joue d'un seul côté.
+- Tout voyage (fiches, relations, images, feuilles, bestiaire, pack système, calendrier, journal, combats terminés), sauf un combat en cours, qui se joue d'un seul côté.
 - **Versions différentes** : l'application et le serveur n'ont pas à avoir la même version, seulement le même **modèle** de données (un numéro qui change quand un type de fiche, un champ ou un réglage apparaît). Serveur plus récent : la synchronisation s'arrête et la zone en bas à gauche propose de **mettre l'application à jour** ; vos changements attendent sur l'ordinateur. Serveur plus ancien : l'application **reçoit seulement** ; vos changements attendent sa mise à jour, que l'administrateur voit dans son onglet **Serveur**. Rien n'est perdu, et tout repart dès que les deux côtés sont au même modèle. Un univers ouvert par une version plus récente ne s'ouvre plus dans une plus ancienne.
 
 ### Fonctionnalités
@@ -526,21 +526,22 @@ Pour publier une version d'essai d'une branche : onglet **Actions → Release �
 
 ### Bestiaire et règles
 
-Le **bestiaire** de l'univers (menu Combat) rassemble les monstres officiels et vos créations : filtres par source, catégorie, taille et NC, recherche dans les capacités, fiches officielles verrouillées qu'on duplique pour les adapter, et **créateur de monstre** (taille, archétype, rangs de boss, voies de créature).
+Le **bestiaire** de l'univers (menu Combat) rassemble les monstres officiels et vos créations : filtres par source, catégorie, taille et NC, recherche dans les capacités, fiches officielles verrouillées qu'on duplique pour les adapter, et **créateur de monstre**, tel que votre pack système le décrit.
 
 **Le logiciel ne contient aucune donnée des livres** : ni liste de peuples ou de profils, ni table, ni texte. Vous importez vos propres fichiers, qui restent chez vous :
 
 | Fichier | Où l'importer | Ce qu'il apporte |
 |---|---|---|
-| Fichier de règles (`cof-dm-regles`) | Paramètres → Bestiaire et règles | Les choix proposés dans les fiches (peuples, profils, tailles, catégories) et les tables du créateur de monstre. |
+| Pack système (`cof-dm-pack`) | Paramètres → Bestiaire et règles | Tout ce qui décrit le jeu : feuille, combat, créateur de monstre, rencontres, voies, profils et peuples, et les choix proposés dans les fiches. |
 | Bestiaire (tableau de monstres) | Bestiaire → Importer des monstres | Les fiches officielles, verrouillées. |
-| Profils et voies | Paramètres → Bestiaire et règles | Profils, peuples et voies, avec leurs capacités. |
 
-Sans fichier de règles, tout fonctionne en saisie libre, et le créateur de monstre n'est pas proposé. Tout est rangé dans le fichier d'univers ; pour équiper un nouvel univers, reprenez la bibliothèque d'un autre depuis le même panneau. Le format du fichier de règles est décrit dans [docs/API.md](docs/API.md).
+Un univers a un seul pack. Il remplace les anciens fichiers de règles et de profils et voies, qui ne sont plus lus ; `outils/convertir_pack.py` convertit une fois un univers d'ancien format. Aujourd'hui, la feuille et le combat ne savent lire qu'un pack de la famille COF.
+
+Sans pack, tout fonctionne en saisie libre, et le créateur de monstre n'est pas proposé. Tout est rangé dans le fichier d'univers ; pour équiper un nouvel univers, reprenez la bibliothèque d'un autre depuis le même panneau. Le format du pack est décrit dans [docs/adr/0001-pack-systeme.md](docs/adr/0001-pack-systeme.md), ses routes dans [docs/API.md](docs/API.md).
 
 ### Voies, capacités, profils et peuples
 
-La page **Voies et profils** (menu, partie Règles) est la bibliothèque de l'univers : vous y saisissez ou importez vos voies (de 5 à 20 rangs selon vos règles), leurs capacités, vos profils et vos peuples, rangés un par un et étiquetés **officiel** ou **maison** pour les trier. Chaque capacité porte son texte et, si vous le décrivez :
+La page **Voies et profils** (menu, partie Règles) est la bibliothèque de l'univers : vous y saisissez vos voies ou les importez avec le pack (rangs selon vos règles), leurs capacités, vos profils et vos peuples, rangés un par un et étiquetés **officiel** ou **maison** pour les trier. Chaque capacité porte son texte et, si vous le décrivez :
 
 - ses **bonus permanents** (PV max, PM max, DEF, initiative, attaque, RD, caractéristique ; une valeur fixe, éventuellement × rang atteint, + niveau, + modificateur), ajoutés d'office à la feuille quand le PJ a le rang ;
 - son **action en combat** (attaque, sort, soin, état, coût en PM) ;
@@ -550,18 +551,18 @@ Renommer une voie est suivi par les feuilles et les profils ; retirer une voie e
 
 ### Feuille de personnage
 
-La fiche d'un PJ porte sa **feuille de personnage** : caractéristiques et modificateurs, PV, DEF, initiative, points de chance, de récupération et de mana, attaques, voies et rangs, équipement, bourse, notes du MJ. Rien n'est saisi deux fois : le nom, le peuple, le profil et le niveau restent ceux de la fiche. Les modificateurs, la DEF, l'initiative et les bonus d'attaque sont calculés ; les PV et les ressources se règlent d'un clic, et les boutons de repos appliquent ce que décrit votre fichier de règles. « Appliquer le profil » ajoute les voies du profil à la feuille.
+La fiche d'un PJ porte sa **feuille de personnage** : caractéristiques et modificateurs, PV, DEF, initiative, points de chance, de récupération et de mana, attaques, voies et rangs, équipement, bourse, notes du MJ. Rien n'est saisi deux fois : le nom, le peuple, le profil et le niveau restent ceux de la fiche. Les modificateurs, la DEF, l'initiative et les bonus d'attaque sont calculés ; les PV et les ressources se règlent d'un clic, et les boutons de repos appliquent ce que décrit votre pack. « Appliquer le profil » ajoute les voies du profil à la feuille.
 
 - **Voies en grille**, comme sur la feuille papier : une colonne par voie, une ligne par rang, les rangs acquis en surbrillance ; une bulle au survol ou au toucher donne le texte et les effets de la capacité.
 - **« A + b »** : les bonus des capacités s'ajoutent aux valeurs saisies (A), affichés en vert (b), avec leur détail au survol. Les « divers » saisis à la main ne sont jamais modifiés d'office ; un avertissement les signale.
 - **Utilisations** : ce qu'il reste de chaque capacité limitée ; ＋1 et ↺ sur la feuille, **☀ Nouveau jour** (feuille ou écran du MJ) pour les capacités « par jour », et les repos de vos règles.
-- **Montée de niveau**, lancée par le MJ : **⬆ Niveau** sur la feuille ou dans l'onglet Joueurs de l'écran du MJ. Il **accorde le niveau** au joueur, dont la page ouvre aussitôt un assistant (ou le fait lui-même). L'assistant suit votre fichier de règles, fenêtre par fenêtre : le **dé de vie** lancé en vrai et saisi (le reste de la formule s'ajoute seul), les **rangs de voie** au prix en points de capacité de vos règles (rangs libres sans elles) avec les capacités débloquées, les **PM** que donne le profil, les **étapes en plus** prévues à ce niveau, puis un **récapitulatif** à valider. L'historique des niveaux reste sur la feuille ; **↶ Annuler** défait la dernière montée.
+- **Montée de niveau**, lancée par le MJ : **⬆ Niveau** sur la feuille ou dans l'onglet Joueurs de l'écran du MJ. Il **accorde le niveau** au joueur, dont la page ouvre aussitôt un assistant (ou le fait lui-même). L'assistant suit votre pack, fenêtre par fenêtre : le **dé de vie** lancé en vrai et saisi (le reste de la formule s'ajoute seul), les **rangs de voie** au prix en points de capacité de vos règles (rangs libres sans elles) avec les capacités débloquées, les **PM** que donne le profil, les **étapes en plus** prévues à ce niveau, puis un **récapitulatif** à valider. L'historique des niveaux reste sur la feuille ; **↶ Annuler** défait la dernière montée.
 
 Sur un serveur, un joueur voit la feuille de son PJ (sans les notes du MJ) sur sa page de joueur, et la tient lui-même quand le MJ a ouvert l'édition par les joueurs.
 
 ### Rencontres et profil de combat des PNJ
 
-- **Rencontre** : ses créatures sont des monstres du bestiaire de l'univers (nombre, camp), auxquels s'ajoutent les PNJ présents qui ont un profil de combat. Sa fiche affiche chaque créature (NC, DEF, PV) et **la difficulté**, calculée avec le fichier de règles et les PJ de la campagne : niveau de la rencontre, verdict, alertes, détail du calcul, et l'effet d'une condition (terrain, obscurité…). Les alliés ne comptent pas. Sans fichier de règles, les créatures s'affichent sans verdict.
+- **Rencontre** : ses créatures sont des monstres du bestiaire de l'univers (nombre, camp), auxquels s'ajoutent les PNJ présents qui ont un profil de combat. Sa fiche affiche chaque créature (NC, DEF, PV) et **la difficulté**, calculée avec le pack et les PJ de la campagne : niveau de la rencontre, verdict, alertes, détail du calcul, et l'effet d'une condition (terrain, obscurité…). Les alliés ne comptent pas. Sans pack, les créatures s'affichent sans verdict.
 - **Butin et pot commun** : le butin chiffré d'une rencontre (pièces, objets du monde ou courants) se verse au **pot commun de la campagne** à la fin du combat ; le MJ y ajoute une récompense ou un trésor, en retire ce qui est vendu. Les PJ se le partagent par des propositions que le MJ valide : les pièces vont dans la bourse, les objets dans l'inventaire. Un partage s'annule tant que le PJ a encore ce qu'il a reçu. La séance, le journal et la rencontre (« jouée », butin versé) en gardent la trace. Le pot se tient sur la fiche de la campagne ; le bilan d'un combat propose de verser le butin de sa rencontre ; l'écran du MJ montre le pot et les partages à valider. Sur leur page, les joueurs voient le pot de leur campagne et y proposent leur part.
 - **PNJ** : on lui choisit un monstre du bestiaire comme profil de combat ; le bloc (NC, DEF, PV, caractéristiques, attaques) s'affiche sur sa fiche et dans le tiroir de l'écran du MJ.
 - Un monstre qui sert à une rencontre ou à un PNJ ne se supprime pas tant qu'il y est.
@@ -580,7 +581,7 @@ Tout le reste s'ouvre dans une fenêtre secondaire : la fiche d'un combattant (e
 
 **Dés réels, dés virtuels.** Par défaut, tous les dés sont lancés à la table : on saisit le dé d'attaque, puis, si l'attaque touche, le total des dés de dégâts ; l'application applique bonus, états, critique et RD. **Menu → Options** laisse l'application lancer les dés, pour les adversaires et les alliés seulement ou pour tous. Le réglage est propre à chaque appareil.
 
-**Règles.** Le dé, le critique, l'échec automatique, le point de chance, le budget d'actions d'un tour et les états (avec leurs effets) viennent du fichier de règles de l'univers. Sans lui, le combat reste jouable en version minimale : initiative, PV, attaque contre la DEF, dégâts, états saisis librement et sans effet.
+**Règles.** Le dé, le critique, l'échec automatique, le point de chance, le budget d'actions d'un tour et les états (avec leurs effets) viennent du pack de l'univers. Sans lui, le combat reste jouable en version minimale : initiative, PV, attaque contre la DEF, dégâts, états saisis librement et sans effet.
 
 **PJ et PNJ.** Un PJ entre en combat avec sa feuille de personnage ; ses PV, ses points de chance et ses points de mana y sont reportés à chaque action. Un PNJ du monde entre avec son profil de combat et garde son nom.
 
@@ -589,8 +590,6 @@ Tout le reste s'ouvre dans une fenêtre secondaire : la fiche d'un combattant (e
 **Fin de combat.** Quand un camp est à terre, l'écran propose de terminer : le récapitulatif (héros du combat, moments forts, bilan par PJ, courbe des PV du groupe) est gardé avec le combat et se copie en Markdown pour une note Obsidian. Le combat est rattaché à la séance de la campagne ; sa fiche liste ses combats, leur récapitulatif, et propose **Marquer mort** pour chaque PNJ du monde tombé. Rien n'est changé d'office sur la fiche d'un PNJ.
 
 Plusieurs appareils suivent le même combat en direct. Sur un serveur, le MJ joue, un auditeur regarde ; les joueurs suivent l'ordre et les états sur leur page.
-
-À la première ouverture d'un univers créé avec une version plus ancienne, les liens vers tracker_COF sont repris : les créatures des rencontres sont rattachées par leur nom aux monstres du bestiaire de l'univers ; celles qui ne s'y retrouvent pas et les profils de combat des PNJ sont retirés (notés au journal et, pour un PNJ, dans ses notes du MJ), à choisir de nouveau dans le bestiaire.
 
 ### Règles
 
@@ -695,7 +694,7 @@ La même fenêtre mène à **Enregistrer une copie**, **Sauvegarder maintenant**
 
 Une sauvegarde complète de l'univers est faite à son ouverture, toutes les demi-heures et à la fermeture de l'application, quand il a changé (sur un serveur, voir aussi « Limites d'un serveur partagé »). Les cinq dernières sont gardées, puis une par jour pendant deux semaines ; celles que vous demandez (« Sauvegarder maintenant ») ne sont jamais effacées. **Paramètres → Sauvegardes, exports et import** les liste et permet de revenir à l'une d'elles.
 
-**Depuis une version précédente** : au premier lancement, l'ancienne base et ses images sont reprises dans `univers/Mon univers.cofdm`. Rien n'est effacé : `cof-dm.db` est renommé `cof-dm.db.ancien` et le dossier `medias/` reste en place ; vous pouvez les supprimer une fois l'univers vérifié.
+**Depuis une version précédente** : un univers d'avant les packs système (1.7 et antérieures) n'est plus ouvert ; il n'est pas modifié, et un message le dit. Convertissez-le avec `outils/convertir_pack.py` (`--help`), qui écrit une copie convertie et son pack sans toucher à l'original.
 
 ### Depuis un vault Obsidian
 
@@ -743,7 +742,7 @@ La fenêtre native utilise WebView2 sous Windows, WebKit (WKWebView) sur Mac, GT
 | `internal/comptes` | Comptes de l'édition serveur : mots de passe hachés, rôles par univers, jetons |
 | `internal/reglages` | Réglages de l'application sur cet ordinateur (univers ouvert, mot de passe MJ, jeton d'API, serveur relié) |
 | `internal/synchro` | Synchronisation du bureau avec un serveur, numéros de version |
-| `internal/fiches`, `internal/regles`, `internal/reference` | Monstres et feuilles de personnage, fichier de règles, profils, peuples et voies |
+| `internal/pack`, `internal/fiches` | Pack système (format, éléments de parcours, créatures, rencontres) ; monstres et feuilles de personnage |
 | `internal/combat` | Moteur de combat : tours, attaques, états, tests, capacités, récapitulatif |
 | `internal/des` | Formules de dés hors combat |
 | `internal/obsidian` | Export vers un vault Obsidian |

@@ -87,6 +87,7 @@ type Store struct {
 	cal    modele.Calendrier
 	chemin string
 	id     string
+	packLu *PackLu // le pack compilé, oublié à chaque écriture qui le touche
 }
 
 // Extension est celle des fichiers d'univers.
@@ -165,6 +166,9 @@ func Ouvrir(chemin string) (*Store, error) {
 	if err := os.MkdirAll(filepath.Dir(chemin), 0o700); err != nil {
 		return nil, err
 	}
+	if err := verifierAnciennete(chemin); err != nil {
+		return nil, err
+	}
 	if err := reserver(chemin); err != nil {
 		return nil, err
 	}
@@ -177,7 +181,11 @@ func Ouvrir(chemin string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
-	if _, err := db.Exec(schema + schemaDocuments + schemaFeuilles + schemaSync + schemaConflits + schemaNotifications); err != nil {
+	if err := refuserAncien(db); err != nil {
+		db.Close()
+		return nil, err
+	}
+	if _, err := db.Exec(schema + schemaDocuments + schemaFeuilles + schemaSync + schemaConflits + schemaBase + schemaActuel + schemaNotifications); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("création du schéma : %w", err)
 	}
@@ -208,10 +216,6 @@ func Ouvrir(chemin string) (*Store, error) {
 	if err := s.reparer(); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("mise à jour des fiches : %w", err)
-	}
-	if err := s.reprendreALOuverture(); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("profils, peuples et voies : %w", err)
 	}
 	if err := fixerFonctionnalites(s.db); err != nil {
 		db.Close()
@@ -1615,21 +1619,4 @@ func (s *Store) Sauvegarder(fichier string) error {
 		return err
 	}
 	return os.Chmod(fichier, 0o600)
-}
-
-// CopierBase copie une base SQLite dans un nouveau fichier sans toucher à l'originale (reprise des
-// données d'avant les fichiers d'univers).
-func CopierBase(source, cible string) error {
-	if err := os.MkdirAll(filepath.Dir(cible), 0o700); err != nil {
-		return err
-	}
-	db, err := sql.Open(pilote, source+"?_busy_timeout=5000")
-	if err != nil {
-		return err
-	}
-	defer db.Close()
-	if _, err = db.Exec(`VACUUM INTO ?`, cible); err != nil {
-		return err
-	}
-	return os.Chmod(cible, 0o600)
 }

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Tchyze/cof_dm/internal/regles"
+	"github.com/Tchyze/cof_dm/internal/pack/ancien"
 )
 
 // Les bonus des capacités (inventées) s'ajoutent aux valeurs dérivées ; les valeurs saisies ne
@@ -20,7 +20,7 @@ func TestEffetsCapacites(t *testing.T) {
 		{Cible: "pm", Valeur: 5, Rang: 2, Capacite: "Pas sûr", RangCapa: 1},
 		{Cible: "att_d", Valeur: 1, Rang: 2, Capacite: "Agile", RangCapa: 2},
 	}
-	f, err := NormaliserFeuilleAvec(raw, 3, &regles.Feuille{DefenseBase: 10}, effets)
+	f, err := NormaliserFeuilleAvec(raw, 3, &ancien.Feuille{DefenseBase: 10}, effets)
 	if err != nil {
 		t.Fatal(err)
 	}

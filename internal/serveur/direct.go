@@ -27,7 +27,16 @@ const (
 	attenteRetour      = 2 * time.Second
 	finSuivi           = 40 * time.Second // sans nouvelles du serveur, le suivi est tenu pour mort
 	pingSuivi          = 15 * time.Second
+	msgServeurOccupe   = "Le serveur est occupé : réessayez dans un instant."
+	essaisOccupe       = 4
+	attenteOccupe      = 250 * time.Millisecond
 )
+
+// occupe : le serveur a répondu qu'il n'a pas de place pour l'instant.
+func occupe(err error) bool {
+	var s synchro.ErrServeur
+	return errors.As(err, &s) && s.Code == http.StatusTooManyRequests
+}
 
 // clientDirect : le client vers le serveur, si cet univers y est relié et connecté ; nil sinon.
 func (s *Serveur) clientDirect() *synchro.Client {
@@ -188,7 +197,17 @@ func (s *Serveur) combatCreerDirect(w http.ResponseWriter, r *http.Request) {
 		s.combatCreer(w, r)
 		return
 	}
-	if _, err := s.opt.app.echangerDe(s.store); err != nil {
+	// le serveur occupé est joignable : on réessaie un moment, sans jamais lancer le combat ici
+	_, err = s.opt.app.echangerDe(s.store)
+	for essai := 0; essai < essaisOccupe && occupe(err); essai++ {
+		time.Sleep(attenteOccupe)
+		_, err = s.opt.app.echangerDe(s.store)
+	}
+	switch {
+	case occupe(err):
+		erreur(w, http.StatusTooManyRequests, msgServeurOccupe)
+		return
+	case err != nil:
 		s.combatCreer(w, r)
 		return
 	}

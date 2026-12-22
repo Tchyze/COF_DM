@@ -214,7 +214,7 @@ export function editeurAdversaires(conteneur, valeur, auChangement) {
 // ---------------------------------------------------------------- chiffres d'un objet
 
 let emplacementsConnus = null;
-/** Les emplacements de l'univers (fichier de règles, sinon la liste générique), lus une fois. */
+/** Les emplacements de l'univers (pack système, sinon la liste générique), lus une fois. */
 export const listeEmplacements = () => (emplacementsConnus ||= api("GET", "/api/emplacements").catch(() => { emplacementsConnus = null; return []; }));
 
 const TYPES_ARME = { C: "Contact", D: "Distance", M: "Magique" };

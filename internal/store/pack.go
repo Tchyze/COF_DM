@@ -1,0 +1,691 @@
+package store
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"sort"
+	"strings"
+
+	"github.com/Tchyze/cof_dm/internal/pack"
+	"github.com/Tchyze/cof_dm/internal/pack/ancien"
+)
+
+// Le pack système de l'univers : sans ses éléments de parcours dans le réglage « pack » ; les
+// éléments un par un dans la collection « parcours » (champ « type »), pour que la synchronisation
+// les fusionne un par un. Le pack assemblé est revérifié à chaque écriture.
+
+// MetaPack : clé du réglage de l'univers qui garde le pack, sans ses éléments.
+const MetaPack = "pack"
+
+// CollParcours : la collection des éléments de parcours.
+const CollParcours = "parcours"
+
+// PackLu : le pack de l'univers, assemblé, et ce qu'en lisent la feuille, le combat et le serveur.
+// Il est partagé entre les lecteurs : personne ne le modifie.
+type PackLu struct {
+	Pack *pack.Pack // avec ses éléments, chacun avec son identifiant ; nil : pas de pack
+	pack.Traduction
+	// Err : le pack rangé ne se lit pas ou ne se traduit pas (jamais après une écriture vérifiée).
+	// Rien n'en est alors lu, plutôt que des chiffres faux.
+	Err error
+}
+
+// ErrChangementSysteme : un autre système que celui de l'univers, qui a déjà de quoi s'en servir, ou
+// un pack rangé devenu illisible que l'import remplacerait.
+type ErrChangementSysteme struct {
+	Ancien, Nouveau string
+	Illisible       bool
+}
+
+// ErrRetraitPack : le retrait d'un pack dont l'univers se sert, pas encore confirmé.
+type ErrRetraitPack struct{}
+
+func (e *ErrRetraitPack) Error() string {
+	return "Des feuilles, des monstres ou un combat en cours se servent de ce système : confirmez son retrait."
+}
+
+func (e *ErrChangementSysteme) Error() string {
+	if e.Illisible {
+		return "Le pack système rangé dans l'univers est illisible : confirmez son remplacement (les éléments ne sont gardés que s'il est du même système)."
+	}
+	return fmt.Sprintf("Ce pack est celui d'un autre système (« %s ») que celui de l'univers (« %s »), qui a des feuilles, des monstres ou un combat en cours : confirmez pour en changer.", e.Nouveau, e.Ancien)
+}
+
+// Pack : le pack de l'univers, compilé une fois et gardé jusqu'à la prochaine écriture.
+func (s *Store) Pack() PackLu {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.packLu != nil {
+		return *s.packLu
+	}
+	lu := PackLu{}
+	p, err := assembler(s.db)
+	if err == nil && p != nil {
+		lu.Pack = p
+		lu.Traduction, err = p.Traduire()
+	}
+	if err != nil {
+		lu.Traduction, lu.Err = pack.Traduction{}, err
+	}
+	if lu.Voies == nil {
+		lu.Voies = []ancien.Voie{}
+	}
+	s.packLu = &lu
+	return lu
+}
+
+// oublierPack : après toute écriture qui a pu toucher au pack (s.mu tenu).
+func (s *Store) oublierPack() { s.packLu = nil }
+
+func lirePackMeta(q execer) (*pack.Pack, error) {
+	var v string
+	err := q.QueryRow(`SELECT valeur FROM meta WHERE cle=?`, MetaPack).Scan(&v)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && v == "") {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return pack.Lire([]byte(v))
+}
+
+// lireElements : les éléments rangés, par nom, avec leur identifiant.
+func lireElements(q execer) ([]pack.Element, error) {
+	rows, err := q.Query(`SELECT id, data FROM documents WHERE coll=? ORDER BY id`, CollParcours)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []pack.Element{}
+	for rows.Next() {
+		var id int64
+		var data string
+		if err := rows.Scan(&id, &data); err != nil {
+			return nil, err
+		}
+		var e pack.Element
+		if json.Unmarshal([]byte(data), &e) == nil {
+			e.ID = id
+			out = append(out, e)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return pack.Cle(out[i].Nom) < pack.Cle(out[j].Nom) })
+	return out, rows.Err()
+}
+
+func assembler(q execer) (*pack.Pack, error) {
+	p, err := lirePackMeta(q)
+	if err != nil || p == nil {
+		return nil, err
+	}
+	elements, err := lireElements(q)
+	if err != nil {
+		return nil, err
+	}
+	return p.AvecElements(elements), nil
+}
+
+// verifierAssemble : le pack entier se compile, tient dans un fichier et se traduit sans perte.
+func verifierAssemble(p *pack.Pack) error {
+	_, err := p.Compiler()
+	if err == nil {
+		_, err = p.Exporter()
+	}
+	if err == nil {
+		_, err = p.Traduire()
+	}
+	if err != nil {
+		return invalide("%s", majusculeInitiale(err.Error()))
+	}
+	return nil
+}
+
+// verifierImport : verifierAssemble, qui dit d'abord au MJ que le système lui-même ne se joue pas
+// encore, quand c'est le cas.
+func verifierImport(p *pack.Pack) error {
+	err := verifierAssemble(p)
+	if err == nil {
+		return nil
+	}
+	var e *pack.Erreur
+	if _, entete := p.SansElements().Traduire(); errors.As(entete, &e) && e.NonJouable {
+		return invalide("COF DM ne sait pas encore jouer ce système. %s", e.Error())
+	}
+	return err
+}
+
+// ecrireMetaPack range le pack sans ses éléments.
+func ecrireMetaPack(q execer, p *pack.Pack) error {
+	b, err := json.Marshal(p.SansElements())
+	if err != nil {
+		return err
+	}
+	_, err = q.Exec(`INSERT OR REPLACE INTO meta (cle, valeur) VALUES (?, ?)`, MetaPack, string(b))
+	return err
+}
+
+// cleRangee : la clé du système d'un pack rangé qu'on ne sait plus lire (vide : illisible aussi).
+func cleRangee(q execer) (string, error) {
+	var texte string
+	if err := q.QueryRow(`SELECT valeur FROM meta WHERE cle=?`, MetaPack).Scan(&texte); err != nil {
+		return "", err
+	}
+	var x struct {
+		Cle string `json:"cle"`
+	}
+	_ = json.Unmarshal([]byte(texte), &x)
+	return x.Cle, nil
+}
+
+// systemeUtilise : l'univers a des feuilles, des monstres ou un combat en cours.
+func systemeUtilise(q execer) (bool, error) {
+	var n int
+	if err := q.QueryRow(`SELECT EXISTS(SELECT 1 FROM feuilles) OR EXISTS(SELECT 1 FROM documents WHERE coll='monstres')`).Scan(&n); err != nil || n != 0 {
+		return n != 0, err
+	}
+	rows, err := q.Query(`SELECT data FROM documents WHERE coll='combats'`)
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var data string
+		if err := rows.Scan(&data); err != nil {
+			return false, err
+		}
+		if !combatTermine(data) {
+			return true, nil
+		}
+	}
+	return false, rows.Err()
+}
+
+// ImporterPack réimporte un pack déjà lu (pack.Lire) : les règles deviennent les siennes, ses
+// éléments remplacent ceux de même identité et les autres sont gardés. D'un autre système (autre
+// « cle »), tout est remplacé, éléments compris : sans confirmer, c'est refusé
+// (ErrChangementSysteme) dès que l'univers a de quoi s'en servir. auteur vide : rien au journal.
+func (s *Store) ImporterPack(n *pack.Pack, confirmer bool, auteur string) (pack.Bilan, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	defer s.oublierPack()
+	var bilan pack.Bilan
+	tx, err := s.db.Begin()
+	if err != nil {
+		return bilan, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	// un pack rangé illisible ne doit pas empêcher d'en importer un sain
+	actuel, err := lirePackMeta(tx)
+	var illisible *pack.Erreur
+	if err != nil && !errors.As(err, &illisible) {
+		return bilan, err
+	}
+	base := pack.Vide()
+	switch {
+	case illisible != nil && err != nil:
+		var elements int
+		if err := tx.QueryRow(`SELECT COUNT(*) FROM documents WHERE coll=?`, CollParcours).Scan(&elements); err != nil {
+			return bilan, err
+		}
+		utilise, err := systemeUtilise(tx)
+		if err != nil {
+			return bilan, err
+		}
+		cle, err := cleRangee(tx)
+		if err != nil {
+			return bilan, err
+		}
+		if cle != n.Cle {
+			if err := verifierImport(n); err != nil {
+				return bilan, err
+			}
+		}
+		if (utilise || elements > 0) && !confirmer {
+			return bilan, &ErrChangementSysteme{Nouveau: n.Cle, Illisible: true}
+		}
+		if cle == n.Cle {
+			l, err := lireElements(tx)
+			if err != nil {
+				return bilan, err
+			}
+			base = base.AvecElements(l)
+		}
+	case actuel != nil && actuel.Cle != n.Cle:
+		if err := verifierImport(n); err != nil { // refusé avant de demander quoi que ce soit
+			return bilan, err
+		}
+		utilise, err := systemeUtilise(tx)
+		if err != nil {
+			return bilan, err
+		}
+		if utilise && !confirmer {
+			return bilan, &ErrChangementSysteme{Ancien: actuel.Cle, Nouveau: n.Cle}
+		}
+	case actuel != nil:
+		elements, err := lireElements(tx)
+		if err != nil {
+			return bilan, err
+		}
+		base = actuel.AvecElements(elements)
+	}
+	recu := slices.Clone(n.Elements())
+	for i := range recu {
+		recu[i].ID = 0
+	}
+	if bilan, err = base.Fusionner(n.AvecElements(recu)); err != nil {
+		return bilan, invalide("%s", majusculeInitiale(err.Error()))
+	}
+	if err := verifierImport(base); err != nil {
+		return pack.Bilan{}, err
+	}
+	anciens := map[int64]string{}
+	rows, err := tx.Query(`SELECT id, data FROM documents WHERE coll=?`, CollParcours)
+	if err != nil {
+		return bilan, err
+	}
+	for rows.Next() {
+		var id int64
+		var data string
+		if err := rows.Scan(&id, &data); err != nil {
+			rows.Close()
+			return bilan, err
+		}
+		anciens[id] = data
+	}
+	rows.Close()
+	now := maintenant()
+	for _, e := range base.Elements() {
+		id := e.ID
+		e.ID = 0
+		b, err := json.Marshal(e)
+		if err != nil {
+			return bilan, err
+		}
+		if avant, ok := anciens[id]; ok {
+			delete(anciens, id)
+			if avant != string(b) {
+				if _, err := tx.Exec(`UPDATE documents SET data=?, modifie=? WHERE id=?`, string(b), now, id); err != nil {
+					return bilan, err
+				}
+			}
+			continue
+		}
+		if id, err = prochainID(tx, "documents"); err != nil {
+			return bilan, err
+		}
+		if _, err := tx.Exec(`INSERT INTO documents (id, coll, data, cree, modifie) VALUES (?,?,?,?,?)`, id, CollParcours, string(b), now, now); err != nil {
+			return bilan, err
+		}
+	}
+	for id := range anciens {
+		if _, err := tx.Exec(`DELETE FROM documents WHERE id=?`, id); err != nil {
+			return bilan, err
+		}
+	}
+	if err := ecrireMetaPack(tx, base); err != nil {
+		return bilan, err
+	}
+	if auteur != "" {
+		noter(tx, "règles", 0, "", fmt.Sprintf("pack « %s » importé : %d éléments nouveaux, %d mis à jour", base.Titre, bilan.Nouveaux, bilan.MisAJour), auteur)
+	}
+	if bilan.Problemes == nil {
+		bilan.Problemes = []string{}
+	}
+	return bilan, tx.Commit()
+}
+
+// ViderPack retire le pack et ses éléments (les fiches et les feuilles gardent leurs valeurs).
+func (s *Store) ViderPack(confirmer bool, auteur string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	defer s.oublierPack()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if !confirmer {
+		var la int
+		if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM meta WHERE cle=?) OR EXISTS(SELECT 1 FROM documents WHERE coll=?)`, MetaPack, CollParcours).Scan(&la); err != nil {
+			return err
+		}
+		utilise, err := systemeUtilise(tx)
+		if err != nil {
+			return err
+		}
+		if la != 0 && utilise {
+			return &ErrRetraitPack{}
+		}
+	}
+	if _, err := tx.Exec(`DELETE FROM documents WHERE coll=?`, CollParcours); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM meta WHERE cle=?`, MetaPack); err != nil {
+		return err
+	}
+	noter(tx, "règles", 0, "", "pack système retiré", auteur)
+	return tx.Commit()
+}
+
+// majusculeInitiale : un message d'erreur qui commence par une majuscule et finit par un point.
+func majusculeInitiale(s string) string {
+	r := []rune(s)
+	if len(r) == 0 {
+		return s
+	}
+	return strings.TrimSuffix(strings.ToUpper(string(r[0]))+string(r[1:]), ".") + "."
+}
+
+// verifierUnique refuse un élément qui a la même identité (référence, ou nom sans référence)
+// qu'un autre de son type.
+func verifierUnique(elements []pack.Element, x pack.Element) error {
+	for _, y := range elements {
+		if y.ID != x.ID && y.Type == x.Type && (y.Ident() == x.Ident() || (x.Ref != "" && y.Ref == x.Ref)) {
+			return invalide("« %s » existe déjà dans la bibliothèque.", y.Nom)
+		}
+	}
+	return nil
+}
+
+// preparerElement valide un élément reçu contre le pack de l'univers et le renvoie tel qu'il se
+// range.
+func preparerElement(p *pack.Pack, data []byte) (pack.Element, []byte, error) {
+	var e pack.Element
+	if p == nil {
+		return e, nil, invalide("Aucun pack système : importez-en un avant d'ajouter des éléments.")
+	}
+	norm, err := p.NormaliserElement(data)
+	if err != nil {
+		return e, nil, invalide("%s", majusculeInitiale(err.Error()))
+	}
+	return e, norm, json.Unmarshal(norm, &e)
+}
+
+// CreerElement ajoute un élément de parcours.
+func (s *Store) CreerElement(data []byte, auteur string) (int64, []byte, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	defer s.oublierPack()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return 0, nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	p, err := lirePackMeta(tx)
+	if err != nil {
+		return 0, nil, err
+	}
+	e, norm, err := preparerElement(p, data)
+	if err != nil {
+		return 0, nil, err
+	}
+	elements, err := lireElements(tx)
+	if err != nil {
+		return 0, nil, err
+	}
+	if err := verifierUnique(elements, e); err != nil {
+		return 0, nil, err
+	}
+	id, err := prochainID(tx, "documents")
+	if err != nil {
+		return 0, nil, err
+	}
+	e.ID = id
+	if err := verifierAssemble(p.AvecElements(append(elements, e))); err != nil {
+		return 0, nil, err
+	}
+	t := maintenant()
+	if _, err := tx.Exec(`INSERT INTO documents (id, coll, data, cree, modifie) VALUES (?,?,?,?,?)`, id, CollParcours, string(norm), t, t); err != nil {
+		return 0, nil, err
+	}
+	noter(tx, e.Type+" : création", 0, e.Nom, "", auteur)
+	return id, norm, tx.Commit()
+}
+
+// ModifierElement remplace un élément, sans en changer le type. Renommé, il l'est aussi dans les
+// liens des autres éléments et, pour une voie, sur les feuilles qui la désignaient par son nom.
+func (s *Store) ModifierElement(id int64, data []byte, auteur string) ([]byte, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	defer s.oublierPack()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	doc, err := lireDoc(tx, CollParcours, id)
+	if err != nil {
+		return nil, err
+	}
+	p, err := lirePackMeta(tx)
+	if err != nil {
+		return nil, err
+	}
+	e, norm, err := preparerElement(p, data)
+	if err != nil {
+		return nil, err
+	}
+	var avant pack.Element
+	if err := json.Unmarshal(doc.Data, &avant); err != nil {
+		return nil, err
+	}
+	if e.Type != avant.Type {
+		return nil, invalide("Le type d'un élément ne change pas.")
+	}
+	elements, err := lireElements(tx)
+	if err != nil {
+		return nil, err
+	}
+	e.ID = id
+	if err := verifierUnique(elements, e); err != nil {
+		return nil, err
+	}
+	renomme := pack.Cle(avant.Nom) != pack.Cle(e.Nom)
+	// les liens et les feuilles suivent aussi un changement de référence
+	deplace := avant.Ref != "" && avant.Ref != e.Ref
+	touches := map[int64]bool{}
+	for i := range elements {
+		if elements[i].ID == id {
+			elements[i] = e
+			continue
+		}
+		if !renomme && !deplace {
+			continue
+		}
+		for j, l := range elements[i].Liens {
+			typ, cible, _ := strings.Cut(l, ":")
+			suite := ""
+			switch {
+			case typ != avant.Type:
+				continue
+			case avant.Ref != "" && cible == avant.Ref:
+				if suite = e.Ref; suite == "" {
+					suite = e.Nom
+				}
+			case renomme && pack.Cle(cible) == pack.Cle(avant.Nom):
+				suite = e.Nom
+			}
+			if suite != "" && suite != cible {
+				elements[i].Liens[j] = typ + ":" + suite
+				touches[elements[i].ID] = true
+			}
+		}
+	}
+	for i := range elements { // le lien d'un élément vers lui-même suit aussi
+		if elements[i].ID != id && !touches[elements[i].ID] {
+			continue
+		}
+		x := elements[i]
+		x.ID = 0
+		b, err := json.Marshal(x)
+		if err != nil {
+			return nil, err
+		}
+		if elements[i].ID == id {
+			b = norm
+		}
+		if _, err := tx.Exec(`UPDATE documents SET data=?, modifie=? WHERE id=?`, string(b), maintenant(), elements[i].ID); err != nil {
+			return nil, err
+		}
+	}
+	if err := verifierAssemble(p.AvecElements(elements)); err != nil {
+		return nil, err
+	}
+	detail := ""
+	if (renomme || deplace) && estVoie(p, e.Type) {
+		n, err := renommerVoie(tx, identite{avant.Ref, avant.Nom}, identite{e.Ref, e.Nom})
+		if err != nil {
+			return nil, err
+		}
+		detail = fmt.Sprintf("renommée « %s » → « %s » (%d feuilles)", avant.Nom, e.Nom, n)
+		if !renomme {
+			detail = fmt.Sprintf("référence changée (%d feuilles)", n)
+		}
+	}
+	noter(tx, e.Type+" : modification", 0, e.Nom, detail, auteur)
+	return norm, tx.Commit()
+}
+
+// estVoie : un type qui ne remplit aucun champ de la fiche se prend rang par rang sur la feuille.
+func estVoie(p *pack.Pack, typ string) bool {
+	if p.Parcours == nil {
+		return false
+	}
+	return slices.ContainsFunc(p.Parcours.Types, func(t pack.TypeParcours) bool { return t.Cle == typ && t.ChampPJ == "" })
+}
+
+// SupprimerElement retire un élément. Les feuilles gardent leur copie des noms : la voie y devient
+// une voie libre.
+func (s *Store) SupprimerElement(id int64, auteur string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	defer s.oublierPack()
+	d, err := lireDoc(s.db, CollParcours, id)
+	if err != nil {
+		return err
+	}
+	if _, err := s.db.Exec(`DELETE FROM documents WHERE id=? AND coll=?`, id, CollParcours); err != nil {
+		return err
+	}
+	var e pack.Element
+	_ = json.Unmarshal(d.Data, &e)
+	noter(s.db, e.Type+" : suppression", 0, e.Nom, "", auteur)
+	return nil
+}
+
+// identite : la référence et le nom d'un élément rangé.
+type identite struct{ Ref, Nom string }
+
+// designe : la voie d'une feuille (nom, ref) désigne-t-elle la voie x de la bibliothèque ?
+func designe(nom, ref string, x identite) bool {
+	if ref != "" && x.Ref != "" {
+		return ref == x.Ref
+	}
+	return pack.Cle(nom) == pack.Cle(x.Nom)
+}
+
+// renommerVoie suit le renommage d'une voie sur les feuilles.
+func renommerVoie(tx execer, avant, apres identite) (int, error) {
+	rows, err := tx.Query(`SELECT entite, data FROM feuilles`)
+	if err != nil {
+		return 0, err
+	}
+	maj := map[int64]string{}
+	for rows.Next() {
+		var id int64
+		var data string
+		if err := rows.Scan(&id, &data); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		var f map[string]any
+		if json.Unmarshal([]byte(data), &f) != nil {
+			continue
+		}
+		voies, _ := f["voies"].([]any)
+		change := false
+		for _, x := range voies {
+			v, _ := x.(map[string]any)
+			nom, _ := v["nom"].(string)
+			ref, _ := v["ref"].(string)
+			if v != nil && designe(nom, ref, avant) {
+				v["nom"], change = apres.Nom, true
+				if ref != "" && apres.Ref == "" {
+					delete(v, "ref")
+				} else if ref != "" {
+					v["ref"] = apres.Ref
+				}
+			}
+		}
+		if change {
+			b, _ := json.Marshal(f)
+			maj[id] = string(b)
+		}
+	}
+	rows.Close()
+	for id, data := range maj {
+		if _, err := tx.Exec(`UPDATE feuilles SET data=?, modifie=? WHERE entite=?`, data, maintenant(), id); err != nil {
+			return 0, err
+		}
+	}
+	return len(maj), nil
+}
+
+// Utilisation : un PJ dont la feuille a une voie de la bibliothèque, à tel rang, avec ses
+// « divers » (bonus saisis à la main).
+type Utilisation struct {
+	ID         int64          `json:"id"`
+	Nom        string         `json:"nom"`
+	Rang       int            `json:"rang"`
+	DefDivers  int            `json:"def_divers"`
+	InitDivers int            `json:"init_divers"`
+	AttDivers  map[string]int `json:"att_divers"`
+}
+
+// UtilisationsVoie : les PJ dont la feuille a la voie id.
+func (s *Store) UtilisationsVoie(id int64) ([]Utilisation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	d, err := lireDoc(s.db, CollParcours, id)
+	if err != nil {
+		return nil, err
+	}
+	var x identite
+	_ = json.Unmarshal(d.Data, &x)
+	rows, err := s.db.Query(`SELECT f.entite, e.nom, f.data FROM feuilles f JOIN entites e ON e.id = f.entite ORDER BY e.nom`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Utilisation{}
+	for rows.Next() {
+		var u Utilisation
+		var data string
+		if err := rows.Scan(&u.ID, &u.Nom, &data); err != nil {
+			return nil, err
+		}
+		var f struct {
+			Voies []struct {
+				Nom, Ref string
+				Rang     int
+			} `json:"voies"`
+			DefDivers  int            `json:"def_divers"`
+			InitDivers int            `json:"init_divers"`
+			AttDivers  map[string]int `json:"att_divers"`
+		}
+		if json.Unmarshal([]byte(data), &f) != nil {
+			continue
+		}
+		for _, v := range f.Voies {
+			if designe(v.Nom, v.Ref, x) {
+				u.Rang, u.DefDivers, u.InitDivers, u.AttDivers = v.Rang, f.DefDivers, f.InitDivers, f.AttDivers
+				out = append(out, u)
+				break
+			}
+		}
+	}
+	return out, rows.Err()
+}

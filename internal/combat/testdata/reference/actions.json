@@ -1,0 +1,438 @@
+[
+ {
+  "change": {
+   "c.Aldo.att.0.bonus": 4,
+   "c.Aldo.att.0.dm": "1d8+3",
+   "c.Aldo.att.1.bonus": 1,
+   "c.Aldo.att.1.dm": "1d6",
+   "c.Aldo.att.2.bonus": 2,
+   "c.Aldo.att.2.dm": "2d4+1d6-1",
+   "c.Aldo.att.3.bonus": 0,
+   "c.Aldo.att.3.dm": "",
+   "c.Aldo.crit": 20,
+   "c.Aldo.def": 16,
+   "c.Aldo.init": 14,
+   "c.Aldo.init_eff": 14,
+   "c.Aldo.pc": 3,
+   "c.Aldo.pm": 6,
+   "c.Aldo.pm_max": 8,
+   "c.Aldo.pv": 30,
+   "c.Aldo.pv_max": 30,
+   "c.Aldo.rd": 0,
+   "c.Brute.att.0.bonus": 4,
+   "c.Brute.att.0.dm": "1d8+3",
+   "c.Brute.att.1.bonus": 1,
+   "c.Brute.att.1.dm": "1d6",
+   "c.Brute.att.2.bonus": 2,
+   "c.Brute.att.2.dm": "2d4+1d6-1",
+   "c.Brute.att.3.bonus": 0,
+   "c.Brute.att.3.dm": "",
+   "c.Brute.crit": 0,
+   "c.Brute.def": 14,
+   "c.Brute.init": 14,
+   "c.Brute.init_eff": 14,
+   "c.Brute.pc": 0,
+   "c.Brute.pm": 0,
+   "c.Brute.pm_max": 0,
+   "c.Brute.pv": 40,
+   "c.Brute.pv_max": 40,
+   "c.Brute.rd": 2,
+   "c.Guide.att.0.bonus": 4,
+   "c.Guide.att.0.dm": "1d8+3",
+   "c.Guide.att.1.bonus": 1,
+   "c.Guide.att.1.dm": "1d6",
+   "c.Guide.att.2.bonus": 2,
+   "c.Guide.att.2.dm": "2d4+1d6-1",
+   "c.Guide.att.3.bonus": 0,
+   "c.Guide.att.3.dm": "",
+   "c.Guide.crit": 0,
+   "c.Guide.def": 12,
+   "c.Guide.init": 16,
+   "c.Guide.init_eff": 16,
+   "c.Guide.pc": 0,
+   "c.Guide.pm": 3,
+   "c.Guide.pm_max": 3,
+   "c.Guide.pv": 10,
+   "c.Guide.pv_max": 10,
+   "c.Guide.rd": 0,
+   "c.Zora.att.0.bonus": 4,
+   "c.Zora.att.0.dm": "1d8+3",
+   "c.Zora.att.1.bonus": 1,
+   "c.Zora.att.1.dm": "1d6",
+   "c.Zora.att.2.bonus": 2,
+   "c.Zora.att.2.dm": "2d4+1d6-1",
+   "c.Zora.att.3.bonus": 0,
+   "c.Zora.att.3.dm": "",
+   "c.Zora.crit": 18,
+   "c.Zora.def": 13,
+   "c.Zora.init": 14,
+   "c.Zora.init_eff": 14,
+   "c.Zora.pc": 1,
+   "c.Zora.pm": 0,
+   "c.Zora.pm_max": 0,
+   "c.Zora.pv": 18,
+   "c.Zora.pv_max": 22,
+   "c.Zora.rd": 0,
+   "courbe.01": "48/52",
+   "fin": "",
+   "issue": "",
+   "ordre": "Guide, Zora, Aldo, Brute",
+   "round": 1,
+   "termine": false,
+   "tour": 0
+  },
+  "pas": "depart"
+ },
+ {
+  "change": {},
+  "pas": "01 pas_son_tour",
+  "refus": true
+ },
+ {
+  "change": {
+   "tour": 1
+  },
+  "pas": "02 vers_zora"
+ },
+ {
+  "change": {
+   "tour": 2
+  },
+  "pas": "03 vers_aldo"
+ },
+ {
+  "change": {
+   "c.Aldo.act.A": true,
+   "c.Aldo.cible": "Brute",
+   "evt.000": "r1 atk Aldo>Brute miss nat=2/d20 dm=0 perte=0 pv=0 pc=false",
+   "res.att": "Aldo",
+   "res.auto_crit": false,
+   "res.chance": false,
+   "res.cible": "Brute",
+   "res.de": 20,
+   "res.def": 14,
+   "res.dm_expr": "1d8+3",
+   "res.dm_reel": false,
+   "res.nat": 2,
+   "res.rd": 2,
+   "res.sans_dm": false,
+   "res.total": 6,
+   "res.type": "C",
+   "res.verdict": "miss"
+  },
+  "pas": "04 attaque"
+ },
+ {
+  "change": {},
+  "pas": "05 seconde_attaque",
+  "refus": true
+ },
+ {
+  "change": {
+   "evt.001": "r1 atk Aldo>Brute miss nat=2/d20 dm=0 perte=0 pv=0 pc=false"
+  },
+  "pas": "06 gratuite"
+ },
+ {
+  "change": {
+   "c.Aldo.act.M": true
+  },
+  "pas": "07 mouvement"
+ },
+ {
+  "change": {},
+  "pas": "08 second_mouvement",
+  "refus": true
+ },
+ {
+  "change": {},
+  "pas": "09 limitee_refusee",
+  "refus": true
+ },
+ {
+  "change": {
+   "res.att": null,
+   "res.auto_crit": null,
+   "res.chance": null,
+   "res.cible": null,
+   "res.de": null,
+   "res.def": null,
+   "res.dm_expr": null,
+   "res.dm_reel": null,
+   "res.nat": null,
+   "res.rd": null,
+   "res.sans_dm": null,
+   "res.total": null,
+   "res.type": null,
+   "res.verdict": null,
+   "tour": 3
+  },
+  "pas": "10 vers_brute"
+ },
+ {
+  "change": {
+   "courbe.02": "48/52",
+   "round": 2,
+   "tour": 0
+  },
+  "pas": "11 vers_guide"
+ },
+ {
+  "change": {
+   "tour": 1
+  },
+  "pas": "12 vers_zora_2"
+ },
+ {
+  "change": {
+   "c.Aldo.act.A": null,
+   "c.Aldo.act.M": null,
+   "tour": 2
+  },
+  "pas": "13 vers_aldo_2"
+ },
+ {
+  "change": {
+   "c.Aldo.act.L": true,
+   "c.Aldo.act.LA": true,
+   "evt.002": "r2 atk Aldo>Brute miss nat=2/d20 dm=0 perte=0 pv=0 pc=false",
+   "res.att": "Aldo",
+   "res.auto_crit": false,
+   "res.chance": false,
+   "res.cible": "Brute",
+   "res.de": 20,
+   "res.def": 14,
+   "res.dm_expr": "1d8+3",
+   "res.dm_reel": false,
+   "res.nat": 2,
+   "res.rd": 2,
+   "res.sans_dm": false,
+   "res.total": 6,
+   "res.type": "C",
+   "res.verdict": "miss"
+  },
+  "pas": "14 limitee"
+ },
+ {
+  "change": {
+   "evt.003": "r2 atk Aldo>Brute miss nat=2/d20 dm=0 perte=0 pv=0 pc=false"
+  },
+  "pas": "15 suite_limitee"
+ },
+ {
+  "change": {},
+  "pas": "16 apres_limitee",
+  "refus": true
+ },
+ {
+  "change": {},
+  "pas": "17 mouvement_apres_limitee",
+  "refus": true
+ },
+ {
+  "change": {},
+  "pas": "18 posture_refusee",
+  "refus": true
+ },
+ {
+  "change": {
+   "res.att": null,
+   "res.auto_crit": null,
+   "res.chance": null,
+   "res.cible": null,
+   "res.de": null,
+   "res.def": null,
+   "res.dm_expr": null,
+   "res.dm_reel": null,
+   "res.nat": null,
+   "res.rd": null,
+   "res.sans_dm": null,
+   "res.total": null,
+   "res.type": null,
+   "res.verdict": null,
+   "tour": 1
+  },
+  "pas": "19 precedent"
+ },
+ {
+  "change": {
+   "c.Aldo.act.L": null,
+   "c.Aldo.act.LA": null,
+   "tour": 2
+  },
+  "pas": "20 suivant_rend"
+ },
+ {
+  "change": {},
+  "pas": "21 suite_sans_limitee",
+  "refus": true
+ },
+ {
+  "change": {
+   "c.Aldo.act.A": true,
+   "c.Aldo.etat.En garde": 0
+  },
+  "pas": "22 posture"
+ },
+ {
+  "change": {
+   "c.Brute.cible": "Aldo",
+   "evt.004": "r2 atk Brute>Aldo miss nat=13/d20 dm=0 perte=0 pv=0 pc=false",
+   "res.att": "Brute",
+   "res.auto_crit": false,
+   "res.chance": false,
+   "res.cible": "Aldo",
+   "res.de": 20,
+   "res.def": 18,
+   "res.dm_expr": "1d8+3",
+   "res.dm_reel": false,
+   "res.nat": 13,
+   "res.rd": 0,
+   "res.sans_dm": false,
+   "res.total": 17,
+   "res.type": "C",
+   "res.verdict": "miss"
+  },
+  "pas": "23 def_en_garde_rate"
+ },
+ {
+  "change": {
+   "evt.005": "r2 atk Brute>Aldo hit nat=14/d20 dm=0 perte=0 pv=0 pc=false",
+   "res.brut": 4,
+   "res.final": 4,
+   "res.nat": 14,
+   "res.total": 18,
+   "res.verdict": "hit"
+  },
+  "des": "d8=1",
+  "pas": "24 def_en_garde_touche"
+ },
+ {
+  "change": {},
+  "pas": "25 posture_limitee_refusee",
+  "refus": true
+ },
+ {
+  "change": {
+   "c.Brute.etat.Pataud": 0
+  },
+  "pas": "26 pataud"
+ },
+ {
+  "change": {
+   "res.att": null,
+   "res.auto_crit": null,
+   "res.brut": null,
+   "res.chance": null,
+   "res.cible": null,
+   "res.de": null,
+   "res.def": null,
+   "res.dm_expr": null,
+   "res.dm_reel": null,
+   "res.final": null,
+   "res.nat": null,
+   "res.rd": null,
+   "res.sans_dm": null,
+   "res.total": null,
+   "res.type": null,
+   "res.verdict": null,
+   "tour": 3
+  },
+  "pas": "27 vers_brute_2"
+ },
+ {
+  "change": {
+   "c.Brute.act.M": true
+  },
+  "pas": "28 pataud_bouge"
+ },
+ {
+  "change": {},
+  "pas": "29 pataud_attaque",
+  "refus": true
+ },
+ {
+  "change": {},
+  "pas": "30 pataud_limitee",
+  "refus": true
+ },
+ {
+  "change": {
+   "courbe.03": "48/52",
+   "round": 3,
+   "tour": 0
+  },
+  "pas": "31 vers_guide_2"
+ },
+ {
+  "change": {
+   "c.Zora.etat.Sonné": 1
+  },
+  "pas": "32 sonne_zora"
+ },
+ {
+  "change": {
+   "tour": 1
+  },
+  "pas": "33 vers_zora_3"
+ },
+ {
+  "change": {},
+  "pas": "34 sonne_bloque",
+  "refus": true
+ },
+ {
+  "change": {},
+  "pas": "35 sonne_gratuite",
+  "refus": true
+ },
+ {
+  "change": {
+   "c.Aldo.act.A": null,
+   "c.Aldo.etat.En garde": null,
+   "c.Zora.etat.Sonné": null,
+   "tour": 2
+  },
+  "pas": "36 vers_aldo_3_fin_posture"
+ },
+ {
+  "change": {
+   "c.Aldo.act.L": true,
+   "c.Aldo.etat.Retranché": 0
+  },
+  "pas": "37 retranche"
+ },
+ {
+  "change": {},
+  "pas": "38 apres_retranche",
+  "refus": true
+ },
+ {
+  "change": {
+   "c.Guide.pv": 0,
+   "evt.006": "r3 dm >Guide  nat=0/d0 dm=99 perte=10 pv=0 pc=false",
+   "evt.007": "r3 ko >Guide  nat=0/d0 dm=0 perte=0 pv=0 pc=false"
+  },
+  "pas": "39 a_terre"
+ },
+ {
+  "change": {},
+  "pas": "40 gratuite_a_terre",
+  "refus": true
+ },
+ {
+  "change": {
+   "c.Brute.act.M": null,
+   "tour": 3
+  },
+  "pas": "41 vers_brute_3"
+ },
+ {
+  "change": {
+   "courbe.04": "48/52",
+   "round": 4,
+   "tour": 1
+  },
+  "pas": "42 saute_le_tombe"
+ }
+]

@@ -12,7 +12,7 @@ import (
 
 	"github.com/Tchyze/cof_dm/internal/combat"
 	"github.com/Tchyze/cof_dm/internal/fiches"
-	"github.com/Tchyze/cof_dm/internal/reference"
+	"github.com/Tchyze/cof_dm/internal/pack/ancien"
 	"github.com/Tchyze/cof_dm/internal/store"
 )
 
@@ -40,7 +40,7 @@ func niveauDe(e store.Entite) int {
 // feuilleDe renvoie la feuille d'un PJ, recalculée avec son niveau et les règles de l'univers ; une
 // fiche qui n'en a pas encore reçoit une feuille vierge (existe : false).
 func (s *Serveur) feuilleDe(e store.Entite) (f *fiches.Feuille, modifie float64, existe bool, err error) {
-	rg := s.lireRegles().Personnage
+	rg := s.reglesFeuille()
 	raw, modifie, err := s.store.LireFeuille(e.ID)
 	if errors.Is(err, store.ErrIntrouvable) {
 		f = fiches.FeuilleNeuve(rg)
@@ -102,7 +102,7 @@ func (s *Serveur) nouveauJour(w http.ResponseWriter, r *http.Request) {
 		if rendues == 0 && detail == "" {
 			continue
 		}
-		f.Deriver(niveauDe(e), orVide(s.lireRegles().Personnage)) // PV et PM plafonnés au nouveau maximum
+		f.Deriver(niveauDe(e), orVide(s.reglesFeuille())) // PV et PM plafonnés au nouveau maximum
 		action := "feuille de personnage"
 		if detail != "" {
 			action = "effets terminés"
@@ -126,7 +126,7 @@ func (s *Serveur) effetsDe(voies []fiches.Voie) []fiches.EffetVoie {
 	if len(voies) == 0 {
 		return nil
 	}
-	ref := s.lireReference()
+	ref := s.store.Pack().Voies
 	var out []fiches.EffetVoie
 	for _, v := range voies {
 		lib := voieLiee(ref, v)
@@ -150,7 +150,7 @@ func (s *Serveur) capacitesActives(f *fiches.Feuille) []combat.CapaciteActive {
 	if len(f.Voies) == 0 {
 		return nil
 	}
-	ref := s.lireReference()
+	ref := s.store.Pack().Voies
 	var out []combat.CapaciteActive
 	for _, v := range f.Voies {
 		lib := voieLiee(ref, v)
@@ -179,15 +179,15 @@ func (s *Serveur) capacitesActives(f *fiches.Feuille) []combat.CapaciteActive {
 // n'avait pas (vide : aucune). Un joueur monte de rang dans ses voies ou en écrit une libre ; ajouter
 // une voie de la bibliothèque reste au MJ.
 func (s *Serveur) voieAjoutee(avant, apres []fiches.Voie) string {
-	ref := s.lireReference()
-	deja := map[string]bool{}
+	ref := s.store.Pack().Voies
+	deja := map[int64]bool{}
 	for _, v := range avant {
 		if lib := voieLiee(ref, v); lib != nil {
-			deja[reference.Ident(lib.Ref, lib.Nom)] = true
+			deja[lib.ID] = true
 		}
 	}
 	for _, v := range apres {
-		if lib := voieLiee(ref, v); lib != nil && !deja[reference.Ident(lib.Ref, lib.Nom)] {
+		if lib := voieLiee(ref, v); lib != nil && !deja[lib.ID] {
 			return lib.Nom
 		}
 	}
@@ -195,16 +195,16 @@ func (s *Serveur) voieAjoutee(avant, apres []fiches.Voie) string {
 }
 
 // voieLiee : la voie de la bibliothèque que désigne une voie de feuille (nil : voie libre).
-func voieLiee(ref *reference.Reference, v fiches.Voie) *reference.Voie {
-	for i, x := range ref.Voies {
+func voieLiee(ref []ancien.Voie, v fiches.Voie) *ancien.Voie {
+	for i, x := range ref {
 		if v.Ref != "" && x.Ref != "" {
 			if v.Ref == x.Ref {
-				return &ref.Voies[i]
+				return &ref[i]
 			}
 			continue
 		}
-		if reference.Cle(x.Nom) == reference.Cle(v.Nom) {
-			return &ref.Voies[i]
+		if ancien.Cle(x.Nom) == ancien.Cle(v.Nom) {
+			return &ref[i]
 		}
 	}
 	return nil
@@ -220,13 +220,13 @@ func (s *Serveur) vueFeuille(e store.Entite, f fiches.Feuille, modifie float64, 
 	var m map[string]any
 	_ = json.Unmarshal(f.JSON(), &m)
 	m["entite"], m["niveau"], m["modifie"], m["existe"] = e.ID, niveauDe(e), modifie, existe
-	tout := s.lireRegles()
-	rg := orVide(tout.Personnage)
+	lu := s.store.Pack()
+	rg := orVide(lu.Personnage)
 	m["regles"] = rg
 	m["emplacements"] = rg.LesEmplacements() // ceux des règles, sinon ceux par défaut
 	// ce que les règles importées ne définissent pas pour la feuille (défense de base…) : la feuille
 	// l'annonce ; sans fichier de règles, rien (saisie libre)
-	if l := tout.ManquesFeuille(); len(l) > 0 {
+	if l := manquesFeuille(lu); len(l) > 0 {
 		m["regles_manquent"] = l
 	}
 	// les PM max que ce PJ gagne à chaque niveau, selon son profil (montée de niveau)
@@ -250,7 +250,7 @@ func (s *Serveur) vueFeuille(e store.Entite, f fiches.Feuille, modifie float64, 
 // niveauPermis refuse à un PJ un niveau au-delà de ce que disent les règles de l'univers.
 func (s *Serveur) niveauPermis(typ string, data map[string]any) error {
 	n, ok := data["niveau"].(float64)
-	rg := s.lireRegles().Personnage
+	rg := s.reglesFeuille()
 	if typ != "pj" || !ok || rg == nil || rg.NiveauMax <= 0 || int(n) <= rg.NiveauMax {
 		return nil
 	}
@@ -324,7 +324,7 @@ func (s *Serveur) enregistrerFeuille(w http.ResponseWriter, r *http.Request, e s
 		Voies []fiches.Voie `json:"voies"`
 	}
 	_ = json.Unmarshal(corps, &recue)
-	f, err := fiches.NormaliserFeuilleAvec(corps, niveauDe(e), s.lireRegles().Personnage, s.effetsDe(recue.Voies))
+	f, err := fiches.NormaliserFeuilleAvec(corps, niveauDe(e), s.reglesFeuille(), s.effetsDe(recue.Voies))
 	if err != nil {
 		erreurFiche(w, err)
 		return
@@ -348,7 +348,7 @@ func (s *Serveur) enregistrerFeuille(w http.ResponseWriter, r *http.Request, e s
 		erreur(w, 422, err.Error())
 		return
 	}
-	if f, err = fiches.NormaliserFeuilleAvec(f.JSON(), niveauDe(e), s.lireRegles().Personnage, s.effetsDe(f.Voies)); err != nil {
+	if f, err = fiches.NormaliserFeuilleAvec(f.JSON(), niveauDe(e), s.reglesFeuille(), s.effetsDe(f.Voies)); err != nil {
 		erreurFiche(w, err)
 		return
 	}
@@ -365,7 +365,7 @@ func (s *Serveur) enregistrerFeuille(w http.ResponseWriter, r *http.Request, e s
 	if detail = s.expirerA(f, attendu.Evenement, garderNotes); detail != "" {
 		effetsFinis = true
 		action = "effets terminés"
-		f.Deriver(niveauDe(e), orVide(s.lireRegles().Personnage)) // PV et PM plafonnés au nouveau maximum
+		f.Deriver(niveauDe(e), orVide(s.reglesFeuille())) // PV et PM plafonnés au nouveau maximum
 	}
 	// les charges ne reviennent qu'au repos ou au Nouveau jour du MJ (un joueur se rechargerait à
 	// volonté)
@@ -392,10 +392,11 @@ func (s *Serveur) enregistrerFeuille(w http.ResponseWriter, r *http.Request, e s
 	if !garderNotes && effetsFinis {
 		s.salles.recalerFeuille(e.ID, true) // repos du MJ en combat ; jamais pour un joueur
 	}
-	if garderNotes {
-		*f = s.vuJoueur(e, f)
-	}
 	s.joueurs.fiche(e.ID)
+	if garderNotes {
+		repondre(w, 200, s.vueFeuilleJoueur(e, s.vuJoueur(e, f), modifie, true))
+		return
+	}
 	s.repondreFeuille(w, e, *f, modifie, true)
 }
 
@@ -430,7 +431,7 @@ func (s *Serveur) feuilleLireJoueur(w http.ResponseWriter, r *http.Request) {
 		erreurFiche(w, err)
 		return
 	}
-	s.repondreFeuille(w, e, s.vuJoueur(e, f), modifie, existe)
+	repondre(w, 200, s.vueFeuilleJoueur(e, s.vuJoueur(e, f), modifie, existe))
 }
 
 // vuJoueur : la feuille f du PJ e telle que la voit son joueur (sans notes du MJ, effets cachés
@@ -438,7 +439,7 @@ func (s *Serveur) feuilleLireJoueur(w http.ResponseWriter, r *http.Request) {
 func (s *Serveur) vuJoueur(e store.Entite, f *fiches.Feuille) fiches.Feuille {
 	g := f.PourJoueur()
 	g.Attaques = slices.Clone(g.Attaques)
-	g.Deriver(niveauDe(e), orVide(s.lireRegles().Personnage))
+	g.Deriver(niveauDe(e), orVide(s.reglesFeuille()))
 	return g
 }
 
@@ -529,7 +530,7 @@ func profilDe(e store.Entite) string {
 
 // monter : la montée elle-même, pour le MJ ou pour le joueur (réponse sans les notes du MJ).
 func (s *Serveur) monter(w http.ResponseWriter, r *http.Request, e store.Entite, f *fiches.Feuille, in demandeMontee, joueur bool) {
-	rg := orVide(s.lireRegles().Personnage)
+	rg := orVide(s.reglesFeuille())
 	avant := niveauDe(e)
 	niveau := avant + 1
 	if rg.NiveauMax > 0 && niveau > rg.NiveauMax {
@@ -570,6 +571,9 @@ func (s *Serveur) monter(w http.ResponseWriter, r *http.Request, e store.Entite,
 		vue = s.vuJoueur(e, f)
 	}
 	out := s.vueFeuille(e, vue, modifie, true)
+	if joueur {
+		out = s.vueFeuilleJoueur(e, vue, modifie, true)
+	}
 	out["montee"] = ligne
 	s.joueurs.fiche(e.ID)
 	repondre(w, 200, out)
@@ -593,7 +597,7 @@ func (s *Serveur) accorderNiveau(w http.ResponseWriter, r *http.Request) {
 	if in.Accorde && refusHorsJeu(w, e) { // retirer un niveau accordé reste permis
 		return
 	}
-	rg := orVide(s.lireRegles().Personnage)
+	rg := orVide(s.reglesFeuille())
 	f.NiveauAccorde = 0
 	if in.Accorde {
 		f.NiveauAccorde = niveauDe(e) + 1
@@ -632,7 +636,7 @@ func (s *Serveur) annulerNiveau(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	niveau := max(1, ligne.Niveau-1)
-	rg := orVide(s.lireRegles().Personnage)
+	rg := orVide(s.reglesFeuille())
 	f.PrendreEffets(s.effetsDe(f.Voies))
 	f.Deriver(niveau, rg)
 	detail := fmt.Sprintf("niveau %d → %d ; %+d PV", avant, niveau, -ligne.Pv)

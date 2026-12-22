@@ -39,10 +39,12 @@ type Conflit struct {
 	Champ   string          `json:"champ,omitempty"`
 	Local   json.RawMessage `json:"local,omitempty"`
 	Serveur json.RawMessage `json:"serveur,omitempty"`
-	Raison  string          `json:"raison,omitempty"`
-	Nom     string          `json:"nom,omitempty"`  // nom de la fiche concernée, pour l'affichage
-	Type    string          `json:"type,omitempty"` // et son type
-	Quand   float64         `json:"quand,omitempty"`
+	// Actuel : la valeur que le serveur a maintenant, quand elle diffère de celle notée
+	Actuel json.RawMessage `json:"actuel,omitempty"`
+	Raison string          `json:"raison,omitempty"`
+	Nom    string          `json:"nom,omitempty"`  // nom de la fiche concernée, pour l'affichage
+	Type   string          `json:"type,omitempty"` // et son type
+	Quand  float64         `json:"quand,omitempty"`
 }
 
 // Reponse du serveur à un échange.
@@ -58,6 +60,7 @@ type Reponse struct {
 func (s *Store) Recevoir(curseur int64, chs []Changement) (Reponse, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	defer s.oublierPack()
 	tx, err := s.db.Begin()
 	if err != nil {
 		return Reponse{}, err
@@ -122,7 +125,7 @@ func (s *Store) Recevoir(curseur int64, chs []Changement) (Reponse, error) {
 			aAppliquer = append(aAppliquer, c)
 		}
 	}
-	refus, _, err := appliquer(tx, aAppliquer, nil)
+	refus, _, ecarts, err := appliquer(tx, aAppliquer, nil, arbitre{})
 	if err != nil {
 		return Reponse{}, err
 	}
@@ -142,8 +145,35 @@ func (s *Store) Recevoir(curseur int64, chs []Changement) (Reponse, error) {
 			present[c.objet()] = true
 		}
 	}
+	// les éléments neufs écartés, que la copie doit retirer
+	var retraits []ecart
+	for _, e := range ecarts {
+		if e.id != 0 && e.nouveau {
+			retraits = append(retraits, e)
+			continue
+		}
+		refus = append(refus, refusDe([]ecart{e})...)
+	}
+	// de même un élément refusé à l'écriture que le serveur n'a pas : la copie ne le garde pas
+	ecartes := map[string]bool{}
+	for _, r := range refus {
+		if id := idDocument(r.Changement); id > 0 && !present[r.objet()] && !ecartes[r.objet()] {
+			for _, c := range parObjet[r.objet()] {
+				if c.Champ == "data" && elementEnvoye(parObjet[r.objet()]) {
+					ecartes[r.objet()] = true
+					retraits = append(retraits, ecart{id: id, nouveau: true, data: string(c.Valeur), raison: "« " + nomElement(string(c.Valeur)) + " » : " + r.Raison})
+				}
+			}
+		}
+	}
+	for _, e := range retraits {
+		ecartes[Changement{Objet: ObjDocument, Cle: strconv.FormatInt(e.id, 10)}.objet()] = true
+	}
 	signale := map[string]bool{}
 	for _, r := range refus {
+		if ecartes[r.objet()] {
+			continue
+		}
 		if !present[r.objet()] {
 			if !signale[r.objet()] {
 				signale[r.objet()] = true
@@ -186,6 +216,18 @@ func (s *Store) Recevoir(curseur int64, chs []Changement) (Reponse, error) {
 			ajouter(Changement{Objet: r.Objet, Cle: r.Cle, Champ: r.Champ, Valeur: valeurEtat(etat, r.adresse())})
 		}
 	}
+	for _, e := range retraits {
+		cle := strconv.FormatInt(e.id, 10)
+		ajouter(Changement{Objet: ObjDocument, Cle: cle, Champ: ChampExiste, Valeur: jsonNull})
+		switch {
+		case e.double == 0:
+			rep.Conflits = append(rep.Conflits, Conflit{Genre: ConflitRefus, Objet: ObjDocument, Cle: cle, Champ: "data",
+				Local: json.RawMessage(e.data), Serveur: jsonNull, Raison: e.raison})
+		case e.data != e.garde: // le même élément des deux côtés : il ne reste qu'à choisir son contenu
+			rep.Conflits = append(rep.Conflits, Conflit{Genre: ConflitChamp, Objet: ObjDocument, Cle: strconv.FormatInt(e.double, 10), Champ: "data",
+				Local: json.RawMessage(e.data), Serveur: json.RawMessage(e.garde), Raison: e.raison})
+		}
+	}
 	if rep.Changements == nil {
 		rep.Changements = []Changement{}
 	}
@@ -205,6 +247,16 @@ func (s *Store) Recevoir(curseur int64, chs []Changement) (Reponse, error) {
 	}
 	rows.Close()
 	return rep, tx.Commit()
+}
+
+// elementEnvoye : ces changements d'un document portent un élément de parcours.
+func elementEnvoye(l []Changement) bool {
+	for _, c := range l {
+		if c.Champ == "coll" {
+			return string(c.Valeur) == `"`+CollParcours+`"`
+		}
+	}
+	return false
 }
 
 func changementsDepuis(q execer, seq int64) ([]Changement, error) {
@@ -292,10 +344,16 @@ func (s *Store) Preparer() (curseur int64, chs []Changement, err error) {
 		return 0, nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	envoye := metaEntier(tx, MetaSyncEnvoye)
+	if err := memoriser(tx, envoye); err != nil {
+		return 0, nil, err
+	}
 	if _, err := relever(tx); err != nil {
 		return 0, nil, err
 	}
-	envoye := metaEntier(tx, MetaSyncEnvoye)
+	if err := retenirRefuses(tx, envoye); err != nil {
+		return 0, nil, err
+	}
 	if chs, err = changementsDepuis(tx, envoye); err != nil {
 		return 0, nil, err
 	}
@@ -311,18 +369,57 @@ func (s *Store) Preparer() (curseur int64, chs []Changement, err error) {
 func (s *Store) Integrer(rep Reponse, envoye int64) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	defer s.oublierPack()
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	now := maintenant()
 	// ce qui a changé ici pendant l'échange : un champ que le serveur renvoie aussi est un conflit,
 	// comme sur le serveur (la valeur du serveur s'applique, la valeur locale attend)
+	avant, err := lireEtat(tx)
+	if err != nil {
+		return err
+	}
+	connus, err := elementsConnus(tx)
+	if err != nil {
+		return err
+	}
+	deja := metaEntier(tx, MetaSyncEnvoye)
+	if err := memoriser(tx, envoye); err != nil {
+		return err
+	}
+	if err := noterServeur(tx, rep); err != nil {
+		return err
+	}
+	// ce que le serveur a maintenant, pour les conflits déjà notés : ce qu'il a pris, puis ce qu'il dit
+	var partis []Changement
+	for _, c := range avant {
+		if c.Seq > deja && c.Seq <= envoye {
+			partis = append(partis, c)
+		}
+	}
+	if err := actualiser(tx, partis); err != nil {
+		return err
+	}
+	if err := actualiser(tx, rep.Changements); err != nil {
+		return err
+	}
+	for _, c := range rep.Conflits {
+		if c.Genre == ConflitSupprimeLa {
+			if err := actualiser(tx, []Changement{{Objet: c.Objet, Cle: c.Cle, Champ: ChampExiste, Valeur: jsonNull}}); err != nil {
+				return err
+			}
+		}
+	}
 	if _, err := relever(tx); err != nil {
 		return err
 	}
 	pendants, err := changementsDepuis(tx, envoye)
+	if err != nil {
+		return err
+	}
+	supprimes, muets, err := concilier(tx, &rep, avant, connus, pendants)
 	if err != nil {
 		return err
 	}
@@ -331,9 +428,14 @@ func (s *Store) Integrer(rep Reponse, envoye int64) error {
 		enCours[c.adresse()] = c
 	}
 	for _, c := range rep.Changements {
-		if l, ok := enCours[c.adresse()]; ok && string(l.Valeur) != string(c.Valeur) && c.Champ != ChampExiste {
+		if l, ok := enCours[c.adresse()]; ok && !muets[c.objet()] && string(l.Valeur) != string(c.Valeur) && c.Champ != ChampExiste {
 			rep.Conflits = append(rep.Conflits, Conflit{Genre: ConflitChamp, Objet: c.Objet, Cle: c.Cle, Champ: c.Champ, Local: l.Valeur, Serveur: c.Valeur})
 		}
+	}
+	rep.Conflits = append(rep.Conflits, supprimes...)
+	var dernier int64
+	if err := tx.QueryRow(`SELECT COALESCE(MAX(id), 0) FROM sync_conflits`).Scan(&dernier); err != nil {
+		return err
 	}
 	for _, c := range rep.Conflits {
 		if c.Genre == ConflitChamp || c.Genre == ConflitRefus {
@@ -342,15 +444,7 @@ func (s *Store) Integrer(rep Reponse, envoye int64) error {
 				continue
 			}
 		}
-		local, serveur := string(c.Local), string(c.Serveur)
-		if local == "" {
-			local = "null"
-		}
-		if serveur == "" {
-			serveur = "null"
-		}
-		if _, err := tx.Exec(`INSERT INTO sync_conflits (quand, genre, objet, cle, champ, local, serveur, raison) VALUES (?,?,?,?,?,?,?,?)`,
-			now, c.Genre, c.Objet, c.Cle, c.Champ, local, serveur, c.Raison); err != nil {
+		if err := ajouterConflit(tx, c); err != nil {
 			return err
 		}
 	}
@@ -373,11 +467,31 @@ func (s *Store) Integrer(rep Reponse, envoye int64) error {
 		}
 	}
 	tous = append(tous, rep.Changements...)
-	refus, appliques, err := appliquer(tx, tous, nil)
+	changes := map[int64]bool{}
+	for _, c := range pendants {
+		if id := idDocument(c); id > 0 {
+			changes[id] = true
+		}
+	}
+	arb, err := baseCopie(tx, changes)
 	if err != nil {
 		return err
 	}
+	refus, appliques, ecarts, err := appliquer(tx, tous, nil, arb)
+	if err != nil {
+		return err
+	}
+	for _, e := range ecarts { // changé ici, et incompatible avec ce qui est arrivé
+		if c, ok := conflitDe(e); ok {
+			if err := ajouterConflit(tx, c); err != nil {
+				return err
+			}
+		}
+	}
 	if err := retenir(tx, appliques); err != nil {
+		return err
+	}
+	if err := marquerArrives(tx, dernier); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(`DELETE FROM sync_recus`); err != nil {
@@ -473,7 +587,8 @@ func metaEntier(q execer, cle string) int64 {
 func (s *Store) Conflits() ([]Conflit, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	rows, err := s.db.Query(`SELECT id, quand, genre, objet, cle, champ, local, serveur, raison FROM sync_conflits ORDER BY id`)
+	rows, err := s.db.Query(`SELECT c.id, c.quand, c.genre, c.objet, c.cle, c.champ, c.local, c.serveur, c.raison, COALESCE(a.valeur, c.serveur)
+		FROM sync_conflits c LEFT JOIN sync_actuel a ON a.objet=c.objet AND a.cle=c.cle AND a.champ=c.champ ORDER BY c.id`)
 	if err != nil {
 		return nil, err
 	}
@@ -481,11 +596,14 @@ func (s *Store) Conflits() ([]Conflit, error) {
 	out := []Conflit{}
 	for rows.Next() {
 		var c Conflit
-		var local, serveur string
-		if err := rows.Scan(&c.ID, &c.Quand, &c.Genre, &c.Objet, &c.Cle, &c.Champ, &local, &serveur, &c.Raison); err != nil {
+		var local, serveur, actuel string
+		if err := rows.Scan(&c.ID, &c.Quand, &c.Genre, &c.Objet, &c.Cle, &c.Champ, &local, &serveur, &c.Raison, &actuel); err != nil {
 			return nil, err
 		}
 		c.Local, c.Serveur = json.RawMessage(local), json.RawMessage(serveur)
+		if (c.Genre == ConflitChamp || c.Genre == ConflitRefus) && canoniqueJSON(actuel) != canoniqueJSON(serveur) {
+			c.Actuel = json.RawMessage(actuel)
+		}
 		out = append(out, c)
 	}
 	if err := rows.Err(); err != nil {
@@ -509,6 +627,7 @@ func (s *Store) Conflits() ([]Conflit, error) {
 func (s *Store) ResoudreConflit(id int64, garderLocal bool, auteur string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	defer s.oublierPack()
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
@@ -520,8 +639,49 @@ func (s *Store) ResoudreConflit(id int64, garderLocal bool, auteur string) error
 	if err != nil {
 		return invalide("Conflit introuvable.")
 	}
+	if err := releverCopie(tx); err != nil {
+		return err
+	}
 	var ch []Changement
+	// un élément de parcours écarté n'existe plus ici : le reprendre le recrée
+	var existe int
+	_ = tx.QueryRow(`SELECT COUNT(*) FROM documents WHERE id=?`, c.Cle).Scan(&existe)
+	absent := c.Objet == ObjDocument && c.Champ == "data" && existe == 0
+	marque, autre, err := marqueDe(tx, id, c)
+	if err != nil {
+		return err
+	}
+	// un élément écarté se reprend sous son numéro et sa date ; son numéro pris, sous un neuf
+	reprise := func(cle string) []Changement {
+		l := []Changement{{Objet: c.Objet, Cle: cle, Champ: "coll", Valeur: json.RawMessage(`"` + CollParcours + `"`)}}
+		if marque > 0 {
+			l = append(l, Changement{Objet: c.Objet, Cle: cle, Champ: "cree", Valeur: json.RawMessage(canonique(marque))})
+		}
+		return l
+	}
+	valeurs := c.Genre == ConflitChamp || c.Genre == ConflitRefus
+	// l'objet entier a disparu d'ici depuis le conflit
+	parti := false
+	if c.Objet != ObjReglage && c.Champ != ChampExiste {
+		la, err := valeurIci(tx, Conflit{Objet: c.Objet, Cle: c.Cle, Champ: ChampExiste})
+		if err != nil {
+			return err
+		}
+		parti = la == "null"
+	}
 	switch {
+	case autre && garderLocal && valeurs && c.Objet == ObjDocument && c.Champ == "data":
+		n, err := prochainID(tx, "documents")
+		if err != nil {
+			return err
+		}
+		c.Cle, marque = strconv.FormatInt(n, 10), 0
+		ch = append(reprise(c.Cle), Changement{Objet: c.Objet, Cle: c.Cle, Champ: "data", Valeur: json.RawMessage(local)})
+	case autre && garderLocal && valeurs && c.Champ != ChampExiste:
+		return invalide("Ce à quoi ce conflit se rapporte n'existe plus sur cette copie : seule la valeur du serveur peut être choisie.")
+	case autre: // le numéro est à un autre : rien à écrire
+	case garderLocal && parti && !absent && (c.Genre == ConflitChamp || c.Genre == ConflitRefus):
+		return invalide("Ce à quoi ce conflit se rapporte n'existe plus sur cette copie : seule la valeur du serveur peut être choisie.")
 	case c.Genre == ConflitRefus && garderLocal:
 		// renvoyé au prochain échange : l'état relevé du champ (ou de tout l'objet, pour un objet que
 		// le serveur n'a pas) est oublié
@@ -532,40 +692,96 @@ func (s *Store) ResoudreConflit(id int64, garderLocal bool, auteur string) error
 		if _, err := tx.Exec(q, args...); err != nil {
 			return err
 		}
-		if c.Champ != ChampExiste {
-			ch = []Changement{{Objet: c.Objet, Cle: c.Cle, Champ: c.Champ, Valeur: json.RawMessage(local)}}
+		if absent {
+			ch = reprise(c.Cle)
 		}
-	case c.Genre == ConflitRefus:
-		// la valeur du serveur (absente : le champ ou l'objet est retiré ici), sans repartir
-		var serveur string
-		_ = tx.QueryRow(`SELECT serveur FROM sync_conflits WHERE id=?`, id).Scan(&serveur)
-		v := []Changement{{Objet: c.Objet, Cle: c.Cle, Champ: c.Champ, Valeur: json.RawMessage(serveur)}}
-		refus, appliques, err := appliquer(tx, v, nil)
+		if c.Champ != ChampExiste {
+			ch = append(ch, Changement{Objet: c.Objet, Cle: c.Cle, Champ: c.Champ, Valeur: json.RawMessage(local)})
+		}
+	case (c.Genre == ConflitRefus || c.Genre == ConflitChamp) && !garderLocal:
+		// la valeur que le serveur a maintenant (absente : le champ ou l'objet est retiré ici), sans
+		// repartir ; si la copie l'a déjà, ou n'a plus l'élément, il n'y a qu'à fermer le conflit
+		if absent || parti {
+			break
+		}
+		serveur, err := valeurServeur(tx, id)
 		if err != nil {
 			return err
 		}
+		ici, err := valeurIci(tx, c)
+		if err != nil {
+			return err
+		}
+		// pour un objet entier, « valeur du serveur » ne le retire que si le serveur ne l'a pas
+		if ici == canoniqueJSON(string(serveur)) || (c.Champ == ChampExiste && string(serveur) != "null") {
+			break
+		}
+		v := []Changement{{Objet: c.Objet, Cle: c.Cle, Champ: c.Champ, Valeur: serveur}}
+		arb, err := baseCopie(tx, nil)
+		if err != nil {
+			return err
+		}
+		refus, appliques, ecarts, err := appliquer(tx, v, nil, arb)
+		if err != nil {
+			return err
+		}
+		// ce que la valeur choisie rend impossible ailleurs devient à son tour un conflit
+		for _, e := range ecarts {
+			if x, ok := conflitDe(e); ok {
+				if err := ajouterConflit(tx, x); err != nil {
+					return err
+				}
+			}
+		}
 		if len(refus) > 0 {
+			if enRefus(tx, c) { // elle s'appliquera quand la copie le saura
+				break
+			}
 			return invalide("Valeur refusée : %s", refus[0].Raison)
+		}
+		if _, err := tx.Exec(`DELETE FROM sync_recus WHERE objet=? AND cle=? AND champ=?`, c.Objet, c.Cle, c.Champ); err != nil {
+			return err
 		}
 		if err := retenir(tx, appliques); err != nil {
 			return err
 		}
 	case c.Genre == ConflitChamp && garderLocal:
-		ch = []Changement{{Objet: c.Objet, Cle: c.Cle, Champ: c.Champ, Valeur: json.RawMessage(local)}}
+		if absent { // supprimé entre-temps sur le serveur : le reprendre le recrée
+			ch = reprise(c.Cle)
+		}
+		ch = append(ch, Changement{Objet: c.Objet, Cle: c.Cle, Champ: c.Champ, Valeur: json.RawMessage(local)})
 	case c.Genre == ConflitSupprimeIci && garderLocal, c.Genre == ConflitSupprimeLa && !garderLocal:
 		ch = []Changement{{Objet: c.Objet, Cle: c.Cle, Champ: ChampExiste, Valeur: jsonNull}}
 	}
+	// gardée contre une valeur du serveur en attente : celle-ci est oubliée, et la nôtre repartira
+	if garderLocal && !autre && c.Genre == ConflitChamp && enRefus(tx, c) {
+		if _, err := tx.Exec(`UPDATE sync_etat SET valeur=(SELECT valeur FROM sync_recus r WHERE r.objet=sync_etat.objet
+			AND r.cle=sync_etat.cle AND r.champ=sync_etat.champ) WHERE objet=? AND cle=? AND champ=?`, c.Objet, c.Cle, c.Champ); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`DELETE FROM sync_recus WHERE objet=? AND cle=? AND champ=?`, c.Objet, c.Cle, c.Champ); err != nil {
+			return err
+		}
+	}
 	if len(ch) > 0 {
 		// écrit sans être retenu : le prochain relevé le verra comme un changement local
-		refus, _, err := appliquer(tx, ch, nil)
+		refus, _, ecarts, err := appliquer(tx, ch, nil, arbitre{})
 		if err != nil {
 			return err
 		}
+		refus = append(refus, refusDe(ecarts)...)
 		if len(refus) > 0 {
 			return invalide("Valeur refusée : %s", refus[0].Raison)
 		}
 	}
 	if _, err := tx.Exec(`DELETE FROM sync_conflits WHERE id=?`, id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM sync_marques WHERE conflit NOT IN (SELECT id FROM sync_conflits)`); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM sync_actuel WHERE NOT EXISTS (SELECT 1 FROM sync_conflits c
+		WHERE c.objet=sync_actuel.objet AND c.cle=sync_actuel.cle AND c.champ=sync_actuel.champ)`); err != nil {
 		return err
 	}
 	choix := "valeur du serveur"
@@ -676,7 +892,7 @@ func (s *Store) Inscrire(nom, compte, fichier string) (int64, error) {
 			n = k + 1
 		}
 	}
-	if n >= repliqueReprise {
+	if n >= RepliqueMax {
 		return 0, invalide("Plus aucun numéro de copie libre pour cet univers.")
 	}
 	l[n] = CopieInscrite{Numero: n, Nom: nom, Compte: compte, Cree: maintenant(), Vu: maintenant()}

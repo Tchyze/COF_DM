@@ -2,10 +2,11 @@
 
 Fichier de passation : où en est le projet, comment on y travaille, les décisions prises et ce qu'il reste à faire. À lire avant de reprendre le travail, et à tenir à jour à la fin de chaque lot. Ce fichier est public : rien sur l'installation du MJ (machine, chemins, fichiers, sauvegardes), qui va dans `LOCAL.md`, hors dépôt.
 
-Dernière mise à jour : 12 décembre 2026 (**1.7.1 publiée** : déroulé de séance, PR 89, et mini-fiches au survol des liens, PR 90 ; modèle 15. Avant elle, 1.7.0 publiée : objets et capacités utilisables, modèle 14).
+Dernière mise à jour : 22 décembre 2026 (chantier « ouvrir à d'autres jeux », lot 1 sur sa branche). Précédente : 12 décembre 2026 (**1.7.1 publiée** : déroulé de séance, PR 89, et mini-fiches au survol des liens, PR 90 ; modèle 15. Avant elle, 1.7.0 publiée : objets et capacités utilisables, modèle 14).
 
 ## Où on en est
 
+- **Chantier en cours (22 décembre 2026) : ouvrir COF DM à d'autres jeux.** Lot 1 fait ; **reprendre au lot 2**, `feat/caracs-dynamiques`. Tout est dans « Chantier : ouvrir à d'autres jeux », ci-dessous. Depuis le lot 1 : `VersionModele` 16, `versionDonnees` 8, univers et exports antérieurs refusés sans être modifiés. **`main` n'est pas publiable avant la fusion du lot 3.** Le MJ reste en 1.7.1 ; un correctif urgent part du tag `v1.7.1`. Ce qui suit dans cette section décrit les versions publiées, d'avant ce chantier.
 - **Version stable : 1.7.1** (12 décembre 2026), publiée à la demande du MJ (« fusionne et sort la version 1.7.1 ») : PR 90 (mini-fiches au survol des liens) fusionnée, tag `v1.7.1` sur `main`, approuvée par le MJ sur GitHub, run Release 49035471325 tout vert : binaires Windows et Linux (pas de Mac), image envoyée sur Docker Hub (`1.7.1` et `latest`) ; notes « Nouveautés » ajoutées en tête de la Release. Contenu : **déroulé de séance** en vue « livre » (PR 89) et **mini-fiches au survol des liens** (PR 90). **Modèle 15** : bureau et serveurs se mettent à jour ensemble. Sans version Mac.
 - **1.7.0** (12 décembre 2026), publiée à la demande du MJ après son essai (« Essai de la 1.7.0 validé. Publie la 1.7.0 depuis main, sans version Mac. ») : tag `v1.7.0` sur `main` (4e3a29f), approuvée par le MJ sur GitHub, run Release 49003943177 tout vert : binaires Windows et Linux (pas de Mac), analyse Trivy à 0 faille (image Debian 12.15 et binaire), image envoyée sur Docker Hub (`1.7.0` et `latest`, même empreinte `sha256:1391f914…`) ; notes « Nouveautés » ajoutées en tête de la Release. **Modèle 14** (`versionDonnees` 7) : bureau et serveurs se mettent à jour ensemble ; le serveur du MJ est à passer sur l'image `1.7.0`. Contenu : objets et capacités utilisables, sous-lots A à F (PR 79 à 85) et retours d'essai (PR 86 à 88).
 - **1.6.4** (10 décembre 2026) : PR 74 (rappel de la prochaine séance) et PR 73 (image Docker : `golang.org/x/net` 0.62.0, `apt-get upgrade` dans le Dockerfile), publiées à la demande du MJ sans préversion d'essai, **sans version Mac**. Analyse Trivy passée, image envoyée sur Docker Hub (`1.6.4` et `latest`, run Release 48623298445) : **première image au modèle 12**, les serveurs restés en 1.6.1 (modèle 11) se mettent à jour avec elle pour se synchroniser avec un bureau en 1.6.3 ou 1.6.4. Avant elle : 1.6.3 (7 décembre 2026) : PR 68 (sondage de dates, lots S1 à S3) et PR 70 (correctifs de sécurité WebSocket, Go 1.26.11), fusionnées et publiées à la demande du MJ sans préversion d'essai (modèle 12 : bureau et serveurs à mettre à jour ensemble), **sans version Mac** (mise de côté à la demande du MJ, PR 71). Son image Docker n'a jamais été envoyée : l'analyse (Trivy) l'a bloquée (deux failles de `golang.org/x/net`, six paquets Debian), corrigé par la PR 73 et publié dans la 1.6.4. Pas de 1.6.2 : son tag, posé avant le retrait du Mac, est resté sans publication (les tags `v*` ne se déplacent pas). Avant elle : 1.6.1 (22 novembre 2026), PR 66 (version Mac installable), publiée à la demande du MJ sans préversion d'essai, jamais essayée sur un vrai Mac. Avant elle : 1.6.0 (22 novembre 2026), PR 63 à 65 (notifications : cloche, téléphone, message du MJ), fusionnées et publiées à la demande du MJ sans retour sur la préversion 1.5.2-test.63. Avant elle : 1.5.1 (17 novembre 2026), PR 62 (QR code de l'abonnement à l'agenda) ; 1.5.0 (16 novembre 2026), PR 57 à 61 (agenda des séances) ; 1.4.0 (15 novembre 2026), PR 48 à 55 (afficheur de table, F-12) ; 1.3.2 (2 novembre 2026), PR 47 (fenêtre « Mes univers » du bureau) ; 1.3.1 (2 novembre 2026), PR 41 à 43 ; 1.3.0 (1er novembre 2026), PR 32 à 40.
@@ -60,6 +61,71 @@ Dernière mise à jour : 12 décembre 2026 (**1.7.1 publiée** : déroulé de s�
 - **Le serveur du MJ** : voir `LOCAL.md` (hors dépôt).
 - **Fusion de tracker_COF** : terminée. Le dépôt tracker_COF n'évolue plus.
 
+## Chantier : ouvrir à d'autres jeux
+
+Cible : D&D 5e, L'Appel de Cthulhu, Warhammer Fantasy, en gardant le nom COF DM. Personne ne joue encore : aucune rétrocompatibilité à garder, on peut casser les formats. Un « pack système » unique par jeu (`cof-dm-pack`) remplace `cof-dm-regles`, `cof-dm-reference` et `FormatAncien`. **Lire `docs/adr/0001-pack-systeme.md` avant de coder** : format, formules, moteur de jet, fichiers touchés par lot.
+
+### Lots (une branche par lot, fusionnée quand gofmt, vet et les tests passent)
+
+| Lot | Branche | Contenu | État |
+|---|---|---|---|
+| 1 | `feat/pack-systeme` | format, validation, import, suppression des anciens formats, `outils/convertir_pack.py` | fait (22 décembre 2026) |
+| 2 | `feat/caracs-dynamiques` | `Carac` en table clé → valeur, valeurs dérivées par formules | à faire |
+| 3 | `feat/moteur-jets` | `internal/jets`, combat générique ; critère de fin : une feuille et un combat COF donnent exactement les mêmes chiffres qu'avant | à faire |
+| 4 | `feat/mode-libre` | mode libre (cœur et dés, sans feuille chiffrée), puis un pack d'exemple | à faire |
+| 5 | `feat/moteur-d100` | jet sous la valeur à degrés, opposition | à faire |
+
+Lot 1, ce qui existe : `internal/formules` (évaluateur), `internal/pack` (format, éléments de parcours, créatures, rencontres), `internal/store/pack.go`, `internal/serveur/pack.go` (routes `/api/pack…`, voir `docs/API.md`). `internal/regles` et `internal/reference` sont supprimés.
+
+### Décisions du MJ (22 décembre 2026)
+
+- ADR 0001 accepté (« Je valide tout »).
+- **Moteur de jet** : des familles paramétrables (dé, sens de comparaison, paliers, réserve, explosion), pas un moteur par jeu ; l'ADR couvre d20 + mod, jet sous la valeur (d20 et d100), réserve de dés, 2d6 à paliers.
+- **Conversion et gel** : le MJ reste en 1.7.1 jusqu'à la fin du lot 3, puis convertit une fois ses univers (bureau et serveur ensemble, liaison refaite).
+- **Champs du PJ** : `peuple` et `profil` deviennent `origine` et `metier` ; `niveau` reste. Le pack donne leur nom ou les masque, le schéma reste dans `internal/modele`.
+- **Pack D&D 5e du lot 4** : hors du dépôt, avec les fichiers du MJ. Le dépôt reçoit un pack inventé de même mécanique.
+- **Lot 5** : jets, degrés, opposition et pertes de ressource. La localisation est seulement affichée.
+- **Tests de référence** : au début du lot 1.
+- La règle « aucune donnée des livres » vaut aussi pour les packs : le dépôt ne contient que le format et des packs inventés.
+
+### Passerelle provisoire
+
+La feuille et le combat lisent encore les anciennes structures, déduites du pack par `internal/pack/ancien` et `internal/pack/passerelle*.go` (`FeuilleAncienne`, `CombatAncien`). Elle ne vaut que pour un pack de la famille COF et refuse toute formule que l'ancien code ne sait pas calculer à l'identique. `FeuilleAncienne` disparaît au **lot 2**, `CombatAncien` et le paquet `ancien` au **lot 3**.
+
+### Tests de référence
+
+Chiffres figés avant la refonte : `reference_chiffres_test.go` dans `internal/fiches`, `internal/combat` et `internal/serveur`, sorties dans leurs `testdata/reference/` (données inventées). Le créateur de monstre a les siennes dans `internal/pack/testdata/reference/`.
+
+- Un écart est une régression tant qu'il n'est pas voulu. `-maj` régénère les fichiers : `go test -tags "sqlite_fts5 nogui" ./internal/fiches/ -run <Test> -maj`. Ne jamais l'employer pour faire passer un test.
+- Sur les univers du MJ : `COFDM_REFERENCE_MJ=<dossier de .cofdm> go test -tags "sqlite_fts5 nogui" ./internal/serveur/ -run TestReferenceMJ` (ajouter `-maj` la première fois). Les univers sont lus sur une copie ; les références se rangent dans `<dossier>/references`, jamais dans le dépôt. Depuis le lot 1, un univers d'ancien format est refusé : **le convertir d'abord**.
+
+### Script de conversion
+
+```
+python3 -I outils/convertir_pack.py <univers.cofdm> --regles <regles.json> --profils <profils.json> --sortie <dossier>
+```
+
+Écrit `pack.json` et une **copie** convertie de l'univers, sans toucher aux entrées ni écraser une sortie. Règles : le fichier fait foi champ par champ, l'univers ne donne que ce qui y manque. Profils, peuples et voies : l'univers l'emporte. Lire le rapport final (provenance, comptes, pertes). `--cle` et `--titre` au besoin.
+
+- **Synchroniser avant de convertir** : la copie convertie repart sans liaison ; les changements non envoyés, conflits et changements reçus en attente sont perdus.
+- **Liaison à refaire** : retirer la liaison sur le bureau (Mes univers) avant d'y ouvrir le fichier converti ; le serveur se convertit de son côté.
+- Le format bouge jusqu'au lot 3 : le script suit chaque lot, et la conversion pour de bon ne se fait **qu'une fois, après le lot 3**, depuis les originaux.
+
+### Restes connus
+
+- **Défauts de la 1.7.1, corrigés au lot 1** : régler un vieux conflit par « valeur du serveur » laissait une valeur périmée sur la copie ; une fiche supprimée sur le serveur et modifiée pendant l'échange pouvait se perdre ; un champ dont la valeur du serveur avait été refusée, puis retouché, l'écrasait sans conflit. Une 1.7.2 est à décider par le MJ.
+- Supprimer sur la copie une fiche dont une valeur attend dans `sync_recus` : la suppression part encore sans conflit (lu, non reproduit).
+- À reprendre au lot 2 : le calcul des repos est dans le navigateur (`views/feuille.js`, `reposer`), sans test de référence ; une voie libre sans texte de capacité au rang 1 est refusée (« voies.0.rang : entre 0 et 0 »).
+- À reprendre au lot 3 : une capacité à attaque magique prépare une attaque de contact ; à 390 px, le bouton des dés couvre « Journal ».
+- Pas essayé à l'écran : bureau relié à un vrai serveur (synchronisation, conflits).
+
+### Tranché par le MJ (22 décembre 2026)
+
+- **Formules** : calculées en Go (`internal/formules`), `expr` ne sert qu'à l'analyse. Limites : 300 caractères, 100 nœuds, 20 parenthèses imbriquées, résultat dans ±1 000 000, avec une erreur claire à chaque fois.
+- **Règles de l'univers du MJ** : la conversion part de son fichier de règles ; l'univers ne fournit que ce qui y manque.
+- **Point de chance sur une attaque en échec naturel** : refusé et gardé, comme pour un test de caractéristique. C'est la **seule exception** au critère « mêmes chiffres qu'avant » du lot 3 (`TestPointDeChanceApresLeJet` ; référence `attaques.json` régénérée pour ce seul cas et ses suites).
+- **Aperçu des dégâts recouvert par une bulle vide** (combat avec de vrais dés, depuis la 1.7.1) : corrigé sur `main` dans un commit à part, sans version 1.7.2 pour l'instant.
+
 ## Façon de travailler (consignes du MJ)
 
 - **Une branche par lot**, PR vers `main`. **Ne pas fusionner avant que le MJ l'ait essayée.** Plusieurs lots d'un même chantier : PR empilées, chacune sur la précédente.
@@ -90,11 +156,15 @@ Dernière mise à jour : 12 décembre 2026 (**1.7.1 publiée** : déroulé de s�
 
 Le fichier de règles, le bestiaire et les profils et voies du MJ, et la clé de publication : listés dans `LOCAL.md`. Sans fichier de règles, le créateur de monstre, les repos et les listes de choix (peuples, profils, tailles, catégories) ne sont pas proposés ; tout le reste marche en saisie libre.
 
+**Depuis le 22 décembre 2026** (branche `feat/pack-systeme`) : le fichier de règles et les profils et voies ne s'importent plus ; un pack système les remplace, et sans pack vaut ce que la phrase précédente dit du fichier de règles. Les anciens fichiers servent encore à `outils/convertir_pack.py` : les garder.
+
 ## Décisions prises (à respecter)
 
 ### Aucune donnée des livres dans le dépôt
 
 Exigence ferme, pour que le logiciel se distribue sans problème. Ni liste, ni table chiffrée, ni nom de capacité ou de voie, ni texte, ni numéro de page — dans le code, l'interface, la documentation **et les tests** (qui utilisent des règles et des fiches inventées). Ces données viennent du **fichier de règles** et de la bibliothèque (profils, peuples, voies) importés ou saisis par le MJ et rangés dans l'univers. Le logiciel reste pensé pour COF : la structure des fiches et les formules restent du code. Le nom « COF DM » est gardé. Règle détaillée dans `CLAUDE.md`.
+
+**Mise à jour du 22 décembre 2026** : « fichier de règles » et « bibliothèque » désignent désormais le **pack système**, à qui la règle s'applique aussi ; « le logiciel reste pensé pour COF : la structure des fiches et les formules restent du code » est **caduc** (chantier « ouvrir à d'autres jeux » : structure et formules passent dans le pack). Le nom « COF DM » reste gardé.
 
 ### Cartes : hors du projet (22 octobre 2026)
 
@@ -602,11 +672,13 @@ Lot 1, avant la mise en ligne :
 
 ### Chantier en cours
 
-Voir « Où on en est ». Image Docker publiée sur Docker Hub (`tchyze/cof-dm`, 1.2.5 republiée le 31 octobre 2026) ; secrets du dépôt en place.
+Ouvrir COF DM à d'autres jeux : voir « Chantier : ouvrir à d'autres jeux » (lot 1 à relire, essayer et fusionner, puis lot 2).
+
+Avant lui : voir « Où on en est ». Image Docker publiée sur Docker Hub (`tchyze/cof-dm`, 1.2.5 republiée le 31 octobre 2026) ; secrets du dépôt en place.
 
 ### Ensuite
 
-À choisir avec le MJ dans `PROJETS.md`. Le sondage de dates est publié dans la 1.6.3 ; la planification depuis l'après-séance viendra après. Le projet 41 (ambiance sonore) est conçu mais mis de côté (voir « Ambiance sonore » dans les décisions). Le projet 14 (butin et pot commun) est publié dans la 1.2.5. Le fichier de règles du MJ (hors dépôt) porte sa partie `personnage.montee`, à réimporter dans chaque univers.
+À choisir avec le MJ dans `PROJETS.md`. Le sondage de dates est publié dans la 1.6.3 ; la planification depuis l'après-séance viendra après. Le projet 41 (ambiance sonore) est conçu mais mis de côté (voir « Ambiance sonore » dans les décisions). Le projet 14 (butin et pot commun) est publié dans la 1.2.5. Le fichier de règles du MJ (hors dépôt) porte sa partie `personnage.montee`, à réimporter dans chaque univers. (Caduc avec le pack système, 22 décembre 2026 : après le lot 3, la conversion reprend ces règles dans le pack.)
 
 ### Défauts connus
 

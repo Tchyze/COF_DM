@@ -37,9 +37,9 @@ export async function mount(el, arg) {
   const lecture = !!window.cofAcces?.lecture_seule; // auditeur : consulter sans modifier
   let filtres = { ...FILTRES_VIDES }, sel = null, data = [];
   try { filtres = { ...FILTRES_VIDES, ...JSON.parse(localStorage.getItem(PREFS) || "{}") }; } catch { /* stockage indisponible */ }
-  // tailles et catégories : celles du fichier de règles de l'univers, complétées par celles des fiches
+  // tailles et catégories : celles du pack de l'univers, complétées par celles des fiches
   let listes = {};
-  try { listes = (await api("GET", "/api/regles")).listes || {}; } catch { /* sans règles : saisie libre */ }
+  try { listes = (await api("GET", "/api/pack")).listes || {}; } catch { /* sans pack : saisie libre */ }
   let TAILLES = listes.tailles || [], CATEGORIES = listes.categories || [];
   const proposer = (id, liste) => `<datalist id="${id}">${liste.map(x => `<option value="${esc(x)}">`).join("")}</datalist>`;
   const garder = () => { try { localStorage.setItem(PREFS, JSON.stringify(filtres)); } catch { /* stockage indisponible */ } };
@@ -74,7 +74,7 @@ export async function mount(el, arg) {
       <section class="panneau" id="b-fiche"><p class="vide">Choisissez un monstre dans la liste${lecture ? "" : " ou créez-en un"}.</p></section>
     </div>`;
   const fiche = $("#b-fiche", el);
-  // le créateur de monstre n'existe que si le fichier de règles en donne les tables
+  // le créateur de monstre n'existe que si le pack le décrit
   if (!lecture) api("GET", "/api/bestiaire/tables").then(() => { $("#b-createur", el).hidden = false; }, () => {});
   const aller = id => history.replaceState(null, "", id ? `#/bestiaire/${id}` : "#/bestiaire");
 

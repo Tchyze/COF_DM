@@ -12,7 +12,7 @@ const ETATS = {
   jamais: ["…", "Pas encore synchronisé"],
 };
 
-const REGLAGES = { calendrier: "Calendrier", regles: "Fichier de règles", reference: "Profils et voies", fonctionnalites: "Fonctionnalités" };
+const REGLAGES = { calendrier: "Calendrier", pack: "Pack système", fonctionnalites: "Fonctionnalités" };
 const CHAMPS_FICHE = { nom: "Nom", tags: "Tags", archive: "Archivée", partage: "Partagée avec les joueurs", type: "Type" };
 
 /** Ce que désigne un conflit, en clair. */
@@ -26,7 +26,7 @@ function libelle(c) {
     case "feuille": return "Feuille de personnage" + (champ.startsWith("data.") ? " : " + champ.slice(5) : "");
     case "relation": return `Relation n°${c.cle}` + (champ && champ !== "*" ? " : " + champ : "");
     case "media": return `Image n°${c.cle}` + (champ && champ !== "*" ? " : " + champ : "");
-    case "document": return `Bestiaire ou combat n°${c.cle}`;
+    case "document": return `Bestiaire, combat ou élément du pack n°${c.cle}`;
     case "meta": return REGLAGES[c.cle] || c.cle;
   }
   return `${c.objet} ${c.cle} ${champ}`;
@@ -50,6 +50,29 @@ function expliquer(c) {
       return [`Le serveur a refusé votre valeur : ${esc(c.raison)}.`, "Réessayer la mienne", "Garder celle du serveur"];
   }
   return ["Ce champ a changé ici et sur le serveur pendant que vous étiez hors ligne. La valeur du serveur est en place.", "Garder la mienne", "Garder celle du serveur"];
+}
+
+/**
+ * La colonne « Serveur » et les deux choix d'un conflit. « actuel », présent quand le serveur en a
+ * changé depuis (null : il ne l'a plus), est ce que « serveur » reprend ; sur un objet entier
+ * (champ « * »), il dit seulement si le serveur l'a.
+ */
+function presenter(c) {
+  let [quoi, garder, laisser] = expliquer(c);
+  const change = "actuel" in c, v = change ? c.actuel : c.serveur;
+  const entier = c.champ === "*";
+  const parti = v === null && (change || entier || (c.objet === "document" && c.champ === "data"));
+  let serveur = valeur(v);
+  if (parti) {
+    serveur = `<b>Le serveur ne l'a plus</b>`;
+    laisser = entier ? "La retirer d'ici" : "Abandonner la mienne, comme sur le serveur";
+  } else if (entier && v) {
+    serveur = `Le serveur l'a`;
+    if (c.genre === "refus") laisser = "Garder celle du serveur";
+  }
+  if (change && c.genre === "champ") quoi = "Ce champ a changé ici et sur le serveur pendant que vous étiez hors ligne.";
+  if (change) quoi += parti ? " Depuis, le serveur ne l'a plus." : " Depuis, le serveur en a changé : c'est sa valeur d'aujourd'hui que son choix reprend.";
+  return { quoi, garder, laisser, serveur, change };
 }
 
 export async function mount(el) {
@@ -111,13 +134,13 @@ export async function mount(el) {
     box.innerHTML = `<h3>Conflits${l.length ? ` <span class="n">${l.length}</span>` : ""}</h3>` + (l.length
       ? `<p class="hint">Rien n'est bloqué : le reste se synchronise, et ces valeurs attendent ici votre choix.</p>` +
         l.map(c => {
-          const [quoi, garder, laisser] = expliquer(c);
+          const { quoi, garder, laisser, serveur, change } = presenter(c);
           const fiche = c.nom ? lienFiche({ id: +c.cle, nom: c.nom, type: c.type }) : "";
           const deux = c.genre === "champ" || c.genre === "refus";
           return `<div class="conflit" data-id="${c.id}">
             <div class="ligne" style="gap:8px;flex-wrap:wrap">${fiche}<b>${esc(libelle(c))}</b><span class="hint">${esc(dateHeure(c.quand))}</span></div>
             <p class="hint">${quoi}</p>
-            ${deux ? `<div class="conflit-valeurs"><div><small>Ici</small>${valeur(c.local)}</div><div><small>Serveur</small>${valeur(c.serveur)}</div></div>` : ""}
+            ${deux ? `<div class="conflit-valeurs"><div><small>Ici</small>${valeur(c.local)}</div><div><small>Serveur${change ? " · changé depuis sur le serveur" : ""}</small>${serveur}</div></div>` : ""}
             <div class="ligne"><button class="petit" data-garder="local">${esc(garder)}</button><button class="petit" data-garder="serveur">${esc(laisser)}</button></div>
           </div>`;
         }).join("")

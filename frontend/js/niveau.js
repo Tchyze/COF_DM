@@ -6,6 +6,7 @@
 import { $, $$, esc, api, toast, dialogue } from "./ui.js";
 import { voieLiee } from "./capacites.js";
 import { actif } from "./schema.js";
+import { lireParcours } from "./parcours.js";
 
 const signe = n => (n >= 0 ? "+" : "−") + Math.abs(n);
 const terme = n => `${n >= 0 ? "+" : "−"} ${Math.abs(n)}`;
@@ -37,7 +38,7 @@ export function texteMontee(m) {
 export async function monterNiveau(id, nom, apres, { joueur = false, plusTard } = {}) {
   if (document.getElementById("mn")) return; // déjà ouvert
   let F, REF;
-  try { [F, REF] = await Promise.all([api("GET", `/api/entites/${id}/feuille`), api("GET", `/api/reference?pj=${id}`).catch(() => ({ voies: [] }))]); }
+  try { [F, REF] = await Promise.all([api("GET", `/api/entites/${id}/feuille`), lireParcours(id).catch(() => ({ voies: [] }))]); }
   catch (e) { toast(e.message, true); return; }
   if (!F.existe) { toast("Ce PJ n'a pas encore de feuille : remplissez-la d'abord.", true); return; }
   const R = F.regles || {}, M = R.montee || null, niveau = F.niveau + 1;

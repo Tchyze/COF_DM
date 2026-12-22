@@ -1,0 +1,178 @@
+[
+  {
+    "demande": {
+      "groupes": null,
+      "nb_pj": 0,
+      "niveau_pj": 0,
+      "condition": ""
+    },
+    "sortie": {
+      "points": 0,
+      "points_ajustes": 0,
+      "niveau": 0,
+      "ecart": 0,
+      "cle": "vide",
+      "verdict": "Aucune créature.",
+      "ton": "",
+      "detail": [],
+      "alertes": []
+    }
+  },
+  {
+    "demande": {
+      "groupes": [
+        {
+          "nom": "Rat",
+          "nc": 0.5,
+          "qte": 4
+        }
+      ],
+      "nb_pj": 3,
+      "niveau_pj": 4,
+      "condition": ""
+    },
+    "sortie": {
+      "points": 12,
+      "points_ajustes": 12,
+      "niveau": 3,
+      "ecart": -1,
+      "cle": "juste",
+      "verdict": "Juste",
+      "ton": "warn",
+      "detail": [
+        "4 × Rat (NC ½) : 4 × 3 = 12 points"
+      ],
+      "alertes": []
+    }
+  },
+  {
+    "demande": {
+      "groupes": [
+        {
+          "nom": "Loup",
+          "nc": 1,
+          "qte": 2
+        },
+        {
+          "nom": "Vieux",
+          "nc": 6,
+          "qte": 1
+        }
+      ],
+      "nb_pj": 5,
+      "niveau_pj": 3,
+      "condition": "nuit"
+    },
+    "sortie": {
+      "points": 51,
+      "points_ajustes": 30.6,
+      "niveau": 7,
+      "ecart": 4,
+      "cle": "rude",
+      "verdict": "Rude",
+      "ton": "danger",
+      "detail": [
+        "2 × Loup (NC 1) : 2 × 5 = 10 points",
+        "1 × Vieux (NC 6) : 1 × 41 = 41 points",
+        "Groupe de 5 PJ : 51 × 3 / 5 = 31 points pour un groupe de référence de 3",
+        "De nuit : niveau +1 — on voit mal"
+      ],
+      "alertes": [
+        "Gros gibier.",
+        "Grands écarts."
+      ]
+    }
+  },
+  {
+    "demande": {
+      "groupes": [
+        {
+          "nom": "Titan",
+          "nc": 9,
+          "qte": 1
+        },
+        {
+          "nom": "Rien",
+          "nc": 1,
+          "qte": 0
+        }
+      ],
+      "nb_pj": 0,
+      "niveau_pj": 8,
+      "condition": "piege"
+    },
+    "sortie": {
+      "points": 68,
+      "points_ajustes": 68,
+      "niveau": 8,
+      "ecart": 0,
+      "cle": "juste",
+      "verdict": "Juste",
+      "ton": "warn",
+      "detail": [
+        "1 × Titan (NC 9) : 1 × 68 = 68 points",
+        "Piège : niveau -1"
+      ],
+      "alertes": [
+        "Titan : NC au-delà de la table (6), points extrapolés.",
+        "Gros gibier."
+      ]
+    }
+  },
+  {
+    "demande": {
+      "groupes": [
+        {
+          "nom": "Loup",
+          "nc": 2,
+          "qte": 3
+        }
+      ],
+      "nb_pj": 2,
+      "niveau_pj": 0,
+      "condition": "neutre"
+    },
+    "sortie": {
+      "points": 15,
+      "points_ajustes": 22.5,
+      "niveau": 3,
+      "ecart": 0,
+      "cle": "inconnu",
+      "verdict": "Rencontre de niveau 3.",
+      "ton": "",
+      "detail": [
+        "3 × Loup (NC 2) : 3 × 5 = 15 points",
+        "Groupe de 2 PJ : 15 × 3 / 2 = 22 points pour un groupe de référence de 3",
+        "Terrain plat"
+      ],
+      "alertes": []
+    }
+  },
+  {
+    "demande": {
+      "groupes": [
+        {
+          "nom": "Loup",
+          "nc": 3,
+          "qte": 1
+        }
+      ],
+      "nb_pj": 0,
+      "niveau_pj": 2,
+      "condition": ""
+    },
+    "sortie": {
+      "points": 17,
+      "points_ajustes": 17,
+      "niveau": 3,
+      "ecart": 1,
+      "cle": "juste",
+      "verdict": "Juste",
+      "ton": "warn",
+      "detail": [
+        "1 × Loup (NC 3) : 1 × 17 = 17 points"
+      ],
+      "alertes": []
+    }
+  }
+]

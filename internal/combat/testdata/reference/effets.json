@@ -1,0 +1,328 @@
+[
+ {
+  "change": {
+   "c.Aldo.att.0.bonus": 4,
+   "c.Aldo.att.0.dm": "1d8+3",
+   "c.Aldo.att.1.bonus": 1,
+   "c.Aldo.att.1.dm": "1d6",
+   "c.Aldo.att.2.bonus": 2,
+   "c.Aldo.att.2.dm": "2d4+1d6-1",
+   "c.Aldo.att.3.bonus": 0,
+   "c.Aldo.att.3.dm": "",
+   "c.Aldo.crit": 20,
+   "c.Aldo.def": 16,
+   "c.Aldo.init": 14,
+   "c.Aldo.init_eff": 14,
+   "c.Aldo.pc": 3,
+   "c.Aldo.pm": 6,
+   "c.Aldo.pm_max": 8,
+   "c.Aldo.pv": 30,
+   "c.Aldo.pv_max": 30,
+   "c.Aldo.rd": 0,
+   "c.Brute.att.0.bonus": 4,
+   "c.Brute.att.0.dm": "1d8+3",
+   "c.Brute.att.1.bonus": 1,
+   "c.Brute.att.1.dm": "1d6",
+   "c.Brute.att.2.bonus": 2,
+   "c.Brute.att.2.dm": "2d4+1d6-1",
+   "c.Brute.att.3.bonus": 0,
+   "c.Brute.att.3.dm": "",
+   "c.Brute.crit": 0,
+   "c.Brute.def": 14,
+   "c.Brute.init": 14,
+   "c.Brute.init_eff": 14,
+   "c.Brute.pc": 0,
+   "c.Brute.pm": 0,
+   "c.Brute.pm_max": 0,
+   "c.Brute.pv": 40,
+   "c.Brute.pv_max": 40,
+   "c.Brute.rd": 2,
+   "c.Guide.att.0.bonus": 4,
+   "c.Guide.att.0.dm": "1d8+3",
+   "c.Guide.att.1.bonus": 1,
+   "c.Guide.att.1.dm": "1d6",
+   "c.Guide.att.2.bonus": 2,
+   "c.Guide.att.2.dm": "2d4+1d6-1",
+   "c.Guide.att.3.bonus": 0,
+   "c.Guide.att.3.dm": "",
+   "c.Guide.crit": 0,
+   "c.Guide.def": 12,
+   "c.Guide.init": 16,
+   "c.Guide.init_eff": 16,
+   "c.Guide.pc": 0,
+   "c.Guide.pm": 3,
+   "c.Guide.pm_max": 3,
+   "c.Guide.pv": 10,
+   "c.Guide.pv_max": 10,
+   "c.Guide.rd": 0,
+   "courbe.01": "30/30",
+   "fin": "",
+   "issue": "",
+   "ordre": "Guide, Aldo, Brute",
+   "round": 1,
+   "termine": false,
+   "tour": 0
+  },
+  "pas": "depart"
+ },
+ {
+  "change": {
+   "c.Brute.att.0.bonus": 6,
+   "c.Brute.att.0.dm": "1d8+3+3",
+   "c.Brute.att.1.bonus": 3,
+   "c.Brute.att.2.bonus": 4,
+   "c.Brute.att.3.bonus": 2,
+   "c.Brute.def": 18,
+   "c.Brute.effet.1.Carapace": 2,
+   "c.Brute.init": 9,
+   "c.Brute.init_eff": 9,
+   "c.Brute.pv_max": 50,
+   "c.Brute.rd": 5
+  },
+  "pas": "01 bonus"
+ },
+ {
+  "change": {
+   "c.Brute.att.0.bonus": 3,
+   "c.Brute.att.0.dm": "1d8+3+3-2+1",
+   "c.Brute.att.1.bonus": 2,
+   "c.Brute.att.1.dm": "1d6+1",
+   "c.Brute.att.2.dm": "2d4+1d6-1+1",
+   "c.Brute.effet.2.Rouille": 0,
+   "c.Brute.pm_max": 4,
+   "c.Brute.rd": 0
+  },
+  "pas": "02 malus"
+ },
+ {
+  "change": {
+   "c.Brute.att.0.bonus": 1,
+   "c.Brute.att.0.dm": "1d8+3-2+1",
+   "c.Brute.att.1.bonus": 0,
+   "c.Brute.att.2.bonus": 2,
+   "c.Brute.att.3.bonus": 0,
+   "c.Brute.def": 16,
+   "c.Brute.effet.1.Carapace": null,
+   "c.Brute.effet.3.Carapace": 3,
+   "c.Brute.init": 14,
+   "c.Brute.init_eff": 14,
+   "c.Brute.pv": 28,
+   "c.Brute.pv_max": 28
+  },
+  "pas": "03 renouvele"
+ },
+ {
+  "change": {},
+  "pas": "04 cible_refusee",
+  "refus": true
+ },
+ {
+  "change": {
+   "c.Brute.effet.4.Venin": 2
+  },
+  "pas": "05 poison"
+ },
+ {
+  "change": {
+   "c.Guide.effet.1.Sève": 0
+  },
+  "pas": "06 regeneration"
+ },
+ {
+  "change": {
+   "c.Guide.effet.2.Siphon": 1
+  },
+  "pas": "07 fuite_de_mana"
+ },
+ {
+  "change": {
+   "c.Guide.pv": 3,
+   "evt.000": "r1 dm >Guide  nat=0/d0 dm=7 perte=7 pv=3 pc=false"
+  },
+  "pas": "08 blesse_guide"
+ },
+ {
+  "change": {
+   "c.Brute.cible": "Guide",
+   "evt.001": "r1 atk Brute>Guide hit nat=15/d20 dm=0 perte=0 pv=0 pc=false",
+   "res.att": "Brute",
+   "res.auto_crit": false,
+   "res.brut": 4,
+   "res.chance": false,
+   "res.cible": "Guide",
+   "res.de": 20,
+   "res.def": 12,
+   "res.dm_expr": "1d8+3-2+1",
+   "res.dm_reel": false,
+   "res.final": 4,
+   "res.nat": 15,
+   "res.rd": 0,
+   "res.sans_dm": false,
+   "res.total": 16,
+   "res.type": "C",
+   "res.verdict": "hit"
+  },
+  "des": "d8=2",
+  "pas": "09 frappe_sous_effets"
+ },
+ {
+  "change": {
+   "c.Brute.etat.Ébloui": 2,
+   "c.Brute.init_eff": 8
+  },
+  "pas": "10 etat_en_rounds"
+ },
+ {
+  "change": {
+   "c.Guide.effet.2.Siphon": null,
+   "c.Guide.pm": 1,
+   "c.Guide.pv": 6,
+   "evt.002": "r1 soin >Guide  nat=0/d0 dm=3 perte=0 pv=0 pc=false",
+   "res.att": null,
+   "res.auto_crit": null,
+   "res.brut": null,
+   "res.chance": null,
+   "res.cible": null,
+   "res.de": null,
+   "res.def": null,
+   "res.dm_expr": null,
+   "res.dm_reel": null,
+   "res.final": null,
+   "res.nat": null,
+   "res.rd": null,
+   "res.sans_dm": null,
+   "res.total": null,
+   "res.type": null,
+   "res.verdict": null,
+   "tour": 1
+  },
+  "pas": "11 tour_1"
+ },
+ {
+  "change": {
+   "tour": 2
+  },
+  "pas": "12 tour_2"
+ },
+ {
+  "change": {
+   "c.Brute.effet.3.Carapace": 2,
+   "c.Brute.effet.4.Venin": 1,
+   "c.Brute.etat.Ébloui": 1,
+   "c.Brute.pv": 25,
+   "courbe.02": "30/30",
+   "evt.003": "r1 dm >Brute  nat=0/d0 dm=3 perte=3 pv=25 pc=false",
+   "round": 2,
+   "tour": 0
+  },
+  "des": "d4=3",
+  "pas": "13 tour_3"
+ },
+ {
+  "change": {
+   "c.Guide.pv": 9,
+   "evt.004": "r2 soin >Guide  nat=0/d0 dm=3 perte=0 pv=0 pc=false",
+   "tour": 1
+  },
+  "pas": "14 tour_4"
+ },
+ {
+  "change": {
+   "tour": 2
+  },
+  "pas": "15 tour_5"
+ },
+ {
+  "change": {
+   "c.Brute.effet.3.Carapace": 1,
+   "c.Brute.effet.4.Venin": null,
+   "c.Brute.etat.Ébloui": null,
+   "c.Brute.init_eff": 14,
+   "c.Brute.pv": 23,
+   "courbe.03": "30/30",
+   "evt.005": "r2 dm >Brute  nat=0/d0 dm=2 perte=2 pv=23 pc=false",
+   "round": 3,
+   "tour": 0
+  },
+  "des": "d4=2",
+  "pas": "16 tour_6"
+ },
+ {
+  "change": {
+   "c.Guide.pv": 10,
+   "evt.006": "r3 soin >Guide  nat=0/d0 dm=1 perte=0 pv=0 pc=false",
+   "tour": 1
+  },
+  "pas": "17 tour_7"
+ },
+ {
+  "change": {
+   "c.Brute.att.0.bonus": 4,
+   "c.Brute.att.0.dm": "1d8+3",
+   "c.Brute.att.1.bonus": 1,
+   "c.Brute.att.1.dm": "1d6",
+   "c.Brute.att.2.dm": "2d4+1d6-1",
+   "c.Brute.effet.2.Rouille": null,
+   "c.Brute.pm_max": 0,
+   "c.Brute.rd": 5
+  },
+  "pas": "18 arreter"
+ },
+ {
+  "change": {},
+  "pas": "19 arreter_absent",
+  "refus": true
+ },
+ {
+  "change": {
+   "c.Brute.def": 22,
+   "c.Brute.effet.4.Écorce": 0,
+   "c.Brute.pv_max": 33
+  },
+  "pas": "20 nouveau_bonus"
+ },
+ {
+  "change": {
+   "c.Brute.def": 14,
+   "c.Brute.effet.3.Carapace": null,
+   "c.Brute.effet.4.Écorce": null,
+   "c.Brute.pv_max": 40,
+   "c.Guide.effet.1.Sève": null,
+   "recap.courbe.00": "r1 30/30",
+   "recap.courbe.01": "r2 30/30",
+   "recap.courbe.02": "r3 30/30",
+   "recap.courbe.03": "r4 30/30",
+   "recap.ennemis": 1,
+   "recap.issue": "",
+   "recap.moment.0": "coriace Brute",
+   "recap.pj.Aldo": "infliges=0 subis=0 touches=0 tentatives=0 critiques=0 rates=0 echecs=0 abattus=0 soins=0 tombe=false meilleur=0 titre=Le Stratège",
+   "recap.rounds": 3,
+   "recap.tombes": "",
+   "recap.vaincus": 0,
+   "termine": true
+  },
+  "pas": "21 terminer"
+ },
+ {
+  "change": {},
+  "pas": "22 apres_la_fin",
+  "refus": true
+ },
+ {
+  "change": {
+   "recap.courbe.00": null,
+   "recap.courbe.01": null,
+   "recap.courbe.02": null,
+   "recap.courbe.03": null,
+   "recap.ennemis": null,
+   "recap.issue": null,
+   "recap.moment.0": null,
+   "recap.pj.Aldo": null,
+   "recap.rounds": null,
+   "recap.tombes": null,
+   "recap.vaincus": null,
+   "termine": false
+  },
+  "pas": "23 rouvrir"
+ }
+]

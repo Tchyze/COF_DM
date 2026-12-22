@@ -130,7 +130,7 @@ function lireDes() {
 // integre : l'écran est logé dans une autre page (écran du MJ) ; auRetour y remplace le lien vers
 // la liste des combats.
 export async function ecran(el, cid, { integre = false, auRetour = null } = {}) {
-  const RG = (await api("GET", "/api/regles").catch(() => ({}))).combat || null;
+  const RG = (await api("GET", "/api/pack").catch(() => ({}))).combat || null;
   const ETATS = Object.fromEntries((RG?.etats || []).map(e => [e.nom, e]));
   const DE = RG?.de || 20, ECHEC = RG?.echec_naturel || 0, CRIT = RG?.critique_dm || 0, CHANCE = RG?.chance || 0, BUDGET = !!RG?.budget_actions;
   const POSTURES = (RG?.etats || []).filter(e => e.action);
@@ -286,7 +286,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
         <b>États</b><span>Leurs effets s'appliquent seuls ; la durée baisse à la fin du tour du combattant. Un état saisi librement n'a pas d'effet : c'est une note.</span>
         ${(RG?.etats || []).map(e => `<b>${esc(e.nom)}</b><span>${esc(e.description || "")}</span>`).join("")}
       </div>
-      ${RG ? "" : `<p class="hint">Cet univers n'a pas de règles de combat : ni états prédéfinis, ni critique, ni point de chance, ni budget d'actions. Importez un fichier de règles dans Paramètres → Bestiaire et règles.</p>`}`)}
+      ${RG ? "" : `<p class="hint">Cet univers n'a pas de règles de combat : ni états prédéfinis, ni critique, ni point de chance, ni budget d'actions. Importez un pack système dans Paramètres → Bestiaire et règles.</p>`}`)}
     ${fenetre("fOptions", "Options du combat", `<div class="col" id="optDes">
         <p class="hint">Qui lance les dés ? Avec les dés réels, vous saisissez ce que la table a lancé : le dé d'attaque, puis le total des dés de dégâts. L'application fait le reste (bonus, états, critique, RD).</p>
         ${[["reels", "Dés réels pour tous", "Joueurs et MJ lancent leurs dés à la table."],

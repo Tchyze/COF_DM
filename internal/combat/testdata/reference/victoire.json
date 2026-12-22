@@ -1,0 +1,438 @@
+[
+ {
+  "change": {
+   "c.Aldo.att.0.bonus": 4,
+   "c.Aldo.att.0.dm": "1d8+3",
+   "c.Aldo.att.1.bonus": 1,
+   "c.Aldo.att.1.dm": "1d6",
+   "c.Aldo.att.2.bonus": 2,
+   "c.Aldo.att.2.dm": "2d4+1d6-1",
+   "c.Aldo.att.3.bonus": 0,
+   "c.Aldo.att.3.dm": "",
+   "c.Aldo.crit": 20,
+   "c.Aldo.def": 16,
+   "c.Aldo.init": 14,
+   "c.Aldo.init_eff": 14,
+   "c.Aldo.pc": 3,
+   "c.Aldo.pm": 6,
+   "c.Aldo.pm_max": 8,
+   "c.Aldo.pv": 30,
+   "c.Aldo.pv_max": 30,
+   "c.Aldo.rd": 0,
+   "c.Brute.att.0.bonus": 4,
+   "c.Brute.att.0.dm": "1d8+3",
+   "c.Brute.att.1.bonus": 1,
+   "c.Brute.att.1.dm": "1d6",
+   "c.Brute.att.2.bonus": 2,
+   "c.Brute.att.2.dm": "2d4+1d6-1",
+   "c.Brute.att.3.bonus": 0,
+   "c.Brute.att.3.dm": "",
+   "c.Brute.crit": 0,
+   "c.Brute.def": 14,
+   "c.Brute.init": 14,
+   "c.Brute.init_eff": 14,
+   "c.Brute.pc": 0,
+   "c.Brute.pm": 0,
+   "c.Brute.pm_max": 0,
+   "c.Brute.pv": 40,
+   "c.Brute.pv_max": 40,
+   "c.Brute.rd": 2,
+   "c.Rat.att.0.bonus": 4,
+   "c.Rat.att.0.dm": "1d8+3",
+   "c.Rat.att.1.bonus": 1,
+   "c.Rat.att.1.dm": "1d6",
+   "c.Rat.att.2.bonus": 2,
+   "c.Rat.att.2.dm": "2d4+1d6-1",
+   "c.Rat.att.3.bonus": 0,
+   "c.Rat.att.3.dm": "",
+   "c.Rat.crit": 19,
+   "c.Rat.def": 11,
+   "c.Rat.init": 9,
+   "c.Rat.init_eff": 9,
+   "c.Rat.pc": 0,
+   "c.Rat.pm": 0,
+   "c.Rat.pm_max": 0,
+   "c.Rat.pv": 6,
+   "c.Rat.pv_max": 6,
+   "c.Rat.rd": 9,
+   "c.Zora.att.0.bonus": 4,
+   "c.Zora.att.0.dm": "1d8+3",
+   "c.Zora.att.1.bonus": 1,
+   "c.Zora.att.1.dm": "1d6",
+   "c.Zora.att.2.bonus": 2,
+   "c.Zora.att.2.dm": "2d4+1d6-1",
+   "c.Zora.att.3.bonus": 0,
+   "c.Zora.att.3.dm": "",
+   "c.Zora.crit": 18,
+   "c.Zora.def": 13,
+   "c.Zora.init": 14,
+   "c.Zora.init_eff": 14,
+   "c.Zora.pc": 1,
+   "c.Zora.pm": 0,
+   "c.Zora.pm_max": 0,
+   "c.Zora.pv": 18,
+   "c.Zora.pv_max": 22,
+   "c.Zora.rd": 0,
+   "courbe.01": "48/52",
+   "fin": "",
+   "issue": "",
+   "ordre": "Zora, Aldo, Brute, Rat",
+   "round": 1,
+   "termine": false,
+   "tour": 0
+  },
+  "pas": "depart"
+ },
+ {
+  "change": {
+   "c.Zora.cible": "Brute",
+   "evt.000": "r1 atk Zora>Brute miss nat=2/d20 dm=0 perte=0 pv=0 pc=false",
+   "res.att": "Zora",
+   "res.auto_crit": false,
+   "res.chance": false,
+   "res.cible": "Brute",
+   "res.de": 20,
+   "res.def": 14,
+   "res.dm_expr": "1d8+3",
+   "res.dm_reel": false,
+   "res.nat": 2,
+   "res.rd": 2,
+   "res.sans_dm": false,
+   "res.total": 6,
+   "res.type": "C",
+   "res.verdict": "miss"
+  },
+  "pas": "01 zora_rate"
+ },
+ {
+  "change": {
+   "res.att": null,
+   "res.auto_crit": null,
+   "res.chance": null,
+   "res.cible": null,
+   "res.de": null,
+   "res.def": null,
+   "res.dm_expr": null,
+   "res.dm_reel": null,
+   "res.nat": null,
+   "res.rd": null,
+   "res.sans_dm": null,
+   "res.total": null,
+   "res.type": null,
+   "res.verdict": null,
+   "tour": 1
+  },
+  "pas": "02 vers_aldo"
+ },
+ {
+  "change": {
+   "c.Aldo.act.A": true,
+   "c.Aldo.cible": "Brute",
+   "evt.001": "r1 atk Aldo>Brute crit nat=20/d20 dm=0 perte=0 pv=0 pc=false",
+   "res.att": "Aldo",
+   "res.auto_crit": false,
+   "res.brut": 33,
+   "res.chance": false,
+   "res.cible": "Brute",
+   "res.de": 20,
+   "res.def": 14,
+   "res.dm_expr": "1d8+3",
+   "res.dm_reel": false,
+   "res.final": 31,
+   "res.nat": 20,
+   "res.rd": 2,
+   "res.sans_dm": false,
+   "res.total": 24,
+   "res.type": "C",
+   "res.verdict": "crit"
+  },
+  "des": "d20=20 d8=8",
+  "pas": "03 aldo_critique"
+ },
+ {
+  "change": {
+   "c.Brute.pv": 9,
+   "evt.001": "r1 atk Aldo>Brute crit nat=20/d20 dm=31 perte=31 pv=9 pc=false",
+   "res.applique": 31
+  },
+  "pas": "04 applique"
+ },
+ {
+  "change": {
+   "res.applique": null,
+   "res.att": null,
+   "res.auto_crit": null,
+   "res.brut": null,
+   "res.chance": null,
+   "res.cible": null,
+   "res.de": null,
+   "res.def": null,
+   "res.dm_expr": null,
+   "res.dm_reel": null,
+   "res.final": null,
+   "res.nat": null,
+   "res.rd": null,
+   "res.sans_dm": null,
+   "res.total": null,
+   "res.type": null,
+   "res.verdict": null,
+   "tour": 2
+  },
+  "pas": "05 vers_brute"
+ },
+ {
+  "change": {
+   "c.Brute.cible": "Zora",
+   "evt.002": "r1 atk Brute>Zora crit nat=20/d20 dm=0 perte=0 pv=0 pc=false",
+   "res.att": "Brute",
+   "res.auto_crit": false,
+   "res.brut": 24,
+   "res.chance": false,
+   "res.cible": "Zora",
+   "res.de": 20,
+   "res.def": 13,
+   "res.dm_expr": "1d8+3",
+   "res.dm_reel": false,
+   "res.final": 24,
+   "res.nat": 20,
+   "res.rd": 0,
+   "res.sans_dm": false,
+   "res.total": 24,
+   "res.type": "C",
+   "res.verdict": "crit"
+  },
+  "des": "d8=5",
+  "pas": "06 brute_critique"
+ },
+ {
+  "change": {
+   "c.Zora.pv": 2,
+   "evt.002": "r1 atk Brute>Zora crit nat=20/d20 dm=16 perte=16 pv=2 pc=false",
+   "res.applique": 16
+  },
+  "pas": "07 brute_blesse"
+ },
+ {
+  "change": {
+   "res.applique": null,
+   "res.att": null,
+   "res.auto_crit": null,
+   "res.brut": null,
+   "res.chance": null,
+   "res.cible": null,
+   "res.de": null,
+   "res.def": null,
+   "res.dm_expr": null,
+   "res.dm_reel": null,
+   "res.final": null,
+   "res.nat": null,
+   "res.rd": null,
+   "res.sans_dm": null,
+   "res.total": null,
+   "res.type": null,
+   "res.verdict": null,
+   "tour": 3
+  },
+  "pas": "08 vers_rat"
+ },
+ {
+  "change": {
+   "c.Rat.cible": "Aldo",
+   "evt.003": "r1 atk Rat>Aldo miss nat=1/d20 dm=0 perte=0 pv=0 pc=false",
+   "res.att": "Rat",
+   "res.auto_crit": false,
+   "res.chance": false,
+   "res.cible": "Aldo",
+   "res.de": 20,
+   "res.def": 16,
+   "res.dm_expr": "1d8+3",
+   "res.dm_reel": false,
+   "res.nat": 1,
+   "res.rd": 0,
+   "res.sans_dm": false,
+   "res.total": 5,
+   "res.type": "C",
+   "res.verdict": "miss"
+  },
+  "pas": "09 rat_echec"
+ },
+ {
+  "change": {
+   "courbe.02": "32/52",
+   "res.att": null,
+   "res.auto_crit": null,
+   "res.chance": null,
+   "res.cible": null,
+   "res.de": null,
+   "res.def": null,
+   "res.dm_expr": null,
+   "res.dm_reel": null,
+   "res.nat": null,
+   "res.rd": null,
+   "res.sans_dm": null,
+   "res.total": null,
+   "res.type": null,
+   "res.verdict": null,
+   "round": 2,
+   "tour": 0
+  },
+  "pas": "10 round_2"
+ },
+ {
+  "change": {
+   "c.Zora.cible": "Rat",
+   "evt.004": "r2 atk Zora>Rat miss nat=2/d20 dm=0 perte=0 pv=0 pc=false",
+   "res.att": "Zora",
+   "res.auto_crit": false,
+   "res.chance": false,
+   "res.cible": "Rat",
+   "res.de": 20,
+   "res.def": 11,
+   "res.dm_expr": "1d8+3",
+   "res.dm_reel": false,
+   "res.nat": 2,
+   "res.rd": 9,
+   "res.sans_dm": false,
+   "res.total": 6,
+   "res.type": "C",
+   "res.verdict": "miss"
+  },
+  "pas": "11 zora_rate_encore"
+ },
+ {
+  "change": {
+   "evt.005": "r2 atk Zora>Rat miss nat=5/d20 dm=0 perte=0 pv=0 pc=false",
+   "res.nat": 5,
+   "res.total": 9
+  },
+  "pas": "12 zora_chance"
+ },
+ {
+  "change": {
+   "c.Zora.pc": 0,
+   "evt.005": "r2 atk Zora>Rat hit nat=5/d20 dm=0 perte=0 pv=0 pc=true",
+   "res.brut": 11,
+   "res.chance": true,
+   "res.final": 2,
+   "res.total": 15,
+   "res.verdict": "hit"
+  },
+  "des": "d8=8",
+  "pas": "13 chance"
+ },
+ {
+  "change": {
+   "c.Rat.pv": 4,
+   "evt.005": "r2 atk Zora>Rat hit nat=5/d20 dm=2 perte=2 pv=4 pc=true",
+   "res.applique": 2
+  },
+  "pas": "14 applique_chance"
+ },
+ {
+  "change": {
+   "c.Aldo.act.A": null,
+   "res.applique": null,
+   "res.att": null,
+   "res.auto_crit": null,
+   "res.brut": null,
+   "res.chance": null,
+   "res.cible": null,
+   "res.de": null,
+   "res.def": null,
+   "res.dm_expr": null,
+   "res.dm_reel": null,
+   "res.final": null,
+   "res.nat": null,
+   "res.rd": null,
+   "res.sans_dm": null,
+   "res.total": null,
+   "res.type": null,
+   "res.verdict": null,
+   "tour": 1
+  },
+  "pas": "15 vers_aldo_2"
+ },
+ {
+  "change": {
+   "evt.006": "r2 atk Aldo>Brute hit nat=15/d20 dm=0 perte=0 pv=0 pc=false",
+   "res.att": "Aldo",
+   "res.auto_crit": false,
+   "res.brut": 11,
+   "res.chance": false,
+   "res.cible": "Brute",
+   "res.de": 20,
+   "res.def": 14,
+   "res.dm_expr": "1d8+3",
+   "res.dm_reel": false,
+   "res.final": 9,
+   "res.nat": 15,
+   "res.rd": 2,
+   "res.sans_dm": false,
+   "res.total": 19,
+   "res.type": "C",
+   "res.verdict": "hit"
+  },
+  "des": "d8=8",
+  "pas": "16 aldo_acheve"
+ },
+ {
+  "change": {
+   "c.Brute.pv": 0,
+   "evt.006": "r2 atk Aldo>Brute hit nat=15/d20 dm=9 perte=9 pv=0 pc=false",
+   "evt.007": "r2 ko Aldo>Brute  nat=0/d0 dm=0 perte=0 pv=0 pc=false",
+   "res.applique": 9
+  },
+  "pas": "17 brute_tombe"
+ },
+ {
+  "change": {
+   "c.Zora.pv": 7,
+   "evt.008": "r2 soin >Zora  nat=0/d0 dm=5 perte=0 pv=0 pc=false"
+  },
+  "pas": "18 soin"
+ },
+ {
+  "change": {
+   "c.Rat.pv": 0,
+   "evt.009": "r2 dm >Rat  nat=0/d0 dm=99 perte=4 pv=0 pc=false",
+   "evt.010": "r2 ko >Rat  nat=0/d0 dm=0 perte=0 pv=0 pc=false",
+   "fin": "victoire",
+   "issue": "victoire",
+   "recap.courbe.00": "r1 48/52",
+   "recap.courbe.01": "r2 32/52",
+   "recap.courbe.02": "r3 37/52",
+   "recap.ennemis": 2,
+   "recap.heros": "Aldo",
+   "recap.issue": "victoire",
+   "recap.moment.0": "gros Aldo",
+   "recap.moment.1": "grace Aldo",
+   "recap.moment.2": "frole Zora",
+   "recap.moment.3": "crit Aldo",
+   "recap.moment.4": "chance Zora",
+   "recap.moment.5": "nemesis Brute",
+   "recap.pj.Aldo": "infliges=40 subis=0 touches=2 tentatives=2 critiques=1 rates=0 echecs=0 abattus=1 soins=0 tombe=false meilleur=31 titre=Le Boucher",
+   "recap.pj.Zora": "infliges=2 subis=16 touches=1 tentatives=3 critiques=0 rates=2 echecs=0 abattus=0 soins=0 tombe=false meilleur=2 titre=Mur vivant",
+   "recap.rounds": 2,
+   "recap.tombes": "",
+   "recap.vaincus": 2
+  },
+  "pas": "19 rat_tombe"
+ },
+ {
+  "change": {
+   "fin": ""
+  },
+  "pas": "20 continuer"
+ },
+ {
+  "change": {},
+  "pas": "21 continuer_deux_fois",
+  "refus": true
+ },
+ {
+  "change": {
+   "termine": true
+  },
+  "pas": "22 terminer"
+ }
+]

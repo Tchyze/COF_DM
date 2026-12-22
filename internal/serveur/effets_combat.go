@@ -118,7 +118,7 @@ func (s *Serveur) ficheAvecEffets(e store.Entite, fe *fiches.Feuille, effets []f
 	}
 	g.EffetsActifs = effets
 	g.PrendreEffets(s.effetsDe(g.Voies))
-	g.Deriver(niveauDe(e), orVide(s.lireRegles().Personnage))
+	g.Deriver(niveauDe(e), orVide(s.reglesFeuille()))
 	return s.ficheDePJ(e, g), nil
 }
 
@@ -140,7 +140,7 @@ func (s *Serveur) rafraichir(st *combat.Etat, e store.Entite, fe *fiches.Feuille
 // par une action du combat, recalculée (PV et PM plafonnés), écrite avec sa ligne au journal ; le
 // combat st suit, et l'écart est noté pour « Annuler ».
 func (s *Serveur) ecrireEffetsCombat(st *combat.Etat, e store.Entite, fe *fiches.Feuille, avant []fiches.EffetActif, action, detail, auteur string, ecarts map[int64]ecartEffets, deja map[int64]string) error {
-	fe.Deriver(niveauDe(e), orVide(s.lireRegles().Personnage))
+	fe.Deriver(niveauDe(e), orVide(s.reglesFeuille()))
 	if _, err := s.store.EcrireFeuilleNotee(e.ID, fe.Stockage(), 0, action, detail, auteur); err != nil {
 		return err
 	}
@@ -260,7 +260,7 @@ func (s *Serveur) feuillesAnnuler(st *combat.Etat, ecarts map[int64]ecartEffets,
 			continue
 		}
 		f.EffetsActifs = x.defaire(f.EffetsActifs)
-		f.Deriver(niveauDe(e), orVide(s.lireRegles().Personnage))
+		f.Deriver(niveauDe(e), orVide(s.reglesFeuille()))
 		if _, err := s.store.EcrireFeuilleNotee(pj, f.Stockage(), 0, "effets rétablis", "annulation en combat", auteur); err != nil {
 			log.Printf("annulation des effets sur la feuille n°%d : %v", pj, err)
 			continue

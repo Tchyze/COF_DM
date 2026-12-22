@@ -1,0 +1,737 @@
+package pack
+
+import (
+	"maps"
+	"math"
+	"regexp"
+	"slices"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/Tchyze/cof_dm/internal/formules"
+)
+
+var reCle = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)
+var reCombien = regexp.MustCompile(`\bcombien\s*\(`)
+
+// Programmes : les formules compilées d'un pack. Ils ne changent plus et servent à plusieurs
+// goroutines ; le pack, lui, reste une simple donnée.
+type Programmes struct {
+	formules map[string]*formules.Formule
+	// Ordre de calcul des valeurs : mod.x, comp.x, v.x, ressource.x.max.
+	Ordre []string
+}
+
+// Formule rend la formule du chemin donné (« derivees.2.formule »), nil s'il n'y en a pas.
+func (p *Programmes) Formule(chemin string) *formules.Formule { return p.formules[chemin] }
+
+// validation garde la première erreur ; la suite ne coûte alors presque rien.
+type validation struct {
+	p     *Pack
+	err   error
+	prog  map[string]*formules.Formule
+	nb    int
+	effet bool                         // les bonus lus sont ceux d'un effet temporaire
+	sans  map[string]*formules.Formule // formules des valeurs, pour le graphe
+	autre map[string][]*formules.Formule
+
+	caracs, ressources, competences, champs, derivees, attaques, jets, types, etats, repos map[string]int
+
+	fiche, rang, combat, jet, bonusStable, bonusLibre formules.Portee
+	bonusCarac, bonusChamp, progressionRang           formules.Portee
+	sansSeuil, avecSeuil                              porteesJet
+}
+
+func (v *validation) echec(chemin, format string, args ...any) {
+	if v.err == nil {
+		v.err = erreur(chemin, format, args...)
+	}
+}
+
+// Compiler valide le pack, le normalise (valeurs par défaut) et compile toutes ses formules.
+func (p *Pack) Compiler() (*Programmes, error) {
+	v := &validation{p: p, prog: map[string]*formules.Formule{}, sans: map[string]*formules.Formule{},
+		autre: map[string][]*formules.Formule{}}
+	v.entete()
+	v.cles()
+	if v.err != nil {
+		return nil, v.err
+	}
+	v.portees()
+	v.valeurs()
+	ordre := v.graphe()
+	v.attaquesEtJets()
+	v.progression()
+	v.feuille()
+	v.equipement()
+	v.combats()
+	v.creatures()
+	v.rencontre()
+	v.parcours()
+	if v.err != nil {
+		return nil, v.err
+	}
+	return &Programmes{formules: v.prog, Ordre: ordre}, nil
+}
+
+func (v *validation) entete() {
+	p := v.p
+	if p.Format != Format {
+		v.echec("format", "« %s » attendu", Format)
+	}
+	if p.Version != Version {
+		v.echec("version", "version %d attendue", Version)
+	}
+	if !reCle.MatchString(p.Cle) {
+		v.echec("cle", "clé attendue (minuscules, chiffres et « _ », 40 au plus, commençant par une lettre)")
+	}
+	v.nom("titre", &p.Titre)
+	v.court("revision", p.Revision)
+	for _, k := range slices.Sorted(maps.Keys(p.Termes)) {
+		if k != "origine" && k != "metier" && k != "niveau" {
+			v.echec("termes."+k, "terme inconnu (origine, metier ou niveau)")
+		}
+		v.court("termes."+k, p.Termes[k])
+	}
+	v.taille("textes", len(p.Textes), ClesMax)
+	for _, k := range slices.Sorted(maps.Keys(p.Listes)) {
+		if k != "peuples_pnj" && k != "profils_pnj" {
+			v.echec("listes."+k, "liste inconnue (peuples_pnj ou profils_pnj)")
+		}
+		v.taille("listes."+k, len(p.Listes[k]), ClesMax)
+		for i, x := range p.Listes[k] {
+			v.court(joindre("listes."+k, i), x)
+		}
+	}
+}
+
+// nom : obligatoire, sans espaces autour, borné.
+func (v *validation) nom(chemin string, s *string) {
+	*s = strings.TrimSpace(*s)
+	if *s == "" {
+		v.echec(chemin, "nom manquant")
+	}
+	v.court(chemin, *s)
+}
+
+func (v *validation) court(chemin, s string) {
+	if utf8.RuneCountInString(s) > nomMax {
+		v.echec(chemin, "%d caractères au plus", nomMax)
+	}
+}
+
+func (v *validation) taille(chemin string, n, max int) {
+	if n > max {
+		v.echec(chemin, "%d entrées au plus", max)
+	}
+}
+
+// section vérifie les clés d'une liste (format, unicité, nombre) et rend leur position.
+func (v *validation) section(chemin string, n int, cle func(int) string) map[string]int {
+	out := map[string]int{}
+	v.taille(chemin, n, ClesMax)
+	for i := range min(n, ClesMax) {
+		k := cle(i)
+		ou := joindre(joindre(chemin, i), "cle")
+		if !reCle.MatchString(k) {
+			v.echec(ou, "clé attendue (minuscules, chiffres et « _ », 40 au plus, commençant par une lettre)")
+		}
+		if _, vu := out[k]; vu {
+			v.echec(ou, "clé « %.40s » en double", k)
+		}
+		out[k] = i
+	}
+	return out
+}
+
+func (v *validation) choix(chemin, s string, permis ...string) {
+	if !slices.Contains(permis, s) {
+		v.echec(chemin, "valeur « %.40s » inconnue (%s)", s, strings.Join(slices.DeleteFunc(slices.Clone(permis), func(x string) bool { return x == "" }), ", "))
+	}
+}
+
+func (v *validation) connu(chemin, cle string, table map[string]int, quoi string) {
+	if _, ok := table[cle]; !ok {
+		v.echec(chemin, "%s « %.40s » inconnu(e)", quoi, cle)
+	}
+}
+
+func (v *validation) cles() {
+	p := v.p
+	v.caracs = v.section("caracteristiques", len(p.Caracteristiques), func(i int) string { return p.Caracteristiques[i].Cle })
+	v.ressources = v.section("ressources", len(p.Ressources), func(i int) string { return p.Ressources[i].Cle })
+	v.competences = v.section("competences", len(p.Competences), func(i int) string { return p.Competences[i].Cle })
+	v.champs = v.section("champs", len(p.Champs), func(i int) string { return p.Champs[i].Cle })
+	v.derivees = v.section("derivees", len(p.Derivees), func(i int) string { return p.Derivees[i].Cle })
+	v.attaques = v.section("attaques", len(p.Attaques), func(i int) string { return p.Attaques[i].Cle })
+	v.jets = v.section("jets", len(p.Jets), func(i int) string { return p.Jets[i].Cle })
+	v.repos = v.section("repos", len(p.Repos), func(i int) string { return p.Repos[i].Cle })
+	v.types, v.etats = map[string]int{}, map[string]int{}
+	if x := p.Parcours; x != nil {
+		v.types = v.section("parcours.types", len(x.Types), func(i int) string { return x.Types[i].Cle })
+	}
+	if x := p.Combat; x != nil {
+		v.etats = v.section("combat.etats", len(x.Etats), func(i int) string { return x.Etats[i].Cle })
+	}
+}
+
+// Genres de champ et type qu'ils ont dans une formule.
+var genresChamp = map[string]formules.Type{
+	"nombre": formules.Nombre, "texte": formules.Texte, "choix": formules.Texte,
+	"de": formules.Texte, "carac": formules.Texte, "coche": formules.Booleen,
+}
+
+// entrees : les paramètres qu'un jet reçoit du moteur, en plus du contexte commun.
+var entrees = []string{"bonus", "defense", "crit", "difficulte", "valeur", "carac", "comp", "bonus_des", "divers"}
+
+func (v *validation) portees() {
+	p := v.p
+	base := formules.Portee{"niveau": formules.Nombre}
+	libre := formules.Portee{"niveau": formules.Nombre, "rang": formules.Nombre}
+	v.bonusStable = maps.Clone(libre)
+	for _, c := range p.Caracteristiques {
+		base["carac."+c.Cle], libre["carac."+c.Cle] = formules.Nombre, formules.Nombre
+		if c.Mod != "" {
+			base["mod."+c.Cle], libre["mod."+c.Cle] = formules.Nombre, formules.Nombre
+		}
+	}
+	for _, c := range p.Competences {
+		base["comp."+c.Cle] = formules.Nombre
+	}
+	for _, d := range p.Derivees {
+		base["v."+d.Cle] = formules.Nombre
+	}
+	for i, c := range p.Champs {
+		t, ok := genresChamp[c.Genre]
+		if !ok {
+			v.echec(joindre(joindre("champs", i), "genre"), "genre « %.40s » inconnu (nombre, texte, choix, de, coche, carac)", c.Genre)
+			t = formules.Texte
+		}
+		base["champ."+c.Cle], libre["champ."+c.Cle] = t, t
+	}
+	for _, r := range p.Ressources {
+		base["ressource."+r.Cle+".actuel"], base["ressource."+r.Cle+".max"] = formules.Nombre, formules.Nombre
+	}
+	v.fiche, v.bonusLibre = base, libre
+	v.rang = maps.Clone(base)
+	v.rang["rang"] = formules.Nombre
+	v.progressionRang = maps.Clone(v.rang)
+	v.progressionRang["origine"] = formules.Texte
+	// Un bonus de caractéristique lit les modificateurs de base, sans effet : pas de cycle.
+	v.bonusCarac = maps.Clone(v.bonusStable)
+	for k, t := range libre {
+		if strings.HasPrefix(k, "mod.") {
+			v.bonusCarac[k] = t
+		}
+	}
+	v.combat = maps.Clone(base)
+	for k, t := range base {
+		v.combat["att."+k], v.combat["cible."+k] = t, t
+	}
+	v.jet = maps.Clone(v.combat)
+	for _, k := range entrees {
+		v.jet[k] = formules.Nombre
+	}
+	// Un bonus de champ lit les caractéristiques, mais aucun champ nombre.
+	v.bonusChamp = maps.Clone(v.bonusLibre)
+	for _, c := range p.Champs {
+		if c.Genre == "nombre" {
+			delete(v.bonusChamp, "champ."+c.Cle)
+		}
+	}
+	// Une fois pour toutes : il peut y avoir des milliers de variantes.
+	v.sansSeuil, v.avecSeuil = v.porteesJet(false), v.porteesJet(true)
+}
+
+// formule compile celle du chemin (vide : rien). Un type nul accepte un nombre ou un booléen ;
+// combien n'est permis que dans le classement d'un jet.
+func (v *validation) compiler(chemin, texte string, portee formules.Portee, t formules.Type, combien bool) *formules.Formule {
+	if texte == "" || v.err != nil {
+		return nil
+	}
+	if v.nb++; v.nb > FormulesMax {
+		v.echec(chemin, "trop de formules (%d au plus par pack)", FormulesMax)
+		return nil
+	}
+	f, err := formules.Compiler(texte, portee)
+	switch {
+	case err != nil:
+		v.echec(chemin, "%v", err)
+	case t != 0 && f.Type() != t:
+		v.echec(chemin, "la formule doit donner un %s, pas un %s", t, f.Type())
+	case !combien && reCombien.MatchString(texte):
+		v.echec(chemin, "« combien » ne s'emploie que dans la marge, les paliers et les dépenses d'un jet")
+	default:
+		v.prog[chemin] = f
+		return f
+	}
+	return nil
+}
+
+func (v *validation) nombre(chemin, texte string, portee formules.Portee) *formules.Formule {
+	return v.compiler(chemin, texte, portee, formules.Nombre, false)
+}
+
+func (v *validation) booleen(chemin, texte string, portee formules.Portee) {
+	v.compiler(chemin, texte, portee, formules.Booleen, false)
+}
+
+func (v *validation) obligatoire(chemin, texte string) {
+	if texte == "" {
+		v.echec(chemin, "formule manquante")
+	}
+}
+
+func (v *validation) valeurs() {
+	p := v.p
+	mod := formules.Portee{"valeur": formules.Nombre}
+	for i := range p.Caracteristiques {
+		c, ou := &p.Caracteristiques[i], joindre("caracteristiques", i)
+		v.nom(ou+".nom", &c.Nom)
+		v.court(ou+".abrege", c.Abrege)
+		if c.Max != 0 && c.Min > c.Max {
+			v.echec(ou+".max", "le maximum est sous le minimum")
+		}
+		if f := v.nombre(ou+".mod", c.Mod, mod); f != nil {
+			if f.AppelleModDe() {
+				v.echec(ou+".mod", "mod_de n'est pas permis ici")
+			}
+			v.sans["mod."+c.Cle] = f
+		}
+	}
+	vie := false
+	for i := range p.Ressources {
+		r, ou := &p.Ressources[i], joindre("ressources", i)
+		v.nom(ou+".nom", &r.Nom)
+		v.court(ou+".abrege", r.Abrege)
+		v.choix(ou+".role", r.Role, "", RoleVie)
+		if r.Role == RoleVie {
+			if vie {
+				v.echec(ou+".role", "une seule ressource peut avoir le rôle « vie »")
+			}
+			vie = true
+		}
+		v.choix(ou+".depart", r.Depart, "", "max")
+		if r.Max != "" && r.MaxSais {
+			v.echec(ou+".max", "le maximum est saisi ou calculé, pas les deux")
+		}
+		if f := v.nombre(ou+".max", r.Max, v.fiche); f != nil {
+			v.sans["ressource."+r.Cle+".max"] = f
+		}
+	}
+	for i := range p.Competences {
+		c, ou := &p.Competences[i], joindre("competences", i)
+		v.nom(ou+".nom", &c.Nom)
+		if c.Carac != "" {
+			v.connu(ou+".carac", c.Carac, v.caracs, "caractéristique")
+		}
+		if c.Saisie == "" {
+			c.Saisie = "points"
+		}
+		v.choix(ou+".saisie", c.Saisie, "points", "coche", "aucune")
+		if f := v.nombre(ou+".base", c.Base, v.fiche); f != nil {
+			v.sans["comp."+c.Cle] = f
+		}
+	}
+	for i := range p.Champs {
+		c, ou := &p.Champs[i], joindre("champs", i)
+		v.nom(ou+".nom", &c.Nom)
+		v.court(ou+".vide", c.Vide)
+		v.taille(ou+".options", len(c.Options), ClesMax)
+		for j, o := range c.Options {
+			v.court(joindre(ou+".options", j), o)
+		}
+		if c.Genre == "carac" {
+			for j, o := range c.Options {
+				v.connu(joindre(ou+".options", j), o, v.caracs, "caractéristique")
+			}
+		}
+		if c.Genre == "choix" && len(c.Options) == 0 {
+			v.echec(ou+".options", "un choix demande des options")
+		}
+		if c.Defaut != nil {
+			v.valeurChamp(ou+".defaut", *c, c.Defaut)
+		}
+	}
+	for i := range p.Derivees {
+		d, ou := &p.Derivees[i], joindre("derivees", i)
+		v.nom(ou+".nom", &d.Nom)
+		v.court(ou+".abrege", d.Abrege)
+		v.obligatoire(ou+".formule", d.Formule)
+		if f := v.nombre(ou+".formule", d.Formule, v.fiche); f != nil {
+			v.sans["v."+d.Cle] = f
+		}
+		if f := v.compiler(ou+".si", d.Si, v.fiche, formules.Booleen, false); f != nil {
+			v.autre["v."+d.Cle] = append(v.autre["v."+d.Cle], f)
+		}
+	}
+}
+
+// valeurChamp : la valeur convient au genre du champ.
+func (v *validation) valeurChamp(chemin string, c Champ, val any) {
+	switch x := val.(type) {
+	case float64:
+		if c.Genre == "nombre" && x == math.Trunc(x) && math.Abs(x) <= nombreAbsMax {
+			return
+		}
+	case bool:
+		if c.Genre == "coche" {
+			return
+		}
+	case string:
+		v.court(chemin, x)
+		switch c.Genre {
+		case "texte":
+			return
+		case "choix", "de":
+			if x == "" || len(c.Options) == 0 || slices.Contains(c.Options, x) {
+				return
+			}
+		case "carac":
+			if _, ok := v.caracs[x]; x == "" || ok && (len(c.Options) == 0 || slices.Contains(c.Options, x)) {
+				return
+			}
+		}
+	}
+	v.echec(chemin, "valeur qui ne convient pas au genre « %s » (ou hors des options)", c.Genre)
+}
+
+// graphe refuse les cycles entre valeurs et rend leur ordre de calcul. formules.Ordonner ne prend
+// qu'une formule par valeur ; une valeur dérivée en a deux (formule et si).
+func (v *validation) graphe() []string {
+	if v.err != nil {
+		return nil
+	}
+	deps := map[string][]string{}
+	var mods []string
+	for _, k := range slices.Sorted(maps.Keys(v.sans)) {
+		if strings.HasPrefix(k, "mod.") {
+			mods = append(mods, k)
+		}
+	}
+	for k, f := range v.sans {
+		for _, g := range append([]*formules.Formule{f}, v.autre[k]...) {
+			deps[k] = append(deps[k], g.Noms()...)
+			if g.AppelleModDe() {
+				deps[k] = append(deps[k], mods...)
+			}
+		}
+		slices.Sort(deps[k])
+		deps[k] = slices.Compact(deps[k])
+	}
+	etat := map[string]int{}
+	var ordre, pile []string
+	var visiter func(string)
+	visiter = func(k string) {
+		if v.err != nil || etat[k] == 2 {
+			return
+		}
+		if etat[k] == 1 {
+			cycle := append(slices.Clone(pile[slices.Index(pile, k):]), k)
+			v.echec(v.cheminValeur(k), "les formules se renvoient l'une à l'autre : %s", strings.Join(cycle, " → "))
+			return
+		}
+		etat[k] = 1
+		pile = append(pile, k)
+		for _, d := range deps[k] {
+			if _, ok := v.sans[d]; ok {
+				visiter(d)
+			}
+		}
+		pile = pile[:len(pile)-1]
+		etat[k] = 2
+		ordre = append(ordre, k)
+	}
+	for _, k := range slices.Sorted(maps.Keys(v.sans)) {
+		visiter(k)
+	}
+	return ordre
+}
+
+func (v *validation) cheminValeur(k string) string {
+	parties := strings.Split(k, ".")
+	switch parties[0] {
+	case "mod":
+		return joindre("caracteristiques", v.caracs[parties[1]]) + ".mod"
+	case "comp":
+		return joindre("competences", v.competences[parties[1]]) + ".base"
+	case "v":
+		return joindre("derivees", v.derivees[parties[1]]) + ".formule"
+	}
+	return joindre("ressources", v.ressources[parties[1]]) + ".max"
+}
+
+func (v *validation) attaquesEtJets() {
+	p := v.p
+	for i := range p.Attaques {
+		a, ou := &p.Attaques[i], joindre("attaques", i)
+		v.nom(ou+".nom", &a.Nom)
+		if a.Jet != "" {
+			v.connu(ou+".jet", a.Jet, v.jets, "jet")
+		}
+		v.nombre(ou+".bonus", a.Bonus, v.combat)
+		v.nombre(ou+".degats_plus", a.DegatsPlus, v.combat)
+	}
+	for i := range p.Jets {
+		v.unJet(joindre("jets", i), &p.Jets[i])
+	}
+}
+
+// bonus vérifie cible et formule. Pour qu'aucun bonus ne puisse créer de cycle : celui qui porte
+// sur une caractéristique lit niveau, rang et les modificateurs de base (sans effet) ; les autres
+// lisent aussi les entrées et les modificateurs (sauf les champs nombre quand la cible en est un),
+// jamais une valeur calculée. impose, s'il est donné, remplace la portée (créatures : rang seul).
+func (v *validation) bonus(chemin string, liste []Bonus, impose formules.Portee) {
+	v.taille(chemin, len(liste), 40)
+	for i, b := range liste {
+		ou := joindre(chemin, i)
+		portee := v.bonusLibre
+		genre := v.cible(ou+".cible", b.Cible)
+		switch genre {
+		case "carac":
+			portee = v.bonusCarac
+		case "champ":
+			portee = v.bonusChamp
+		}
+		if impose != nil {
+			portee = impose
+		}
+		v.obligatoire(ou+".valeur", b.Valeur)
+		if f := v.nombre(ou+".valeur", b.Valeur, portee); f != nil && f.AppelleModDe() && impose != nil {
+			v.echec(ou+".valeur", "mod_de n'est pas permis ici")
+		}
+	}
+}
+
+// cible vérifie la cible d'un bonus et rend son genre.
+func (v *validation) cible(ou, c string) string {
+	genre, cle, _ := strings.Cut(c, ".")
+	// un effet temporaire vise aussi les dégâts d'une attaque et l'arme choisie
+	if v.effet && ((genre == "degats" && cle != "") || genre == "arme") {
+		if genre == "arme" && cle != "attaque" && cle != "degats" {
+			v.echec(ou, "arme.attaque ou arme.degats attendu")
+		} else if genre == "degats" {
+			v.connu(ou, cle, v.attaques, "attaque")
+		}
+		return genre
+	}
+	switch genre {
+	case "degats":
+		if cle != "" {
+			v.echec(ou, "cible inconnue")
+		}
+	case "carac":
+		v.connu(ou, cle, v.caracs, "caractéristique")
+	case "comp":
+		v.connu(ou, cle, v.competences, "compétence")
+	case "v":
+		v.connu(ou, cle, v.derivees, "valeur dérivée")
+	case "champ":
+		if j, ok := v.champs[cle]; !ok || v.p.Champs[j].Genre != "nombre" {
+			v.echec(ou, "champ de genre nombre attendu")
+		}
+	case "ressource":
+		r, ok := strings.CutSuffix(cle, ".max")
+		if !ok {
+			v.echec(ou, "ressource.<clé>.max attendu")
+		}
+		v.connu(ou, r, v.ressources, "ressource")
+	default:
+		v.echec(ou, "cible « %.60s » inconnue (carac, comp, v, champ, ressource.x.max, degats)", c)
+	}
+	return genre
+}
+
+// champDe : « champ.<cle> » désignant un champ de genre « de ».
+func (v *validation) champDe(chemin, ref string) {
+	cle, ok := strings.CutPrefix(ref, "champ.")
+	j, connu := v.champs[cle]
+	if !ok || !connu || v.p.Champs[j].Genre != "de" {
+		v.echec(chemin, "« champ.<clé> » désignant un champ de genre « de » attendu")
+	}
+}
+
+func (v *validation) progression() {
+	p := v.p
+	if x := p.Progression; x != nil {
+		if x.NiveauMax < 0 || x.Points < 0 {
+			v.echec("progression", "niveau_max et points positifs attendus")
+		}
+		v.taille("progression.gains", len(x.Gains), ClesMax)
+		for i, g := range x.Gains {
+			ou := joindre("progression.gains", i)
+			cle, ok := strings.CutPrefix(g.Cible, "ressource.")
+			cle, ok2 := strings.CutSuffix(cle, ".max")
+			j, connu := v.ressources[cle]
+			if !ok || !ok2 || !connu || p.Ressources[j].Max != "" {
+				v.echec(ou+".cible", "« ressource.<clé>.max » d'une ressource au maximum saisi attendu")
+			}
+			portee := v.fiche
+			if g.De != "" {
+				v.champDe(ou+".de", g.De)
+				portee = maps.Clone(v.fiche)
+				portee["de_saisi"] = formules.Nombre
+			}
+			v.obligatoire(ou+".formule", g.Formule)
+			v.nombre(ou+".formule", g.Formule, portee)
+		}
+		v.nombre("progression.cout_rang", x.CoutRang, v.progressionRang)
+		v.booleen("progression.rang_permis", x.RangPermis, v.progressionRang)
+		v.section("progression.etapes", len(x.Etapes), func(i int) string { return x.Etapes[i].Cle })
+		for i := range x.Etapes {
+			e, ou := &x.Etapes[i], joindre("progression.etapes", i)
+			v.nom(ou+".nom", &e.Nom)
+			v.taille(ou+".niveaux", len(e.Niveaux), ClesMax)
+			if len(e.Niveaux) == 0 || slices.Min(e.Niveaux) < 1 {
+				v.echec(ou+".niveaux", "des niveaux à partir de 1 attendus")
+			}
+		}
+	}
+	for i := range p.Repos {
+		r, ou := &p.Repos[i], joindre("repos", i)
+		v.nom(ou+".nom", &r.Nom)
+		portee := v.fiche
+		if r.De != "" {
+			v.champDe(ou+".de", r.De)
+			portee = maps.Clone(v.fiche)
+			portee["de_lance"] = formules.Nombre
+		}
+		for _, t := range []struct {
+			nom   string
+			table map[string]string
+		}{{"cout", r.Cout}, {"rend", r.Rend}} {
+			v.taille(ou+"."+t.nom, len(t.table), ClesMax)
+			for _, k := range slices.Sorted(maps.Keys(t.table)) {
+				c := joindre(ou+"."+t.nom, k)
+				v.connu(c, k, v.ressources, "ressource")
+				v.obligatoire(c, t.table[k])
+				v.nombre(c, t.table[k], portee)
+			}
+		}
+	}
+}
+
+func (v *validation) feuille() {
+	p := v.p
+	if p.Feuille == nil {
+		return
+	}
+	v.taille("feuille.pages", len(p.Feuille.Pages), 20)
+	for i, page := range p.Feuille.Pages {
+		ou := joindre("feuille.pages", i)
+		v.court(ou+".titre", page.Titre)
+		v.taille(ou+".colonnes", len(page.Colonnes), 8)
+		for j, colonne := range page.Colonnes {
+			c := joindre(ou+".colonnes", j)
+			v.taille(c, len(colonne), 50)
+			for k, b := range colonne {
+				v.bloc(joindre(c, k), b)
+			}
+		}
+	}
+}
+
+func (v *validation) bloc(ou string, b Bloc) {
+	v.court(ou+".titre", b.Titre)
+	listes := map[string]map[string]int{
+		"caracteristiques": v.caracs, "ressources": v.ressources, "derivees": v.derivees,
+		"attaques": v.attaques, "competences": v.competences, "champs": v.champs,
+	}
+	table, aCles := listes[b.Bloc]
+	switch {
+	case aCles:
+		v.taille(ou+".cles", len(b.Cles), ClesMax)
+		for i, k := range b.Cles {
+			v.connu(joindre(ou+".cles", i), k, table, "clé")
+		}
+	case b.Bloc != "parcours" && b.Bloc != "inventaire" && b.Bloc != "monnaies" && b.Bloc != "texte":
+		v.echec(ou+".bloc", "bloc « %.40s » inconnu", b.Bloc)
+	case len(b.Cles) > 0:
+		v.echec(ou+".cles", "ce bloc n'a pas de clés")
+	}
+	if b.Bloc == "parcours" {
+		v.connu(ou+".type", b.Type, v.types, "type de parcours")
+	} else if b.Type != "" {
+		v.echec(ou+".type", "réservé au bloc « parcours »")
+	}
+	if b.Bloc == "texte" {
+		if j, ok := v.champs[b.Champ]; !ok || v.p.Champs[j].Genre != "texte" {
+			v.echec(ou+".champ", "champ de genre texte attendu")
+		}
+	} else if b.Champ != "" {
+		v.echec(ou+".champ", "réservé au bloc « texte »")
+	}
+}
+
+func (v *validation) equipement() {
+	p := v.p
+	places := v.section("emplacements", len(p.Emplacements), func(i int) string { return p.Emplacements[i].Cle })
+	for i := range p.Emplacements {
+		e, ou := &p.Emplacements[i], joindre("emplacements", i)
+		v.nom(ou+".nom", &e.Nom)
+		if e.Nombre < 0 || e.Nombre > 10 {
+			v.echec(ou+".nombre", "de 0 à 10")
+		}
+		v.taille(ou+".occupe", len(e.Occupe), 6)
+		for j, o := range e.Occupe {
+			v.connu(joindre(ou+".occupe", j), o, places, "emplacement")
+		}
+	}
+	v.section("monnaies", len(p.Monnaies), func(i int) string { return p.Monnaies[i].Cle })
+	for i := range p.Monnaies {
+		m, ou := &p.Monnaies[i], joindre("monnaies", i)
+		v.nom(ou+".nom", &m.Nom)
+		if m.Vaut < 1 {
+			v.echec(ou+".vaut", "1 au moins")
+		}
+	}
+}
+
+func (v *validation) combats() {
+	c := v.p.Combat
+	if c == nil {
+		return
+	}
+	v.nombre("combat.initiative", c.Initiative, v.fiche)
+	v.taille("combat.egalite", len(c.Egalite), 10)
+	for i, e := range c.Egalite {
+		ou := joindre("combat.egalite", i)
+		if e != "camp" {
+			v.obligatoire(ou, e)
+			v.nombre(ou, e, v.fiche)
+		}
+	}
+	v.taille("combat.budget", len(c.Budget), 10)
+	for i, ligne := range c.Budget {
+		ou := joindre("combat.budget", i)
+		if len(ligne) == 0 || len(ligne) > 5 {
+			v.echec(ou, "de 1 à 5 actions")
+		}
+		for j, a := range ligne {
+			v.choix(joindre(ou, j), a, "attaque", "mouvement", "limitee")
+		}
+	}
+	reduction := maps.Clone(v.combat)
+	reduction["degats"] = formules.Nombre
+	v.nombre("combat.reduction", c.Reduction, reduction)
+	for i := range c.Etats {
+		e, ou := &c.Etats[i], joindre("combat.etats", i)
+		v.nom(ou+".nom", &e.Nom)
+		v.bonus(ou+".bonus", e.Bonus, nil)
+		v.choix(ou+".action", e.Action, "", "attaque", "limitee")
+		v.choix(ou+".fin", e.Fin, "", "round", "tour")
+		v.taille(ou+".jets", len(e.Jets), ClesMax)
+		for _, k := range slices.Sorted(maps.Keys(e.Jets)) {
+			x, o := e.Jets[k], joindre(ou+".jets", k)
+			v.connu(o, k, v.jets, "jet")
+			v.nombre(o+".modificateur", x.Modificateur, v.jet)
+			if x.FacesMax != 0 && (x.FacesMax < 2 || x.FacesMax > 1000) {
+				v.echec(o+".faces_max", "de 2 à 1000")
+			}
+			if j, ok := v.jets[k]; ok && x.Variante != "" &&
+				!slices.ContainsFunc(v.p.Jets[j].Variantes, func(y Variante) bool { return y.Cle == x.Variante }) {
+				v.echec(o+".variante", "variante « %.40s » inconnue", x.Variante)
+			}
+		}
+	}
+}

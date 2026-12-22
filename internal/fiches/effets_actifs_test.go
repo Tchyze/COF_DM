@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/Tchyze/cof_dm/internal/modele"
-	"github.com/Tchyze/cof_dm/internal/regles"
+	"github.com/Tchyze/cof_dm/internal/pack/ancien"
 )
 
 // Feuille d'essai, inventée.
@@ -13,7 +13,7 @@ func feuilleEssai(t *testing.T) *Feuille {
 	t.Helper()
 	raw := []byte(`{"valeurs":{"FOR":12,"DEX":10,"CON":10,"INT":10,"SAG":14,"CHA":10},"pv":15,"pv_actuel":8,"pm":4,"pm_max":6,
 		"attaques":[{"nom":"Épée longue","type":"C","dm":"1d8"},{"nom":"Arc","type":"D","dm":"1d6"}]}`)
-	f, err := NormaliserFeuilleAvec(raw, 2, &regles.Feuille{DefenseBase: 10}, nil)
+	f, err := NormaliserFeuilleAvec(raw, 2, &ancien.Feuille{DefenseBase: 10}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -26,7 +26,7 @@ func poser(t *testing.T, f *Feuille, e EffetActif) EffetActif {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.Deriver(2, &regles.Feuille{DefenseBase: 10})
+	f.Deriver(2, &ancien.Feuille{DefenseBase: 10})
 	return x
 }
 
@@ -87,7 +87,7 @@ func TestEffetsActifsRenouveles(t *testing.T) {
 // Quand un effet sur les PV max ou les PM max prend fin, les PV et PM actuels sont plafonnés au
 // nouveau maximum, jamais remontés : 8/20 avec +5 qui expire donne 8/15 ; 18/20 donne 15/15.
 func TestEffetsActifsExpirationPlafonne(t *testing.T) {
-	rg := &regles.Feuille{DefenseBase: 10}
+	rg := &ancien.Feuille{DefenseBase: 10}
 	for _, cas := range []struct{ pv, attendu int }{{8, 8}, {18, 15}} {
 		f := feuilleEssai(t)
 		poser(t, f, EffetActif{Origine: "Vigueur", Bonus: []BonusActif{{"pv", 5}, {"pm", 2}}, Duree: modele.DureeEffet{Genre: "jour"}})

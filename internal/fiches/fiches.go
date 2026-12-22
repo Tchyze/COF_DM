@@ -1,6 +1,6 @@
 // Package fiches définit les fiches de combat (les monstres du bestiaire, pour l'instant) et leur
 // validation. Repris de tracker_COF. Aucune donnée des livres : les listes de choix (tailles,
-// catégories) viennent du fichier de règles de l'univers (internal/regles).
+// catégories) viennent du pack système de l'univers (internal/pack).
 package fiches
 
 import (

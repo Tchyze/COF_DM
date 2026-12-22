@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -56,7 +58,8 @@ type universOuvert struct {
 const (
 	regUnivers     = "univers"
 	regRecents     = "recents"
-	regSansUnivers = "sans_univers" // le MJ a retiré son dernier univers : aucun ne se crée d'office au lancement
+	regRefuses     = "univers_refuses" // les univers d'avant les packs, à signaler tant qu'ils sont là
+	regSansUnivers = "sans_univers"    // le MJ a retiré son dernier univers : aucun ne se crée d'office au lancement
 	recentsMax     = 8
 	nomParDefaut   = "Mon univers"
 )
@@ -121,29 +124,55 @@ func nomUnivers(chemin string) string {
 }
 
 // Demarrer ouvre l'univers demandé, sinon le dernier ouvert, sinon l'univers par défaut (créé au
-// besoin), après avoir repris les données d'une version d'avant les fichiers d'univers.
+// besoin). Un univers d'avant les packs système, refusé sans être modifié, n'empêche pas le
+// démarrage : un autre est ouvert à la place, et le MJ en est averti.
 func (a *Application) Demarrer(demande string) error {
-	if err := a.reprendre(); err != nil {
-		return fmt.Errorf("reprise des anciennes données : %w", err)
-	}
+	var refuses []string
+	ouvert := false
 	if demande != "" {
-		if err := a.Ouvrir(demande, true); err != nil {
+		switch err := a.Ouvrir(demande, true); {
+		case errors.Is(err, store.ErrUniversAncien):
+			refuses = append(refuses, demande)
+		case err != nil:
 			return err
-		}
-	} else if !a.resteSansUnivers() {
-		dernier, _ := a.reg.Meta(regUnivers)
-		if dernier == "" || a.Ouvrir(dernier, false) != nil {
-			if err := a.Ouvrir(filepath.Join(a.DossierUnivers(), nomParDefaut+store.Extension), true); err != nil {
-				return err
-			}
-			if dernier != "" {
-				a.mu.Lock()
-				a.avertissement = fmt.Sprintf("L'univers « %s » est introuvable (%s) : « %s » a été ouvert à la place.", nomUnivers(dernier), dernier, nomParDefaut)
-				a.mu.Unlock()
-				log.Print(a.avertissement)
-			}
+		default:
+			ouvert = true
 		}
 	}
+	perdu, remplacant := "", "" // le dernier univers, introuvable ; ce qui s'ouvre à la place
+	if !ouvert && (demande != "" || !a.resteSansUnivers()) {
+		dernier, _ := a.reg.Meta(regUnivers)
+		var err error
+		if dernier != "" && dernier != demande {
+			err = a.Ouvrir(dernier, false)
+			if errors.Is(err, store.ErrUniversAncien) {
+				refuses = append(refuses, dernier)
+			}
+		}
+		if dernier == "" || dernier == demande || err != nil {
+			if a.multi() { // les autres univers du dossier d'abord : il n'en faut peut-être pas de neuf
+				a.ouvrirDossier()
+			}
+			a.mu.RLock()
+			courant := a.st
+			a.mu.RUnlock()
+			pris := ""
+			if courant != nil {
+				pris = courant.Chemin()
+			} else {
+				chemin, anciens, errDefaut := a.ouvrirDefaut()
+				if errDefaut != nil {
+					return errDefaut
+				}
+				pris, refuses = chemin, append(refuses, anciens...)
+			}
+			if err != nil && !errors.Is(err, store.ErrUniversAncien) {
+				perdu = dernier
+			}
+			remplacant = pris
+		}
+	}
+	a.signalerAnciens(refuses, perdu, remplacant)
 	if a.multi() {
 		a.ouvrirDossier()
 		if a.opt.VeilleMaj {
@@ -161,59 +190,67 @@ func (a *Application) Demarrer(demande string) error {
 	return nil
 }
 
+// signalerAnciens avertit le MJ des univers refusés parce que d'avant les packs système : ceux de ce
+// lancement, et ceux des précédents tant que leur fichier est connu et le reste. perdu : le dernier
+// univers, introuvable ; remplacant : ce qui s'est ouvert à sa place ou à celle d'un refusé.
+func (a *Application) signalerAnciens(refuses []string, perdu, remplacant string) {
+	var notes []string
+	if v, ok := a.reg.Meta(regRefuses); ok {
+		_ = json.Unmarshal([]byte(v), &notes)
+	}
+	connus := slices.Concat(refuses, notes, a.recents(), slices.Collect(maps.Values(a.servis())), entreesUnivers(a.DossierUnivers()))
+	vus, anciens := map[string]bool{}, []string{}
+	for _, chemin := range connus {
+		if abs, err := filepath.Abs(chemin); err == nil && !vus[cleFichier(abs)] {
+			vus[cleFichier(abs)] = true
+			if store.Ancien(abs) {
+				anciens = append(anciens, abs)
+			}
+		}
+	}
+	b, _ := json.Marshal(anciens)
+	_ = a.reg.SetMeta(regRefuses, string(b))
+	var msg []string
+	if perdu != "" {
+		msg = append(msg, fmt.Sprintf("L'univers « %s » est introuvable (%s).", nomUnivers(perdu), perdu))
+	}
+	for _, chemin := range anciens {
+		msg = append(msg, fmt.Sprintf("L'univers « %s » (%s) n'a pas été ouvert.", nomUnivers(chemin), chemin))
+	}
+	if len(anciens) > 0 {
+		msg = append(msg, store.MsgTropAncien)
+	}
+	if remplacant != "" && (perdu != "" || len(refuses) > 0) {
+		msg = append(msg, fmt.Sprintf("« %s » a été ouvert à la place.", nomUnivers(remplacant)))
+	}
+	if len(msg) > 0 {
+		texte := strings.Join(msg, " ")
+		a.Avertir(texte)
+		log.Print(texte)
+	}
+}
+
 // multi : mode serveur. Tous les univers du dossier du serveur sont ouverts en même temps, et
 // chaque requête dit lequel elle vise (multi.go).
 func (a *Application) multi() bool { return a.opt.Comptes != nil }
 
-// reprendre transforme les données d'avant les fichiers d'univers (cof-dm.db et le dossier medias)
-// en un univers. Rien n'est effacé : l'ancienne base est renommée, les images restent en place.
-func (a *Application) reprendre() error {
-	ancienne := filepath.Join(a.opt.DossierDon, "cof-dm.db")
-	if _, deja := a.reg.Meta(regUnivers); deja {
-		return nil
-	}
-	if _, err := os.Stat(ancienne); err != nil {
-		return nil
-	}
-	cible := filepath.Join(a.DossierUnivers(), nomParDefaut+store.Extension)
-	if _, err := os.Stat(cible); err == nil {
-		return nil // déjà repris
-	}
-	if err := store.CopierBase(ancienne, cible); err != nil {
-		_ = os.Remove(cible)
-		return err
-	}
-	st, err := store.Ouvrir(cible)
-	if err != nil {
-		_ = os.Remove(cible)
-		return err
-	}
-	n, absentes, err := st.ImporterMedias(filepath.Join(a.opt.DossierDon, "medias"))
-	if err != nil {
-		st.Fermer()
-		_ = os.Remove(cible)
-		return err
-	}
-	for _, k := range reglagesAppli {
-		if v, ok := st.Meta(k); ok && v != "" {
-			if _, deja := a.reg.Meta(k); !deja {
-				_ = a.reg.SetMeta(k, v)
-			}
+// ouvrirDefaut ouvre l'univers par défaut, créé au besoin ; s'il est d'avant les packs système, le
+// suivant du même nom. Rend le chemin ouvert et ceux refusés.
+func (a *Application) ouvrirDefaut() (string, []string, error) {
+	var refuses []string
+	for i := 1; ; i++ {
+		nom := nomParDefaut
+		if i > 1 {
+			nom = fmt.Sprintf("%s %d", nomParDefaut, i)
 		}
+		chemin := filepath.Join(a.DossierUnivers(), nom+store.Extension)
+		err := a.Ouvrir(chemin, true)
+		if errors.Is(err, store.ErrUniversAncien) && i < 100 {
+			refuses = append(refuses, chemin)
+			continue
+		}
+		return chemin, refuses, err
 	}
-	detail := fmt.Sprintf("données reprises dans le fichier %s (%d images)", filepath.Base(cible), n)
-	if len(absentes) > 0 {
-		detail += fmt.Sprintf(" ; %d images introuvables : %s", len(absentes), strings.Join(absentes, ", "))
-		a.avertissement = fmt.Sprintf("%d images n'ont pas été retrouvées pendant la reprise des données (voir le journal).", len(absentes))
-	}
-	st.Noter("univers", detail, "cof-dm")
-	if err := st.Fermer(); err != nil {
-		return err
-	}
-	if err := os.Rename(ancienne, ancienne+".ancien"); err != nil {
-		log.Printf("ancienne base non renommée : %v", err)
-	}
-	return a.reg.SetMeta(regUnivers, cible)
 }
 
 // Ouvrir ouvre un fichier d'univers et en fait l'univers courant. Avec creer, le fichier est créé
@@ -874,6 +911,11 @@ func (a *Application) routeRestaurer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	essai, err := store.Ouvrir(tmp)
+	if errors.Is(err, store.ErrUniversAncien) {
+		_ = os.Remove(tmp)
+		erreurStore(w, err)
+		return
+	}
 	if err != nil {
 		_ = os.Remove(tmp)
 		erreur(w, 422, "Cette sauvegarde est abîmée : rien n'a été modifié.")
@@ -945,14 +987,19 @@ func (a *Application) bibliothequeSurServeur(w http.ResponseWriter, r *http.Requ
 	a.mu.RUnlock()
 	defer cible.requetes.sortir()
 	defer source.requetes.sortir()
+	libere, ok := cible.srv.placeLourde(w)
+	if !ok {
+		return
+	}
+	defer libere()
 	b, err := source.srv.bibliotheque()
 	if err != nil {
 		erreurStore(w, err)
 		return
 	}
-	out, err := cible.srv.recevoirBibliotheque(b, auteurDe(r))
+	out, err := cible.srv.recevoirBibliotheque(b, confirme(r), auteurDe(r))
 	if err != nil {
-		erreurStore(w, err)
+		erreurPack(w, err)
 		return
 	}
 	repondre(w, 200, out)
@@ -976,7 +1023,7 @@ func copierFichier(source, cible string) error {
 }
 
 // routeBibliotheque : {"source": "<fichier d'univers>"} reprend dans l'univers visé le bestiaire et
-// les règles (profils, peuples, voies) d'un autre univers. Rien n'est retiré, ni ici ni là-bas.
+// le pack système d'un autre univers. Rien n'est retiré, sauf à confirmer un changement de système.
 func (a *Application) routeBibliotheque(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Source  string `json:"source"`
@@ -1015,6 +1062,11 @@ func (a *Application) routeBibliotheque(w http.ResponseWriter, r *http.Request) 
 	}
 	a.mu.RUnlock()
 	defer cible.requetes.sortir()
+	libere, ok := cible.srv.placeLourde(w)
+	if !ok {
+		return
+	}
+	defer libere()
 	var b Bibliotheque
 	switch o := autre; {
 	case o != nil:
@@ -1025,6 +1077,10 @@ func (a *Application) routeBibliotheque(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 		st, e := store.Ouvrir(chemin)
+		if errors.Is(e, store.ErrUniversAncien) {
+			erreurStore(w, e)
+			return
+		}
 		if e != nil {
 			erreur(w, 422, "Ce fichier n'est pas un univers COF DM.")
 			return
@@ -1036,9 +1092,9 @@ func (a *Application) routeBibliotheque(w http.ResponseWriter, r *http.Request) 
 		erreurStore(w, err)
 		return
 	}
-	out, err := cible.srv.recevoirBibliotheque(b, auteurDe(r))
+	out, err := cible.srv.recevoirBibliotheque(b, confirme(r), auteurDe(r))
 	if err != nil {
-		erreurStore(w, err)
+		erreurPack(w, err)
 		return
 	}
 	repondre(w, 200, out)

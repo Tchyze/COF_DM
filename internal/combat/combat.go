@@ -21,8 +21,7 @@ import (
 
 	"github.com/Tchyze/cof_dm/internal/des"
 	"github.com/Tchyze/cof_dm/internal/fiches"
-	"github.com/Tchyze/cof_dm/internal/reference"
-	"github.com/Tchyze/cof_dm/internal/regles"
+	"github.com/Tchyze/cof_dm/internal/pack/ancien"
 )
 
 var rang = map[string]int{"pj": 0, "allie": 1, "ennemi": 2}
@@ -155,13 +154,13 @@ type Etat struct {
 	Jets        []JetAttendu           `json:"jets,omitempty"`   // jets des effets récurrents à saisir (dés virtuels coupés)
 	JetsN       int                    `json:"jets_n,omitempty"` // dernier numéro de jet donné (jamais repris)
 	source      string                 // auteur des dégâts en cours d'application
-	rg          *regles.Combat         // règles de l'univers (nil : combat minimal)
+	rg          *ancien.Combat         // règles de l'univers (nil : combat minimal)
 	saisie      bool                   // les jets des effets récurrents se saisissent (voir SaisirDes)
 }
 
 // Regler donne au combat les règles de l'univers. À appeler après chaque relecture : elles ne sont
 // pas enregistrées avec lui.
-func (st *Etat) Regler(rg *regles.Combat) { st.rg = rg }
+func (st *Etat) Regler(rg *ancien.Combat) { st.rg = rg }
 
 // SaisirDes : vrai quand les dés virtuels sont coupés : le jet d'un effet récurrent (une formule
 // de dés) n'est pas lancé par le serveur mais saisi par le MJ (Jets, action « jet_recurrent »).
@@ -199,16 +198,16 @@ type FicheCombat struct {
 // ou des utilisations comptées. Fois : 0 sans limite ; Par : combat, jour, repos:<clé> ou main ;
 // Deja : utilisations déjà faites avant ce combat (période autre que le combat, lue sur la feuille).
 type CapaciteActive struct {
-	Cle     string            `json:"cle"`
-	Nom     string            `json:"nom"`
-	Voie    string            `json:"voie"`
-	Rang    int               `json:"rang"`
-	Texte   string            `json:"texte,omitempty"`
-	Limitee bool              `json:"limitee,omitempty"`
-	Action  *reference.Action `json:"action,omitempty"`
-	Fois    int               `json:"fois,omitempty"`
-	Par     string            `json:"par,omitempty"`
-	Deja    int               `json:"deja,omitempty"`
+	Cle     string         `json:"cle"`
+	Nom     string         `json:"nom"`
+	Voie    string         `json:"voie"`
+	Rang    int            `json:"rang"`
+	Texte   string         `json:"texte,omitempty"`
+	Limitee bool           `json:"limitee,omitempty"`
+	Action  *ancien.Action `json:"action,omitempty"`
+	Fois    int            `json:"fois,omitempty"`
+	Par     string         `json:"par,omitempty"`
+	Deja    int            `json:"deja,omitempty"`
 }
 
 // Restantes : les utilisations qui restent à c pour cette capacité (-1 : sans limite).
@@ -362,7 +361,7 @@ func InstancierGroupe(f FicheCombat, qte int, camp, kind string, deja map[string
 	return out
 }
 
-func Nouveau(nom string, cbts []*Combattant, rg *regles.Combat) *Etat {
+func Nouveau(nom string, cbts []*Combattant, rg *ancien.Combat) *Etat {
 	st := &Etat{rg: rg, Nom: nom, Round: 1, Ordre: []string{}, Cbts: map[string]*Combattant{}, Log: []LigneLog{}, Evts: []Evenement{}, Debut: time.Now().Unix()}
 	for _, c := range cbts {
 		st.Cbts[c.ID] = c
@@ -853,6 +852,10 @@ func (st *Etat) chance() error {
 	a, ok := st.Cbts[r.Att]
 	if !ok || a.Camp != "pj" || a.Pc <= 0 {
 		return ErrAction("Seul un PJ qui a encore des points de chance peut en dépenser.")
+	}
+	// un échec naturel reste un échec quel que soit le total : le point serait perdu (comme chanceTest)
+	if e := st.echecNaturel(); e > 0 && r.Nat == e && r.Verdict == "miss" {
+		return ErrAction("Un point de chance ne peut pas rattraper un échec critique.")
 	}
 	a.Pc--
 	r.Chance = true

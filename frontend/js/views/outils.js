@@ -162,7 +162,7 @@ async function panneauClaude(box) {
 const GROUPES_PARAM = [
   ["Univers", [
     ["fonctions", "Fonctionnalités", "Activer ou couper les parties de l'application dans cet univers."],
-    ["biblio", "Bestiaire et règles", "Fichier de règles, bestiaire, profils et voies de cet univers ; les reprendre d'un autre univers."],
+    ["biblio", "Bestiaire et règles", "Pack système, bestiaire, profils et voies de cet univers ; les reprendre d'un autre univers."],
     ["cal", "Calendrier du monde", "Mois, jours de la semaine et ère, pour les dates en jeu."],
   ]],
   ["Sauvegardes et exports", [

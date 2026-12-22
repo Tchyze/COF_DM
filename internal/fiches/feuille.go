@@ -8,15 +8,14 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Tchyze/cof_dm/internal/reference"
-	"github.com/Tchyze/cof_dm/internal/regles"
+	"github.com/Tchyze/cof_dm/internal/pack/ancien"
 )
 
 // Feuille de personnage d'un PJ : ses caractéristiques, ses ressources, ses attaques, ses voies.
 // Elle complète la fiche du PJ, qui garde son nom, son joueur, son peuple, son profil, son niveau
 // et ses textes : rien n'est saisi deux fois.
 //
-// Les bornes et les valeurs de départ viennent du fichier de règles de l'univers (regles.Feuille) ;
+// Les bornes et les valeurs de départ viennent du fichier de règles de l'univers (ancien.Feuille) ;
 // sans lui, la feuille n'impose rien. Les valeurs dérivées (modificateurs, initiative, DEF, bonus
 // d'attaque) sont recalculées à chaque enregistrement.
 
@@ -108,7 +107,7 @@ type Utilisation struct {
 
 // CleCapacite : la clé d'une capacité dans Utilisations, tirée du nom de sa voie et de son rang.
 func CleCapacite(voie string, rang int) string {
-	return reference.Cle(voie) + "#" + strconv.Itoa(rang)
+	return ancien.Cle(voie) + "#" + strconv.Itoa(rang)
 }
 
 // RemettreAZero oublie les utilisations dont la période est l'une de celles données.
@@ -176,7 +175,7 @@ const valeurNeutre = 10
 
 // FeuilleNeuve : une feuille vierge, avec les valeurs de départ que donnent les règles. Les
 // caractéristiques partent de la valeur neutre (modificateur nul), ramenée dans les bornes des règles.
-func FeuilleNeuve(rg *regles.Feuille) *Feuille {
+func FeuilleNeuve(rg *ancien.Feuille) *Feuille {
 	f := &Feuille{Pv: 1, Crit: 20, Attaques: []Attaque{}, Voies: []Voie{}, Inventaire: []Objet{}}
 	v := valeurNeutre
 	if rg != nil {
@@ -193,12 +192,12 @@ func FeuilleNeuve(rg *regles.Feuille) *Feuille {
 
 // NormaliserFeuille valide une feuille et recalcule ses valeurs dérivées. niveau est celui de la
 // fiche du PJ ; rg, les règles de l'univers (nil : aucune borne).
-func NormaliserFeuille(raw []byte, niveau int, rg *regles.Feuille) (*Feuille, error) {
+func NormaliserFeuille(raw []byte, niveau int, rg *ancien.Feuille) (*Feuille, error) {
 	return normaliser(raw, niveau, rg, nil, true)
 }
 
 // NormaliserFeuilleAvec : de même, avec les bonus des capacités que le PJ a atteintes.
-func NormaliserFeuilleAvec(raw []byte, niveau int, rg *regles.Feuille, effets []EffetVoie) (*Feuille, error) {
+func NormaliserFeuilleAvec(raw []byte, niveau int, rg *ancien.Feuille, effets []EffetVoie) (*Feuille, error) {
 	return normaliser(raw, niveau, rg, effets, true)
 }
 
@@ -208,7 +207,7 @@ func RelireFeuille(raw []byte, niveau int) (*Feuille, error) {
 	return normaliser(raw, niveau, nil, nil, false)
 }
 
-func normaliser(raw []byte, niveau int, rg *regles.Feuille, effets []EffetVoie, connus bool) (*Feuille, error) {
+func normaliser(raw []byte, niveau int, rg *ancien.Feuille, effets []EffetVoie, connus bool) (*Feuille, error) {
 	f := FeuilleNeuve(rg)
 	f.Inventaire = nil
 	if err := decoder(raw, f); err != nil {
@@ -216,12 +215,12 @@ func normaliser(raw []byte, niveau int, rg *regles.Feuille, effets []EffetVoie, 
 	}
 	f.reprendreEquipement(raw)
 	f.effets, f.effetsConnus = effets, connus
-	var emplacements []regles.Emplacement // relue sans règles : ce qui est porté n'est pas contrôlé
+	var emplacements []ancien.Emplacement // relue sans règles : ce qui est porté n'est pas contrôlé
 	if connus {
 		emplacements = rg.LesEmplacements()
 	}
 	if rg == nil {
-		rg = &regles.Feuille{}
+		rg = &ancien.Feuille{}
 	}
 	for _, k := range Caracs {
 		if v := f.Valeurs.Get(k); v < rg.ValeurMin || (rg.ValeurMax > 0 && v > rg.ValeurMax) {
@@ -359,7 +358,7 @@ type calcul struct {
 	attaque    map[string]int
 }
 
-func (f *Feuille) calculer(niveau int, rg *regles.Feuille, bonus map[string]int) calcul {
+func (f *Feuille) calculer(niveau int, rg *ancien.Feuille, bonus map[string]int) calcul {
 	c := calcul{}
 	for _, k := range Caracs {
 		c.valeurs.Set(k, f.Valeurs.Get(k)+bonus[k])
@@ -444,7 +443,7 @@ func (f *Feuille) resoudre(niveau int) (map[string]int, []EffetDetail) {
 // Deriver recalcule modificateurs, initiative, DEF et bonus d'attaque, avec les bonus des
 // capacités, et borne les ressources. Les valeurs saisies (caractéristiques, PV max, PM max, RD)
 // ne changent pas : leurs totaux se lisent par PvMax, PmMaxTotal, RdTotal et ValeurTotale.
-func (f *Feuille) Deriver(niveau int, rg *regles.Feuille) {
+func (f *Feuille) Deriver(niveau int, rg *ancien.Feuille) {
 	bonus, detail := f.resoudre(niveau)
 	t := f.calculer(niveau, rg, bonus)
 	f.Carac, f.Init, f.Defense = t.carac, t.init, t.def

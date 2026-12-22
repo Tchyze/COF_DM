@@ -5,8 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Tchyze/cof_dm/internal/reference"
-	"github.com/Tchyze/cof_dm/internal/regles"
+	"github.com/Tchyze/cof_dm/internal/pack/ancien"
 )
 
 // Montée de niveau. Le niveau reste sur la fiche du PJ ; la feuille garde l'historique des montées
@@ -59,7 +58,7 @@ type ChoixRang struct {
 }
 
 // rangMaxMontee : le rang qu'une voie peut atteindre (règles, sinon une borne large).
-func rangMaxMontee(rg *regles.Feuille) int {
+func rangMaxMontee(rg *ancien.Feuille) int {
 	if rg.RangMax > 0 {
 		return rg.RangMax
 	}
@@ -68,7 +67,7 @@ func rangMaxMontee(rg *regles.Feuille) int {
 
 // pvGagnes : les PV d'une montée au niveau donné, selon la formule des règles et les dés saisis,
 // avec leur détail ; sans formule, ceux saisis.
-func (f *Feuille) pvGagnes(m *regles.Montee, niveau int, c ChoixMontee) (int, string, error) {
+func (f *Feuille) pvGagnes(m *ancien.Montee, niveau int, c ChoixMontee) (int, string, error) {
 	if !m.Formule() {
 		if c.Pv == nil || *c.Pv < 0 || *c.Pv > 999 {
 			return 0, "", invalide("PV gagnés : entre 0 et 999.")
@@ -122,9 +121,9 @@ func ligneEtape(e EtapeFaite, niveau int) string {
 // saisis ou PV saisis), PM du profil, rangs choisis dans ses voies au prix que disent les règles,
 // étapes en plus. Elle renvoie la ligne ajoutée à l'historique ; en cas d'erreur, la feuille n'a
 // pas changé.
-func (f *Feuille) Monter(niveau int, c ChoixMontee, profil string, rg *regles.Feuille, quand float64) (*Montee, error) {
+func (f *Feuille) Monter(niveau int, c ChoixMontee, profil string, rg *ancien.Feuille, quand float64) (*Montee, error) {
 	if rg == nil {
-		rg = &regles.Feuille{}
+		rg = &ancien.Feuille{}
 	}
 	m := rg.Montee
 	pv, jet, err := f.pvGagnes(m, niveau, c)
@@ -217,7 +216,7 @@ func (f *Feuille) Annuler(niveau int) (*Montee, error) {
 	for i, r := range m.Rangs {
 		idx[i] = -1
 		for j, v := range f.Voies {
-			if (r.Ref != "" && v.Ref == r.Ref) || (r.Ref == "" && reference.Cle(v.Nom) == reference.Cle(r.Voie)) {
+			if (r.Ref != "" && v.Ref == r.Ref) || (r.Ref == "" && ancien.Cle(v.Nom) == ancien.Cle(r.Voie)) {
 				idx[i] = j
 				break
 			}

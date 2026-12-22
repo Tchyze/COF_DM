@@ -15,12 +15,18 @@ import (
 const gobelin = `{"nom":"Rampant des dunes","source":"officiel","ref":"essai-rampant","livre":"Livre d'essai","page":12,"nc":0.5,"categorie":"de chair","taille":"nain",
 	"defense":13,"pv":5,"init":14,"carac":{"FOR":-1,"DEX":2},"attaques":[{"nom":"Dard","type":"C","bonus":1,"dm":"1d6"}]}`
 
-const reglesEssai = `{"format":"cof-dm-regles","version":1,"titre":"Règles d'essai",
- "listes":{"peuples":["Sélénite","Marcheur"],"peuples_pnj":["Sélénite","Marcheur","Spectre"],"profils":["Veilleur"],"tailles":["nain","géant"],"categories":["de chair"]},
- "creature":{"archetypes":[{"cle":"trapu","description":"Solide."}],
-  "table":{"géant":{"trapu":{"nc":4,"FOR":6,"DEX":-1,"CON":6,"forSup":true,"def":15,"pv":40,"init":8,"att":7,"dm":"2d6+6"}}},
-  "boss":[{"cle":"meneur","libelle":"Meneur","att":1,"dm":1,"def":1,"pv":7}],
-  "nc_par_rang_boss":1,"nc_par_rang_voie":1,"rangs_max_voie":2}}`
+var reglesEssai = packEssai(`{"titre":"Pack d'essai","listes":{"peuples_pnj":["Spectre"]},
+ "parcours":{` + typesEssai + `,"elements":[{"type":"gens","nom":"Sélénite"},{"type":"gens","nom":"Marcheur"},
+  {"type":"metier","ref":"essai-veilleur","nom":"Veilleur","liens":["voie:Voie de la vigie"]},
+  {"type":"voie","ref":"essai-vigie","nom":"Voie de la vigie","rangs":[{"nom":"Œil ouvert"}]}]},
+ "creatures":{"champs":["for","dex","con","defense","pv","initiative","att_contact"],
+  "tailles":[{"cle":"nain","nom":"nain"},{"cle":"geant","nom":"géant"}],"categories":[{"cle":"chair","nom":"de chair"}],
+  "archetypes":[{"cle":"trapu","nom":"Trapu","description":"Solide."}],
+  "modeles":[{"cle":"geant_trapu","taille":"geant","archetype":"trapu","puissance":4,"degats":"2d6+6","superieures":["for"],
+    "valeurs":{"for":6,"dex":-1,"con":6,"defense":15,"pv":40,"initiative":8,"att_contact":7}}],
+  "groupes":[{"cle":"boss","exclusif":true,"puissance":"rang * 1"}],
+  "ajouts":[{"cle":"meneur","nom":"Meneur","groupe":"boss","bonus":[{"cible":"v.att_contact","valeur":"rang * 1"},{"cible":"v.defense","valeur":"rang * 1"},
+    {"cible":"ressource.pv.max","valeur":"rang * 7"},{"cible":"degats","valeur":"rang * 1"}]}]}}`)
 
 func TestBestiaire(t *testing.T) {
 	b := nouveau(t)
@@ -60,7 +66,7 @@ func TestBestiaire(t *testing.T) {
 	if c, v := b.local("POST", gob+"/dupliquer", nil); c != 201 || v["source"] != "maison" || v["ref"] != nil || v["nom"] != "Rampant des dunes (maison)" {
 		t.Fatalf("duplication : %d %v", c, v)
 	}
-	// sans fichier de règles : pas de créateur de monstre, et des champs en saisie libre
+	// sans pack : pas de créateur de monstre, et des champs en saisie libre
 	if c, _ := b.local("POST", "/api/bestiaire/calculer", map[string]any{"taille": "géant", "archetype": "trapu"}); c != 404 {
 		t.Fatalf("créateur sans règles : %d", c)
 	}
@@ -88,12 +94,12 @@ func TestBestiaire(t *testing.T) {
 	if c, _ := b.local("POST", "/api/entites", map[string]any{"type": "pj", "nom": "Aldric", "data": map[string]any{"peuple": "Peuple de mon cru"}}); c != 201 {
 		t.Fatalf("peuple en saisie libre : %d", c)
 	}
-	// le fichier de règles (ici inventé : aucune valeur ne vient d'un livre) apporte listes et tables
-	if c, _ := b.local("POST", "/api/regles/import", `{"format":"autre"}`); c != 422 {
-		t.Fatalf("fichier de règles d'un autre format : %d", c)
+	// le pack (ici inventé : aucune valeur ne vient d'un livre) apporte listes et tables
+	if c, _ := b.local("POST", "/api/pack/import", `{"format":"autre"}`); c != 422 {
+		t.Fatalf("fichier d'un autre format : %d", c)
 	}
-	if c, v := b.local("POST", "/api/regles/import", reglesEssai); c != 200 || v["createur"] != true || v["listes"].(map[string]any)["peuples"] != float64(2) {
-		t.Fatalf("import des règles : %d %v", c, v)
+	if c, v := b.local("POST", "/api/pack/import", reglesEssai); c != 200 || v["total"].(map[string]any)["gens"] != float64(2) {
+		t.Fatalf("import du pack : %d %v", c, v)
 	}
 	if c := champ("pj", "peuple"); len(c["options"].([]any)) != 2 {
 		t.Fatalf("champ peuple avec règles : %v", c)
@@ -102,32 +108,33 @@ func TestBestiaire(t *testing.T) {
 		t.Fatalf("champ peuple des PNJ : %v", c)
 	}
 	// créateur de monstre : un calcul, rien n'est enregistré
-	if c, v := b.local("POST", "/api/bestiaire/calculer", map[string]any{"taille": "géant", "archetype": "trapu", "type_boss": "meneur", "rangs_boss": 1}); c != 200 || v["pv"] != float64(47) || v["nc"] != float64(5) {
+	c, v = b.local("POST", "/api/bestiaire/calculer", map[string]any{"taille": "geant", "archetype": "trapu", "ajouts": []any{map[string]any{"groupe": "boss", "cle": "meneur", "rang": 1}}})
+	if c != 200 || v["valeurs"].(map[string]any)["pv"] != float64(47) || v["puissance"] != float64(5) {
 		t.Fatalf("calcul d'une créature : %d %v", c, v)
 	}
-	if c, v := b.local("GET", "/api/bestiaire/tables", nil); c != 200 || v["creature"] == nil || len(v["listes"].(map[string]any)["tailles"].([]any)) != 2 {
+	if c, v := b.local("GET", "/api/bestiaire/tables", nil); c != 200 || v["creatures"] == nil || len(v["listes"].(map[string]any)["tailles"].([]any)) != 2 {
 		t.Fatalf("tables : %d %v", c, v)
 	}
-	// un second fichier ne retire pas ce qu'il ne dit pas
-	if _, v := b.local("POST", "/api/regles/import", `{"format":"cof-dm-regles","listes":{"profils":["Veilleur"]}}`); v["createur"] != true || v["listes"].(map[string]any)["peuples"] != float64(2) {
-		t.Fatalf("second fichier de règles : %v", v)
+	// réimporter le même système remplace ses règles et garde les éléments déjà là
+	if c, v := b.local("POST", "/api/pack/import", packEssai()); c != 200 {
+		t.Fatalf("second import : %d %v", c, v)
 	}
-	// profils, peuples et voies
-	ref := `{"profils":[{"ref":"essai-veilleur","nom":"Veilleur","voies":["Voie de la vigie"]}],"voies":[{"ref":"essai-vigie","nom":"Voie de la vigie","type":"profil","rangs":[{"nom":"Œil ouvert"}]}]}`
-	if c, v := b.local("POST", "/api/reference/import", ref); c != 200 || v["total"].(map[string]any)["voies"] != float64(1) {
-		t.Fatalf("import des règles : %d %v", c, v)
+	if c, _ := b.local("GET", "/api/bestiaire/tables", nil); c != 404 {
+		t.Fatalf("créateur gardé d'un pack remplacé : %d", c)
 	}
-	if _, v := b.local("GET", "/api/reference", nil); len(v["profils"].([]any)) != 1 {
-		t.Fatalf("règles : %v", v)
+	if _, v := b.local("GET", "/api/pack/parcours", nil); len(v["elements"].([]any)) != 4 {
+		t.Fatalf("éléments perdus au réimport : %v", v)
 	}
-	// l'export de l'univers emporte bestiaire et règles, et la restauration les rend
+	if c, v := b.local("POST", "/api/pack/import", reglesEssai); c != 200 || v["bilan"].(map[string]any)["mis_a_jour"] != float64(4) {
+		t.Fatalf("retour du pack complet : %d %v", c, v)
+	}
+	// l'export de l'univers emporte bestiaire et pack, et la restauration les rend
 	x, err := b.s.store.Exporter()
-	if err != nil || len(x.Documents) != 5 || len(x.Reference) != 0 || len(x.Regles) == 0 { // 3 monstres, un profil, une voie
+	if err != nil || len(x.Documents) != 7 || len(x.Pack) == 0 { // 3 monstres, 4 éléments
 		t.Fatalf("export : %d documents, %v", len(x.Documents), err)
 	}
 	b.local("DELETE", loup, nil)
-	b.local("DELETE", "/api/reference", nil)
-	b.local("DELETE", "/api/regles", nil)
+	b.local("DELETE", "/api/pack?confirmer=1", nil)
 	if c := champ("pj", "peuple"); c["options"] != nil {
 		t.Fatalf("champ peuple après le retrait des règles : %v", c)
 	}
@@ -140,8 +147,8 @@ func TestBestiaire(t *testing.T) {
 	if c, _ := b.local("GET", loup, nil); c != 200 {
 		t.Fatalf("monstre après restauration : %d", c)
 	}
-	if _, v := b.local("GET", "/api/reference", nil); len(v["voies"].([]any)) != 1 {
-		t.Fatalf("règles après restauration : %v", v)
+	if _, v := b.local("GET", "/api/pack/parcours?type=voie", nil); len(v["elements"].([]any)) != 1 {
+		t.Fatalf("éléments après restauration : %v", v)
 	}
 	// un document invalide dans un export est refusé, et rien n'est modifié
 	x.Documents[0].Data = json.RawMessage(`{"nom":"","pv":-3}`)
@@ -174,21 +181,26 @@ func TestBestiaireRoles(t *testing.T) {
 		t.Fatalf("création par le MJ : %d", c)
 	}
 	for nom, qui := range map[string]func(*http.Request){"audit": audit, "joueuse": joueuse, "passant": passant} {
-		for _, x := range [][2]string{{"POST", "/api/bestiaire"}, {"POST", "/api/bestiaire/import"}, {"DELETE", "/api/bestiaire/1"}, {"POST", "/api/reference/import"}, {"DELETE", "/api/reference"},
-			{"POST", "/api/regles/import"}, {"DELETE", "/api/regles"}, {"POST", "/api/bibliotheque"}} {
+		for _, x := range [][2]string{{"POST", "/api/bestiaire"}, {"POST", "/api/bestiaire/import"}, {"DELETE", "/api/bestiaire/1"}, {"POST", "/api/pack/import"}, {"DELETE", "/api/pack"},
+			{"POST", "/api/pack/parcours"}, {"PUT", "/api/pack/parcours/1"}, {"DELETE", "/api/pack/parcours/1"}, {"POST", "/api/bibliotheque"}} {
 			if c, _, _ := b.proxy(x[0], x[1], monstre, qui); c != 403 {
 				t.Fatalf("%s %s par %s : %d", x[0], x[1], nom, c)
 			}
 		}
 	}
-	// profils et voies : lus aussi par le joueur, qui en a besoin pour tenir sa feuille
-	if c, _, _ := b.proxy("GET", "/api/reference", nil, joueuse); c != 200 {
-		t.Fatalf("profils et voies lus par le joueur : %d", c)
+	// pack et parcours : lus aussi par le joueur (réduits), qui en a besoin pour tenir sa feuille
+	for _, u := range []string{"/api/pack", "/api/pack/parcours"} {
+		if c, _, _ := b.proxy("GET", u, nil, joueuse); c != 200 {
+			t.Fatalf("GET %s par le joueur : %d", u, c)
+		}
+		if c, _, _ := b.proxy("GET", u, nil, passant); c != 403 {
+			t.Fatalf("GET %s sans rôle : %d", u, c)
+		}
 	}
-	if c, _, _ := b.proxy("GET", "/api/reference", nil, passant); c != 403 {
-		t.Fatalf("profils et voies lus sans rôle : %d", c)
+	if c, v, _ := b.proxy("POST", "/api/pack/import", json.RawMessage(reglesEssai), mj); c != 200 {
+		t.Fatalf("pack : %d %v", c, v)
 	}
-	for _, u := range []string{"/api/bestiaire", "/api/bestiaire/1", "/api/bibliotheque", "/api/regles"} {
+	for _, u := range []string{"/api/bestiaire", "/api/bestiaire/1", "/api/bibliotheque", "/api/pack/export"} {
 		if c, _, _ := b.proxy("GET", u, nil, audit); c != 200 {
 			t.Fatalf("GET %s par l'auditeur : %d", u, c)
 		}
@@ -200,12 +212,11 @@ func TestBestiaireRoles(t *testing.T) {
 	}
 }
 
-// Le bestiaire et les règles d'un univers se reprennent dans un autre, sans doublon.
+// Le bestiaire et le pack d'un univers se reprennent dans un autre, sans doublon.
 func TestBibliothequeEntreUnivers(t *testing.T) {
 	b := nouvelleAppli(t, t.TempDir())
 	b.appel(false, "POST", "/api/bestiaire/import", json.RawMessage(`[`+gobelin+`,{"nom":"Loup des brumes"}]`))
-	b.appel(false, "POST", "/api/regles/import", json.RawMessage(reglesEssai))
-	b.appel(false, "POST", "/api/reference/import", json.RawMessage(`{"voies":[{"nom":"Voie de la vigie","type":"profil"}]}`))
+	b.appel(false, "POST", "/api/pack/import", json.RawMessage(reglesEssai))
 	premier := b.a.st.Chemin()
 	if c, v := b.appel(false, "POST", "/api/univers/nouveau", map[string]any{"nom": "Second"}); c != 200 {
 		t.Fatalf("second univers : %d %v", c, v)
@@ -218,8 +229,11 @@ func TestBibliothequeEntreUnivers(t *testing.T) {
 	}
 	b.appel(false, "POST", "/api/bestiaire", map[string]any{"nom": "loup des brumes", "pv": 3}) // déjà là, version de cet univers
 	c, v := b.appel(false, "POST", "/api/univers/bibliotheque", map[string]any{"source": premier})
-	if c != 200 || v["monstres"].(map[string]any)["crees"] != float64(1) || v["deja_presents"] != float64(1) || v["total"].(map[string]any)["voies"] != float64(1) || v["regles"].(map[string]any)["createur"] != true {
+	if c != 200 || v["monstres"].(map[string]any)["crees"] != float64(1) || v["deja_presents"] != float64(1) || v["total"].(map[string]any)["voie"] != float64(1) || v["pack"].(map[string]any)["elements"] != float64(4) {
 		t.Fatalf("reprise : %d %v", c, v)
+	}
+	if _, v := b.appel(false, "GET", "/api/pack", nil); v["pack"].(map[string]any)["creatures"] == nil {
+		t.Fatalf("pack repris sans son créateur : %v", v)
 	}
 	// une seconde reprise ne double rien
 	if _, v := b.appel(false, "POST", "/api/univers/bibliotheque", map[string]any{"source": premier}); v["monstres"].(map[string]any)["crees"] != float64(0) {

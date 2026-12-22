@@ -3,8 +3,6 @@ package store
 import (
 	"database/sql"
 	"errors"
-	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 )
@@ -131,37 +129,4 @@ func (s *Store) SupprimerMedia(id int64) error {
 		_, _ = s.db.Exec(`UPDATE medias SET principal=1 WHERE id=(SELECT MIN(id) FROM medias WHERE entite=?)`, entite)
 	}
 	return nil
-}
-
-// ImporterMedias range dans l'univers les images qui étaient des fichiers du dossier donné (données
-// d'avant les fichiers d'univers). Renvoie le nombre d'images reprises et les fichiers introuvables.
-func (s *Store) ImporterMedias(dossier string) (int, []string, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	rows, err := s.db.Query(`SELECT fichier FROM medias WHERE contenu IS NULL ORDER BY id`)
-	if err != nil {
-		return 0, nil, err
-	}
-	var fichiers []string
-	for rows.Next() {
-		var f string
-		if rows.Scan(&f) == nil {
-			fichiers = append(fichiers, f)
-		}
-	}
-	rows.Close()
-	n := 0
-	var absents []string
-	for _, f := range fichiers {
-		b, err := os.ReadFile(filepath.Join(dossier, filepath.Base(f)))
-		if err != nil || len(b) == 0 {
-			absents = append(absents, f)
-			continue
-		}
-		if _, err := s.db.Exec(`UPDATE medias SET contenu=? WHERE fichier=?`, b, f); err != nil {
-			return n, absents, err
-		}
-		n++
-	}
-	return n, absents, nil
 }

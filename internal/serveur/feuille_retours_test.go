@@ -9,7 +9,7 @@ import (
 	"github.com/Tchyze/cof_dm/internal/comptes"
 )
 
-// Règles de feuille incomplètes (seulement quand un fichier de règles est importé) : la feuille (du MJ comme de la page des joueurs) et GET /api/regles
+// Règles de feuille incomplètes (seulement quand un pack est importé) : la feuille (du MJ comme de la page des joueurs) et GET /api/pack
 // disent ce qui manque. DM d'une arme : la caractéristique que les règles ajoutent et le bonus de
 // DM, lancés en combat ; sans caractéristique de magie, le combat ne propose pas d'attaque magique.
 // Règles inventées pour le test.
@@ -31,24 +31,24 @@ func TestFeuilleReglesEtDegats(t *testing.T) {
 		}
 		return cles
 	}
-	// sans aucun fichier de règles : saisie libre, pas d'encart
+	// sans aucun pack : saisie libre, pas d'encart
 	_, v := b.local("GET", url, nil)
 	if _, ok := v["regles_manquent"]; ok {
 		t.Fatalf("sans fichier de règles, manquent : %v", v["regles_manquent"])
 	}
-	if _, v := b.local("GET", "/api/regles", nil); len(v["personnage_manque"].([]any)) != 0 {
-		t.Fatalf("GET /api/regles sans fichier : %v", v["personnage_manque"])
+	if _, v := b.local("GET", "/api/pack", nil); len(v["personnage_manque"].([]any)) != 0 {
+		t.Fatalf("GET /api/pack sans fichier : %v", v["personnage_manque"])
 	}
-	// des règles importées sans partie « personnage » : tout manque
-	if c, v := b.local("POST", "/api/regles/import", map[string]any{"format": "cof-dm-regles", "listes": map[string]any{"profils": []any{"Veilleur"}}}); c != 200 {
+	// un pack sans feuille : tout manque
+	if c, v := b.local("POST", "/api/pack/import", map[string]any{"format": "cof-dm-pack", "version": 1, "cle": "essai", "titre": "Essai"}); c != 200 {
 		t.Fatalf("import : %d %v", c, v)
 	}
 	_, v = b.local("GET", url, nil)
 	if m := manquent(v); strings.Join(m, ",") != "defense_base,de_de_vie,carac_magie" {
 		t.Fatalf("règles sans partie feuille, manquent : %v", m)
 	}
-	if _, v := b.local("GET", "/api/regles", nil); len(v["personnage_manque"].([]any)) != 3 {
-		t.Fatalf("GET /api/regles : %v", v["personnage_manque"])
+	if _, v := b.local("GET", "/api/pack", nil); len(v["personnage_manque"].([]any)) != 3 {
+		t.Fatalf("GET /api/pack : %v", v["personnage_manque"])
 	}
 	// … et sur la page des joueurs
 	b.local("POST", "/api/acces/joueurs", map[string]any{"active": true})
@@ -59,10 +59,12 @@ func TestFeuilleReglesEtDegats(t *testing.T) {
 		t.Fatalf("page des joueurs : %d %s", c, corps)
 	}
 
-	if c, v := b.local("POST", "/api/regles/import", map[string]any{"format": "cof-dm-regles",
-		"personnage": map[string]any{"defense_base": 7, "de_de_vie": "d6", "caracs_magie": []any{"INT", "SAG"}, "degats": map[string]any{"C": "FOR"}}}); c != 200 {
-		t.Fatalf("import : %d %v", c, v)
-	}
+	poserPack(t, b, `{"champs":[{"cle":"dv","nom":"Dé","genre":"de","defaut":"d6"},{"cle":"carac_magie","nom":"Magie","genre":"carac","options":["int","sag"]}],
+		"derivees":[{"cle":"defense","nom":"DEF","formule":"7 + mod.dex","divers":true},{"cle":"initiative","nom":"Init","formule":"carac.dex","divers":true},
+		 {"cle":"att_contact","nom":"Contact","formule":"niveau + mod.for","divers":true},{"cle":"att_distance","nom":"Distance","formule":"niveau + mod.dex","divers":true},
+		 {"cle":"att_magie","nom":"Magie","si":"champ.carac_magie != ''","formule":"niveau + mod_de(champ.carac_magie)","divers":true}],
+		"attaques":[{"cle":"contact","nom":"Contact","jet":"attaque","bonus":"v.att_contact","degats_plus":"mod.for"},
+		 {"cle":"distance","nom":"Distance","jet":"attaque","bonus":"v.att_distance"},{"cle":"magie","nom":"Magie","jet":"attaque","bonus":"v.att_magie"}]}`)
 	_, v = b.local("GET", url, nil)
 	if m := manquent(v); len(m) != 0 || v["defense"] != float64(7+1) {
 		t.Fatalf("règles complètes : manquent %v, DEF %v", m, v["defense"])
@@ -71,8 +73,8 @@ func TestFeuilleReglesEtDegats(t *testing.T) {
 	if hache["dm_total"] != "1d8+4" || hache["dm_detail"] != "1d8 + FOR (+3) + 1" || hache["bonus"] != float64(2+3+1) {
 		t.Fatalf("hache : %v", hache)
 	}
-	if _, v := b.local("GET", "/api/regles", nil); len(v["personnage_manque"].([]any)) != 0 {
-		t.Fatalf("GET /api/regles, complètes : %v", v["personnage_manque"])
+	if _, v := b.local("GET", "/api/pack", nil); len(v["personnage_manque"].([]any)) != 0 {
+		t.Fatalf("GET /api/pack, complètes : %v", v["personnage_manque"])
 	}
 
 	// en combat : les DM entiers, pas d'attaque magique
@@ -121,7 +123,7 @@ func TestFeuilleReglesEtDegats(t *testing.T) {
 	}
 }
 
-// Sur un serveur, un compte joueur lit aussi ce que les règles importées ne définissent pas pour la
+// Sur un serveur, un compte joueur lit aussi ce que le pack ne définit pas pour la
 // feuille.
 func TestFeuilleReglesCompteJoueur(t *testing.T) {
 	b, reg := bancServeur(t)
@@ -133,7 +135,7 @@ func TestFeuilleReglesCompteJoueur(t *testing.T) {
 	pj := v["id"].(float64)
 	url := fmt.Sprintf("/api/entites/%v/feuille", pj)
 	b.proxy("POST", fmt.Sprintf("/api/entites/%v/partage", pj), map[string]any{"partage": true}, mj)
-	if c, v, _ := b.proxy("POST", "/api/regles/import", map[string]any{"format": "cof-dm-regles", "personnage": map[string]any{"de_de_vie": "d6"}}, mj); c != 200 {
+	if c, v, _ := b.proxy("POST", "/api/pack/import", json.RawMessage(packEssai(`{"champs":[{"cle":"dv","nom":"Dé","genre":"de","defaut":"d6"},{"cle":"carac_magie","nom":"Magie","genre":"carac"}]}`)), mj); c != 200 {
 		t.Fatalf("import : %d %v", c, v)
 	}
 	if c, v, _ := b.proxy("PUT", url, map[string]any{"pv": 8}, mj); c != 200 {

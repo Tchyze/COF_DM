@@ -74,7 +74,8 @@ func (s *Serveur) routesPageJoueurs() {
 	l.HandleFunc("PUT /api/entites/{id}/feuille", s.feuilleEcrireLibre)
 	l.HandleFunc("POST /api/joueur/pj/{id}/niveau", s.monterNiveauJoueur(s.pjLibre)) // le niveau accordé par le MJ
 	s.routesPropositionsJoueur(l, s.pjLibre)                                         // proposer d'utiliser un objet ou une capacité ; le MJ valide
-	l.HandleFunc("GET /api/reference", s.referenceJoueur(s.pjLibre))                 // ?pj= : les voies, le profil et le peuple de ce PJ
+	l.HandleFunc("GET /api/pack", s.packJoueur)                                      // ce qui décrit une feuille
+	l.HandleFunc("GET /api/pack/parcours", s.parcoursJoueur(s.pjLibre))              // ?pj= : les voies, le profil et le peuple de ce PJ
 	l.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		erreur(w, 401, "Accès réservé au MJ : connectez-vous avec le mot de passe MJ, ou utilisez un jeton d'API.")
 	})
@@ -94,7 +95,7 @@ func (s *Serveur) pageJoueursOuverte() bool {
 // servis à tous).
 func routeLibre(r *http.Request) bool {
 	p := r.URL.Path
-	return strings.HasPrefix(p, "/api/joueur/") || p == "/api/reference" ||
+	return strings.HasPrefix(p, "/api/joueur/") || p == "/api/pack" || p == "/api/pack/parcours" ||
 		(strings.HasPrefix(p, "/api/entites/") && strings.HasSuffix(p, "/feuille"))
 }
 
@@ -324,7 +325,7 @@ func (s *Serveur) joueurDirect(w http.ResponseWriter, r *http.Request) {
 func (s *Serveur) joueurEtat(w http.ResponseWriter, r *http.Request) {
 	pj, restreint := s.pjDuCompte(r)
 	de := 20
-	if c := s.lireRegles().Combat; c != nil && c.De > 0 {
+	if c := s.reglesCombat(); c != nil && c.De > 0 {
 		de = c.De
 	}
 	repondre(w, 200, map[string]any{"serveur": s.acces.comptes != nil, "pj": pj, "edition": s.editionJoueurs(),
@@ -451,7 +452,7 @@ func (s *Serveur) feuilleLireLibre(w http.ResponseWriter, r *http.Request) {
 		erreurFiche(w, err)
 		return
 	}
-	s.repondreFeuille(w, e, s.vuJoueur(e, f), modifie, existe)
+	repondre(w, 200, s.vueFeuilleJoueur(e, s.vuJoueur(e, f), modifie, existe))
 }
 
 // feuilleEcrireLibre : quand le MJ a déverrouillé les feuilles, un joueur tient la sienne (tout,

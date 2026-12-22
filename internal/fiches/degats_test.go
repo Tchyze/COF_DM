@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/Tchyze/cof_dm/internal/regles"
+	"github.com/Tchyze/cof_dm/internal/pack/ancien"
 )
 
 // Les DM d'une attaque : les dés de l'arme, la caractéristique que les règles ajoutent à ce type
@@ -18,7 +18,7 @@ func TestDegatsAttaques(t *testing.T) {
 			{"nom":"Rayon","type":"M","dm":"2d4"},
 			{"nom":"Morsure","type":"C"}],
 		"inventaire":[{"nom":"Épée bâtarde","porte":true,"emplacement":"main_principale","arme":{"type":"C","dm":"1d8","mod":1,"bonus_dm":1}}]}`)
-	rg := &regles.Feuille{DefenseBase: 7, Degats: map[string]string{"C": "FOR", "D": "DEX"}}
+	rg := &ancien.Feuille{DefenseBase: 7, Degats: map[string]string{"C": "FOR", "D": "DEX"}}
 	f, err := NormaliserFeuille(raw, 1, rg)
 	if err != nil {
 		t.Fatal(err)
@@ -40,7 +40,7 @@ func TestDegatsAttaques(t *testing.T) {
 		}
 	}
 	// sans règle de DM : la formule telle quelle, plus le seul bonus de DM
-	g, err := NormaliserFeuille(raw, 1, &regles.Feuille{})
+	g, err := NormaliserFeuille(raw, 1, &ancien.Feuille{})
 	if err != nil || g.Attaques[0].DmTotal != "1d6+2" || g.Attaques[0].DmDetail != "1d6 + 2" || g.Attaques[2].DmTotal != "2d4" {
 		t.Fatalf("sans règle de DM : %v %+v", err, g.Attaques)
 	}
@@ -67,7 +67,7 @@ func TestDegatsAttaques(t *testing.T) {
 // Sans caractéristique de magie, une feuille est sans magie : pas d'attaque magique calculée (ni
 // au niveau seul), même quand les règles limitent les caractéristiques de magie possibles.
 func TestSansMagie(t *testing.T) {
-	rg := &regles.Feuille{CaracsMagie: []string{"INT", "SAG"}}
+	rg := &ancien.Feuille{CaracsMagie: []string{"INT", "SAG"}}
 	raw := []byte(`{"valeurs":{"FOR":10,"DEX":10,"CON":10,"INT":16,"SAG":10,"CHA":10},"pv":8,"carac_magie":"",
 		"attaques":[{"nom":"Étincelle","type":"M","dm":"1d4"},{"nom":"Dague","type":"C","dm":"1d4"}]}`)
 	f, err := NormaliserFeuille(raw, 3, rg)

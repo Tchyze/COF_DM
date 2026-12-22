@@ -17,8 +17,8 @@ import (
 
 const taillePlage = int64(1) << 40
 
-// RepliqueMax : le plus grand numéro de copie possible. Sa plage est réservée à la reprise des
-// profils, peuples et voies (repliqueReprise) : aucune copie ne le reçoit.
+// RepliqueMax : le plus grand numéro de copie possible. Sa plage est réservée : aucune copie ne le
+// reçoit.
 const RepliqueMax = int64(1)<<13 - 1
 
 // MetaReplique : clé du réglage qui garde le numéro de copie de ce fichier (absent : 0).
@@ -40,6 +40,10 @@ func replique(q execer) int64 {
 	return n
 }
 
+// objetsDeTable : les objets de la synchronisation dont la clé est un identifiant de la table.
+var objetsDeTable = map[string][2]string{"entites": {ObjFiche, ObjFeuille}, "relations": {ObjRelation}, "medias": {ObjImage},
+	"documents": {ObjDocument}, "journal": {ObjJournal}}
+
 // prochainID : l'identifiant suivant de la plage de cette copie, dans cette table.
 func prochainID(q execer, table string) (int64, error) {
 	if !tablesAIdentifiant[table] {
@@ -49,6 +53,16 @@ func prochainID(q execer, table string) (int64, error) {
 	var max int64
 	if err := q.QueryRow(`SELECT COALESCE(MAX(id), ?) FROM `+table+` WHERE id > ? AND id < ?`, base, base, base+taillePlage).Scan(&max); err != nil {
 		return 0, err
+	}
+	// un numéro cité par un conflit n'est pas libre, même sans ligne : « garder la mienne » le reprend
+	objets := objetsDeTable[table]
+	var cite int64
+	if err := q.QueryRow(`SELECT COALESCE(MAX(CAST(cle AS INTEGER)), 0) FROM sync_conflits WHERE objet IN (?, ?)
+		AND CAST(cle AS INTEGER) > ? AND CAST(cle AS INTEGER) < ?`, objets[0], objets[1], base, base+taillePlage).Scan(&cite); err != nil {
+		return 0, err
+	}
+	if cite > max {
+		max = cite
 	}
 	if max+1 >= base+taillePlage {
 		return 0, invalide("Plus aucun identifiant libre dans la plage de cette copie (table %s).", table)
@@ -66,8 +80,8 @@ func (s *Store) Replique() int64 {
 // DefinirReplique donne à ce fichier son numéro de copie : ce qu'il crée ensuite prend ses
 // identifiants dans la plage de ce numéro.
 func (s *Store) DefinirReplique(n int64) error {
-	if n < 0 || n >= repliqueReprise {
-		return invalide("Numéro de copie hors limites (0 à %d).", repliqueReprise-1)
+	if n < 0 || n >= RepliqueMax {
+		return invalide("Numéro de copie hors limites (0 à %d).", RepliqueMax-1)
 	}
 	return s.SetMeta(MetaReplique, strconv.FormatInt(n, 10))
 }
