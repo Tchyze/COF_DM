@@ -8,11 +8,11 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/Tchyze/cof_dm/internal/fiches"
 	"github.com/Tchyze/cof_dm/internal/modele"
-	"github.com/Tchyze/cof_dm/internal/reference"
-	"github.com/Tchyze/cof_dm/internal/regles"
+	"github.com/Tchyze/cof_dm/internal/pack"
 )
 
 // État de synchronisation : ce qui permet à deux copies d'un univers de se dire ce qui a changé.
@@ -57,7 +57,7 @@ const (
 // reglagesSync : les réglages de l'univers qui se synchronisent (dont les fonctionnalités
 // activées et l'édition par les joueurs) ; les autres (page des joueurs ouverte au réseau…) tiennent
 // à chaque côté.
-var reglagesSync = []string{"calendrier", MetaRegles, MetaReference, MetaFonctions, MetaEditionJoueurs, MetaFuseau}
+var reglagesSync = []string{"calendrier", MetaPack, MetaFonctions, MetaEditionJoueurs, MetaFuseau}
 
 // MetaEditionJoueurs : « 1 » quand les joueurs modifient la feuille de leur PJ (réglage du MJ).
 const MetaEditionJoueurs = "edition_joueurs"
@@ -376,6 +376,7 @@ type Refus struct {
 func (s *Store) Appliquer(chs []Changement, contenus map[string][]byte, nouveaux bool) ([]Refus, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	defer s.oublierPack()
 	tx, err := s.db.Begin()
 	if err != nil {
 		return nil, err
@@ -387,10 +388,11 @@ func (s *Store) Appliquer(chs []Changement, contenus map[string][]byte, nouveaux
 			return nil, err
 		}
 	}
-	refus, appliques, err := appliquer(tx, chs, contenus)
+	refus, appliques, ecarts, err := appliquer(tx, chs, contenus, arbitre{copie: !nouveaux})
 	if err != nil {
 		return nil, err
 	}
+	refus = append(refus, refusDe(ecarts)...)
 	if nouveaux {
 		if _, err := relever(tx); err != nil {
 			return nil, err
@@ -461,8 +463,23 @@ func (o *objetRecu) supprime() bool {
 // appliquer fait le travail d'Appliquer dans la transaction. Ordre : réglages, fiches (toutes
 // inscrites avant que leurs champs soient vérifiés, comme à la restauration), documents, relations,
 // images, feuilles ; les suppressions en dernier, dans l'ordre inverse.
-func appliquer(tx execer, chs []Changement, contenus map[string][]byte) (refus []Refus, appliques map[string]bool, err error) {
+func appliquer(tx execer, chs []Changement, contenus map[string][]byte, arb arbitre) (refus []Refus, appliques map[string]bool, ecarts []ecart, err error) {
 	appliques = map[string]bool{}
+	// la bibliothèque d'avant, si l'échange peut y toucher (pack_arbitrage.go)
+	recus := map[int64]bool{}
+	touche := arb.enCours != nil && len(arb.enCours) > 0
+	for _, c := range chs {
+		if id := idDocument(c); id > 0 {
+			recus[id], touche = true, true
+		}
+		touche = touche || (c.Objet == ObjReglage && c.Cle == MetaPack)
+	}
+	var avant bibliotheque
+	if touche {
+		if avant, err = photographier(tx); err != nil {
+			return nil, nil, nil, err
+		}
+	}
 	objets := map[string]*objetRecu{}
 	for i, c := range chs {
 		o := objets[c.objet()]
@@ -499,6 +516,26 @@ func appliquer(tx execer, chs []Changement, contenus map[string][]byte) (refus [
 		cal = c
 	}
 
+	// le pack contre lequel vérifier les éléments reçus : lu une fois, après les réglages
+	packRecu := sync.OnceValues(func() (*verif, error) {
+		p, err := lirePackMeta(tx)
+		if err != nil {
+			return nil, err
+		}
+		return nouvelleVerif(p), nil
+	})
+
+	repli := sync.OnceValue(func() *verif {
+		if !arb.copie || arb.packServeur == "" {
+			return nil
+		}
+		p, err := pack.Lire([]byte(arb.packServeur))
+		if err != nil {
+			return nil
+		}
+		return nouvelleVerif(p)
+	})
+
 	// 1. créations et modifications ; les fiches sont toutes écrites avant d'être vérifiées
 	var fichesRecues []*objetRecu
 	for _, o := range liste {
@@ -532,7 +569,7 @@ func appliquer(tx execer, chs []Changement, contenus map[string][]byte) (refus [
 		r, e := verifierFiche(tx, o, cal)
 		refus = append(refus, r...)
 		if e != nil {
-			return nil, nil, e
+			return nil, nil, nil, e
 		}
 		appliques[o.objet+"\x00"+o.cle] = true
 	}
@@ -543,7 +580,7 @@ func appliquer(tx execer, chs []Changement, contenus map[string][]byte) (refus [
 		var e error
 		switch o.objet {
 		case ObjDocument:
-			e = ecrireDocument(tx, o)
+			e = ecrireDocument(tx, o, packRecu, repli)
 		case ObjRelation:
 			e = ecrireRelation(tx, o)
 		case ObjImage:
@@ -556,7 +593,7 @@ func appliquer(tx execer, chs []Changement, contenus map[string][]byte) (refus [
 		if e != nil {
 			var ev ErrValidation
 			if !errors.As(e, &ev) {
-				return nil, nil, e
+				return nil, nil, nil, e
 			}
 			refuser(o, e.Error())
 			continue
@@ -583,16 +620,30 @@ func appliquer(tx execer, chs []Changement, contenus map[string][]byte) (refus [
 		if o.objet == ObjFiche {
 			for _, q := range []string{`DELETE FROM refs WHERE source=?`, `DELETE FROM mentions WHERE source=?`, `DELETE FROM recherche WHERE rowid=?`} {
 				if _, err := tx.Exec(q, id); err != nil {
-					return nil, nil, err
+					return nil, nil, nil, err
 				}
 			}
 		}
 		if _, err := tx.Exec(`DELETE FROM `+tables[o.objet]+` WHERE `+col+`=?`, id); err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		appliques[o.objet+"\x00"+o.cle] = true
 	}
-	return refus, appliques, nil
+	if touche {
+		v, err := packRecu()
+		if err != nil {
+			v = nouvelleVerif(nil)
+		}
+		if ecarts, err = arbitrer(tx, avant, arb, recus, v); err != nil {
+			return nil, nil, nil, err
+		}
+		for _, e := range ecarts {
+			if e.id != 0 {
+				delete(appliques, ObjDocument+"\x00"+strconv.FormatInt(e.id, 10))
+			}
+		}
+	}
+	return refus, appliques, ecarts, nil
 }
 
 func lireCalendrier(q execer) (modele.Calendrier, bool) {
@@ -632,22 +683,16 @@ func appliquerReglage(tx execer, o *objetRecu) error {
 			return invalide("calendrier : %v", err)
 		}
 		texte = canonique(cal)
-	case o.cle == MetaRegles:
-		rg, err := regles.Relire(c.Valeur)
+	case o.cle == MetaPack:
+		var brut []byte = c.Valeur
+		p, err := pack.Lire(brut)
 		if err != nil {
-			return invalide("règles : %v", err)
+			return invalide("pack : %v", err)
 		}
-		texte = canonique(rg)
-	case o.cle == MetaReference:
-		// l'ancien réglage, envoyé par un serveur d'avant le modèle 2 : rangé un par un, comme à
-		// l'ouverture, sous les mêmes identifiants que là-bas quand il s'y rangera
-		ref, err := reference.Lire(c.Valeur)
-		if err != nil {
-			return invalide("profils et voies : %v", err)
+		if _, err := p.Traduire(); err != nil {
+			return invalide("pack : %v", err)
 		}
-		if err := reprendre(tx, ref, "synchronisation"); err != nil {
-			return err
-		}
+		texte = canonique(p.SansElements())
 	case o.cle == MetaFonctions:
 		choix, err := lireFonctions(c.Valeur)
 		if err != nil {
@@ -800,7 +845,9 @@ func verifierFiche(tx execer, o *objetRecu, cal modele.Calendrier) ([]Refus, err
 	return refus, indexer(tx, e)
 }
 
-func ecrireDocument(tx execer, o *objetRecu) error {
+// repli : sur une copie dont le pack a changé sans être parti, le vérificateur du pack du serveur
+// (nil sinon) : ce qu'il prend s'écrit, et c'est le pack d'ici que l'arbitrage fera céder.
+func ecrireDocument(tx execer, o *objetRecu, packRecu func() (*verif, error), repli func() *verif) error {
 	id, err := strconv.ParseInt(o.cle, 10, 64)
 	if err != nil || id <= 0 {
 		return invalide("identifiant de document invalide")
@@ -833,6 +880,24 @@ func ecrireDocument(tx execer, o *objetRecu) error {
 	norm, err := normaliserDoc(coll, []byte(data))
 	if err != nil {
 		return invalide("document n°%d : %v", id, err)
+	}
+	if coll == CollParcours {
+		v, err := packRecu()
+		if err != nil {
+			return invalide("document n°%d : %v", id, err)
+		}
+		pris, err := v.element(norm)
+		if err != nil {
+			autre := repli()
+			if autre == nil {
+				return err
+			}
+			var errAutre error
+			if pris, errAutre = autre.element(norm); errAutre != nil {
+				return err
+			}
+		}
+		norm = pris
 	}
 	now := maintenant()
 	if cree == 0 {

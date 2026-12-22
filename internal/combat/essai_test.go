@@ -1,13 +1,15 @@
 package combat
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 
-	"github.com/Tchyze/cof_dm/internal/regles"
+	"github.com/Tchyze/cof_dm/internal/pack/ancien"
 )
 
 // Règles d'essai, inventées pour les tests : aucun état, aucune valeur ne vient d'un livre.
-const reglesEssai = `{"format":"cof-dm-regles","combat":{
+const reglesEssai = `{"combat":{
  "de":20,"echec_naturel":1,"critique_dm":2,"chance":7,"budget_actions":true,
  "etats":[
   {"nom":"Fourbu","description":"Lance un dé plus petit.","de":10},
@@ -21,9 +23,13 @@ const reglesEssai = `{"format":"cof-dm-regles","combat":{
   {"nom":"En garde","description":"Posture prudente.","def":1,"fin":"tour","action":"A"},
   {"nom":"Retranché","description":"Posture fermée.","def":3,"fin":"tour","action":"L"}]}}`
 
-var essai = func() *regles.Combat {
-	r, err := regles.Lire([]byte(reglesEssai))
-	if err != nil {
+var essai = func() *ancien.Combat {
+	var r struct {
+		Combat *ancien.Combat `json:"combat"`
+	}
+	d := json.NewDecoder(strings.NewReader(reglesEssai))
+	d.DisallowUnknownFields()
+	if err := d.Decode(&r); err != nil {
 		panic(err)
 	}
 	return r.Combat

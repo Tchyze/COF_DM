@@ -1,0 +1,221 @@
+[
+ {
+  "change": {
+   "c.Aldo.att.0.bonus": 4,
+   "c.Aldo.att.0.dm": "1d8+3",
+   "c.Aldo.att.1.bonus": 1,
+   "c.Aldo.att.1.dm": "1d6",
+   "c.Aldo.att.2.bonus": 2,
+   "c.Aldo.att.2.dm": "2d4+1d6-1",
+   "c.Aldo.att.3.bonus": 0,
+   "c.Aldo.att.3.dm": "",
+   "c.Aldo.crit": 20,
+   "c.Aldo.def": 16,
+   "c.Aldo.init": 14,
+   "c.Aldo.init_eff": 14,
+   "c.Aldo.pc": 3,
+   "c.Aldo.pm": 6,
+   "c.Aldo.pm_max": 8,
+   "c.Aldo.pv": 30,
+   "c.Aldo.pv_max": 30,
+   "c.Aldo.rd": 0,
+   "c.Brute.att.0.bonus": 4,
+   "c.Brute.att.0.dm": "1d8+3",
+   "c.Brute.att.1.bonus": 1,
+   "c.Brute.att.1.dm": "1d6",
+   "c.Brute.att.2.bonus": 2,
+   "c.Brute.att.2.dm": "2d4+1d6-1",
+   "c.Brute.att.3.bonus": 0,
+   "c.Brute.att.3.dm": "",
+   "c.Brute.crit": 0,
+   "c.Brute.def": 14,
+   "c.Brute.init": 14,
+   "c.Brute.init_eff": 14,
+   "c.Brute.pc": 0,
+   "c.Brute.pm": 0,
+   "c.Brute.pm_max": 0,
+   "c.Brute.pv": 40,
+   "c.Brute.pv_max": 40,
+   "c.Brute.rd": 2,
+   "c.Zora.att.0.bonus": 4,
+   "c.Zora.att.0.dm": "1d8+3",
+   "c.Zora.att.1.bonus": 1,
+   "c.Zora.att.1.dm": "1d6",
+   "c.Zora.att.2.bonus": 2,
+   "c.Zora.att.2.dm": "2d4+1d6-1",
+   "c.Zora.att.3.bonus": 0,
+   "c.Zora.att.3.dm": "",
+   "c.Zora.crit": 18,
+   "c.Zora.def": 13,
+   "c.Zora.init": 14,
+   "c.Zora.init_eff": 14,
+   "c.Zora.pc": 1,
+   "c.Zora.pm": 0,
+   "c.Zora.pm_max": 0,
+   "c.Zora.pv": 18,
+   "c.Zora.pv_max": 22,
+   "c.Zora.rd": 0,
+   "courbe.01": "48/52",
+   "fin": "",
+   "issue": "",
+   "ordre": "Zora, Aldo, Brute",
+   "round": 1,
+   "termine": false,
+   "tour": 0
+  },
+  "pas": "depart"
+ },
+ {
+  "change": {
+   "c.Aldo.cible": "Brute",
+   "c.Aldo.pm": 4,
+   "evt.000": "r1 atk Aldo>Brute hit nat=15/d20 dm=0 perte=0 pv=0 pc=false",
+   "res.att": "Aldo",
+   "res.auto_crit": false,
+   "res.brut": 2,
+   "res.chance": false,
+   "res.cible": "Brute",
+   "res.de": 20,
+   "res.def": 14,
+   "res.dm_expr": "2d4+1d6-1",
+   "res.dm_reel": false,
+   "res.final": 0,
+   "res.nat": 15,
+   "res.rd": 2,
+   "res.sans_dm": false,
+   "res.total": 17,
+   "res.type": "M",
+   "res.verdict": "hit"
+  },
+  "des": "d4=1 d4=1 d6=1",
+  "pas": "01 sort"
+ },
+ {
+  "change": {
+   "c.Aldo.pm": 1,
+   "evt.001": "r1 atk Aldo>Brute miss nat=2/d20 dm=0 perte=0 pv=0 pc=false",
+   "res.brut": null,
+   "res.final": null,
+   "res.nat": 2,
+   "res.total": 4,
+   "res.verdict": "miss"
+  },
+  "pas": "02 sort_rate_paye"
+ },
+ {
+  "change": {},
+  "pas": "03 sort_trop_cher",
+  "refus": true
+ },
+ {
+  "change": {},
+  "pas": "04 sort_cout_negatif",
+  "refus": true
+ },
+ {
+  "change": {
+   "c.Aldo.pm": 0
+  },
+  "pas": "05 depense"
+ },
+ {
+  "change": {},
+  "pas": "06 depense_trop",
+  "refus": true
+ },
+ {
+  "change": {
+   "c.Aldo.pm": 8
+  },
+  "pas": "07 recupere_au_maximum"
+ },
+ {
+  "change": {},
+  "pas": "08 sans_mana",
+  "refus": true
+ },
+ {
+  "change": {
+   "c.Aldo.pm": 6,
+   "c.Aldo.usage.souffle": 1,
+   "c.Brute.etat.Ébloui": 2,
+   "c.Brute.init_eff": 8,
+   "c.Brute.pv": 32,
+   "evt.002": "r1 dm >Brute  nat=0/d0 dm=8 perte=8 pv=32 pc=false"
+  },
+  "des": "d6=3 d6=4",
+  "pas": "09 capacite_dm_et_etat"
+ },
+ {
+  "change": {
+   "c.Aldo.usage.cri": 1,
+   "evt.003": "r1 soin >Aldo  nat=0/d0 dm=0 perte=0 pv=0 pc=false"
+  },
+  "des": "d4=3",
+  "pas": "10 capacite_soin"
+ },
+ {
+  "change": {
+   "c.Zora.pv": 6,
+   "evt.004": "r1 dm >Zora  nat=0/d0 dm=12 perte=12 pv=6 pc=false"
+  },
+  "pas": "11 blessure"
+ },
+ {
+  "change": {
+   "c.Aldo.usage.cri": 2,
+   "c.Zora.pv": 22,
+   "evt.005": "r1 soin >Zora  nat=0/d0 dm=16 perte=0 pv=0 pc=false"
+  },
+  "pas": "12 soin_fixe"
+ },
+ {
+  "change": {
+   "c.Aldo.usage.souffle": 2,
+   "evt.006": "r1 atk Aldo>Brute hit nat=15/d20 dm=0 perte=0 pv=0 pc=false",
+   "res.brut": 5,
+   "res.def": 11,
+   "res.dm_expr": "1d8+3",
+   "res.final": 3,
+   "res.nat": 15,
+   "res.total": 19,
+   "res.type": "C",
+   "res.verdict": "hit"
+  },
+  "des": "d8=2",
+  "pas": "13 capacite_attaque"
+ },
+ {
+  "change": {},
+  "pas": "14 capacite_epuisee",
+  "refus": true
+ },
+ {
+  "change": {
+   "c.Aldo.usage.veille": 1
+  },
+  "pas": "15 capacite_par_jour"
+ },
+ {
+  "change": {},
+  "pas": "16 capacite_par_jour_epuisee",
+  "refus": true
+ },
+ {
+  "change": {
+   "c.Brute.utilise.Rugissement": true
+  },
+  "pas": "17 usage_note"
+ },
+ {
+  "change": {},
+  "pas": "18 usage_deja",
+  "refus": true
+ },
+ {
+  "change": {
+   "c.Brute.utilise.Rugissement": null
+  },
+  "pas": "19 usage_rendu"
+ }
+]

@@ -27,7 +27,7 @@ export function libellePar(par, repos = []) {
 /** Les effets d'une capacité, une ligne par effet. */
 export function lignesEffets(c, repos = []) {
   const lignes = [];
-  for (const b of c.bonus || []) lignes.push(`${CIBLES[b.cible] || b.cible} ${signe(b.valeur)}${b.par_rang ? " × rang" : ""}${b.niveau ? " + niveau" : ""}${b.carac ? ` + mod. ${b.carac}` : ""}`);
+  for (const b of c.bonus || []) lignes.push(b.formule != null ? `${CIBLES[b.cible] || b.cible} ${b.formule}` : `${CIBLES[b.cible] || b.cible} ${signe(b.valeur)}${b.par_rang ? " × rang" : ""}${b.niveau ? " + niveau" : ""}${b.carac ? ` + mod. ${b.carac}` : ""}`);
   if (c.action) {
     const a = c.action;
     lignes.push([GENRES[a.genre] || a.genre, a.cout_pm && `${a.cout_pm} PM`, a.attaque && `attaque ${JETS[a.attaque] || a.attaque}${a.bonus ? ` ${signe(a.bonus)}` : ""}`,

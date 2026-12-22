@@ -31,8 +31,8 @@ type Champ struct {
 	Options []string `json:"options,omitempty"` // Choix ; Texte : suggestions
 	Cibles  []string `json:"cibles,omitempty"`  // Ref / Refs : types acceptés
 	Aide    string   `json:"aide,omitempty"`
-	// Liste : les choix proposés viennent de cette liste du fichier de règles de l'univers
-	// (internal/regles), et non du code ; sans fichier, le champ se saisit librement.
+	// Liste : les choix proposés viennent de cette liste, tirée du pack système de l'univers
+	// (internal/pack), et non du code ; sans pack, le champ se saisit librement.
 	Liste  string `json:"liste,omitempty"`
 	Secret bool   `json:"secret,omitempty"` // réservé au MJ (jamais montré aux joueurs)
 	Joueur bool   `json:"joueur,omitempty"` // modifiable par le joueur du PJ, quand l'édition par les joueurs est ouverte

@@ -8,14 +8,14 @@ import (
 )
 
 // Règles de rencontre d'essai, inventées pour les tests : aucune valeur ne vient d'un livre.
-const reglesRencontre = `{"format":"cof-dm-regles","rencontre":{
+var reglesRencontre = packEssai(`{"rencontre":{
  "points":[{"nc":0,"points":2},{"nc":1,"points":10},{"nc":2,"points":20},{"nc":3,"points":40}],
  "points_au_dela":30,"groupe_reference":2,
  "conditions":[{"cle":"brume","libelle":"Brume","niveau":1,"detail":"On n'y voit rien."}],
  "verdicts":[{"cle":"promenade","texte":"Une promenade.","jusqu_a":-1,"inclus":true,"ton":"ok"},
              {"cle":"serre","texte":"Serré.","jusqu_a":1,"ton":"warn"},
              {"cle":"fuite","texte":"Fuyez.","ton":"danger"}],
- "alertes":[{"quand":"nc","seuil":3,"texte":"Gros morceau."}]}}`
+ "alertes":[{"quand":"nc","seuil":3,"texte":"Gros morceau."}]}}`)
 
 // Une rencontre prend ses créatures dans le bestiaire de l'univers et calcule sa difficulté avec les
 // règles de l'univers et les PJ de sa campagne, sans tracker.
@@ -52,7 +52,7 @@ func TestRencontreDifficulte(t *testing.T) {
 	if p := cr[2].(map[string]any); p["nom"] != "Baron Hugues" || p["nc"] != float64(2) || p["pnj"].(map[string]any)["id"] != baron {
 		t.Fatalf("PNJ présent : %v", p)
 	}
-	if c, v := b.local("POST", "/api/regles/import", reglesRencontre); c != 200 || v["rencontre"] != true {
+	if c, v := b.local("POST", "/api/pack/import", reglesRencontre); c != 200 {
 		t.Fatalf("import des règles : %d %v", c, v)
 	}
 	// 2 Gluon (20) + le baron (20) = 40 points, niveau 3 ; l'allié ne compte pas ; groupe de niveau 2

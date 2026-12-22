@@ -1207,6 +1207,10 @@ func (s *Serveur) importerUnivers(w http.ResponseWriter, r *http.Request) {
 	}
 	defer libere()
 	st, err := store.Ouvrir(fichier)
+	if errors.Is(err, store.ErrUniversAncien) {
+		erreurStore(w, err)
+		return
+	}
 	if err != nil {
 		erreur(w, 422, "Ce fichier n'est pas un univers COF DM, ou il est abîmé.")
 		return

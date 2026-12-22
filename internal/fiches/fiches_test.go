@@ -2,7 +2,7 @@ package fiches
 
 import (
 	"errors"
-	"github.com/Tchyze/cof_dm/internal/regles"
+	"github.com/Tchyze/cof_dm/internal/pack/ancien"
 	"testing"
 )
 
@@ -38,13 +38,13 @@ func TestNormaliserMonstre(t *testing.T) {
 // Une feuille vierge part de caractéristiques neutres (modificateur nul), ramenées dans les bornes.
 func TestFeuilleNeuveNeutre(t *testing.T) {
 	for _, c := range []struct {
-		rg      *regles.Feuille
+		rg      *ancien.Feuille
 		attendu int
 	}{
 		{nil, 10},
-		{&regles.Feuille{ValeurMin: 1, ValeurMax: 30}, 10},
-		{&regles.Feuille{ValeurMin: 12}, 12},
-		{&regles.Feuille{ValeurMin: 1, ValeurMax: 8}, 8},
+		{&ancien.Feuille{ValeurMin: 1, ValeurMax: 30}, 10},
+		{&ancien.Feuille{ValeurMin: 12}, 12},
+		{&ancien.Feuille{ValeurMin: 1, ValeurMax: 8}, 8},
 	} {
 		f := FeuilleNeuve(c.rg)
 		if f.Valeurs.Get("FOR") != c.attendu || f.Valeurs.Get("CHA") != c.attendu {

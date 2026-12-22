@@ -157,9 +157,18 @@ func TestPointDeChanceApresLeJet(t *testing.T) {
 		t.Fatal("un seul point de chance par jet")
 	}
 	attaque(t, st, pj, orc, 0, 1)
-	_ = st.Appliquer(Action{Type: "chance"})
-	if st.Resultat.Verdict != "miss" {
-		t.Fatal("un point de chance ne rattrape pas un échec critique")
+	// sur un échec naturel, le point est refusé et reste au PJ
+	avant := *st.Resultat
+	if err := st.Appliquer(Action{Type: "chance"}); err == nil || pj.Pc != 1 {
+		t.Fatalf("échec naturel : le point de chance doit être refusé et gardé (PC %d, %v)", pj.Pc, err)
+	}
+	if r := st.Resultat; r.Verdict != "miss" || r.Chance || r.Total != avant.Total {
+		t.Fatalf("échec naturel : le jet ne doit pas changer (%+v)", r)
+	}
+	pj.Pc = 0
+	attaque(t, st, pj, orc, 0, 5)
+	if err := st.Appliquer(Action{Type: "chance"}); err == nil {
+		t.Fatal("sans point de chance, rien à dépenser")
 	}
 	attaque(t, st, orc, pj, 0, 2)
 	if err := st.Appliquer(Action{Type: "chance"}); err == nil {

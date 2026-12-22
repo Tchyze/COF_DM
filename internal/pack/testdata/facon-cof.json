@@ -1,0 +1,839 @@
+{
+ "format": "cof-dm-pack",
+ "version": 1,
+ "cle": "facon_cof",
+ "titre": "Façon COF (exemple inventé)",
+ "caracteristiques": [
+  {
+   "cle": "for",
+   "nom": "Force",
+   "abrege": "FOR",
+   "min": 1,
+   "max": 25,
+   "mod": "div(valeur - 10, 2)"
+  },
+  {
+   "cle": "dex",
+   "nom": "Dextérité",
+   "abrege": "DEX",
+   "min": 1,
+   "max": 25,
+   "mod": "div(valeur - 10, 2)"
+  },
+  {
+   "cle": "con",
+   "nom": "Constitution",
+   "abrege": "CON",
+   "min": 1,
+   "max": 25,
+   "mod": "div(valeur - 10, 2)"
+  },
+  {
+   "cle": "int",
+   "nom": "Intelligence",
+   "abrege": "INT",
+   "min": 1,
+   "max": 25,
+   "mod": "div(valeur - 10, 2)"
+  },
+  {
+   "cle": "sag",
+   "nom": "Sagesse",
+   "abrege": "SAG",
+   "min": 1,
+   "max": 25,
+   "mod": "div(valeur - 10, 2)"
+  },
+  {
+   "cle": "cha",
+   "nom": "Charisme",
+   "abrege": "CHA",
+   "min": 1,
+   "max": 25,
+   "mod": "div(valeur - 10, 2)"
+  }
+ ],
+ "ressources": [
+  {
+   "cle": "pv",
+   "nom": "Points de vie",
+   "role": "vie",
+   "max_saisi": true
+  },
+  {
+   "cle": "pm",
+   "nom": "Mana",
+   "max_saisi": true
+  },
+  {
+   "cle": "pc",
+   "nom": "Chance",
+   "max_saisi": true,
+   "defaut": 3
+  },
+  {
+   "cle": "pr",
+   "nom": "Récupération",
+   "max_saisi": true,
+   "defaut": 4
+  }
+ ],
+ "champs": [
+  {
+   "cle": "dv",
+   "nom": "Dé de vie",
+   "genre": "de",
+   "options": [
+    "d6",
+    "d8",
+    "d12"
+   ],
+   "defaut": "d8"
+  },
+  {
+   "cle": "carac_magie",
+   "nom": "Magie",
+   "genre": "carac",
+   "vide": "sans magie"
+  },
+  {
+   "cle": "rd",
+   "nom": "Réduction",
+   "genre": "nombre"
+  },
+  {
+   "cle": "gain_pm",
+   "nom": "Mana par niveau",
+   "genre": "nombre",
+   "mj": true
+  }
+ ],
+ "derivees": [
+  {
+   "cle": "defense",
+   "nom": "Défense",
+   "formule": "9 + mod.dex",
+   "divers": true
+  },
+  {
+   "cle": "initiative",
+   "nom": "Initiative",
+   "formule": "carac.dex",
+   "divers": true
+  },
+  {
+   "cle": "att_contact",
+   "nom": "Contact",
+   "formule": "niveau + mod.for",
+   "divers": true
+  },
+  {
+   "cle": "att_distance",
+   "nom": "Distance",
+   "formule": "niveau + mod.dex",
+   "divers": true
+  },
+  {
+   "cle": "att_magie",
+   "nom": "Magie",
+   "si": "champ.carac_magie != ''",
+   "formule": "niveau + mod_de(champ.carac_magie)",
+   "divers": true
+  }
+ ],
+ "attaques": [
+  {
+   "cle": "contact",
+   "nom": "Contact",
+   "jet": "attaque",
+   "bonus": "v.att_contact",
+   "degats_plus": "mod.for"
+  },
+  {
+   "cle": "distance",
+   "nom": "Distance",
+   "jet": "attaque",
+   "bonus": "v.att_distance",
+   "degats_plus": "mod.dex"
+  },
+  {
+   "cle": "magie",
+   "nom": "Magie",
+   "jet": "attaque",
+   "bonus": "v.att_magie",
+   "degats_plus": "mod.int"
+  }
+ ],
+ "jets": [
+  {
+   "cle": "attaque",
+   "des": [
+    {
+     "nombre": "1",
+     "faces": "20"
+    }
+   ],
+   "modificateur": "bonus + divers",
+   "seuil": "defense",
+   "paliers": [
+    {
+     "cle": "maladresse",
+     "si": "nat == 1",
+     "reussite": false,
+     "rang": 0
+    },
+    {
+     "cle": "critique",
+     "si": "faces == 20 && nat >= crit",
+     "reussite": true,
+     "rang": 2,
+     "degats": {
+      "facteur": 3,
+      "sur": "total"
+     }
+    },
+    {
+     "cle": "touche",
+     "si": "reussi",
+     "reussite": true,
+     "rang": 1
+    },
+    {
+     "cle": "rate",
+     "si": "true",
+     "reussite": false,
+     "rang": 0
+    }
+   ],
+   "depenses": [
+    {
+     "cle": "chance",
+     "ressource": "pc",
+     "genre": "ajouter",
+     "valeur": "6"
+    }
+   ]
+  }
+ ],
+ "parcours": {
+  "types": [
+   {
+    "cle": "voie",
+    "nom": "Voie",
+    "rang_max": 4,
+    "plusieurs": true
+   },
+   {
+    "cle": "metier",
+    "nom": "Métier",
+    "champ_pj": "metier"
+   }
+  ],
+  "elements": [
+   {
+    "type": "metier",
+    "nom": "Tisseur",
+    "champs": {
+     "gain_pm": 2
+    }
+   },
+   {
+    "type": "metier",
+    "nom": "Passeur"
+   }
+  ]
+ },
+ "progression": {
+  "gains": [
+   {
+    "cible": "ressource.pv.max",
+    "formule": "de_saisi + mod.con + niveau + 1",
+    "de": "champ.dv",
+    "min": 3
+   },
+   {
+    "cible": "ressource.pm.max",
+    "formule": "champ.gain_pm"
+   }
+  ],
+  "points": 3,
+  "cout_rang": "origine == 'rare' ? min(rang + 1, 3) : min(rang, 3)",
+  "rang_permis": "niveau >= (rang == 3 ? 4 : rang == 4 ? 6 : 0)",
+  "report": true,
+  "etapes": [
+   {
+    "cle": "don",
+    "nom": "Don",
+    "niveaux": [
+     4
+    ]
+   }
+  ]
+ },
+ "combat": {
+  "initiative": "v.initiative",
+  "egalite": [
+   "camp",
+   "carac.sag"
+  ],
+  "budget": [
+   [
+    "limitee"
+   ],
+   [
+    "mouvement",
+    "attaque"
+   ],
+   [
+    "mouvement",
+    "mouvement"
+   ]
+  ],
+  "reduction": "max(0, degats - cible.champ.rd)",
+  "etats": [
+   {
+    "cle": "fourbu",
+    "nom": "Fourbu",
+    "jets": {
+     "attaque": {
+      "faces_max": 12
+     }
+    }
+   },
+   {
+    "cle": "vaseux",
+    "nom": "Vaseux",
+    "jets": {
+     "attaque": {
+      "faces_max": 8
+     }
+    }
+   },
+   {
+    "cle": "ebloui",
+    "nom": "Ébloui",
+    "bonus": [
+     {
+      "cible": "v.att_contact",
+      "valeur": "-4"
+     },
+     {
+      "cible": "v.att_magie",
+      "valeur": "-4"
+     },
+     {
+      "cible": "v.att_distance",
+      "valeur": "-9"
+     },
+     {
+      "cible": "v.defense",
+      "valeur": "-3"
+     },
+     {
+      "cible": "v.initiative",
+      "valeur": "-6"
+     }
+    ]
+   },
+   {
+    "cle": "sonne",
+    "nom": "Sonné",
+    "bonus": [
+     {
+      "cible": "v.defense",
+      "valeur": "-3"
+     }
+    ],
+    "bloque": true
+   },
+   {
+    "cle": "petrifie",
+    "nom": "Pétrifié",
+    "bloque": true,
+    "critique_automatique": true
+   },
+   {
+    "cle": "pataud",
+    "nom": "Pataud",
+    "une_action": true
+   },
+   {
+    "cle": "ahuri",
+    "nom": "Ahuri",
+    "bonus": [
+     {
+      "cible": "v.defense",
+      "valeur": "-2"
+     }
+    ],
+    "bloque": true,
+    "fin": "round"
+   },
+   {
+    "cle": "en_garde",
+    "nom": "En garde",
+    "bonus": [
+     {
+      "cible": "v.defense",
+      "valeur": "2"
+     }
+    ],
+    "fin": "tour",
+    "action": "attaque"
+   },
+   {
+    "cle": "retranche",
+    "nom": "Retranché",
+    "bonus": [
+     {
+      "cible": "v.defense",
+      "valeur": "5"
+     }
+    ],
+    "fin": "tour",
+    "action": "limitee"
+   }
+  ]
+ },
+ "creatures": {
+  "champs": [
+   "for",
+   "dex",
+   "con",
+   "int",
+   "sag",
+   "cha",
+   "defense",
+   "pv",
+   "initiative",
+   "att_contact",
+   "rd"
+  ],
+  "tailles": [
+   {
+    "cle": "menue",
+    "nom": "Menue"
+   },
+   {
+    "cle": "moyenne",
+    "nom": "Moyenne"
+   },
+   {
+    "cle": "vaste",
+    "nom": "Vaste"
+   }
+  ],
+  "archetypes": [
+   {
+    "cle": "vif",
+    "nom": "Vif",
+    "description": "Rapide."
+   },
+   {
+    "cle": "lourd",
+    "nom": "Lourd"
+   }
+  ],
+  "modeles": [
+   {
+    "cle": "menue",
+    "taille": "menue",
+    "valeurs": {
+     "for": -2,
+     "dex": 3,
+     "con": -1,
+     "defense": 14,
+     "pv": 5,
+     "initiative": 16,
+     "att_contact": 2
+    },
+    "degats": "1d3",
+    "puissance": 0.5,
+    "superieures": [
+     "dex"
+    ]
+   },
+   {
+    "cle": "moyenne_vif",
+    "taille": "moyenne",
+    "valeurs": {
+     "for": 1,
+     "dex": 3,
+     "con": 1,
+     "defense": 15,
+     "pv": 16,
+     "initiative": 15,
+     "att_contact": 4
+    },
+    "degats": "1d6+1",
+    "puissance": 2,
+    "archetype": "vif",
+    "superieures": [
+     "dex"
+    ]
+   },
+   {
+    "cle": "moyenne_lourd",
+    "taille": "moyenne",
+    "valeurs": {
+     "for": 3,
+     "dex": 0,
+     "con": 3,
+     "defense": 13,
+     "pv": 24,
+     "initiative": 10,
+     "att_contact": 5
+    },
+    "degats": "1d8+3",
+    "puissance": 2,
+    "archetype": "lourd",
+    "superieures": [
+     "for"
+    ]
+   },
+   {
+    "cle": "vaste_vif",
+    "taille": "vaste",
+    "valeurs": {
+     "for": 4,
+     "dex": 2,
+     "con": 4,
+     "defense": 16,
+     "pv": 45,
+     "initiative": 13,
+     "att_contact": 9
+    },
+    "degats": "2d4-1",
+    "puissance": 5,
+    "archetype": "vif"
+   },
+   {
+    "cle": "vaste_lourd",
+    "taille": "vaste",
+    "valeurs": {
+     "for": 6,
+     "dex": -1,
+     "con": 6,
+     "defense": 14,
+     "pv": 70,
+     "initiative": 8,
+     "att_contact": 11
+    },
+    "degats": "7",
+    "puissance": 6,
+    "archetype": "lourd",
+    "superieures": [
+     "for"
+    ]
+   }
+  ],
+  "groupes": [
+   {
+    "cle": "boss",
+    "exclusif": true,
+    "puissance": "rang * 1.5",
+    "detail": [
+     {
+      "cible": "v.att_contact",
+      "nom": "attaque"
+     },
+     {
+      "cible": "v.defense",
+      "nom": "DEF"
+     },
+     {
+      "cible": "ressource.pv.max",
+      "nom": "PV"
+     },
+     {
+      "cible": "degats",
+      "nom": "DM"
+     }
+    ]
+   },
+   {
+    "cle": "voie",
+    "rang_max": 3,
+    "puissance": "puissance <= 1 && rangs.boss == 0 ? rang * 0.25 : rang * 0.5",
+    "capacites": true
+   }
+  ],
+  "ajouts": [
+   {
+    "cle": "meneur",
+    "nom": "Meneur",
+    "groupe": "boss",
+    "bonus": [
+     {
+      "cible": "v.att_contact",
+      "valeur": "rang * 1"
+     },
+     {
+      "cible": "v.defense",
+      "valeur": "rang * 1"
+     },
+     {
+      "cible": "ressource.pv.max",
+      "valeur": "rang * 9"
+     },
+     {
+      "cible": "degats",
+      "valeur": "rang * 2"
+     }
+    ],
+    "des_degats": {
+     "nombre": "rang * 1",
+     "faces": 6
+    }
+   },
+   {
+    "cle": "colosse",
+    "nom": "Colosse",
+    "groupe": "boss",
+    "bonus": [
+     {
+      "cible": "v.att_contact",
+      "valeur": "rang * 2"
+     },
+     {
+      "cible": "v.defense",
+      "valeur": "rang * -1"
+     },
+     {
+      "cible": "ressource.pv.max",
+      "valeur": "rang * 15"
+     },
+     {
+      "cible": "degats",
+      "valeur": "rang * 0"
+     }
+    ]
+   },
+   {
+    "cle": "ecailles",
+    "nom": "Écailles",
+    "groupe": "voie",
+    "capacites": [
+     "Cuir",
+     "Plaques",
+     "Carapace"
+    ],
+    "page": 12,
+    "remarque": "Ne nage pas.",
+    "tables": [
+     {
+      "cible": "champ.rd",
+      "valeurs": [
+       1,
+       3,
+       5
+      ],
+      "cumul": "max",
+      "resume": "RD {n} apportée par les voies"
+     }
+    ]
+   },
+   {
+    "cle": "eclair",
+    "nom": "Éclair",
+    "groupe": "voie",
+    "capacites": [
+     "Vif",
+     "Foudre"
+    ],
+    "superieures": [
+     "dex"
+    ],
+    "tables": [
+     {
+      "cible": "v.initiative",
+      "valeurs": [
+       2,
+       4,
+       4
+      ]
+     }
+    ]
+   },
+   {
+    "cle": "force",
+    "nom": "Force brute",
+    "groupe": "voie",
+    "capacites": [
+     "Poigne"
+    ],
+    "superieures": [
+     "for",
+     "con"
+    ],
+    "tables": [
+     {
+      "cible": "champ.rd",
+      "valeurs": [
+       2,
+       2,
+       2
+      ],
+      "cumul": "max",
+      "resume": "RD {n} apportée par les voies"
+     }
+    ]
+   },
+   {
+    "cle": "murmure",
+    "nom": "Murmure",
+    "groupe": "voie",
+    "capacites": [
+     "Souffle",
+     "Chant",
+     "Cri"
+    ],
+    "superieures_choix": [
+     "int",
+     "sag",
+     "cha"
+    ]
+   }
+  ],
+  "options": [
+   {
+    "cle": "attaque_multiple",
+    "nom": "Attaque multiple",
+    "puissance": 1,
+    "texte": "Frappe deux fois."
+   }
+  ],
+  "alertes": [
+   {
+    "si": "rangs.voie > 0 && rangs.voie > puissance / 2",
+    "texte": "Trop de rangs pour son NC."
+   },
+   {
+    "si": "nombre.voie > 2",
+    "texte": "Trop de voies."
+   }
+  ],
+  "detail": [
+   {
+    "cible": "v.defense",
+    "nom": "DEF"
+   },
+   {
+    "cible": "ressource.pv.max",
+    "nom": "PV"
+   },
+   {
+    "cible": "v.initiative",
+    "nom": "Init"
+   },
+   {
+    "cible": "v.att_contact",
+    "nom": "attaque",
+    "signe": true
+   },
+   {
+    "cible": "degats",
+    "nom": "DM"
+   }
+  ],
+  "armes": [
+   {
+    "cle": "naturelle",
+    "nom": "Armes naturelles"
+   },
+   {
+    "cle": "lance",
+    "nom": "Lance",
+    "de": "1d8"
+   }
+  ],
+  "tailles_sans_arme": [
+   "menue"
+  ],
+  "mots_cles": [
+   {
+    "cle": "int",
+    "mots": [
+     {
+      "nom": "obtus",
+      "valeur": -3
+     }
+    ]
+   }
+  ],
+  "textes": {
+   "sans_rang_boss": "Créature ordinaire."
+  }
+ },
+ "rencontre": {
+  "points": [
+   {
+    "nc": 0.5,
+    "points": 3
+   },
+   {
+    "nc": 1,
+    "points": 5
+   },
+   {
+    "nc": 3,
+    "points": 17
+   },
+   {
+    "nc": 6,
+    "points": 41
+   }
+  ],
+  "points_au_dela": 9,
+  "groupe_reference": 3,
+  "conditions": [
+   {
+    "cle": "nuit",
+    "libelle": "De nuit",
+    "niveau": 1,
+    "detail": "on voit mal"
+   },
+   {
+    "cle": "piege",
+    "libelle": "Piège",
+    "niveau": -1
+   },
+   {
+    "cle": "neutre",
+    "libelle": "Terrain plat"
+   }
+  ],
+  "verdicts": [
+   {
+    "cle": "douce",
+    "texte": "Douce",
+    "jusqu_a": -1,
+    "ton": "ok"
+   },
+   {
+    "cle": "juste",
+    "texte": "Juste",
+    "jusqu_a": 1,
+    "inclus": true,
+    "ton": "warn"
+   },
+   {
+    "cle": "rude",
+    "texte": "Rude",
+    "ton": "danger"
+   }
+  ],
+  "alertes": [
+   {
+    "quand": "nc",
+    "seuil": 6,
+    "texte": "Gros gibier."
+   },
+   {
+    "quand": "ecart_nc",
+    "seuil": 4,
+    "texte": "Grands écarts."
+   }
+  ]
+ }
+}

@@ -179,7 +179,7 @@ const formeEffet = "effet : {immediat: [{cible (pv ou pm), formule (5 ou 1d8+3),
 	"bonus: [{cible (FOR…CHA, def, init, pv, pm, rd, att, att_c, att_d, att_m, dm, dm_c, dm_d, dm_m, arme_att, arme_dm), valeur (−20 à +20, négative : malus), " +
 	"par_rang (vrai : × le rang de la capacité), niveau (vrai : + le niveau du PJ), carac (FOR…CHA : + son modificateur)}] (10 au plus), " +
 	"recurrent: {cible (pv ou pm), formule, perte} (à la fin de chaque tour du porteur en combat), " +
-	"duree: {genre (rounds, combat, repos, jour, main), rounds (1 à 999), repos (clé d'un repos des règles, vide : n'importe lequel)} (exigée avec un bonus ou un effet récurrent)}"
+	"duree: {genre (rounds, combat, repos, jour, main), rounds (1 à 999), repos (clé d'un repos du pack, vide : n'importe lequel)} (exigée avec un bonus ou un effet récurrent)}"
 
 // formeUtilisation : la forme de l'utilisation d'un objet.
 const formeUtilisation = "utilisation : {" + formeEffet + ", conso (exemplaire par défaut, charges, illimite), charges: {restantes, max, recharge (jour, repos, repos:<clé>, vide : aucune), vide (vrai : l'objet reste à 0 charge)}}"
@@ -325,57 +325,50 @@ func outils() []outil {
 			},
 		},
 		{
-			Nom: "voies_profils_peuples", Titre: "Voies, profils et peuples", Lecture: true,
-			Description: "La bibliothèque de l'univers en résumé : voies (id, nom, étiquette, type, capacités rang par rang), profils et peuples (id, nom, étiquette, voies). Lire un élément en entier avec « element_bibliotheque ».",
+			Nom: "elements_parcours", Titre: "Éléments de parcours", Lecture: true,
+			Description: "Les éléments de parcours du pack système de l'univers (voies, métiers, origines… selon ses types), en résumé : id, type, nom, étiquette, capacités rang par rang, liens. Lire un élément en entier avec « element_parcours ».",
 			Proprietes: map[string]any{
-				"genre":     choix("Une seule partie (sinon les trois)", "voies", "profils", "peuples"),
-				"q":         texte("Texte cherché dans le nom (et le nom des capacités d'une voie)"),
+				"type":      texte("Clé d'un type de parcours (sinon tous ; « types » dans la réponse les donne)"),
+				"q":         texte("Texte cherché dans le nom et le nom des capacités"),
 				"etiquette": choix("Seulement les éléments de cette étiquette", "officielle", "maison"),
 			},
-			Faire: voiesProfilsPeuples,
+			Faire: elementsParcours,
 		},
 		{
-			Nom: "element_bibliotheque", Titre: "Lire une voie, un profil ou un peuple", Lecture: true,
-			Description: "Un élément de la bibliothèque en entier (une voie avec ses rangs : texte, bonus, action en combat, utilisations), et les PJ qui s'en servent.",
-			Proprietes: map[string]any{
-				"genre": choix("Partie de la bibliothèque", "voies", "profils", "peuples"),
-				"id":    entier("Identifiant de l'élément"),
-			},
-			Requis: []string{"genre", "id"},
+			Nom: "element_parcours", Titre: "Lire un élément de parcours", Lecture: true,
+			Description: "Un élément de parcours en entier (ses rangs : texte, bonus, action en combat, utilisations, effet), et les PJ qui s'en servent.",
+			Proprietes:  map[string]any{"id": entier("Identifiant de l'élément")},
+			Requis:      []string{"id"},
 			Faire: func(c *Client, a arguments) (any, error) {
 				id, err := a.id("id")
 				if err != nil {
 					return nil, err
 				}
-				genre, err := genreBibliotheque(a)
-				if err != nil {
-					return nil, err
-				}
-				return c.appel("GET", fmt.Sprintf("/api/reference/%s/%d", genre, id), nil, nil)
+				return c.appel("GET", chemin("/api/pack/parcours/%d", id), nil, nil)
 			},
 		},
 		{
-			Nom: "ecrire_element_bibliotheque", Titre: "Créer ou modifier une voie, un profil ou un peuple",
-			Description: "Sans « id », crée l'élément ; avec, le remplace en entier (lire d'abord l'élément avec « element_bibliotheque » et renvoyer tous ses champs). " +
-				"Voie : nom, etiquette (officielle ou maison), type (profil, peuple, prestige, autre), description, rangs : [{nom, texte, limitee, sort, " +
-				"bonus: [{cible (pv, pm, def, init, att, att_c, att_d, att_m, rd, ou FOR…CHA), valeur, par_rang, niveau, carac}], " +
-				"action: {genre (sort, attaque, soin, etat, autre), cout_pm, attaque (C, D, M), bonus, degats, soin, etat}, utilisations: {fois, par (combat, jour, repos:<clé>, main)}, " + formeEffet + " (ce que fait la capacité quand le PJ l'utilise)}]. " +
-				"Profil : nom, etiquette, famille, dv, carac_magie, armes, armures, equipement, description, voies (noms). Peuple : nom, etiquette, caracs (texte), modificateurs ({\"DEX\": 2}), description, voies. " +
-				"Renommer une voie la renomme aussi sur les feuilles et dans les profils et les peuples. N'utiliser que ce que le MJ fournit : aucun texte des livres.",
+			Nom: "ecrire_element_parcours", Titre: "Créer ou modifier un élément de parcours",
+			Description: "Sans « id », crée l'élément ; avec, le remplace en entier (lire d'abord avec « element_parcours » et renvoyer tous ses champs). Il faut un pack système dans l'univers. " +
+				"Élément : type (clé d'un type de parcours, qui ne change pas), nom, etiquette (officielle ou maison), ref, description, liens ([\"type:nom\"]), infos ([{nom, texte}]), " +
+				"champs (valeurs proposées pour des champs de la feuille), modificateurs ({clé de caractéristique: nombre}), " +
+				"rangs : [{nom, texte, limitee, sort, bonus: [{cible (carac.<clé>, v.<valeur dérivée>, champ.<clé>, ressource.<clé>.max), valeur (formule en texte, ex. \"1 * rang\")}], " +
+				"action: {genre (sort, attaque, soin, etat, autre), cout ({clé de ressource: nombre}), attaque (clé d'une attaque), bonus, degats, soin, etat (clé d'un état du pack)}, utilisations: {fois, par (combat, jour, repos:<clé>, main)}, " +
+				"effet: {immediat: [{cible (clé de ressource), formule, perte}], bonus: [{cible, valeur}], recurrent, duree: {genre (rounds, combat, repos, jour, main), rounds, repos}}}]. " +
+				"Renommer une voie la renomme aussi sur les feuilles et dans les liens. N'utiliser que ce que le MJ fournit : aucun texte des livres.",
 			Proprietes: map[string]any{
-				"genre":   choix("Partie de la bibliothèque", "voies", "profils", "peuples"),
 				"id":      entier("Identifiant de l'élément à remplacer (absent : création)"),
 				"element": objet("L'élément en entier"),
 			},
-			Requis: []string{"genre", "element"},
-			Faire:  ecrireElementBibliotheque,
+			Requis: []string{"element"},
+			Faire:  ecrireElementParcours,
 		},
 		{
 			Nom: "difficulte_rencontre", Fonction: "rencontres", Titre: "Difficulté d'une rencontre", Lecture: true,
-			Description: "Les créatures d'une rencontre et sa difficulté face aux PJ de sa campagne (selon le fichier de règles de l'univers).",
+			Description: "Les créatures d'une rencontre et sa difficulté face aux PJ de sa campagne (selon le pack système de l'univers).",
 			Proprietes: map[string]any{
 				"id":        entier("Identifiant de la rencontre"),
-				"condition": texte("Clé d'une condition des règles (terrain, obscurité…)"),
+				"condition": texte("Clé d'une condition du pack (terrain, obscurité…)"),
 				"nb_pj":     entier("Évaluer face à ce nombre de PJ"),
 				"niveau_pj": entier("Évaluer face à ce niveau moyen"),
 			},
@@ -785,7 +778,7 @@ func outils() []outil {
 		{
 			Nom: "effets_actifs", Fonction: "feuilles", Titre: "Effets actifs d'un PJ", Lecture: true,
 			Description: "Ce qui agit sur un PJ et ce qu'il peut utiliser : ses effets actifs (origine, bonus figés, arme visée, effet récurrent, durée, rounds restants), " +
-				"ses utilisables (objets de l'inventaire et capacités de la bibliothèque qui ont un effet : ce qu'ils font, ce qui reste), ses dernières utilisations, et les propositions de son joueur encore en attente du MJ (celles déjà validées ou refusées n'y sont pas).",
+				"ses utilisables (objets de l'inventaire et capacités de ses voies qui ont un effet : ce qu'ils font, ce qui reste), ses dernières utilisations, et les propositions de son joueur encore en attente du MJ (celles déjà validées ou refusées n'y sont pas).",
 			Proprietes: proprieteFiche,
 			Faire: func(c *Client, a arguments) (any, error) {
 				id, err := idFiche(c, a)
@@ -869,7 +862,7 @@ func outils() []outil {
 		},
 		{
 			Nom: "modifier_feuille", Fonction: "feuilles", Titre: "Modifier une feuille de personnage",
-			Description: "Modifie la feuille de personnage d'un PJ : seuls les champs donnés changent (pv_actuel, pc, pr, pm, inventaire, bourse, attaques, voies…). Une liste (attaques, voies, inventaire) se donne en entier. Inventaire : [{id, fiche, nom, quantite, porte, emplacement, bonus: [{cible, valeur}], arme: {type, dm, mod, bonus_dm, portee}, notes}] ; garder l'id d'un objet existant ; « fiche » : une fiche Objet du monde, dont la ligne prend le nom et les chiffres (champ « equipement » de la fiche) et dont le PJ devient le détenteur (changer le détenteur de la fiche Objet la met dans l'inventaire de ce PJ, ou l'en retire) ; un objet porté a un emplacement (regles.emplacements de la feuille), un seul par emplacement ; une ligne sans fiche peut porter son " + formeUtilisation + " (une ligne liée à une fiche Objet prend l'utilisation de la fiche) ; ses bonus (cibles des capacités : def, init, att, pv…) et son arme (ligne d'attaque) ne comptent que porté. Le niveau se change sur la fiche du PJ, pas ici. Attaque ou arme : dm, les dés seuls (1d8) ; mod, le bonus d'attaque ; bonus_dm, le bonus de DM ; la caractéristique que les règles ajoutent aux DM (regles.degats) s'ajoute d'elle-même (dm_total, dm_detail). carac_magie vide : PJ sans magie, sans attaque magique. Les valeurs dérivées (modificateurs, DEF, initiative, DM) sont recalculées ; regles_manquent dit ce que les règles de la feuille ne définissent pas (défense de base…).",
+			Description: "Modifie la feuille de personnage d'un PJ : seuls les champs donnés changent (pv_actuel, pc, pr, pm, inventaire, bourse, attaques, voies…). Une liste (attaques, voies, inventaire) se donne en entier. Inventaire : [{id, fiche, nom, quantite, porte, emplacement, bonus: [{cible, valeur}], arme: {type, dm, mod, bonus_dm, portee}, notes}] ; garder l'id d'un objet existant ; « fiche » : une fiche Objet du monde, dont la ligne prend le nom et les chiffres (champ « equipement » de la fiche) et dont le PJ devient le détenteur (changer le détenteur de la fiche Objet la met dans l'inventaire de ce PJ, ou l'en retire) ; un objet porté a un emplacement (regles.emplacements de la feuille), un seul par emplacement ; une ligne sans fiche peut porter son " + formeUtilisation + " (une ligne liée à une fiche Objet prend l'utilisation de la fiche) ; ses bonus (cibles des capacités : def, init, att, pv…) et son arme (ligne d'attaque) ne comptent que porté. Le niveau se change sur la fiche du PJ, pas ici. Attaque ou arme : dm, les dés seuls (1d8) ; mod, le bonus d'attaque ; bonus_dm, le bonus de DM ; la caractéristique que le pack ajoute aux DM (regles.degats) s'ajoute d'elle-même (dm_total, dm_detail). carac_magie vide : PJ sans magie, sans attaque magique. Les valeurs dérivées (modificateurs, DEF, initiative, DM) sont recalculées ; regles_manquent dit ce que le pack ne définit pas pour la feuille (défense de base…).",
 			Proprietes: map[string]any{
 				"id":     entier("Identifiant du PJ"),
 				"champs": objet("Champs de la feuille à changer"),
@@ -879,13 +872,13 @@ func outils() []outil {
 		},
 		{
 			Nom: "monter_niveau", Fonction: "feuilles", Titre: "Faire monter un PJ de niveau",
-			Description: "Le PJ passe au niveau suivant (un seul à la fois) : le niveau de sa fiche augmente ; ses PV max gagnent ce que donne la formule des règles avec les « des » (résultats des dés de vie lancés en vrai) ou, sans formule, les « pv » donnés ; ses PM max, ce que les règles donnent à son profil ; « rangs » : les rangs pris dans les voies déjà sur sa feuille ({\"voie\": indice de la voie dans la feuille, \"rang\": rang atteint}), au prix en points de capacité que fixent les règles ; « etapes » : ce qui est noté aux étapes en plus que les règles prévoient à ce niveau ({\"<clé>\": \"texte\"}). La montée est notée dans l'historique des niveaux de la feuille.",
+			Description: "Le PJ passe au niveau suivant (un seul à la fois) : le niveau de sa fiche augmente ; ses PV max gagnent ce que donne la formule du pack avec les « des » (résultats des dés de vie lancés en vrai) ou, sans formule, les « pv » donnés ; ses PM max, ce que les règles donnent à son profil ; « rangs » : les rangs pris dans les voies déjà sur sa feuille ({\"voie\": indice de la voie dans la feuille, \"rang\": rang atteint}), au prix en points de capacité que fixent les règles ; « etapes » : ce qui est noté aux étapes en plus que les règles prévoient à ce niveau ({\"<clé>\": \"texte\"}). La montée est notée dans l'historique des niveaux de la feuille.",
 			Proprietes: map[string]any{
 				"id":  entier("Identifiant du PJ"),
 				"des": map[string]any{"type": "array", "items": map[string]any{"type": "integer"}, "description": "Résultats des dés de vie lancés en vrai"},
 				"rangs": map[string]any{"type": "array", "description": "Rangs pris : indice de la voie sur la feuille (à partir de 0) et rang atteint",
 					"items": map[string]any{"type": "object", "properties": map[string]any{"voie": entier("Indice de la voie"), "rang": entier("Rang atteint")}, "required": []string{"voie", "rang"}}},
-				"pv":     entier("PV gagnés, seulement si les règles n'en donnent pas la formule"),
+				"pv":     entier("PV gagnés, seulement si le pack n'en donne pas la formule"),
 				"etapes": objet("Ce qui est noté aux étapes en plus, par clé d'étape"),
 			},
 			Requis: []string{"id"},
@@ -927,7 +920,6 @@ func outils() []outil {
 	}
 }
 
-// voiesProfilsPeuples : la bibliothèque en résumé, filtrée ici.
 // potAction : une écriture du pot commun de la campagne (argument « campagne »), avec ces arguments.
 func potAction(action string, cles ...string) func(c *Client, a arguments) (any, error) {
 	return func(c *Client, a arguments) (any, error) {
@@ -939,79 +931,63 @@ func potAction(action string, cles ...string) func(c *Client, a arguments) (any,
 	}
 }
 
-func voiesProfilsPeuples(c *Client, a arguments) (any, error) {
-	b, err := c.appel("GET", "/api/reference", nil, nil)
+// elementsParcours : les éléments de parcours en résumé, filtrés ici.
+func elementsParcours(c *Client, a arguments) (any, error) {
+	b, err := c.appel("GET", "/api/pack/parcours", nil, nil)
 	if err != nil {
 		return nil, err
 	}
-	var x struct{ Voies, Profils, Peuples []map[string]any }
-	if err := json.Unmarshal(b, &x); err != nil {
-		return nil, errors.New("bibliothèque illisible")
+	var x struct {
+		Types    []map[string]any
+		Elements []map[string]any
 	}
-	ref := map[string][]map[string]any{"voies": x.Voies, "profils": x.Profils, "peuples": x.Peuples}
-	q, etiquette, genre := sansAccents(a.texte("q")), a.texte("etiquette"), a.texte("genre")
-	out := map[string]any{}
-	for _, g := range []string{"voies", "profils", "peuples"} {
-		if genre != "" && genre != g {
+	if err := json.Unmarshal(b, &x); err != nil {
+		return nil, errors.New("éléments de parcours illisibles")
+	}
+	q, etiquette, typ := sansAccents(a.texte("q")), a.texte("etiquette"), a.texte("type")
+	liste := []map[string]any{}
+	for _, el := range x.Elements {
+		nom, _ := el["nom"].(string)
+		cherche := nom
+		noms := []string{}
+		rangs, _ := el["rangs"].([]any)
+		for _, r := range rangs {
+			rang, _ := r.(map[string]any)
+			n, _ := rang["nom"].(string)
+			noms = append(noms, n)
+			cherche += " " + n
+		}
+		if (typ != "" && el["type"] != typ) || (q != "" && !strings.Contains(sansAccents(cherche), q)) || (etiquette != "" && el["etiquette"] != etiquette) {
 			continue
 		}
-		liste := []map[string]any{}
-		for _, el := range ref[g] {
-			nom, _ := el["nom"].(string)
-			cherche := nom
-			r := map[string]any{"id": el["id"], "nom": nom, "etiquette": el["etiquette"]}
-			if g == "voies" {
-				noms := []string{}
-				rangs, _ := el["rangs"].([]any)
-				for _, x := range rangs {
-					n, _ := x.(map[string]any)["nom"].(string)
-					noms = append(noms, n)
-					cherche += " " + n
-				}
-				r["type"], r["capacites"] = el["type"], noms
-			} else {
-				r["voies"] = el["voies"]
-				if g == "peuples" && el["modificateurs"] != nil {
-					r["modificateurs"] = el["modificateurs"]
-				}
-			}
-			if (q != "" && !strings.Contains(sansAccents(cherche), q)) || (etiquette != "" && el["etiquette"] != etiquette) {
-				continue
-			}
-			liste = append(liste, r)
+		r := map[string]any{"id": el["id"], "type": el["type"], "nom": nom, "etiquette": el["etiquette"]}
+		if len(noms) > 0 {
+			r["capacites"] = noms
 		}
-		out[g] = liste
+		for _, k := range []string{"liens", "modificateurs"} {
+			if el[k] != nil {
+				r[k] = el[k]
+			}
+		}
+		liste = append(liste, r)
 	}
-	return out, nil
+	return map[string]any{"types": x.Types, "elements": liste}, nil
 }
 
-// ecrireElementBibliotheque : création (sans id) ou remplacement d'un élément.
-func ecrireElementBibliotheque(c *Client, a arguments) (any, error) {
-	genre, err := genreBibliotheque(a)
-	if err != nil {
-		return nil, err
-	}
+// ecrireElementParcours : création (sans id) ou remplacement d'un élément.
+func ecrireElementParcours(c *Client, a arguments) (any, error) {
 	el, ok := a["element"].(map[string]any)
 	if !ok {
 		return nil, errors.New("« element » : un objet attendu")
 	}
 	if !a.a("id") {
-		return c.appel("POST", "/api/reference/"+genre, nil, el)
+		return c.appel("POST", "/api/pack/parcours", nil, el)
 	}
 	id, err := a.id("id")
 	if err != nil {
 		return nil, err
 	}
-	return c.appel("PUT", fmt.Sprintf("/api/reference/%s/%d", genre, id), nil, el)
-}
-
-// genreBibliotheque : voies, profils ou peuples.
-func genreBibliotheque(a arguments) (string, error) {
-	switch g := a.texte("genre"); g {
-	case "voies", "profils", "peuples":
-		return g, nil
-	}
-	return "", errors.New("« genre » : voies, profils ou peuples")
+	return c.appel("PUT", chemin("/api/pack/parcours/%d", id), nil, el)
 }
 
 // bestiaire : les monstres en résumé, filtrés ici (l'API les rend tous, en entier).

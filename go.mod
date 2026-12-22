@@ -15,6 +15,8 @@ require github.com/SherClockHolmes/webpush-go v1.4.0
 
 require golang.org/x/net v0.62.0 // indirect
 
+require github.com/expr-lang/expr v1.18.2
+
 require (
 	github.com/fxamacker/cbor/v2 v2.9.4 // indirect
 	github.com/go-viper/mapstructure/v2 v2.5.0 // indirect

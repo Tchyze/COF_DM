@@ -123,32 +123,6 @@ func TestExportAvecImages(t *testing.T) {
 	}
 }
 
-// Les images d'avant les fichiers d'univers étaient des fichiers d'un dossier.
-func TestImporterMedias(t *testing.T) {
-	s := ouvrir(t)
-	e := creer(t, s, "pnj", "Brann", nil)
-	if _, err := s.AjouterMedia(e.ID, "bbbbbbbbbbbbbbbbbbbb.png", "brann.png", nil, "test"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.AjouterMedia(e.ID, "cccccccccccccccccccc.png", "perdue.png", nil, "test"); err != nil {
-		t.Fatal(err)
-	}
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "bbbbbbbbbbbbbbbbbbbb.png"), []byte("portrait"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	n, absentes, err := s.ImporterMedias(dir)
-	if err != nil || n != 1 || len(absentes) != 1 || absentes[0] != "cccccccccccccccccccc.png" {
-		t.Fatalf("reprise : %d %v %v", n, absentes, err)
-	}
-	if b, _, err := s.ContenuMedia("bbbbbbbbbbbbbbbbbbbb.png"); err != nil || string(b) != "portrait" {
-		t.Fatalf("image reprise : %v %q", err, b)
-	}
-	if _, _, err := s.ContenuMedia("cccccccccccccccccccc.png"); !errors.Is(err, ErrIntrouvable) {
-		t.Fatalf("image sans contenu : %v", err)
-	}
-}
-
 // Un univers et ses copies contiennent les secrets du MJ : seul leur propriétaire les lit.
 func TestFichiersPrives(t *testing.T) {
 	if runtime.GOOS == "windows" {

@@ -1,7 +1,7 @@
 // Effets des objets et des capacités qu'on utilise (1.7.0) : la saisie d'un effet (immédiat,
 // bonus ou malus temporaires, effet récurrent, durée), celle de l'utilisation d'un objet
 // (consommation, charges), et leur texte en clair. Aucune valeur du jeu n'est écrite ici : les
-// repos viennent des règles de l'univers, tout le reste est saisi par le MJ.
+// repos viennent du pack système de l'univers, tout le reste est saisi par le MJ.
 import { $, $$, esc, api } from "./ui.js";
 
 const CARACS = ["FOR", "DEX", "CON", "INT", "SAG", "CHA"];
@@ -23,7 +23,7 @@ const opts = (liste, v) => liste.map(([k, n]) => `<option value="${esc(k)}"${k =
 let reposCache = null, reposLus = [];
 /** Les repos des règles de l'univers ([] sans règles) ; une fois lus, les textes s'en servent. */
 export function reposDesRegles() {
-  reposCache ??= api("GET", "/api/regles").then(r => (reposLus = r.personnage?.repos || []), () => []);
+  reposCache ??= api("GET", "/api/pack").then(r => (reposLus = r.personnage?.repos || []), () => []);
   return reposCache;
 }
 
@@ -41,6 +41,7 @@ const texteImmediat = i => `${i.perte ? "retire" : "rend"} ${i.formule} ${i.cibl
 
 /** Un bonus en clair (« FOR +2 », « DEF +1 × rang + niveau »). */
 export function texteBonus(b) {
+  if (b.formule != null) return `${CIBLES_EFFET[b.cible] || b.cible} ${b.formule}`;
   return `${CIBLES_EFFET[b.cible] || b.cible} ${signe(b.valeur || 0)}${b.par_rang ? " × rang" : ""}${b.niveau ? " + niveau" : ""}${b.carac ? ` + mod. ${b.carac}` : ""}`;
 }
 
@@ -93,7 +94,10 @@ export function editeurEffet(conteneur, valeur, { capacite = false, immediat = t
       <select data-i="cible" aria-label="PV ou PM">${opts([["pv", "PV"], ["pm", "PM"]], i.cible)}</select>
       <button type="button" class="ghost petit" data-retirer aria-label="Retirer">✕</button></div>`;
   const cibles = Object.entries(CIBLES_EFFET).filter(([k]) => !fixe || !CARACS.includes(k));
-  const ligneBonus = (b = { cible: fixe ? "def" : "FOR", valeur: 1 }) => `<div class="ef-bonus ligne">
+  const ligneBonus = (b = { cible: fixe ? "def" : "FOR", valeur: 1 }) => b.formule != null ? `<div class="ef-bonus ligne">
+      <select data-b="cible" aria-label="Ce qui change">${opts(cibles.some(([k]) => k === b.cible) ? cibles : [...cibles, [b.cible, b.cible]], b.cible)}</select>
+      <input data-b="formule" value="${esc(b.formule)}" aria-label="Formule du bonus" style="width:14em">
+      <button type="button" class="ghost petit" data-retirer aria-label="Retirer">✕</button></div>` : `<div class="ef-bonus ligne">
       <select data-b="cible" aria-label="Ce qui change">${opts(cibles, b.cible)}</select>
       <input data-b="valeur" type="number" min="-20" max="20" value="${esc(b.valeur ?? 0)}" aria-label="Bonus (négatif : malus)" style="width:5em">
       ${capacite ? `<label class="hint"><input type="checkbox" data-b="par_rang"${b.par_rang ? " checked" : ""}> × rang</label>` : ""}
@@ -139,9 +143,9 @@ export function editeurEffet(conteneur, valeur, { capacite = false, immediat = t
   return {
     valeur() {
       const imm = $$(".ef-imm", conteneur).map(x => ({ cible: $("[data-i=cible]", x).value, formule: $("[data-i=formule]", x).value.trim(), perte: !!$("[data-i=perte]", x).value || undefined })).filter(i => i.formule);
-      const bonus = $$(".ef-bonus", conteneur).map(x => ({ cible: $("[data-b=cible]", x).value, valeur: +$("[data-b=valeur]", x).value || 0,
+      const bonus = $$(".ef-bonus", conteneur).map(x => $("[data-b=formule]", x) ? { cible: $("[data-b=cible]", x).value, formule: $("[data-b=formule]", x).value } : ({ cible: $("[data-b=cible]", x).value, valeur: +$("[data-b=valeur]", x).value || 0,
         par_rang: $("[data-b=par_rang]", x)?.checked || undefined, niveau: $("[data-b=niveau]", x)?.checked || undefined, carac: $("[data-b=carac]", x)?.value || undefined }))
-        .filter(b => b.valeur || b.niveau || b.carac);
+        .filter(b => b.formule || b.valeur || b.niveau || b.carac);
       const rec = $("[data-r=on]", conteneur).checked && $("[data-r=formule]", conteneur).value.trim()
         ? { cible: $("[data-r=cible]", conteneur).value, formule: $("[data-r=formule]", conteneur).value.trim(), perte: !!$("[data-r=perte]", conteneur).value || undefined } : undefined;
       const e = {};

@@ -10,6 +10,7 @@ import { actif as fonctionActive } from "../schema.js";
 import { editeurEffet, editeurUtilisation, texteActif, texteDuree, texteUtilisation, CIBLES_EFFET } from "../effets.js";
 import { libelleJet, lignesAvertissements, texteRestantes } from "../jets-choix.js";
 import { touchee, ligneSomme } from "../valeurs-choix.js";
+import { lireParcours } from "../parcours.js";
 
 export const CARACS = ["FOR", "DEX", "CON", "INT", "SAG", "CHA"];
 const TYPES = { C: "Contact", D: "Distance", M: "Magique" };
@@ -31,7 +32,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
   catch (e) { box.innerHTML = `<h3>Feuille de personnage</h3><p class="alerte">${esc(e.message)}</p>`; return; }
   // le MJ lit toute la bibliothèque ; un joueur, les voies de ce PJ, son profil et son peuple
   let enLecture = false; // la vue de lecture est affichée (et non le formulaire)
-  api("GET", `/api/reference?pj=${fiche.id}`).then(r => { REF = r; if (enLecture) lire(); }, () => {});
+  lireParcours(fiche.id).then(r => { REF = r; if (enLecture) lire(); }, () => {});
   const R = () => F.regles || {};
   // bonus calculés par le serveur, des capacités atteintes et des objets portés : la valeur totale, en
   // bleu si un objet y est pour quelque chose (en vert sinon) ; au survol, la formule sur une ligne
@@ -93,7 +94,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
   function manquent() {
     const l = F.regles_manquent || [];
     if (!l.length) return "";
-    return `<div class="alerte fp-regles-manquent"><b>Règles de feuille incomplètes</b><ul>${l.map(m => `<li>${esc(m.texte)}</li>`).join("")}</ul>${mj ? `<span class="hint">À compléter dans la partie « personnage » du fichier de règles : <a href="#/parametres/biblio">Paramètres → Bestiaire et règles</a>.</span>` : `<span class="hint">Le MJ ne les a pas encore définies.</span>`}</div>`;
+    return `<div class="alerte fp-regles-manquent"><b>Règles de feuille incomplètes</b><ul>${l.map(m => `<li>${esc(m.texte)}</li>`).join("")}</ul>${mj ? `<span class="hint">À compléter dans le pack système : <a href="#/parametres/biblio">Paramètres → Bestiaire et règles</a>.</span>` : `<span class="hint">Le MJ ne les a pas encore définies.</span>`}</div>`;
   }
   // les attaques dont la formule porte déjà un bonus fixe (« 1d8+3 ») alors que les règles ajoutent une
   // caractéristique à leurs DM

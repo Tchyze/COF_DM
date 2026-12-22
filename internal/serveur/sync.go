@@ -105,6 +105,15 @@ func (s *Serveur) syncEchanger(w http.ResponseWriter, r *http.Request) {
 		erreur(w, 422, "Échange illisible.")
 		return
 	}
+	// l'échange d'une bibliothèque la relit en entier : lui seul prend une place lourde, une fois le
+	// corps reçu ; le suivi ordinaire (et avec lui le combat en direct) n'attend jamais
+	if s.store.ToucheBibliotheque(in.Changements) {
+		libere, ok := s.placeLourde(w)
+		if !ok {
+			return
+		}
+		defer libere()
+	}
 	v := synchro.DeLaRequete(r)
 	if in.Replique <= 0 || !s.store.CopieConnue(in.Replique, r.Header.Get(synchro.EnteteVersion), v.Protocole, v.Modele) {
 		erreur(w, 409, "Cette copie n'est pas inscrite auprès de ce serveur : reliez-la de nouveau.")

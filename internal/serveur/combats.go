@@ -204,7 +204,7 @@ func (h *salles) agir(id int64, a combat.Action, auteur string) (sa *salle, err 
 		if err := h.s.preparerAction(&a); err != nil {
 			return nil, err
 		}
-		sa.etat.Regler(h.s.lireRegles().Combat)
+		sa.etat.Regler(h.s.reglesCombat())
 		sa.etat.SaisirDes(!h.s.store.Active("des")) // dés virtuels coupés : les jets des effets récurrents se saisissent
 		if c := sa.etat.Courant(); a.Type == "suivant" && c != nil {
 			copie := *c
@@ -623,7 +623,7 @@ func (s *Serveur) combatCreer(w http.ResponseWriter, r *http.Request) {
 	if nom == "" {
 		nom = "Combat"
 	}
-	st := combat.Nouveau(nom, cbts, s.lireRegles().Combat)
+	st := combat.Nouveau(nom, cbts, s.reglesCombat())
 	st.RencontreID, st.CampagneID, st.SeanceID = rencontre, campagne, s.seanceDeTable(campagne)
 	data, _ := json.Marshal(st)
 	d, err := s.store.CreerDoc(collCombats, data, nom, "")

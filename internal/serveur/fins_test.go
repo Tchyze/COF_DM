@@ -293,7 +293,7 @@ func TestFinsCompteJoueur(t *testing.T) {
 	if c, _ := get("/api/entites/" + ftoa(brom) + "/feuille"); c != 404 {
 		t.Errorf("feuille d'un PJ vivant retiré : %d", c)
 	}
-	for _, u := range []string{"/api/joueur/documents?pj=" + ftoa(brom), "/api/reference?pj=" + ftoa(brom), "/api/joueur/pj?fins=1"} {
+	for _, u := range []string{"/api/joueur/documents?pj=" + ftoa(brom), "/api/pack/parcours?pj=" + ftoa(brom), "/api/joueur/pj?fins=1"} {
 		if _, corps := get(u); strings.Contains(corps, "SECRET-LETTRE") || strings.Contains(corps, "Lettre pour Hugo") || strings.Contains(corps, `"Brom"`) {
 			t.Errorf("%s après le retrait de Brom : %s", u, corps)
 		}

@@ -8,8 +8,7 @@ import (
 	"testing"
 
 	"github.com/Tchyze/cof_dm/internal/modele"
-	"github.com/Tchyze/cof_dm/internal/reference"
-	"github.com/Tchyze/cof_dm/internal/regles"
+	"github.com/Tchyze/cof_dm/internal/pack/ancien"
 )
 
 // Un objet porté compte comme un bonus de capacité, avec son nom dans le détail ; une arme portée
@@ -22,7 +21,7 @@ func TestInventairePorte(t *testing.T) {
 			{"nom":"Lame courte","porte":true,"emplacement":"main_principale","arme":{"type":"C","dm":"1d6","mod":1}},
 			{"nom":"Arc","emplacement":"deux_mains","arme":{"type":"D","dm":"1d8"}},
 			{"nom":"Torche","quantite":3}]}`)
-	f, err := NormaliserFeuille(raw, 2, &regles.Feuille{DefenseBase: 8})
+	f, err := NormaliserFeuille(raw, 2, &ancien.Feuille{DefenseBase: 8})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +43,7 @@ func TestInventairePorte(t *testing.T) {
 	if len(range_.Attaques) != 1 {
 		t.Fatalf("attaques rangées : %+v", range_.Attaques)
 	}
-	g, err := NormaliserFeuille(f.JSON(), 2, &regles.Feuille{DefenseBase: 8})
+	g, err := NormaliserFeuille(f.JSON(), 2, &ancien.Feuille{DefenseBase: 8})
 	if err != nil || len(g.Attaques) != 2 || g.Defense != f.Defense {
 		t.Fatalf("relue : %v %+v", err, g)
 	}
@@ -53,7 +52,7 @@ func TestInventairePorte(t *testing.T) {
 // Un seul objet par emplacement (ou son nombre de places) ; une arme à deux mains prend les deux
 // mains ; un emplacement que les règles ne connaissent plus reste porté, avec une place.
 func TestEmplacements(t *testing.T) {
-	ecrire := func(objets string, rg *regles.Feuille) error {
+	ecrire := func(objets string, rg *ancien.Feuille) error {
 		_, err := NormaliserFeuille([]byte(`{"pv":5,"inventaire":[`+objets+`]}`), 1, rg)
 		return err
 	}
@@ -80,7 +79,7 @@ func TestEmplacements(t *testing.T) {
 		}
 	}
 	// les emplacements du fichier de règles remplacent ceux par défaut
-	rg := &regles.Feuille{Emplacements: []regles.Emplacement{{Cle: "ceinture", Nom: "Ceinture", Nombre: 3}}}
+	rg := &ancien.Feuille{Emplacements: []ancien.Emplacement{{Cle: "ceinture", Nom: "Ceinture", Nombre: 3}}}
 	if err := ecrire(`{"nom":"A","porte":true,"emplacement":"ceinture"},{"nom":"B","porte":true,"emplacement":"ceinture"},{"nom":"C","porte":true,"emplacement":"ceinture"}`, rg); err != nil {
 		t.Errorf("trois places : %v", err)
 	}
@@ -225,7 +224,7 @@ func itoa(n int) string { return strconv.Itoa(n) }
 // Les bonus d'un objet se saisissent sur les mêmes cibles, qu'il soit une ligne de l'inventaire ou une
 // fiche « Objet ».
 func TestCiblesBonusObjet(t *testing.T) {
-	if want := append(slices.Clone(reference.CiblesBonus), Caracs...); !slices.Equal(modele.CiblesBonus, want) {
+	if want := append(slices.Clone(ancien.CiblesBonus), Caracs...); !slices.Equal(modele.CiblesBonus, want) {
 		t.Fatalf("modele.CiblesBonus %v, attendu %v", modele.CiblesBonus, want)
 	}
 }

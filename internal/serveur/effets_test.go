@@ -9,13 +9,15 @@ import (
 )
 
 // Règles d'essai des effets, inventées : deux repos, dont un qui vaut un nouveau jour.
-const reglesEffets = `{"format":"cof-dm-regles","personnage":{"defense_base":10,
-	"repos":[{"cle":"halte","libelle":"Halte"},{"cle":"nuit","libelle":"Nuit","nouveau_jour":true}]}}`
+var reglesEffets = packEssai(`{"derivees":[{"cle":"defense","nom":"DEF","formule":"10 + mod.dex","divers":true},{"cle":"initiative","nom":"Init","formule":"carac.dex","divers":true},
+  {"cle":"att_contact","nom":"Contact","formule":"niveau + mod.for","divers":true},{"cle":"att_distance","nom":"Distance","formule":"niveau + mod.dex","divers":true},
+  {"cle":"att_magie","nom":"Magie","si":"champ.carac_magie != ''","formule":"niveau + mod_de(champ.carac_magie)","divers":true}],
+ "repos":[{"cle":"halte","nom":"Halte"},{"cle":"nuit","nom":"Nuit","nouveau_jour":true}]}`)
 
 // feuilleEffets : un PJ avec sa feuille (PV 15, dont 8 restants ; une épée et un arc).
 func feuilleEffets(t *testing.T, b *banc) (float64, string) {
 	t.Helper()
-	b.local("POST", "/api/regles/import", reglesEffets)
+	b.local("POST", "/api/pack/import", reglesEffets)
 	pj := b.fiche("pj", "Aldric", map[string]any{"statut": "actif", "niveau": 2})
 	u := fmt.Sprintf("/api/entites/%v/feuille", pj)
 	if c, v := b.local("PUT", u, map[string]any{"pv": 15, "pv_actuel": 8, "pm_max": 4, "pm": 4,

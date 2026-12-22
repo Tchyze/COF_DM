@@ -101,7 +101,7 @@ func (s *Serveur) utilisables(f *fiches.Feuille) []utilisable {
 		x.Des, x.Arme = desDe(u.Effet), u.Effet != nil && fiches.VeutArme(u.Effet.Bonus)
 		out = append(out, x)
 	}
-	ref := s.lireReference()
+	ref := s.store.Pack().Voies
 	for _, v := range f.Voies {
 		lib := voieLiee(ref, v)
 		if lib == nil {
@@ -180,7 +180,7 @@ func (s *Serveur) preparer(r *http.Request, e store.Entite, f *fiches.Feuille, u
 	if eff == nil || (len(eff.Bonus) == 0 && eff.Recurrent == nil) || eff.Duree == nil {
 		return nil, nil, false
 	}
-	rg := orVide(s.lireRegles().Personnage)
+	rg := orVide(s.reglesFeuille())
 	a := fiches.EffetActif{Origine: u.Nom, Source: u.Source, Recurrent: eff.Recurrent, Duree: *eff.Duree, Par: auteurDe(r), Le: float64(time.Now().UnixMilli()) / 1000}
 	if u.fiche != 0 {
 		a.Source = "objet:" + strconv.FormatInt(u.fiche, 10)
@@ -215,7 +215,7 @@ func (s *Serveur) faireUtiliser(w http.ResponseWriter, r *http.Request, e store.
 		return
 	}
 	u := l[i]
-	rg := orVide(s.lireRegles().Personnage)
+	rg := orVide(s.reglesFeuille())
 
 	actif, conflits, armeManque := s.preparer(r, e, f, u, in.Arme)
 	if in.Essai {
@@ -529,7 +529,7 @@ func (s *Serveur) annulerUsage(w http.ResponseWriter, r *http.Request) {
 		f.ArreterPose(u.Effet, u.EffetLe)
 	}
 	f.Remettre(u.Remplaces)
-	rg := orVide(s.lireRegles().Personnage)
+	rg := orVide(s.reglesFeuille())
 	f.Deriver(niveauDe(e), rg)
 	if u.PV != 0 {
 		appliquerImmediat(f, "pv", -u.PV)

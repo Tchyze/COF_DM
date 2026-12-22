@@ -41,7 +41,7 @@ func TestPageJoueursLibre(t *testing.T) {
 	if c, v := b.local("PUT", feuille, f); c != 200 {
 		t.Fatalf("notes du MJ : %d %v", c, v)
 	}
-	libres := []string{"/api/joueur/etat", "/api/joueur/pj", "/api/joueur/hauts-faits", feuille, "/api/reference"}
+	libres := []string{"/api/joueur/etat", "/api/joueur/pj", "/api/joueur/hauts-faits", feuille, "/api/pack/parcours", "/api/pack"}
 	for _, u := range libres {
 		if c, _ := b.joueurLibre("GET", u, nil, false); c != 401 {
 			t.Fatalf("GET %s, page fermée : %d", u, c)
@@ -65,7 +65,7 @@ func TestPageJoueursLibre(t *testing.T) {
 		}
 	}
 	// le reste de l'application reste fermé
-	for _, u := range []string{"/api/agenda", "/api/agenda/ics", "/api/sondages", "/api/entites", fmt.Sprintf("/api/entites/%v", s.aldric), "/api/combats", "/api/bestiaire", "/api/export", "/api/regles",
+	for _, u := range []string{"/api/agenda", "/api/agenda/ics", "/api/sondages", "/api/entites", fmt.Sprintf("/api/entites/%v", s.aldric), "/api/combats", "/api/bestiaire", "/api/export", "/api/pack/export",
 		"/api/table", "/api/journal", "/api/schema", "/api/parametres", "/api/joueurs/edition", "/api/joueur/ailleurs", fmt.Sprintf("/api/entites/%v/difficulte", s.renc)} {
 		if c, corps := b.joueurLibre("GET", u, nil, false); c != 401 {
 			t.Fatalf("GET %s par un joueur : %d %s", u, c, corps)

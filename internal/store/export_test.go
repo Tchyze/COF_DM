@@ -138,15 +138,10 @@ func TestRestaurationValidee(t *testing.T) {
 		t.Fatal("feuille restaurée sur un PNJ")
 	}
 
-	// un export plus ancien n'est pas refusé pour un champ qui a changé : il est recopié dans les
-	// notes du MJ, comme à l'ouverture d'un ancien univers
+	// un export d'avant les packs système est refusé
 	y = copieExport(t, x)
 	y.Donnees = ""
-	fiche(&y, chef.ID).Data["pirate"] = "Pavillon noir"
-	if err := s2.Restaurer(y, "t"); err != nil {
-		t.Fatalf("ancien export refusé : %v", err)
-	}
-	if e, _ := s2.Lire(chef.ID); e.Data["pirate"] != nil || !strings.Contains(e.Data["notes"].(string), "Pavillon noir") {
-		t.Fatalf("ancien champ non recopié dans les notes : %#v", e.Data)
+	if err := s2.Restaurer(y, "t"); err == nil || !strings.Contains(err.Error(), "plus ancienne") {
+		t.Fatalf("ancien export : %v", err)
 	}
 }

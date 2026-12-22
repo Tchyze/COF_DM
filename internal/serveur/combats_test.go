@@ -15,9 +15,14 @@ import (
 )
 
 // Règles de combat d'essai, inventées pour les tests : aucun état, aucune valeur ne vient d'un livre.
-const reglesCombat = `{"format":"cof-dm-regles","combat":{"echec_naturel":1,"critique_dm":3,"chance":7,"budget_actions":true,
- "etats":[{"nom":"Ébloui","description":"Vise mal.","att":-4,"def":-3,"init":-6},
-          {"nom":"Retranché","description":"Posture fermée.","def":3,"fin":"tour","action":"L"}]}}`
+var reglesCombat = packEssai(`{"jets":[{"cle":"attaque","des":[{"nombre":"1","faces":"20"}],"modificateur":"bonus","seuil":"defense",
+  "paliers":[{"cle":"maladresse","si":"nat == 1","reussite":false,"rang":0},{"cle":"critique","si":"faces == 20 && nat >= crit","reussite":true,"rang":2,"degats":{"facteur":3,"sur":"total"}},
+   {"cle":"touche","si":"reussi","reussite":true,"rang":1},{"cle":"rate","si":"true","reussite":false,"rang":0}],
+  "depenses":[{"cle":"chance","ressource":"pc","genre":"ajouter","valeur":"7"}]}],
+ "combat":{"budget":[["limitee"],["mouvement","attaque"],["mouvement","mouvement"]],
+  "etats":[{"cle":"ebloui","nom":"Ébloui","description":"Vise mal.","bonus":[{"cible":"v.att_contact","valeur":"-4"},{"cible":"v.att_distance","valeur":"-4"},
+     {"cible":"v.att_magie","valeur":"-4"},{"cible":"v.defense","valeur":"-3"},{"cible":"v.initiative","valeur":"-6"}]},
+   {"cle":"retranche","nom":"Retranché","description":"Posture fermée.","bonus":[{"cible":"v.defense","valeur":"3"}],"fin":"tour","action":"limitee"}]}}`)
 
 // scène de combat : un bestiaire, une campagne avec sa séance, des PJ (un avec feuille, un sans, un
 // absent), des PNJ (un avec profil de combat, un sans) et une rencontre.
@@ -104,7 +109,7 @@ func TestCombat(t *testing.T) {
 		t.Fatalf("point de chance sans règles : %d %v", c, v)
 	}
 	// avec des règles : les états ont leurs effets dès l'action suivante
-	if c, v := b.local("POST", "/api/regles/import", reglesCombat); c != 200 || v["combat"] != true {
+	if c, v := b.local("POST", "/api/pack/import", reglesCombat); c != 200 {
 		t.Fatalf("import des règles : %d %v", c, v)
 	}
 	if c, _ := agir(map[string]any{"type": "etat", "id": gluon, "etat": "Ébloui"}); c != 200 {

@@ -1,16 +1,15 @@
-package regles
+package pack
 
 import (
-	"encoding/json"
 	"fmt"
 	"math"
 	"sort"
 	"strings"
 )
 
-// Rencontres : ce que le fichier de règles dit de la difficulté d'une rencontre. Le code n'en garde
+// Rencontres : ce que le pack dit de la difficulté d'une rencontre. Le code n'en garde
 // que le calcul : la table des points, les conditions, les verdicts et les alertes viennent du
-// fichier.
+// pack.
 type Rencontres struct {
 	// Points : ce que vaut une créature selon son NC. La même table donne le niveau d'une rencontre
 	// (la ligne dont les points sont les plus proches du total).
@@ -24,8 +23,6 @@ type Rencontres struct {
 	// Verdicts, du plus facile au plus dur : le premier dont la borne est respectée l'emporte.
 	Verdicts []Verdict         `json:"verdicts"`
 	Alertes  []AlerteRencontre `json:"alertes"`
-
-	illisible error // partie d'une forme inconnue : refusée à l'import, ignorée à la relecture
 }
 
 type PointsNC struct {
@@ -59,41 +56,26 @@ type AlerteRencontre struct {
 	Texte string  `json:"texte"`
 }
 
-// UnmarshalJSON garde l'erreur de côté au lieu de faire échouer tout le fichier : un univers dont
-// les règles ont été rangées avant que cette partie ait une structure doit rester lisible.
-func (x *Rencontres) UnmarshalJSON(data []byte) error {
-	type brut Rencontres
-	var b brut
-	if err := json.Unmarshal(data, &b); err != nil {
-		*x = Rencontres{illisible: err}
-		return nil
-	}
-	*x = Rencontres(b)
-	return nil
-}
-
+// normaliser met la partie en ordre ; les erreurs citent leur chemin.
 func (x *Rencontres) normaliser() error {
-	if x.illisible != nil {
-		return fmt.Errorf("rencontre : partie illisible (%v)", x.illisible)
-	}
-	if len(x.Points) > 200 || len(x.Conditions) > 30 || len(x.Verdicts) > 30 || len(x.Alertes) > 30 {
-		return fmt.Errorf("rencontre : trop de lignes")
+	if len(x.Points) > ClesMax || len(x.Conditions) > 30 || len(x.Verdicts) > 30 || len(x.Alertes) > 30 {
+		return erreur("rencontre", "trop de lignes")
 	}
 	sort.SliceStable(x.Points, func(i, j int) bool { return x.Points[i].Nc < x.Points[j].Nc })
 	for i, p := range x.Points {
 		if p.Nc < 0 || p.Points < 0 || (i > 0 && (p.Nc == x.Points[i-1].Nc || p.Points < x.Points[i-1].Points)) {
-			return fmt.Errorf("rencontre.points : NC distincts et points croissants attendus")
+			return erreur("rencontre.points", "NC distincts et points croissants attendus")
 		}
 	}
 	if x.PointsAuDela < 0 || x.GroupeReference < 0 || x.GroupeReference > 50 {
-		return fmt.Errorf("rencontre : points_au_dela et groupe_reference positifs attendus")
+		return erreur("rencontre", "points_au_dela et groupe_reference positifs attendus")
 	}
 	vues := map[string]bool{}
 	for i := range x.Conditions {
 		c := &x.Conditions[i]
 		c.Cle, c.Libelle = strings.TrimSpace(c.Cle), strings.TrimSpace(c.Libelle)
-		if c.Cle == "" || vues[c.Cle] {
-			return fmt.Errorf("rencontre.conditions.%d : clé absente ou en double", i)
+		if !reCle.MatchString(c.Cle) || vues[c.Cle] {
+			return erreur(joindre("rencontre.conditions", i)+".cle", "clé absente, mal formée ou en double")
 		}
 		vues[c.Cle] = true
 		if c.Libelle == "" {
@@ -102,16 +84,16 @@ func (x *Rencontres) normaliser() error {
 	}
 	for i := range x.Verdicts {
 		v := &x.Verdicts[i]
-		if v.Cle = strings.TrimSpace(v.Cle); v.Cle == "" {
-			return fmt.Errorf("rencontre.verdicts.%d : clé absente", i)
+		if v.Cle = strings.TrimSpace(v.Cle); !reCle.MatchString(v.Cle) {
+			return erreur(joindre("rencontre.verdicts", i)+".cle", "clé absente ou mal formée")
 		}
 		if v.Ton != "" && v.Ton != "ok" && v.Ton != "warn" && v.Ton != "danger" {
-			return fmt.Errorf("rencontre.verdicts.%d.ton : ok, warn ou danger", i)
+			return erreur(joindre("rencontre.verdicts", i)+".ton", "ok, warn ou danger")
 		}
 	}
 	for i, a := range x.Alertes {
 		if (a.Quand != "nc" && a.Quand != "ecart_nc") || strings.TrimSpace(a.Texte) == "" {
-			return fmt.Errorf("rencontre.alertes.%d : « quand » vaut nc ou ecart_nc, avec un texte", i)
+			return erreur(joindre("rencontre.alertes", i), "« quand » vaut nc ou ecart_nc, avec un texte")
 		}
 	}
 	return nil
@@ -169,7 +151,7 @@ type DemandeRencontre struct {
 	Groupes   []GroupeRencontre `json:"groupes"`
 	NbPj      int               `json:"nb_pj"`     // 0 : le groupe de référence
 	NiveauPj  float64           `json:"niveau_pj"` // 0 : inconnu, pas de verdict
-	Condition string            `json:"condition"` // clé d'une condition du fichier, ou vide
+	Condition string            `json:"condition"` // clé d'une condition du pack, ou vide
 }
 
 // Evaluation d'une rencontre. Cle : celle du verdict, « vide » sans créature, « inconnu » sans
@@ -250,4 +232,28 @@ func (x *Rencontres) Evaluer(d DemandeRencontre) Evaluation {
 	}
 	e.Cle, e.Verdict = "inconnu", fmt.Sprintf("Rencontre de niveau %s.", FmtNC(e.Niveau))
 	return e
+}
+
+func (v *validation) rencontre() {
+	if x := v.p.Rencontre; x != nil && v.err == nil {
+		v.err = x.normaliser()
+	}
+}
+
+func signe(n int) string {
+	if n >= 0 {
+		return fmt.Sprintf("+%d", n)
+	}
+	return fmt.Sprint(n)
+}
+
+// FmtNC écrit un NC.
+func FmtNC(nc float64) string {
+	if nc == 0.5 {
+		return "½"
+	}
+	if nc == math.Trunc(nc) {
+		return fmt.Sprint(int(nc))
+	}
+	return strings.Replace(fmt.Sprintf("%.1f", nc), ".", ",", 1)
 }

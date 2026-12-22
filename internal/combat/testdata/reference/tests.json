@@ -1,0 +1,464 @@
+[
+ {
+  "change": {
+   "c.Aldo.att.0.bonus": 4,
+   "c.Aldo.att.0.dm": "1d8+3",
+   "c.Aldo.att.1.bonus": 1,
+   "c.Aldo.att.1.dm": "1d6",
+   "c.Aldo.att.2.bonus": 2,
+   "c.Aldo.att.2.dm": "2d4+1d6-1",
+   "c.Aldo.att.3.bonus": 0,
+   "c.Aldo.att.3.dm": "",
+   "c.Aldo.crit": 20,
+   "c.Aldo.def": 16,
+   "c.Aldo.init": 14,
+   "c.Aldo.init_eff": 14,
+   "c.Aldo.pc": 3,
+   "c.Aldo.pm": 6,
+   "c.Aldo.pm_max": 8,
+   "c.Aldo.pv": 30,
+   "c.Aldo.pv_max": 30,
+   "c.Aldo.rd": 0,
+   "c.Brute.att.0.bonus": 4,
+   "c.Brute.att.0.dm": "1d8+3",
+   "c.Brute.att.1.bonus": 1,
+   "c.Brute.att.1.dm": "1d6",
+   "c.Brute.att.2.bonus": 2,
+   "c.Brute.att.2.dm": "2d4+1d6-1",
+   "c.Brute.att.3.bonus": 0,
+   "c.Brute.att.3.dm": "",
+   "c.Brute.crit": 0,
+   "c.Brute.def": 14,
+   "c.Brute.init": 14,
+   "c.Brute.init_eff": 14,
+   "c.Brute.pc": 0,
+   "c.Brute.pm": 0,
+   "c.Brute.pm_max": 0,
+   "c.Brute.pv": 40,
+   "c.Brute.pv_max": 40,
+   "c.Brute.rd": 2,
+   "c.Rat.att.0.bonus": 4,
+   "c.Rat.att.0.dm": "1d8+3",
+   "c.Rat.att.1.bonus": 1,
+   "c.Rat.att.1.dm": "1d6",
+   "c.Rat.att.2.bonus": 2,
+   "c.Rat.att.2.dm": "2d4+1d6-1",
+   "c.Rat.att.3.bonus": 0,
+   "c.Rat.att.3.dm": "",
+   "c.Rat.crit": 19,
+   "c.Rat.def": 11,
+   "c.Rat.init": 9,
+   "c.Rat.init_eff": 9,
+   "c.Rat.pc": 0,
+   "c.Rat.pm": 0,
+   "c.Rat.pm_max": 0,
+   "c.Rat.pv": 6,
+   "c.Rat.pv_max": 6,
+   "c.Rat.rd": 9,
+   "c.Zora.att.0.bonus": 4,
+   "c.Zora.att.0.dm": "1d8+3",
+   "c.Zora.att.1.bonus": 1,
+   "c.Zora.att.1.dm": "1d6",
+   "c.Zora.att.2.bonus": 2,
+   "c.Zora.att.2.dm": "2d4+1d6-1",
+   "c.Zora.att.3.bonus": 0,
+   "c.Zora.att.3.dm": "",
+   "c.Zora.crit": 18,
+   "c.Zora.def": 13,
+   "c.Zora.init": 14,
+   "c.Zora.init_eff": 14,
+   "c.Zora.pc": 1,
+   "c.Zora.pm": 0,
+   "c.Zora.pm_max": 0,
+   "c.Zora.pv": 18,
+   "c.Zora.pv_max": 22,
+   "c.Zora.rd": 0,
+   "courbe.01": "48/52",
+   "fin": "",
+   "issue": "",
+   "ordre": "Zora, Aldo, Brute, Rat",
+   "round": 1,
+   "termine": false,
+   "tour": 0
+  },
+  "pas": "depart"
+ },
+ {
+  "change": {
+   "test.carac": "FOR",
+   "test.chance": false,
+   "test.critique": "",
+   "test.de": 20,
+   "test.des": "[10]",
+   "test.difficulte": 13,
+   "test.divers": 0,
+   "test.etat_applique": false,
+   "test.mod": 3,
+   "test.nat": 10,
+   "test.qui": "Aldo",
+   "test.reussi": true,
+   "test.total": 13
+  },
+  "des": "d20=10",
+  "pas": "01 reussi_egalite"
+ },
+ {
+  "change": {
+   "test.difficulte": 14,
+   "test.reussi": false
+  },
+  "des": "d20=10",
+  "pas": "02 rate"
+ },
+ {
+  "change": {
+   "test.carac": "SAG",
+   "test.des": "[9]",
+   "test.difficulte": 10,
+   "test.divers": 2,
+   "test.mod": -1,
+   "test.nat": 9,
+   "test.reussi": true,
+   "test.total": 10
+  },
+  "des": "d20=9",
+  "pas": "03 divers"
+ },
+ {
+  "change": {
+   "test.critique": "reussite",
+   "test.des": "[20]",
+   "test.difficulte": 40,
+   "test.divers": 0,
+   "test.nat": 20,
+   "test.total": 19
+  },
+  "des": "d20=20",
+  "pas": "04 reussite_critique"
+ },
+ {
+  "change": {
+   "test.carac": "FOR",
+   "test.critique": "echec",
+   "test.des": "[1]",
+   "test.difficulte": 2,
+   "test.mod": 3,
+   "test.nat": 1,
+   "test.reussi": false,
+   "test.total": 4
+  },
+  "des": "d20=1",
+  "pas": "05 echec_critique"
+ },
+ {
+  "change": {
+   "test.carac": "CON",
+   "test.critique": "",
+   "test.des": "[11]",
+   "test.difficulte": 12,
+   "test.mod": 2,
+   "test.nat": 11,
+   "test.reussi": true,
+   "test.total": 13
+  },
+  "pas": "06 saisi"
+ },
+ {
+  "change": {},
+  "pas": "07 saisi_hors_du_de",
+  "refus": true
+ },
+ {
+  "change": {},
+  "pas": "08 carac_inconnue",
+  "refus": true
+ },
+ {
+  "change": {
+   "test.carac": "DEX",
+   "test.des": "[4 13]",
+   "test.difficulte": 15,
+   "test.mod": 3,
+   "test.nat": 13,
+   "test.qui": "Zora",
+   "test.total": 16
+  },
+  "des": "d20=4 d20=13",
+  "pas": "09 superieure"
+ },
+ {
+  "change": {
+   "test.des": "[7]",
+   "test.nat": 7,
+   "test.reussi": false,
+   "test.total": 10
+  },
+  "pas": "10 superieure_saisie"
+ },
+ {
+  "change": {
+   "test.carac": "FOR",
+   "test.des": "[9]",
+   "test.difficulte": 0,
+   "test.nat": 9,
+   "test.opp.carac": "FOR",
+   "test.opp.chance": false,
+   "test.opp.critique": "",
+   "test.opp.de": 20,
+   "test.opp.des": "[14]",
+   "test.opp.divers": 0,
+   "test.opp.mod": -3,
+   "test.opp.nat": 14,
+   "test.opp.qui": "Rat",
+   "test.opp.total": 11,
+   "test.qui": "Aldo",
+   "test.reussi": true,
+   "test.total": 12
+  },
+  "des": "d20=9 d20=14",
+  "pas": "11 opposition_gagnee"
+ },
+ {
+  "change": {
+   "test.des": "[2]",
+   "test.nat": 2,
+   "test.opp.des": "[8]",
+   "test.opp.nat": 8,
+   "test.opp.total": 5,
+   "test.reussi": false,
+   "test.total": 5
+  },
+  "des": "d20=2 d20=8",
+  "pas": "12 opposition_egalite"
+ },
+ {
+  "change": {
+   "test.des": "[5]",
+   "test.nat": 5,
+   "test.opp.des": "[3 12]",
+   "test.opp.mod": 4,
+   "test.opp.nat": 12,
+   "test.opp.qui": "Brute",
+   "test.opp.total": 16,
+   "test.total": 8
+  },
+  "des": "d20=5 d20=3 d20=12",
+  "pas": "13 opposition_perdue"
+ },
+ {
+  "change": {
+   "test.opp.carac": "DEX",
+   "test.opp.des": "[12]",
+   "test.opp.mod": -1,
+   "test.opp.total": 11
+  },
+  "des": "d20=5 d20=12",
+  "pas": "14 opposition_autre_carac"
+ },
+ {
+  "change": {
+   "test.carac": "SAG",
+   "test.critique": "reussite",
+   "test.des": "[20]",
+   "test.mod": -1,
+   "test.nat": 20,
+   "test.opp.carac": "SAG",
+   "test.opp.des": "[19]",
+   "test.opp.mod": 0,
+   "test.opp.nat": 19,
+   "test.opp.total": 19,
+   "test.reussi": true,
+   "test.total": 19
+  },
+  "des": "d20=20 d20=19",
+  "pas": "15 opposition_critique_contre_total"
+ },
+ {
+  "change": {
+   "test.carac": "FOR",
+   "test.critique": "",
+   "test.des": "[19]",
+   "test.mod": 3,
+   "test.nat": 19,
+   "test.opp.carac": "FOR",
+   "test.opp.critique": "reussite",
+   "test.opp.des": "[20]",
+   "test.opp.mod": -3,
+   "test.opp.nat": 20,
+   "test.opp.qui": "Rat",
+   "test.opp.total": 17,
+   "test.reussi": false,
+   "test.total": 22
+  },
+  "des": "d20=19 d20=20",
+  "pas": "16 opposant_critique"
+ },
+ {
+  "change": {
+   "test.critique": "reussite",
+   "test.des": "[20]",
+   "test.nat": 20,
+   "test.reussi": true,
+   "test.total": 23
+  },
+  "des": "d20=20 d20=20",
+  "pas": "17 deux_critiques"
+ },
+ {
+  "change": {
+   "test.critique": "echec",
+   "test.des": "[1]",
+   "test.nat": 1,
+   "test.opp.critique": "",
+   "test.opp.des": "[2]",
+   "test.opp.nat": 2,
+   "test.opp.total": -1,
+   "test.reussi": false,
+   "test.total": 4
+  },
+  "des": "d20=1 d20=2",
+  "pas": "18 echec_critique_oppose"
+ },
+ {
+  "change": {},
+  "des": "d20=5",
+  "pas": "19 opposant_soi",
+  "refus": true
+ },
+ {
+  "change": {
+   "c.Aldo.etat.Sonné": 2,
+   "test.critique": "",
+   "test.des": "[10]",
+   "test.difficulte": 18,
+   "test.etat_applique": true,
+   "test.nat": 10,
+   "test.opp.carac": null,
+   "test.opp.chance": null,
+   "test.opp.critique": null,
+   "test.opp.de": null,
+   "test.opp.des": null,
+   "test.opp.divers": null,
+   "test.opp.mod": null,
+   "test.opp.nat": null,
+   "test.opp.qui": null,
+   "test.opp.total": null,
+   "test.total": 13
+  },
+  "des": "d20=10",
+  "pas": "20 rate_avec_etat"
+ },
+ {
+  "change": {
+   "c.Aldo.etat.Sonné": null,
+   "c.Aldo.pc": 2,
+   "test.chance": true,
+   "test.etat_applique": false,
+   "test.reussi": true,
+   "test.total": 19
+  },
+  "pas": "21 chance_evite_etat"
+ },
+ {
+  "change": {},
+  "pas": "22 chance_deux_fois",
+  "refus": true
+ },
+ {
+  "change": {
+   "c.Aldo.etat.Ébloui": 0,
+   "c.Aldo.init_eff": 8,
+   "test.chance": false,
+   "test.difficulte": 30,
+   "test.etat_applique": true,
+   "test.reussi": false,
+   "test.total": 13
+  },
+  "des": "d20=10",
+  "pas": "23 rate_de_loin"
+ },
+ {
+  "change": {
+   "c.Aldo.pc": 1,
+   "test.chance": true,
+   "test.total": 19
+  },
+  "pas": "24 chance_insuffisante"
+ },
+ {
+  "change": {
+   "test.chance": false,
+   "test.critique": "echec",
+   "test.des": "[1]",
+   "test.difficulte": 5,
+   "test.etat_applique": false,
+   "test.nat": 1,
+   "test.total": 4
+  },
+  "des": "d20=1",
+  "pas": "25 echec_critique_sans_chance"
+ },
+ {
+  "change": {},
+  "pas": "26 chance_refusee",
+  "refus": true
+ },
+ {
+  "change": {
+   "test.carac": "INT",
+   "test.critique": "",
+   "test.des": "[10]",
+   "test.difficulte": 18,
+   "test.mod": -2,
+   "test.nat": 10,
+   "test.qui": "Brute",
+   "test.total": 8
+  },
+  "des": "d20=10",
+  "pas": "27 ennemi_rate"
+ },
+ {
+  "change": {},
+  "pas": "28 chance_ennemi",
+  "refus": true
+ },
+ {
+  "change": {
+   "c.Zora.etat.Fourbu": 0
+  },
+  "pas": "29 de_reduit"
+ },
+ {
+  "change": {
+   "test.carac": "DEX",
+   "test.de": 12,
+   "test.des": "[12 3]",
+   "test.difficulte": 12,
+   "test.mod": 3,
+   "test.nat": 12,
+   "test.qui": "Zora",
+   "test.reussi": true,
+   "test.total": 15
+  },
+  "des": "d12=12 d12=3",
+  "pas": "30 de_reduit_superieure"
+ },
+ {
+  "change": {
+   "test.carac": null,
+   "test.chance": null,
+   "test.critique": null,
+   "test.de": null,
+   "test.des": null,
+   "test.difficulte": null,
+   "test.divers": null,
+   "test.etat_applique": null,
+   "test.mod": null,
+   "test.nat": null,
+   "test.qui": null,
+   "test.reussi": null,
+   "test.total": null
+  },
+  "pas": "31 fermer"
+ }
+]

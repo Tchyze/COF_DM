@@ -8,12 +8,11 @@ import (
 	"strings"
 
 	"github.com/Tchyze/cof_dm/internal/modele"
-	"github.com/Tchyze/cof_dm/internal/reference"
-	"github.com/Tchyze/cof_dm/internal/regles"
+	"github.com/Tchyze/cof_dm/internal/pack/ancien"
 )
 
 // Inventaire d'un PJ : une ligne par objet (quantité, porté ou non). Un objet porté occupe un
-// emplacement (regles.Feuille.LesEmplacements) ; ses bonus comptent comme ceux des capacités, avec
+// emplacement (ancien.Feuille.LesEmplacements) ; ses bonus comptent comme ceux des capacités, avec
 // le même détail (« DEF 12 = 8 + 4 Casque »), et une arme portée donne sa ligne d'attaque. Les
 // chiffres d'un objet sont saisis par le MJ : aucun ne vient d'un livre.
 
@@ -57,7 +56,7 @@ const (
 
 // verifierInventaire valide les lignes et leur donne un identifiant. emplacements : nil pour une
 // feuille relue sans règles, dont on ne contrôle pas ce qui est porté ensemble.
-func (f *Feuille) verifierInventaire(emplacements []regles.Emplacement) error {
+func (f *Feuille) verifierInventaire(emplacements []ancien.Emplacement) error {
 	if f.Inventaire == nil {
 		f.Inventaire = []Objet{}
 	}
@@ -68,7 +67,7 @@ func (f *Feuille) verifierInventaire(emplacements []regles.Emplacement) error {
 	for _, o := range f.Inventaire {
 		prochain = max(prochain, o.ID+1)
 	}
-	cibles := append(slices.Clone(reference.CiblesBonus), Caracs...)
+	cibles := append(slices.Clone(ancien.CiblesBonus), Caracs...)
 	for i := range f.Inventaire {
 		o := &f.Inventaire[i]
 		if o.ID <= 0 || vus[o.ID] {
@@ -120,7 +119,7 @@ func (f *Feuille) verifierInventaire(emplacements []regles.Emplacement) error {
 	if emplacements != nil {
 		// « Tête » ou « tête » désignent l'emplacement « tete » : deux casques ne s'y portent pas
 		for i := range f.Inventaire {
-			if c := regles.CleEmplacement(emplacements, f.Inventaire[i].Emplacement); c != "" {
+			if c := ancien.CleEmplacement(emplacements, f.Inventaire[i].Emplacement); c != "" {
 				f.Inventaire[i].Emplacement = c
 			}
 		}
@@ -131,8 +130,8 @@ func (f *Feuille) verifierInventaire(emplacements []regles.Emplacement) error {
 
 // verifierPortes refuse deux objets portés au même emplacement (ou plus que son Nombre). Un
 // emplacement que les règles ne connaissent plus compte pour lui-même, avec une place.
-func verifierPortes(objets []Objet, emplacements []regles.Emplacement) error {
-	parCle := map[string]regles.Emplacement{}
+func verifierPortes(objets []Objet, emplacements []ancien.Emplacement) error {
+	parCle := map[string]ancien.Emplacement{}
 	for _, e := range emplacements {
 		parCle[e.Cle] = e
 	}

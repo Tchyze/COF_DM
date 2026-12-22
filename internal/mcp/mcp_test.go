@@ -10,6 +10,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/Tchyze/cof_dm/internal/pack"
 	"github.com/Tchyze/cof_dm/internal/serveur"
 	"github.com/Tchyze/cof_dm/internal/store"
 )
@@ -286,25 +287,28 @@ func TestParcours(t *testing.T) {
 		t.Fatalf("journal : %v", journal)
 	}
 
-	// bibliothèque : créer une voie, la lire, la modifier ; un doublon et un genre inconnu refusés
-	cree := b.json("ecrire_element_bibliotheque", map[string]any{"genre": "voies", "element": map[string]any{"nom": "Voie du gué",
-		"rangs": []any{map[string]any{"nom": "Pas sûr", "bonus": []any{map[string]any{"cible": "def", "valeur": 1}}}}}})
+	// parcours : sans pack, rien à créer ; puis créer une voie, la lire, la modifier ; un doublon et
+	// un type inconnu refusés
+	b.outil("ecrire_element_parcours", map[string]any{"element": map[string]any{"type": "voie", "nom": "Voie du gué"}}, true)
+	importerPackEssai(t, b)
+	cree := b.json("ecrire_element_parcours", map[string]any{"element": map[string]any{"type": "voie", "nom": "Voie du gué",
+		"rangs": []any{map[string]any{"nom": "Pas sûr", "texte": "Pied ferme."}}}})
 	voie := cree["element"].(map[string]any)
 	if voie["etiquette"] != "maison" {
 		t.Fatalf("voie créée : %v", voie)
 	}
-	b.outil("ecrire_element_bibliotheque", map[string]any{"genre": "voies", "element": map[string]any{"nom": "Voie du gué"}}, true)
-	b.outil("ecrire_element_bibliotheque", map[string]any{"genre": "monstres", "element": map[string]any{"nom": "X"}}, true)
+	b.outil("ecrire_element_parcours", map[string]any{"element": map[string]any{"type": "voie", "nom": "Voie du gué"}}, true)
+	b.outil("ecrire_element_parcours", map[string]any{"element": map[string]any{"type": "monstre", "nom": "X"}}, true)
 	voie["etiquette"] = "officielle"
-	b.json("ecrire_element_bibliotheque", map[string]any{"genre": "voies", "id": voie["id"], "element": voie})
-	if lu := b.json("element_bibliotheque", map[string]any{"genre": "voies", "id": voie["id"]}); lu["element"].(map[string]any)["etiquette"] != "officielle" {
-		t.Fatalf("element_bibliotheque : %v", lu)
+	b.json("ecrire_element_parcours", map[string]any{"id": voie["id"], "element": voie})
+	if lu := b.json("element_parcours", map[string]any{"id": voie["id"]}); lu["element"].(map[string]any)["etiquette"] != "officielle" {
+		t.Fatalf("element_parcours : %v", lu)
 	}
-	resume := b.json("voies_profils_peuples", map[string]any{"q": "pas sur", "etiquette": "officielle"})
-	if v := resume["voies"].([]any); len(v) != 1 || v[0].(map[string]any)["capacites"].([]any)[0] != "Pas sûr" {
-		t.Fatalf("voies_profils_peuples : %v", resume)
+	resume := b.json("elements_parcours", map[string]any{"q": "pas sur", "etiquette": "officielle"})
+	if v := resume["elements"].([]any); len(v) != 1 || v[0].(map[string]any)["capacites"].([]any)[0] != "Pas sûr" {
+		t.Fatalf("elements_parcours : %v", resume)
 	}
-	if v := b.json("voies_profils_peuples", map[string]any{"etiquette": "maison"})["voies"].([]any); len(v) != 0 {
+	if v := b.json("elements_parcours", map[string]any{"etiquette": "maison"})["elements"].([]any); len(v) != 0 {
 		t.Fatalf("filtre par étiquette : %v", v)
 	}
 
@@ -504,5 +508,18 @@ func TestEffetsOutils(t *testing.T) {
 		if nom := x.(map[string]any)["name"].(string); nom == "effets_actifs" || nom == "poser_effet" || nom == "arreter_effet" || nom == "propositions_en_attente" {
 			t.Fatalf("outil %s proposé, feuilles coupées", nom)
 		}
+	}
+}
+
+// importerPackEssai : un pack inventé, sans feuille : des voies seulement.
+func importerPackEssai(t *testing.T, b *banc) {
+	t.Helper()
+	p, err := pack.Lire([]byte(`{"format":"cof-dm-pack","version":1,"cle":"essai","titre":"Essai",
+		"parcours":{"types":[{"cle":"voie","nom":"Voie","rang_max":5,"plusieurs":true}]}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.st.ImporterPack(p, false, "test"); err != nil {
+		t.Fatal(err)
 	}
 }

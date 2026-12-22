@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Tchyze/cof_dm/internal/regles"
+	"github.com/Tchyze/cof_dm/internal/pack"
 	"github.com/Tchyze/cof_dm/internal/store"
 )
 
@@ -151,12 +151,13 @@ func (s *Serveur) rencontreDifficulte(w http.ResponseWriter, r *http.Request) {
 		niveau = n
 	}
 	out := map[string]any{"creatures": creatures, "pnj_sans_profil": sans, "nb_pj": nb, "niveau_pj": niveau,
-		"conditions": []regles.Condition{}, "evaluation": nil}
-	if rg := s.lireRegles().Rencontre; rg != nil {
-		d := regles.DemandeRencontre{NbPj: nb, NiveauPj: niveau, Condition: q.Get("condition")}
+		"conditions": []pack.Condition{}, "evaluation": nil}
+	if p := s.store.Pack().Pack; p != nil && p.Rencontre != nil {
+		rg := p.Rencontre
+		d := pack.DemandeRencontre{NbPj: nb, NiveauPj: niveau, Condition: q.Get("condition")}
 		for _, c := range creatures {
 			if c.Camp != "allie" && !c.Introuvable {
-				d.Groupes = append(d.Groupes, regles.GroupeRencontre{Nom: c.Nom, Nc: c.Nc, Qte: c.Qte})
+				d.Groupes = append(d.Groupes, pack.GroupeRencontre{Nom: c.Nom, Nc: c.Nc, Qte: c.Qte})
 			}
 		}
 		if rg.Conditions != nil {

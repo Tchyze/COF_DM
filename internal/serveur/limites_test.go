@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Tchyze/cof_dm/internal/comptes"
+	"github.com/Tchyze/cof_dm/internal/store"
 )
 
 // bancLimites : un serveur et le MJ de son univers.
@@ -225,4 +226,41 @@ func TestQuotaUnivers(t *testing.T) {
 func jsonNombre(v any) string {
 	b, _ := json.Marshal(v)
 	return string(b)
+}
+
+// La reprise d'une bibliothèque et l'échange de synchronisation prennent eux aussi une place, une
+// fois le corps reçu.
+func TestReprisesEtEchangeLimites(t *testing.T) {
+	l := NouvellesLimites(1, 0, 0, 0)
+	a, mj, id := bancLimites(t, l)
+	second, err := a.ouvrir(filepath.Join(a.DossierUnivers(), "Second"+store.Extension), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	donner(mj.reg, "meneur", second.st.ID(), comptes.MJ)
+	libere, ok := l.prendre()
+	if !ok {
+		t.Fatal("la place doit être libre")
+	}
+	defer libere()
+	changement := func(objet, cle, champ, valeur string) map[string]any {
+		return map[string]any{"replique": 1, "curseur": 0, "changements": []any{
+			map[string]any{"objet": objet, "cle": cle, "champ": champ, "valeur": json.RawMessage(valeur)}}}
+	}
+	// un échange qui ne touche pas à la bibliothèque ne prend pas de place (ici, copie inconnue)
+	for _, corps := range []any{map[string]any{"replique": 1, "curseur": 0}, changement("document", "7", "coll", `"combats"`)} {
+		if c, v := mj.faire("POST", "/api/sync", corps, enTeteUnivers, id); c != 409 {
+			t.Fatalf("échange ordinaire, place prise : %d %v", c, v)
+		}
+	}
+	for _, corps := range []any{changement("meta", store.MetaPack, "valeur", `{}`), changement("document", "7", "coll", `"parcours"`)} {
+		if c, v := mj.faire("POST", "/api/sync", corps, enTeteUnivers, id); c != 429 {
+			t.Fatalf("échange de bibliothèque, place prise : %d %v", c, v)
+		}
+	}
+	for url, corps := range map[string]any{"/api/univers/bibliotheque": map[string]any{"univers": second.st.ID()}} {
+		if c, v := mj.faire("POST", url, corps, enTeteUnivers, id); c != 429 {
+			t.Fatalf("%s, place prise : %d %v", url, c, v)
+		}
+	}
 }

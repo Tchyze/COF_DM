@@ -1,0 +1,514 @@
+[
+  {
+    "demande": {
+      "taille": "Menue",
+      "archetype": "Vif",
+      "categorie": "",
+      "type_boss": "",
+      "rangs_boss": 0,
+      "voies": null,
+      "sup_magie": "",
+      "INT": -3,
+      "SAG": 1,
+      "CHA": -2,
+      "attaque_multiple": false
+    },
+    "sortie": {
+      "nc": 0.5,
+      "carac": {
+        "CHA": -2,
+        "CON": -1,
+        "DEX": 3,
+        "FOR": -2,
+        "INT": -3,
+        "SAG": 1
+      },
+      "superieures": [
+        "DEX"
+      ],
+      "defense": 14,
+      "pv": 5,
+      "init": 16,
+      "rd": 0,
+      "att": 2,
+      "dm": "1d3",
+      "conception": "Archétype Menue",
+      "capacites": "",
+      "detail": [
+        "Archétype Menue, taille Menue : NC ½, DEF 14, PV 5, Init 16, attaque +2, DM 1d3"
+      ],
+      "alertes": []
+    }
+  },
+  {
+    "demande": {
+      "taille": "Moyenne",
+      "archetype": "Vif",
+      "categorie": "",
+      "type_boss": "",
+      "rangs_boss": 0,
+      "voies": null,
+      "sup_magie": "",
+      "INT": 0,
+      "SAG": 0,
+      "CHA": 0,
+      "attaque_multiple": false
+    },
+    "sortie": {
+      "nc": 2,
+      "carac": {
+        "CHA": 0,
+        "CON": 1,
+        "DEX": 3,
+        "FOR": 1,
+        "INT": 0,
+        "SAG": 0
+      },
+      "superieures": [
+        "DEX"
+      ],
+      "defense": 15,
+      "pv": 16,
+      "init": 15,
+      "rd": 0,
+      "att": 4,
+      "dm": "1d6+1",
+      "conception": "Archétype Vif",
+      "capacites": "",
+      "detail": [
+        "Archétype Vif, taille Moyenne : NC 2, DEF 15, PV 16, Init 15, attaque +4, DM 1d6+1"
+      ],
+      "alertes": []
+    }
+  },
+  {
+    "demande": {
+      "taille": "Moyenne",
+      "archetype": "Lourd",
+      "categorie": "",
+      "type_boss": "meneur",
+      "rangs_boss": 2,
+      "voies": null,
+      "sup_magie": "",
+      "INT": 1,
+      "SAG": 0,
+      "CHA": 0,
+      "attaque_multiple": false
+    },
+    "sortie": {
+      "nc": 5,
+      "carac": {
+        "CHA": 0,
+        "CON": 3,
+        "DEX": 0,
+        "FOR": 3,
+        "INT": 1,
+        "SAG": 0
+      },
+      "superieures": [
+        "FOR"
+      ],
+      "defense": 15,
+      "pv": 42,
+      "init": 10,
+      "rd": 0,
+      "att": 7,
+      "dm": "1d8+7+2d6",
+      "conception": "Archétype Lourd, Meneur rang 2",
+      "capacites": "",
+      "detail": [
+        "Archétype Lourd, taille Moyenne : NC 2, DEF 13, PV 24, Init 10, attaque +5, DM 1d8+3",
+        "Meneur rang 2 : NC +3, attaque +2, DEF +2, PV +18, DM 1d8+7+2d6"
+      ],
+      "alertes": []
+    }
+  },
+  {
+    "demande": {
+      "taille": "Moyenne",
+      "archetype": "Vif",
+      "categorie": "",
+      "type_boss": "inconnu",
+      "rangs_boss": 1,
+      "voies": null,
+      "sup_magie": "",
+      "INT": 0,
+      "SAG": 0,
+      "CHA": 0,
+      "attaque_multiple": true
+    },
+    "sortie": {
+      "nc": 4.5,
+      "carac": {
+        "CHA": 0,
+        "CON": 1,
+        "DEX": 3,
+        "FOR": 1,
+        "INT": 0,
+        "SAG": 0
+      },
+      "superieures": [
+        "DEX"
+      ],
+      "defense": 16,
+      "pv": 25,
+      "init": 15,
+      "rd": 0,
+      "att": 5,
+      "dm": "2d6+3",
+      "conception": "Archétype Vif, Meneur rang 1",
+      "capacites": "Frappe deux fois.",
+      "detail": [
+        "Archétype Vif, taille Moyenne : NC 2, DEF 15, PV 16, Init 15, attaque +4, DM 1d6+1",
+        "Meneur rang 1 : NC +1,5, attaque +1, DEF +1, PV +9, DM 2d6+3",
+        "Attaque multiple : NC +1"
+      ],
+      "alertes": []
+    }
+  },
+  {
+    "demande": {
+      "taille": "Vaste",
+      "archetype": "Lourd",
+      "categorie": "",
+      "type_boss": "meneur",
+      "rangs_boss": 3,
+      "voies": null,
+      "sup_magie": "",
+      "INT": 0,
+      "SAG": 0,
+      "CHA": 0,
+      "attaque_multiple": false
+    },
+    "sortie": {
+      "nc": 10.5,
+      "carac": {
+        "CHA": 0,
+        "CON": 6,
+        "DEX": -1,
+        "FOR": 6,
+        "INT": 0,
+        "SAG": 0
+      },
+      "superieures": [
+        "FOR"
+      ],
+      "defense": 17,
+      "pv": 97,
+      "init": 8,
+      "rd": 0,
+      "att": 14,
+      "dm": "13+3d6",
+      "conception": "Archétype Lourd, Meneur rang 3",
+      "capacites": "",
+      "detail": [
+        "Archétype Lourd, taille Vaste : NC 6, DEF 14, PV 70, Init 8, attaque +11, DM 7",
+        "Meneur rang 3 : NC +4,5, attaque +3, DEF +3, PV +27, DM 13+3d6"
+      ],
+      "alertes": []
+    }
+  },
+  {
+    "demande": {
+      "taille": "Vaste",
+      "archetype": "Vif",
+      "categorie": "",
+      "type_boss": "colosse",
+      "rangs_boss": 1,
+      "voies": {
+        "ecailles": 2,
+        "force": 1
+      },
+      "sup_magie": "",
+      "INT": 0,
+      "SAG": 0,
+      "CHA": 0,
+      "attaque_multiple": false
+    },
+    "sortie": {
+      "nc": 8,
+      "carac": {
+        "CHA": 0,
+        "CON": 4,
+        "DEX": 2,
+        "FOR": 4,
+        "INT": 0,
+        "SAG": 0
+      },
+      "superieures": [
+        "FOR",
+        "CON"
+      ],
+      "defense": 15,
+      "pv": 60,
+      "init": 13,
+      "rd": 3,
+      "att": 11,
+      "dm": "2d4-1",
+      "conception": "Archétype Vif, Colosse rang 1, Écailles rang 2, Force brute rang 1",
+      "capacites": "Écailles rang 2 (livre p. 12) : Cuir, Plaques.\n  Ne nage pas.\nForce brute rang 1 : Poigne.",
+      "detail": [
+        "Archétype Vif, taille Vaste : NC 5, DEF 16, PV 45, Init 13, attaque +9, DM 2d4-1",
+        "Colosse rang 1 : NC +1,5, attaque +2, DEF +-1, PV +15, DM 2d4-1",
+        "Écailles rang 2 : NC +1",
+        "Force brute rang 1 : NC +½",
+        "RD 3 apportée par les voies"
+      ],
+      "alertes": []
+    }
+  },
+  {
+    "demande": {
+      "taille": "Menue",
+      "archetype": "",
+      "categorie": "",
+      "type_boss": "",
+      "rangs_boss": 0,
+      "voies": {
+        "eclair": 1
+      },
+      "sup_magie": "",
+      "INT": 0,
+      "SAG": 0,
+      "CHA": 0,
+      "attaque_multiple": false
+    },
+    "sortie": {
+      "nc": 0.75,
+      "carac": {
+        "CHA": 0,
+        "CON": -1,
+        "DEX": 3,
+        "FOR": -2,
+        "INT": 0,
+        "SAG": 0
+      },
+      "superieures": [
+        "DEX"
+      ],
+      "defense": 14,
+      "pv": 5,
+      "init": 18,
+      "rd": 0,
+      "att": 2,
+      "dm": "1d3",
+      "conception": "Archétype Menue, Éclair rang 1",
+      "capacites": "Éclair rang 1 : Vif.",
+      "detail": [
+        "Archétype Menue, taille Menue : NC ½, DEF 14, PV 5, Init 16, attaque +2, DM 1d3",
+        "Éclair rang 1 : NC +0,2"
+      ],
+      "alertes": [
+        "Trop de rangs pour son NC."
+      ]
+    }
+  },
+  {
+    "demande": {
+      "taille": "Menue",
+      "archetype": "",
+      "categorie": "",
+      "type_boss": "meneur",
+      "rangs_boss": 1,
+      "voies": {
+        "eclair": 2
+      },
+      "sup_magie": "",
+      "INT": 0,
+      "SAG": 0,
+      "CHA": 0,
+      "attaque_multiple": false
+    },
+    "sortie": {
+      "nc": 3,
+      "carac": {
+        "CHA": 0,
+        "CON": -1,
+        "DEX": 3,
+        "FOR": -2,
+        "INT": 0,
+        "SAG": 0
+      },
+      "superieures": [
+        "DEX"
+      ],
+      "defense": 15,
+      "pv": 14,
+      "init": 20,
+      "rd": 0,
+      "att": 3,
+      "dm": "1d3+2+1d6",
+      "conception": "Archétype Menue, Meneur rang 1, Éclair rang 2",
+      "capacites": "Éclair rang 2 : Vif, Foudre.",
+      "detail": [
+        "Archétype Menue, taille Menue : NC ½, DEF 14, PV 5, Init 16, attaque +2, DM 1d3",
+        "Meneur rang 1 : NC +1,5, attaque +1, DEF +1, PV +9, DM 1d3+2+1d6",
+        "Éclair rang 2 : NC +1"
+      ],
+      "alertes": [
+        "Trop de rangs pour son NC."
+      ]
+    }
+  },
+  {
+    "demande": {
+      "taille": "Menue",
+      "archetype": "",
+      "categorie": "",
+      "type_boss": "",
+      "rangs_boss": 0,
+      "voies": {
+        "ecailles": 3,
+        "eclair": 3,
+        "force": 3,
+        "murmure": 3
+      },
+      "sup_magie": "SAG",
+      "INT": 0,
+      "SAG": 0,
+      "CHA": 0,
+      "attaque_multiple": false
+    },
+    "sortie": {
+      "nc": 3.5,
+      "carac": {
+        "CHA": 0,
+        "CON": -1,
+        "DEX": 3,
+        "FOR": -2,
+        "INT": 0,
+        "SAG": 0
+      },
+      "superieures": [
+        "FOR",
+        "DEX",
+        "CON",
+        "SAG"
+      ],
+      "defense": 14,
+      "pv": 5,
+      "init": 20,
+      "rd": 5,
+      "att": 2,
+      "dm": "1d3",
+      "conception": "Archétype Menue, Écailles rang 3, Éclair rang 3, Force brute rang 3, Murmure rang 3",
+      "capacites": "Écailles rang 3 (livre p. 12) : Cuir, Plaques, Carapace.\n  Ne nage pas.\nÉclair rang 3 : Vif, Foudre.\nForce brute rang 3 : Poigne.\nMurmure rang 3 : Souffle, Chant, Cri.",
+      "detail": [
+        "Archétype Menue, taille Menue : NC ½, DEF 14, PV 5, Init 16, attaque +2, DM 1d3",
+        "Écailles rang 3 : NC +0,8",
+        "Éclair rang 3 : NC +0,8",
+        "Force brute rang 3 : NC +0,8",
+        "Murmure rang 3 : NC +0,8",
+        "RD 5 apportée par les voies"
+      ],
+      "alertes": [
+        "Trop de rangs pour son NC.",
+        "Trop de voies."
+      ]
+    }
+  },
+  {
+    "demande": {
+      "taille": "Moyenne",
+      "archetype": "Lourd",
+      "categorie": "",
+      "type_boss": "",
+      "rangs_boss": 0,
+      "voies": {
+        "ecailles": 0,
+        "inconnue": 2,
+        "murmure": 9
+      },
+      "sup_magie": "FOR",
+      "INT": 0,
+      "SAG": 0,
+      "CHA": 2,
+      "attaque_multiple": true
+    },
+    "sortie": {
+      "nc": 4.5,
+      "carac": {
+        "CHA": 2,
+        "CON": 3,
+        "DEX": 0,
+        "FOR": 3,
+        "INT": 0,
+        "SAG": 0
+      },
+      "superieures": [
+        "FOR",
+        "INT"
+      ],
+      "defense": 13,
+      "pv": 24,
+      "init": 10,
+      "rd": 0,
+      "att": 5,
+      "dm": "1d8+3",
+      "conception": "Archétype Lourd, Murmure rang 3",
+      "capacites": "Murmure rang 3 : Souffle, Chant, Cri.\nFrappe deux fois.",
+      "detail": [
+        "Archétype Lourd, taille Moyenne : NC 2, DEF 13, PV 24, Init 10, attaque +5, DM 1d8+3",
+        "Murmure rang 3 : NC +1,5",
+        "Attaque multiple : NC +1"
+      ],
+      "alertes": [
+        "Trop de rangs pour son NC."
+      ]
+    }
+  },
+  {
+    "demande": {
+      "taille": "Vaste",
+      "archetype": "Vif",
+      "categorie": "",
+      "type_boss": "meneur",
+      "rangs_boss": 0,
+      "voies": {
+        "ecailles": 1,
+        "eclair": 2,
+        "force": 2
+      },
+      "sup_magie": "",
+      "INT": 0,
+      "SAG": 0,
+      "CHA": 0,
+      "attaque_multiple": false
+    },
+    "sortie": {
+      "nc": 7.5,
+      "carac": {
+        "CHA": 0,
+        "CON": 4,
+        "DEX": 2,
+        "FOR": 4,
+        "INT": 0,
+        "SAG": 0
+      },
+      "superieures": [
+        "FOR",
+        "DEX",
+        "CON"
+      ],
+      "defense": 16,
+      "pv": 45,
+      "init": 17,
+      "rd": 2,
+      "att": 9,
+      "dm": "2d4-1",
+      "conception": "Archétype Vif, Écailles rang 1, Éclair rang 2, Force brute rang 2",
+      "capacites": "Écailles rang 1 (livre p. 12) : Cuir.\n  Ne nage pas.\nÉclair rang 2 : Vif, Foudre.\nForce brute rang 2 : Poigne.",
+      "detail": [
+        "Archétype Vif, taille Vaste : NC 5, DEF 16, PV 45, Init 13, attaque +9, DM 2d4-1",
+        "Écailles rang 1 : NC +½",
+        "Éclair rang 2 : NC +1",
+        "Force brute rang 2 : NC +1",
+        "RD 2 apportée par les voies"
+      ],
+      "alertes": [
+        "Trop de rangs pour son NC.",
+        "Trop de voies."
+      ]
+    }
+  }
+]

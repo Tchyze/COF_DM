@@ -1,0 +1,348 @@
+// Package pack définit le pack système (format « cof-dm-pack ») : tout ce qui décrit un jeu, sa
+// lecture stricte, sa validation, la fusion des éléments de parcours et l'export. Voir
+// docs/adr/0001-pack-systeme.md. Aucun contenu de jeu n'est écrit ici.
+//
+// Un pack est une donnée non sûre : tout est plafonné avant d'être décodé, et chaque formule est
+// compilée par internal/formules.
+package pack
+
+import "github.com/Tchyze/cof_dm/internal/pack/ancien"
+
+// Format et version du fichier.
+const (
+	Format  = "cof-dm-pack"
+	Version = 1
+)
+
+// Plafonds d'un pack.
+const (
+	TailleMax    = 8 << 20 // octets du fichier
+	FormulesMax  = 2000    // formules d'un pack
+	ClesMax      = 200     // entrées d'une section, d'une liste ou d'une table
+	ElementsMax  = 5000    // éléments de parcours
+	RangsMax     = 30      // rangs d'un élément
+	TailleElem   = 256 << 10
+	valeursMax   = 400_000 // valeurs JSON d'un fichier : borne la mémoire du décodage
+	profondeur   = 32      // imbrication JSON
+	texteMax     = 20_000  // caractères d'une chaîne
+	nomMax       = 100     // caractères d'un nom
+	nombreAbsMax = 1_000_000
+)
+
+// Pack est un pack système. Seuls format, version, cle et titre sont obligatoires.
+type Pack struct {
+	Format   string `json:"format"`
+	Version  int    `json:"version"`
+	Cle      string `json:"cle"`
+	Titre    string `json:"titre"`
+	Revision string `json:"revision,omitempty"`
+
+	// Termes : noms des champs de la fiche PJ (origine, metier, niveau). "" masque le champ.
+	Termes map[string]string `json:"termes,omitempty"`
+
+	Caracteristiques  []Caracteristique `json:"caracteristiques,omitempty"`
+	Ressources        []Ressource       `json:"ressources,omitempty"`
+	Competences       []Competence      `json:"competences,omitempty"`
+	CompetencesLibres bool              `json:"competences_libres,omitempty"`
+	Champs            []Champ           `json:"champs,omitempty"`
+	Derivees          []Derivee         `json:"derivees,omitempty"`
+	Attaques          []Attaque         `json:"attaques,omitempty"`
+	Jets              []Jet             `json:"jets,omitempty"`
+	Parcours          *Parcours         `json:"parcours,omitempty"`
+	Progression       *Progression      `json:"progression,omitempty"`
+	Repos             []Repos           `json:"repos,omitempty"`
+	Feuille           *Feuille          `json:"feuille,omitempty"`
+	Emplacements      []Emplacement     `json:"emplacements,omitempty"`
+	Monnaies          []Monnaie         `json:"monnaies,omitempty"`
+	Combat            *Combat           `json:"combat,omitempty"`
+	Creatures         *Creatures        `json:"creatures,omitempty"`
+	Rencontre         *Rencontres       `json:"rencontre,omitempty"`
+	// Textes : les textes d'aide de la feuille.
+	Textes map[string]string `json:"textes,omitempty"`
+	// Listes : des choix proposés en plus sur les fiches (peuples_pnj, profils_pnj).
+	Listes map[string][]string `json:"listes,omitempty"`
+}
+
+// Caracteristique : Mod est la formule de son modificateur (« valeur » : la sienne).
+type Caracteristique struct {
+	Cle    string `json:"cle"`
+	Nom    string `json:"nom"`
+	Abrege string `json:"abrege,omitempty"`
+	Min    int    `json:"min,omitempty"`
+	Max    int    `json:"max,omitempty"` // 0 : pas de limite
+	Defaut int    `json:"defaut,omitempty"`
+	Mod    string `json:"mod,omitempty"`
+}
+
+// RoleVie : le seul rôle de ressource que le code connaît.
+const RoleVie = "vie"
+
+// Ressource : une jauge. Son maximum est calculé si Max est donné, saisi sinon.
+type Ressource struct {
+	Cle     string `json:"cle"`
+	Nom     string `json:"nom"`
+	Abrege  string `json:"abrege,omitempty"`
+	Role    string `json:"role,omitempty"`
+	Max     string `json:"max,omitempty"`
+	MaxSais bool   `json:"max_saisi,omitempty"`
+	Defaut  int    `json:"defaut,omitempty"` // maximum saisi d'une feuille neuve
+	Depart  string `json:"depart,omitempty"` // « max » : l'actuel part au maximum
+}
+
+// Competence : Saisie dit ce que le joueur remplit (points, coche, aucune).
+type Competence struct {
+	Cle    string `json:"cle"`
+	Nom    string `json:"nom"`
+	Carac  string `json:"carac,omitempty"`
+	Base   string `json:"base,omitempty"`
+	Saisie string `json:"saisie,omitempty"`
+}
+
+// Champ : une autre saisie de la feuille. Genre : nombre, texte, choix, de, coche, carac. MJ : le
+// champ est ajouté aux secrets du MJ.
+type Champ struct {
+	Cle     string   `json:"cle"`
+	Nom     string   `json:"nom"`
+	Genre   string   `json:"genre"`
+	Options []string `json:"options,omitempty"`
+	Vide    string   `json:"vide,omitempty"`   // libellé du choix vide
+	Defaut  any      `json:"defaut,omitempty"` // nombre, texte ou booléen selon le genre
+	MJ      bool     `json:"mj,omitempty"`
+}
+
+// Derivee : une valeur calculée ; Si la fait disparaître quand la condition est fausse.
+type Derivee struct {
+	Cle     string `json:"cle"`
+	Nom     string `json:"nom"`
+	Abrege  string `json:"abrege,omitempty"`
+	Formule string `json:"formule"`
+	Si      string `json:"si,omitempty"`
+	Divers  bool   `json:"divers,omitempty"`
+}
+
+// Attaque : un type d'attaque.
+type Attaque struct {
+	Cle        string `json:"cle"`
+	Nom        string `json:"nom"`
+	Jet        string `json:"jet,omitempty"`
+	Bonus      string `json:"bonus,omitempty"`
+	DegatsPlus string `json:"degats_plus,omitempty"`
+}
+
+// ---------------------------------------------------------------- jets
+
+// Jet : un réglage du pipeline unique (lancer, relancer, exploser, garder, valoir, sommer,
+// modifier, comparer, classer). Nombre, Faces et les autres textes sont des formules.
+type Jet struct {
+	Cle          string      `json:"cle"`
+	Nom          string      `json:"nom,omitempty"`
+	Des          []De        `json:"des"`
+	Garder       *Garder     `json:"garder,omitempty"` // sur l'ensemble des groupes
+	Vaut         string      `json:"vaut,omitempty"`   // ce que compte un dé gardé ; vide : « de »
+	Modificateur string      `json:"modificateur,omitempty"`
+	Seuil        string      `json:"seuil,omitempty"`
+	Sens         string      `json:"sens,omitempty"` // au_moins (défaut) ou au_plus
+	Marge        string      `json:"marge,omitempty"`
+	Paliers      []Palier    `json:"paliers,omitempty"` // le premier vrai l'emporte
+	Opposition   *Opposition `json:"opposition,omitempty"`
+	Variantes    []Variante  `json:"variantes,omitempty"`
+	Depenses     []Depense   `json:"depenses,omitempty"`
+	Saisie       string      `json:"saisie,omitempty"` // garde (défaut), total, valeur, chaque
+}
+
+// De : un groupe de dés.
+type De struct {
+	Nombre   string    `json:"nombre"`
+	Faces    string    `json:"faces"`
+	Relance  *Relance  `json:"relance,omitempty"`
+	Explose  *Relance  `json:"explose,omitempty"`
+	Garder   *Garder   `json:"garder,omitempty"`
+	Dizaines *Dizaines `json:"dizaines,omitempty"` // d100 seulement
+}
+
+// Relance d'un dé (ou explosion). Mode : cumule (s'ajoute au même dé) ou ajoute (un dé de plus) ;
+// vide : une relance remplace, une explosion cumule. Max : 20 au plus (0 : 20).
+type Relance struct {
+	Si   string `json:"si"`
+	Mode string `json:"mode,omitempty"`
+	Max  int    `json:"max,omitempty"`
+}
+
+// Garder : les « nombre » dés les plus hauts ou les plus bas.
+type Garder struct {
+	Quoi   string `json:"quoi"` // haut ou bas
+	Nombre string `json:"nombre"`
+}
+
+// Dizaines lancées en plus d'un d100.
+type Dizaines struct {
+	Plus   string `json:"plus"`
+	Garder string `json:"garder"` // haut ou bas
+}
+
+// Palier : un verdict possible.
+type Palier struct {
+	Cle      string  `json:"cle"`
+	Nom      string  `json:"nom,omitempty"`
+	Si       string  `json:"si"`
+	Reussite bool    `json:"reussite"`
+	Rang     int     `json:"rang"`
+	Degats   *Degats `json:"degats,omitempty"`
+}
+
+// Degats : ce qu'un palier fait aux dégâts.
+type Degats struct {
+	Facteur int    `json:"facteur"`
+	Sur     string `json:"sur"` // total, des ou max
+}
+
+// Opposition : un second jet ; Compare donne l'ordre des comparaisons.
+type Opposition struct {
+	Jet     string   `json:"jet"`
+	Compare []string `json:"compare"`           // rang, marge, total
+	Egalite string   `json:"egalite,omitempty"` // attaquant ou defenseur
+}
+
+// Variante : un réglage nommé ; ce qu'elle donne remplace la partie correspondante du jet.
+type Variante struct {
+	Cle          string   `json:"cle"`
+	Nom          string   `json:"nom,omitempty"`
+	Des          []De     `json:"des,omitempty"`
+	Garder       *Garder  `json:"garder,omitempty"`
+	Vaut         string   `json:"vaut,omitempty"`
+	Modificateur string   `json:"modificateur,omitempty"`
+	Seuil        string   `json:"seuil,omitempty"`
+	Sens         string   `json:"sens,omitempty"`
+	Marge        string   `json:"marge,omitempty"`
+	Paliers      []Palier `json:"paliers,omitempty"`
+	Saisie       string   `json:"saisie,omitempty"`
+}
+
+// Depense : après le jet, payer une ressource. Genre : ajouter (Valeur au total), relancer, ou
+// palier (passer au palier Palier).
+type Depense struct {
+	Cle       string `json:"cle"`
+	Nom       string `json:"nom,omitempty"`
+	Ressource string `json:"ressource"`
+	Cout      string `json:"cout,omitempty"` // vide : 1
+	Genre     string `json:"genre"`
+	Valeur    string `json:"valeur,omitempty"`
+	Palier    string `json:"palier,omitempty"`
+	Si        string `json:"si,omitempty"`
+}
+
+// ---------------------------------------------------------------- progression, repos, feuille
+
+// Progression ; absente : saisie libre.
+type Progression struct {
+	NiveauMax  int     `json:"niveau_max,omitempty"`
+	Gains      []Gain  `json:"gains,omitempty"`
+	Points     int     `json:"points,omitempty"`
+	CoutRang   string  `json:"cout_rang,omitempty"`
+	RangPermis string  `json:"rang_permis,omitempty"`
+	Report     bool    `json:"report,omitempty"`
+	Aide       string  `json:"aide,omitempty"`
+	Etapes     []Etape `json:"etapes,omitempty"`
+}
+
+// Gain à chaque niveau. De désigne un champ de genre « de » ; la formule lit alors « de_saisi ».
+type Gain struct {
+	Cible   string `json:"cible"` // ressource.<cle>.max
+	Formule string `json:"formule"`
+	De      string `json:"de,omitempty"` // champ.<cle>
+	Min     int    `json:"min,omitempty"`
+}
+
+// Etape : un écran de plus de la montée aux niveaux donnés.
+type Etape struct {
+	Cle     string `json:"cle"`
+	Nom     string `json:"nom"`
+	Aide    string `json:"aide,omitempty"`
+	Niveaux []int  `json:"niveaux"`
+}
+
+// Repos : ce qu'il coûte et ce qu'il rend, par ressource. Avec De, les formules lisent « de_lance ».
+type Repos struct {
+	Cle         string            `json:"cle"`
+	Nom         string            `json:"nom"`
+	Aide        string            `json:"aide,omitempty"`
+	Cout        map[string]string `json:"cout,omitempty"`
+	Rend        map[string]string `json:"rend,omitempty"`
+	De          string            `json:"de,omitempty"` // champ.<cle>
+	NouveauJour bool              `json:"nouveau_jour,omitempty"`
+}
+
+// Feuille : sa mise en page.
+type Feuille struct {
+	Pages []Page `json:"pages,omitempty"`
+}
+
+// Page de la feuille : des colonnes de blocs.
+type Page struct {
+	Titre    string   `json:"titre,omitempty"`
+	Colonnes [][]Bloc `json:"colonnes"`
+}
+
+// Bloc : Cles restreint ce qu'il montre ; Type, le type de parcours ; Champ, le champ d'un texte.
+type Bloc struct {
+	Bloc  string   `json:"bloc"`
+	Titre string   `json:"titre,omitempty"`
+	Cles  []string `json:"cles,omitempty"`
+	Type  string   `json:"type,omitempty"`
+	Champ string   `json:"champ,omitempty"`
+}
+
+// Monnaie : Vaut est sa valeur dans la plus petite.
+type Monnaie struct {
+	Cle  string `json:"cle"`
+	Nom  string `json:"nom"`
+	Vaut int    `json:"vaut"`
+}
+
+// ---------------------------------------------------------------- combat
+
+// Combat : ce que le pack dit du déroulement.
+type Combat struct {
+	Initiative string     `json:"initiative,omitempty"`
+	Egalite    []string   `json:"egalite,omitempty"` // « camp » ou une formule
+	Budget     [][]string `json:"budget,omitempty"`  // attaque, mouvement, limitee ; absent : libre
+	Reduction  string     `json:"reduction,omitempty"`
+	Etats      []Etat     `json:"etats,omitempty"`
+}
+
+// Etat d'un combattant.
+type Etat struct {
+	Cle          string             `json:"cle"`
+	Nom          string             `json:"nom"`
+	Description  string             `json:"description,omitempty"`
+	Bonus        []Bonus            `json:"bonus,omitempty"`
+	Jets         map[string]EtatJet `json:"jets,omitempty"` // par clé de jet
+	Bloque       bool               `json:"bloque,omitempty"`
+	CritiqueAuto bool               `json:"critique_automatique,omitempty"`
+	UneAction    bool               `json:"une_action,omitempty"`
+	Action       string             `json:"action,omitempty"` // coût pour prendre l'état : attaque ou limitee
+	Fin          string             `json:"fin,omitempty"`    // round ou tour
+}
+
+// EtatJet : ce qu'un état change à un jet du porteur.
+type EtatJet struct {
+	Modificateur string `json:"modificateur,omitempty"`
+	FacesMax     int    `json:"faces_max,omitempty"`
+	Variante     string `json:"variante,omitempty"`
+}
+
+// Bonus : Cible est carac.x, comp.x, v.x, champ.x, ressource.x.max ou « degats » ; Valeur une
+// formule.
+type Bonus struct {
+	Cible  string `json:"cible"`
+	Valeur string `json:"valeur"`
+}
+
+// Vide : un pack sans rien, valide.
+func Vide() *Pack {
+	return &Pack{Format: Format, Version: Version, Cle: "vide", Titre: "Pack vide"}
+}
+
+// Emplacement : où se porte un objet. Nombre : combien à la fois (0 : un). Occupe : les
+// emplacements que prend en fait un objet porté là ; vide : lui-même.
+type Emplacement = ancien.Emplacement

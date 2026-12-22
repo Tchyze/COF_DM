@@ -13,8 +13,7 @@ import (
 	"github.com/Tchyze/cof_dm/internal/agenda"
 	"github.com/Tchyze/cof_dm/internal/fiches"
 	"github.com/Tchyze/cof_dm/internal/modele"
-	"github.com/Tchyze/cof_dm/internal/reference"
-	"github.com/Tchyze/cof_dm/internal/regles"
+	"github.com/Tchyze/cof_dm/internal/pack"
 )
 
 // normaliserDoc valide un document restauré comme s'il venait d'être saisi.
@@ -32,8 +31,13 @@ func normaliserDoc(coll string, data []byte) ([]byte, error) {
 			return nil, fmt.Errorf("combat illisible")
 		}
 		return data, nil
-	case reference.CollProfils, reference.CollPeuples, reference.CollVoies:
-		return reference.NormaliserDoc(coll, data)
+	case CollParcours: // vérifié contre le pack par l'appelant
+		e, err := pack.LireElement(data)
+		if err != nil {
+			return nil, err
+		}
+		e.ID = 0
+		return json.Marshal(e)
 	case "pots":
 		p, err := fiches.NormaliserPot(data)
 		if err != nil {
@@ -64,12 +68,10 @@ type Export struct {
 	Entites    []Entite          `json:"entites"`
 	Relations  []RelationBrute   `json:"relations"`
 	Medias     []Media           `json:"medias"`
-	// Bestiaire, profils, peuples et voies, bibliothèque de règles. Absents d'un export plus ancien :
-	// la restauration garde alors ceux de l'univers. Reference : les profils, peuples et voies d'un
-	// export d'avant le modèle 2, rangés depuis dans Documents.
+	// Bestiaire, éléments de parcours, sondages… et le pack sans ses éléments. Absents : la
+	// restauration garde ceux de l'univers.
 	Documents []DocumentExport `json:"documents,omitempty"`
-	Reference json.RawMessage  `json:"reference,omitempty"`
-	Regles    json.RawMessage  `json:"regles,omitempty"`
+	Pack      json.RawMessage  `json:"pack,omitempty"`
 	// Feuilles de personnage des PJ. Absentes d'un export plus ancien : celles de l'univers sont
 	// gardées pour les fiches qui existent encore.
 	Feuilles []FeuilleExport `json:"feuilles,omitempty"`
@@ -85,13 +87,6 @@ type DocumentExport struct {
 	Cree    float64         `json:"cree"`
 	Modifie float64         `json:"modifie"`
 }
-
-// MetaReference : clé de l'ancien réglage qui gardait les profils, peuples et voies (avant le
-// modèle 2), repris un par un (reprendreReference).
-const MetaReference = "reference"
-
-// MetaRegles : clé du réglage de l'univers qui garde le fichier de règles (listes, tables).
-const MetaRegles = "regles"
 
 type RelationBrute struct {
 	ID        int64  `json:"id"`
@@ -165,8 +160,8 @@ func (s *Store) exporter(images bool) (Export, error) {
 			return x, err
 		}
 		var ref string
-		if s.db.QueryRow(`SELECT valeur FROM meta WHERE cle=?`, MetaRegles).Scan(&ref) == nil && ref != "" && json.Valid([]byte(ref)) {
-			x.Regles = json.RawMessage(ref)
+		if s.db.QueryRow(`SELECT valeur FROM meta WHERE cle=?`, MetaPack).Scan(&ref) == nil && ref != "" && json.Valid([]byte(ref)) {
+			x.Pack = json.RawMessage(ref)
 		}
 	}
 	s.mu.Unlock()
@@ -330,6 +325,7 @@ func (s *Store) restaurer(x Export, auteur string) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	defer s.oublierPack()
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
@@ -514,30 +510,28 @@ func (s *Store) restaurer(x Export, auteur string) error {
 			}
 		}
 	}
-	if len(x.Reference) > 0 { // export d'avant le modèle 2 : ses profils, peuples et voies remplacent ceux de l'univers
-		ref, err := reference.Lire(x.Reference)
+	if len(x.Pack) > 0 {
+		p, err := pack.Lire(x.Pack)
 		if err != nil {
-			return invalide("Profils et voies de l'export : %v", err)
+			return invalide("Pack de l'export : %v", err)
 		}
-		if _, err := tx.Exec(`DELETE FROM documents WHERE coll IN (?,?,?)`, reference.CollProfils, reference.CollPeuples, reference.CollVoies); err != nil {
-			return err
-		}
-		if err := reprendre(tx, ref, auteur); err != nil {
+		if err := ecrireMetaPack(tx, p); err != nil {
 			return err
 		}
 	}
-	if _, err := tx.Exec(`DELETE FROM meta WHERE cle=?`, MetaReference); err != nil {
+	// le pack et les éléments, une fois tous en place
+	p, err := assembler(tx)
+	if err != nil {
+		return invalide("Pack de l'univers : %v", err)
+	}
+	if p != nil {
+		if err := verifierAssemble(p); err != nil {
+			return err
+		}
+	} else if elements, err := lireElements(tx); err != nil {
 		return err
-	}
-	if len(x.Regles) > 0 {
-		rg, err := regles.Relire(x.Regles)
-		if err != nil {
-			return invalide("Fichier de règles de l'export : %v", err)
-		}
-		rj, _ := json.Marshal(rg)
-		if _, err := tx.Exec(`INSERT OR REPLACE INTO meta (cle, valeur) VALUES (?, ?)`, MetaRegles, string(rj)); err != nil {
-			return err
-		}
+	} else if len(elements) > 0 {
+		return invalide("Des éléments de parcours sans pack système : restauration refusée.")
 	}
 	b, _ := json.Marshal(x.Calendrier)
 	if _, err := tx.Exec(`INSERT OR REPLACE INTO meta (cle, valeur) VALUES ('calendrier', ?)`, string(b)); err != nil {

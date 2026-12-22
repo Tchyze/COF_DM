@@ -11,10 +11,10 @@ import (
 // la bibliothèque dont la capacité de rang 1 a un effet, une fois par jour.
 func feuilleUtiliser(t *testing.T, b *banc) (float64, string) {
 	t.Helper()
-	b.local("POST", "/api/regles/import", strings.Replace(reglesEffets, `"defense_base":10,`, `"defense_base":10,"rang_max":5,`, 1))
-	if c, v := b.local("POST", "/api/reference/voies", map[string]any{"nom": "Voie du saule", "etiquette": "maison", "type": "autre",
+	b.local("POST", "/api/pack/import", reglesEffets)
+	if c, v := b.local("POST", "/api/pack/parcours", map[string]any{"nom": "Voie du saule", "etiquette": "maison", "type": "voie",
 		"rangs": []any{map[string]any{"nom": "Sève vive", "texte": "RAPPEL-CAPACITE",
-			"effet":        map[string]any{"immediat": []any{map[string]any{"cible": "pm", "formule": "3"}}, "bonus": []any{map[string]any{"cible": "init", "valeur": 1, "par_rang": true}}, "duree": map[string]any{"genre": "jour"}},
+			"effet":        map[string]any{"immediat": []any{map[string]any{"cible": "pm", "formule": "3"}}, "bonus": []any{map[string]any{"cible": "v.initiative", "valeur": "1 * rang"}}, "duree": map[string]any{"genre": "jour"}},
 			"utilisations": map[string]any{"fois": 1, "par": "jour"}},
 			map[string]any{"nom": "B"}, map[string]any{"nom": "C"}, map[string]any{"nom": "D"}, map[string]any{"nom": "E"}}}); c != 201 {
 		t.Fatalf("voie : %d %v", c, v)

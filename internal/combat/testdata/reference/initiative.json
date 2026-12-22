@@ -1,0 +1,227 @@
+[
+ {
+  "change": {
+   "c.Aldo.att.0.bonus": 4,
+   "c.Aldo.att.0.dm": "1d8+3",
+   "c.Aldo.att.1.bonus": 1,
+   "c.Aldo.att.1.dm": "1d6",
+   "c.Aldo.att.2.bonus": 2,
+   "c.Aldo.att.2.dm": "2d4+1d6-1",
+   "c.Aldo.att.3.bonus": 0,
+   "c.Aldo.att.3.dm": "",
+   "c.Aldo.crit": 20,
+   "c.Aldo.def": 16,
+   "c.Aldo.init": 14,
+   "c.Aldo.init_eff": 14,
+   "c.Aldo.pc": 3,
+   "c.Aldo.pm": 6,
+   "c.Aldo.pm_max": 8,
+   "c.Aldo.pv": 30,
+   "c.Aldo.pv_max": 30,
+   "c.Aldo.rd": 0,
+   "c.Brute.att.0.bonus": 4,
+   "c.Brute.att.0.dm": "1d8+3",
+   "c.Brute.att.1.bonus": 1,
+   "c.Brute.att.1.dm": "1d6",
+   "c.Brute.att.2.bonus": 2,
+   "c.Brute.att.2.dm": "2d4+1d6-1",
+   "c.Brute.att.3.bonus": 0,
+   "c.Brute.att.3.dm": "",
+   "c.Brute.crit": 0,
+   "c.Brute.def": 14,
+   "c.Brute.init": 14,
+   "c.Brute.init_eff": 14,
+   "c.Brute.pc": 0,
+   "c.Brute.pm": 0,
+   "c.Brute.pm_max": 0,
+   "c.Brute.pv": 40,
+   "c.Brute.pv_max": 40,
+   "c.Brute.rd": 2,
+   "c.Rat.att.0.bonus": 4,
+   "c.Rat.att.0.dm": "1d8+3",
+   "c.Rat.att.1.bonus": 1,
+   "c.Rat.att.1.dm": "1d6",
+   "c.Rat.att.2.bonus": 2,
+   "c.Rat.att.2.dm": "2d4+1d6-1",
+   "c.Rat.att.3.bonus": 0,
+   "c.Rat.att.3.dm": "",
+   "c.Rat.crit": 19,
+   "c.Rat.def": 11,
+   "c.Rat.init": 9,
+   "c.Rat.init_eff": 9,
+   "c.Rat.pc": 0,
+   "c.Rat.pm": 0,
+   "c.Rat.pm_max": 0,
+   "c.Rat.pv": 6,
+   "c.Rat.pv_max": 6,
+   "c.Rat.rd": 9,
+   "c.Zora.att.0.bonus": 4,
+   "c.Zora.att.0.dm": "1d8+3",
+   "c.Zora.att.1.bonus": 1,
+   "c.Zora.att.1.dm": "1d6",
+   "c.Zora.att.2.bonus": 2,
+   "c.Zora.att.2.dm": "2d4+1d6-1",
+   "c.Zora.att.3.bonus": 0,
+   "c.Zora.att.3.dm": "",
+   "c.Zora.crit": 18,
+   "c.Zora.def": 13,
+   "c.Zora.init": 14,
+   "c.Zora.init_eff": 14,
+   "c.Zora.pc": 1,
+   "c.Zora.pm": 0,
+   "c.Zora.pm_max": 0,
+   "c.Zora.pv": 18,
+   "c.Zora.pv_max": 22,
+   "c.Zora.rd": 0,
+   "courbe.01": "48/52",
+   "fin": "",
+   "issue": "",
+   "ordre": "Zora, Aldo, Brute, Rat",
+   "round": 1,
+   "termine": false,
+   "tour": 0
+  },
+  "pas": "depart"
+ },
+ {
+  "change": {
+   "c.Zora.etat.Ébloui": 0,
+   "c.Zora.init_eff": 8
+  },
+  "pas": "01 ebloui"
+ },
+ {
+  "change": {
+   "ordre": "Aldo, Brute, Rat, Zora",
+   "tour": 3
+  },
+  "pas": "02 trier"
+ },
+ {
+  "change": {
+   "c.Rat.etat.Ahuri": 0
+  },
+  "pas": "03 ahuri"
+ },
+ {
+  "change": {
+   "ordre": "Aldo, Rat, Brute, Zora"
+  },
+  "pas": "04 monter"
+ },
+ {
+  "change": {
+   "ordre": "Rat, Aldo, Brute, Zora"
+  },
+  "pas": "05 descendre"
+ },
+ {
+  "change": {
+   "c.Rat.def": 17,
+   "c.Rat.init": 30,
+   "c.Rat.init_eff": 30,
+   "c.Rat.pv": 4
+  },
+  "pas": "06 modifier"
+ },
+ {
+  "change": {},
+  "pas": "07 trier_2"
+ },
+ {
+  "change": {
+   "c.Rat.etat.Ahuri": null,
+   "courbe.02": "48/52",
+   "round": 2,
+   "tour": 0
+  },
+  "pas": "08 s1"
+ },
+ {
+  "change": {
+   "tour": 1
+  },
+  "pas": "09 s2"
+ },
+ {
+  "change": {
+   "tour": 2
+  },
+  "pas": "10 s3"
+ },
+ {
+  "change": {
+   "tour": 3
+  },
+  "pas": "11 s4_nouveau_round"
+ },
+ {
+  "change": {
+   "c.Loup 1.crit": 0,
+   "c.Loup 1.def": 10,
+   "c.Loup 1.init": 12,
+   "c.Loup 1.init_eff": 12,
+   "c.Loup 1.pc": 0,
+   "c.Loup 1.pm": 0,
+   "c.Loup 1.pm_max": 0,
+   "c.Loup 1.pv": 5,
+   "c.Loup 1.pv_max": 5,
+   "c.Loup 1.rd": 0,
+   "c.Loup 2.crit": 0,
+   "c.Loup 2.def": 10,
+   "c.Loup 2.init": 12,
+   "c.Loup 2.init_eff": 12,
+   "c.Loup 2.pc": 0,
+   "c.Loup 2.pm": 0,
+   "c.Loup 2.pm_max": 0,
+   "c.Loup 2.pv": 5,
+   "c.Loup 2.pv_max": 5,
+   "c.Loup 2.rd": 0,
+   "ordre": "Rat, Aldo, Brute, Loup 1, Loup 2, Zora",
+   "tour": 5
+  },
+  "pas": "12 ajouter"
+ },
+ {
+  "change": {
+   "c.Loup 1.crit": null,
+   "c.Loup 1.def": null,
+   "c.Loup 1.init": null,
+   "c.Loup 1.init_eff": null,
+   "c.Loup 1.pc": null,
+   "c.Loup 1.pm": null,
+   "c.Loup 1.pm_max": null,
+   "c.Loup 1.pv": null,
+   "c.Loup 1.pv_max": null,
+   "c.Loup 1.rd": null,
+   "ordre": "Rat, Aldo, Brute, Loup 2, Zora",
+   "tour": 4
+  },
+  "pas": "13 retirer"
+ },
+ {
+  "change": {
+   "c.Rat.att.0.bonus": null,
+   "c.Rat.att.0.dm": null,
+   "c.Rat.att.1.bonus": null,
+   "c.Rat.att.1.dm": null,
+   "c.Rat.att.2.bonus": null,
+   "c.Rat.att.2.dm": null,
+   "c.Rat.att.3.bonus": null,
+   "c.Rat.att.3.dm": null,
+   "c.Rat.crit": null,
+   "c.Rat.def": null,
+   "c.Rat.init": null,
+   "c.Rat.init_eff": null,
+   "c.Rat.pc": null,
+   "c.Rat.pm": null,
+   "c.Rat.pm_max": null,
+   "c.Rat.pv": null,
+   "c.Rat.pv_max": null,
+   "c.Rat.rd": null,
+   "ordre": "Aldo, Brute, Loup 2, Zora",
+   "tour": 3
+  },
+  "pas": "14 retirer_le_courant"
+ }
+]

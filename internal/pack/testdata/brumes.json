@@ -1,0 +1,147 @@
+{
+  "format": "cof-dm-pack", "version": 1,
+  "cle": "brumes",
+  "titre": "Brumes (exemple inventé)",
+  "revision": "3",
+  "termes": {"origine": "Lignée", "metier": "Voie d'arme", "niveau": "Palier"},
+  "caracteristiques": [
+    {"cle": "vigueur", "nom": "Vigueur", "abrege": "VIG", "min": 2, "max": 24, "defaut": 12, "mod": "div(valeur - 12, 3)"},
+    {"cle": "agilite", "nom": "Agilité", "abrege": "AGI", "defaut": 12, "mod": "div(valeur - 12, 3)"},
+    {"cle": "acuite", "nom": "Acuité", "defaut": 12, "mod": "div(valeur - 12, 3)"},
+    {"cle": "volonte", "nom": "Volonté", "defaut": 12, "mod": "div(valeur - 12, 3)"}
+  ],
+  "ressources": [
+    {"cle": "vie", "nom": "Vie", "abrege": "PV", "role": "vie", "max_saisi": true, "defaut": 1},
+    {"cle": "sang_froid", "nom": "Sang-froid", "max": "carac.volonte * 4", "depart": "max"},
+    {"cle": "veine", "nom": "Veine", "max_saisi": true, "defaut": 3}
+  ],
+  "competences": [
+    {"cle": "guet", "nom": "Guet", "carac": "acuite", "base": "carac.acuite * 2", "saisie": "points"},
+    {"cle": "brasse", "nom": "Brasse", "saisie": "coche"}
+  ],
+  "competences_libres": true,
+  "champs": [
+    {"cle": "de_vie", "nom": "Dé de vie", "genre": "de", "options": ["d6", "d9"]},
+    {"cle": "carac_magie", "nom": "Magie", "genre": "carac", "vide": "sans magie"},
+    {"cle": "resistance", "nom": "Résistance", "genre": "nombre", "defaut": 0},
+    {"cle": "langues", "nom": "Langues", "genre": "texte", "defaut": ""},
+    {"cle": "humeur", "nom": "Humeur", "genre": "choix", "options": ["calme", "vive"], "defaut": "calme"},
+    {"cle": "marque", "nom": "Marqué", "genre": "coche", "defaut": false, "mj": true}
+  ],
+  "derivees": [
+    {"cle": "defense", "nom": "Défense", "abrege": "DEF", "formule": "11 + mod.agilite", "divers": true},
+    {"cle": "initiative", "nom": "Initiative", "formule": "carac.agilite + v.defense"},
+    {"cle": "att_contact", "nom": "Contact", "formule": "niveau + mod.vigueur", "divers": true},
+    {"cle": "att_magie", "nom": "Magie", "si": "champ.carac_magie != ''", "formule": "niveau + mod_de(champ.carac_magie)"}
+  ],
+  "attaques": [
+    {"cle": "contact", "nom": "Contact", "jet": "attaque", "bonus": "v.att_contact", "degats_plus": "mod.vigueur"},
+    {"cle": "sortilege", "nom": "Sortilège", "jet": "sous100", "bonus": "v.att_magie"}
+  ],
+  "jets": [
+    {"cle": "attaque", "nom": "Attaque", "des": [{"nombre": "1", "faces": "20"}],
+     "modificateur": "bonus + divers", "seuil": "defense", "sens": "au_moins",
+     "paliers": [
+       {"cle": "maladresse", "si": "nat == 2", "reussite": false, "rang": 0},
+       {"cle": "critique", "si": "faces == 20 && nat >= crit", "reussite": true, "rang": 2, "degats": {"facteur": 3, "sur": "total"}},
+       {"cle": "touche", "si": "reussi", "reussite": true, "rang": 1},
+       {"cle": "rate", "si": "true", "reussite": false, "rang": 0}],
+     "variantes": [{"cle": "avantage", "des": [{"nombre": "2", "faces": "20", "garder": {"quoi": "haut", "nombre": "1"}}]}],
+     "depenses": [
+       {"cle": "elan", "nom": "Élan", "ressource": "veine", "cout": "1", "genre": "ajouter", "valeur": "4", "si": "!reussi"},
+       {"cle": "reprise", "ressource": "veine", "genre": "relancer"},
+       {"cle": "forcer", "ressource": "veine", "cout": "2", "genre": "palier", "palier": "critique", "si": "marge >= 0"}]},
+    {"cle": "sous20", "des": [{"nombre": "1", "faces": "20"}],
+     "seuil": "valeur + divers", "sens": "au_plus",
+     "paliers": [
+       {"cle": "eclat", "si": "nat <= 2", "reussite": true, "rang": 2},
+       {"cle": "reussite", "si": "reussi", "reussite": true, "rang": 1},
+       {"cle": "echec", "si": "true", "reussite": false, "rang": 0}]},
+    {"cle": "sous100", "des": [{"nombre": "1", "faces": "100", "dizaines": {"plus": "bonus_des", "garder": "bas"}}],
+     "seuil": "valeur", "sens": "au_plus",
+     "marge": "div(seuil, 10) - div(total, 10)",
+     "paliers": [
+       {"cle": "desastre", "si": "nat >= 98", "reussite": false, "rang": 0},
+       {"cle": "exceptionnelle", "si": "total <= div(seuil, 4)", "reussite": true, "rang": 3},
+       {"cle": "nette", "si": "total <= div(seuil, 3)", "reussite": true, "rang": 2},
+       {"cle": "reussite", "si": "reussi", "reussite": true, "rang": 1},
+       {"cle": "echec", "si": "true", "reussite": false, "rang": 0}],
+     "opposition": {"jet": "sous100", "compare": ["rang", "marge"], "egalite": "defenseur"}},
+    {"cle": "reserve", "des": [{"nombre": "carac + comp", "faces": "10", "relance": {"si": "de == 1", "max": 1}, "explose": {"si": "de == 10", "mode": "ajoute", "max": 20}}],
+     "vaut": "de >= 7 ? 1 : 0", "seuil": "difficulte", "sens": "au_moins", "saisie": "valeur",
+     "paliers": [
+       {"cle": "drame", "si": "total == 0 && combien(1) > 0", "reussite": false, "rang": 0},
+       {"cle": "brillante", "si": "marge >= 3", "reussite": true, "rang": 2},
+       {"cle": "reussite", "si": "reussi", "reussite": true, "rang": 1},
+       {"cle": "echec", "si": "true", "reussite": false, "rang": 0}]},
+    {"cle": "action", "des": [{"nombre": "2", "faces": "6"}], "modificateur": "carac + divers",
+     "paliers": [
+       {"cle": "franche", "si": "total >= 11", "reussite": true, "rang": 2},
+       {"cle": "partielle", "si": "total >= 8", "reussite": true, "rang": 1},
+       {"cle": "echec", "si": "true", "reussite": false, "rang": 0}]}
+  ],
+  "parcours": {
+    "types": [
+      {"cle": "voie", "nom": "Voie", "pluriel": "Voies", "rang_max": 4, "plusieurs": true, "affichage": "grille"},
+      {"cle": "metier", "nom": "Métier", "champ_pj": "metier", "plusieurs": false}
+    ],
+    "elements": [
+      {"type": "voie", "ref": "brumes-guet", "nom": "Voie du guetteur", "liens": ["metier:veilleur"],
+       "rangs": [
+         {"nom": "Œil ouvert", "texte": "Rien ne lui échappe.", "bonus": [{"cible": "v.defense", "valeur": "1 + rang"}], "action": {}, "utilisations": {"fois": 1, "par": "jour"}},
+         {"nom": "Cri", "limitee": true, "sort": true,
+          "action": {"genre": "soin", "cout": {"veine": 1}, "attaque": "sortilege", "bonus": 2, "degats": "2d6+1", "soin": "3", "etat": "sonne"},
+          "utilisations": {"fois": 2, "par": "repos:halte"},
+          "effet": {"immediat": [{"cible": "vie", "formule": "1d6"}],
+                    "bonus": [{"cible": "carac.vigueur", "valeur": "rang + niveau"}, {"cible": "degats", "valeur": "mod.vigueur"}],
+                    "recurrent": {"cible": "sang_froid", "formule": "1", "perte": true},
+                    "duree": {"genre": "rounds", "rounds": 3}}}
+       ]},
+      {"type": "metier", "nom": "Veilleur", "description": "Il garde les ponts.", "infos": [{"nom": "Équipement", "texte": "Une corne."}],
+       "champs": {"de_vie": "d9", "carac_magie": "volonte", "resistance": 1}, "modificateurs": {"acuite": 2}, "livre": "Carnet", "page": 4}
+    ]
+  },
+  "progression": {
+    "niveau_max": 9,
+    "gains": [{"cible": "ressource.vie.max", "formule": "de_saisi + mod.vigueur", "de": "champ.de_vie", "min": 1}],
+    "points": 2, "cout_rang": "rang <= 2 ? 1 : 2", "rang_permis": "rang <= niveau", "report": true,
+    "etapes": [{"cle": "don", "nom": "Un don", "niveaux": [4, 8]}]
+  },
+  "repos": [{"cle": "halte", "nom": "Halte", "cout": {"veine": "1"}, "rend": {"vie": "de_lance + niveau"}, "de": "champ.de_vie", "nouveau_jour": false}],
+  "feuille": {"pages": [{"titre": "Personnage", "colonnes": [
+    [{"bloc": "caracteristiques"}, {"bloc": "ressources", "cles": ["vie", "veine"]}],
+    [{"bloc": "derivees"}, {"bloc": "attaques"}, {"bloc": "competences"}, {"bloc": "champs", "cles": ["resistance"]}],
+    [{"bloc": "parcours", "type": "voie"}, {"bloc": "inventaire"}, {"bloc": "monnaies"}, {"bloc": "texte", "champ": "langues"}]
+  ]}]},
+  "emplacements": [
+    {"cle": "patte", "nom": "Patte", "nombre": 2},
+    {"cle": "deux_pattes", "nom": "Deux pattes", "occupe": ["patte"]}
+  ],
+  "monnaies": [{"cle": "ecu", "nom": "Écu", "vaut": 1}],
+  "combat": {
+    "initiative": "v.initiative", "egalite": ["camp", "carac.acuite"],
+    "budget": [["limitee"], ["mouvement", "attaque"], ["mouvement", "mouvement"]],
+    "reduction": "max(0, degats - cible.champ.resistance)",
+    "etats": [{"cle": "sonne", "nom": "Sonné", "description": "La tête tourne.",
+      "bonus": [{"cible": "v.defense", "valeur": "-3"}],
+      "jets": {"attaque": {"modificateur": "-2", "faces_max": 12, "variante": "avantage"}},
+      "bloque": false, "critique_automatique": true, "une_action": true, "action": "limitee", "fin": "tour"}]
+  },
+  "creatures": {
+    "champs": ["vigueur", "vie", "defense"],
+    "tailles": [{"cle": "moyenne", "nom": "Moyenne"}],
+    "categories": [{"cle": "bete", "nom": "Bête"}],
+    "modeles": [{"cle": "rodeur", "taille": "moyenne", "categorie": "bete", "valeurs": {"vie": 14, "defense": 13}, "puissance": 1.5}],
+    "ajouts": [{"cle": "chef", "nom": "Chef", "rang_max": 3, "puissance": "rang * 0.5",
+      "bonus": [{"cible": "ressource.vie.max", "valeur": "rang * 8"}], "capacites": ["Harangue"]}]
+  },
+  "textes": {"aide_feuille": "Rien de secret."},
+  "listes": {"profils_pnj": ["Passeur", "Colporteur"]},
+  "rencontre": {
+    "points": [{"nc": 1, "points": 5}, {"nc": 3, "points": 17}],
+    "points_au_dela": 7, "groupe_reference": 3,
+    "conditions": [{"cle": "nuit", "libelle": "De nuit", "niveau": 1, "detail": "on voit mal"}],
+    "verdicts": [{"cle": "douce", "texte": "Douce", "jusqu_a": 0, "inclus": true, "ton": "ok"}, {"cle": "rude", "texte": "Rude", "ton": "danger"}],
+    "alertes": [{"quand": "nc", "seuil": 3, "texte": "Gros gibier."}]
+  }
+}

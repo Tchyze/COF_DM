@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/Tchyze/cof_dm/internal/fiches"
-	"github.com/Tchyze/cof_dm/internal/regles"
+	"github.com/Tchyze/cof_dm/internal/pack/ancien"
 	"github.com/Tchyze/cof_dm/internal/store"
 )
 
@@ -41,8 +41,8 @@ func (s *Serveur) verifierChiffres(data map[string]any) error {
 	if strings.TrimSpace(e) == "" {
 		return nil
 	}
-	l := s.lireRegles().Personnage.LesEmplacements()
-	if cle := regles.CleEmplacement(l, e); cle != "" {
+	l := s.reglesFeuille().LesEmplacements()
+	if cle := ancien.CleEmplacement(l, e); cle != "" {
 		c["emplacement"] = cle
 		return nil
 	}
@@ -195,7 +195,7 @@ func (s *Serveur) changerInventaire(pj int64, auteur string, changer func(*fiche
 	}
 	avant := f.Stockage()
 	changer(f)
-	f, err = fiches.NormaliserFeuilleAvec(f.JSON(), niveauDe(e), s.lireRegles().Personnage, s.effetsDe(f.Voies))
+	f, err = fiches.NormaliserFeuilleAvec(f.JSON(), niveauDe(e), s.reglesFeuille(), s.effetsDe(f.Voies))
 	if err != nil {
 		log.Printf("inventaire du PJ n°%d : %v", pj, err)
 		return

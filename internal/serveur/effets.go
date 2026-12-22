@@ -10,7 +10,7 @@ import (
 
 	"github.com/Tchyze/cof_dm/internal/fiches"
 	"github.com/Tchyze/cof_dm/internal/modele"
-	"github.com/Tchyze/cof_dm/internal/regles"
+	"github.com/Tchyze/cof_dm/internal/pack/ancien"
 	"github.com/Tchyze/cof_dm/internal/store"
 )
 
@@ -88,7 +88,7 @@ func (s *Serveur) poserSurFeuille(e store.Entite, f *fiches.Feuille, origine str
 	// lui-même la caractéristique dont il dépend ne le gonfle pas
 	actifs := f.EffetsActifs
 	f.EffetsActifs = nil
-	f.Deriver(niveauDe(e), orVide(s.lireRegles().Personnage))
+	f.Deriver(niveauDe(e), orVide(s.reglesFeuille()))
 	actif.Bonus = f.FigerBonus(eff.Bonus, niveauDe(e), rang)
 	f.EffetsActifs = actifs
 	return f.Poser(actif)
@@ -123,7 +123,7 @@ func (s *Serveur) arreterEffet(w http.ResponseWriter, r *http.Request) {
 // ecrireEffets : la feuille dont les effets actifs viennent de changer, recalculée (PV et PM
 // plafonnés au nouveau maximum, jamais remontés), enregistrée avec sa ligne au journal.
 func (s *Serveur) ecrireEffets(w http.ResponseWriter, r *http.Request, e store.Entite, f *fiches.Feuille, attendu float64, action, detail string) {
-	f.Deriver(niveauDe(e), orVide(s.lireRegles().Personnage))
+	f.Deriver(niveauDe(e), orVide(s.reglesFeuille()))
 	modifie, err := s.store.EcrireFeuilleNotee(e.ID, f.Stockage(), attendu, action, detail, auteurDe(r))
 	if err != nil {
 		erreurStore(w, err)
@@ -141,13 +141,13 @@ func (s *Serveur) texteEffet(a fiches.EffetActif) string {
 
 // nomRepos : le libellé d'un repos des règles (sa clé s'il n'y est plus).
 func (s *Serveur) nomRepos(cle string) string {
-	if r := reposDe(s.lireRegles().Personnage, cle); r != nil {
+	if r := reposDe(s.reglesFeuille(), cle); r != nil {
 		return r.Libelle
 	}
 	return cle
 }
 
-func reposDe(rg *regles.Feuille, cle string) *regles.Repos {
+func reposDe(rg *ancien.Feuille, cle string) *ancien.Repos {
 	if rg == nil {
 		return nil
 	}
@@ -182,7 +182,7 @@ func (s *Serveur) expirerA(f *fiches.Feuille, evenement string, benefiquesSeuls 
 // un Nouveau jour ?
 func (s *Serveur) evenementConnu(evenement string) (nouveauJour, ok bool) {
 	if cle, ok := strings.CutPrefix(evenement, "repos:"); ok {
-		r := reposDe(s.lireRegles().Personnage, cle)
+		r := reposDe(s.reglesFeuille(), cle)
 		if r == nil {
 			return false, false
 		}

@@ -16,6 +16,7 @@ import { rendu } from "./md.js";
 import { horaires, texteJour, texteParticipants, encartProchaine } from "./views/agenda.js";
 import { panneauAbonnement } from "./abonnement.js";
 import { initCloche } from "./cloche.js";
+import { lireParcours } from "./parcours.js";
 
 const CLE = "cof-joueur-pj";
 const etat = { serveur: false, edition: false, combat: null, pj: null, pjs: [], vue: "fiche", de: 20, jets: [], dernierJet: 0, crit: 20, docs: [], doc: 0, fonctions: {} };
@@ -212,7 +213,7 @@ async function vueVoies() {
   const p = etat.pj;
   let F, REF;
   try {
-    [F, REF] = await Promise.all([api("GET", `/api/entites/${p.id}/feuille`), api("GET", `/api/reference?pj=${p.id}`)]);
+    [F, REF] = await Promise.all([api("GET", `/api/entites/${p.id}/feuille`), lireParcours(p.id)]);
   } catch (e) { vue.className = ""; vue.innerHTML = `<p class="alerte">${esc(e.message)}</p>`; return; }
   if (etat.vue !== "voies") return;
   const repos = F.regles?.repos || [];

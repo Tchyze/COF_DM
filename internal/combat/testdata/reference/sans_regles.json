@@ -1,0 +1,177 @@
+[
+ {
+  "change": {
+   "c.Aldo.att.0.bonus": 4,
+   "c.Aldo.att.0.dm": "1d8+3",
+   "c.Aldo.att.1.bonus": 1,
+   "c.Aldo.att.1.dm": "1d6",
+   "c.Aldo.att.2.bonus": 2,
+   "c.Aldo.att.2.dm": "2d4+1d6-1",
+   "c.Aldo.att.3.bonus": 0,
+   "c.Aldo.att.3.dm": "",
+   "c.Aldo.crit": 20,
+   "c.Aldo.def": 16,
+   "c.Aldo.init": 14,
+   "c.Aldo.init_eff": 14,
+   "c.Aldo.pc": 3,
+   "c.Aldo.pm": 6,
+   "c.Aldo.pm_max": 8,
+   "c.Aldo.pv": 30,
+   "c.Aldo.pv_max": 30,
+   "c.Aldo.rd": 0,
+   "c.Brute.att.0.bonus": 4,
+   "c.Brute.att.0.dm": "1d8+3",
+   "c.Brute.att.1.bonus": 1,
+   "c.Brute.att.1.dm": "1d6",
+   "c.Brute.att.2.bonus": 2,
+   "c.Brute.att.2.dm": "2d4+1d6-1",
+   "c.Brute.att.3.bonus": 0,
+   "c.Brute.att.3.dm": "",
+   "c.Brute.crit": 0,
+   "c.Brute.def": 14,
+   "c.Brute.init": 14,
+   "c.Brute.init_eff": 14,
+   "c.Brute.pc": 0,
+   "c.Brute.pm": 0,
+   "c.Brute.pm_max": 0,
+   "c.Brute.pv": 40,
+   "c.Brute.pv_max": 40,
+   "c.Brute.rd": 2,
+   "courbe.01": "30/30",
+   "fin": "",
+   "issue": "",
+   "ordre": "Aldo, Brute",
+   "round": 1,
+   "termine": false,
+   "tour": 0
+  },
+  "pas": "depart"
+ },
+ {
+  "change": {
+   "c.Aldo.cible": "Brute",
+   "evt.000": "r1 atk Aldo>Brute hit nat=20/d20 dm=0 perte=0 pv=0 pc=false",
+   "res.att": "Aldo",
+   "res.auto_crit": false,
+   "res.brut": 8,
+   "res.chance": false,
+   "res.cible": "Brute",
+   "res.de": 20,
+   "res.def": 14,
+   "res.dm_expr": "1d8+3",
+   "res.dm_reel": false,
+   "res.final": 6,
+   "res.nat": 20,
+   "res.rd": 2,
+   "res.sans_dm": false,
+   "res.total": 24,
+   "res.type": "C",
+   "res.verdict": "hit"
+  },
+  "des": "d8=5",
+  "pas": "01 maximum"
+ },
+ {
+  "change": {
+   "evt.001": "r1 atk Aldo>Brute hit nat=1/d20 dm=0 perte=0 pv=0 pc=false",
+   "res.nat": 1,
+   "res.total": 25
+  },
+  "des": "d8=5",
+  "pas": "02 un_qui_touche"
+ },
+ {
+  "change": {
+   "evt.002": "r1 atk Aldo>Brute miss nat=9/d20 dm=0 perte=0 pv=0 pc=false",
+   "res.brut": null,
+   "res.final": null,
+   "res.nat": 9,
+   "res.total": 13,
+   "res.verdict": "miss"
+  },
+  "pas": "03 rate"
+ },
+ {
+  "change": {},
+  "pas": "04 chance",
+  "refus": true
+ },
+ {
+  "change": {
+   "c.Aldo.etat.Fourbu": 1
+  },
+  "pas": "05 etat_libre"
+ },
+ {
+  "change": {
+   "evt.003": "r1 atk Aldo>Brute hit nat=14/d20 dm=0 perte=0 pv=0 pc=false",
+   "res.brut": 6,
+   "res.final": 4,
+   "res.nat": 14,
+   "res.total": 18,
+   "res.verdict": "hit"
+  },
+  "des": "d20=14 d8=3",
+  "pas": "06 de_normal"
+ },
+ {
+  "change": {
+   "evt.004": "r1 atk Aldo>Brute miss nat=2/d20 dm=0 perte=0 pv=0 pc=false",
+   "res.brut": null,
+   "res.final": null,
+   "res.nat": 2,
+   "res.total": 6,
+   "res.verdict": "miss"
+  },
+  "des": "d20=2",
+  "pas": "07 pas_de_budget"
+ },
+ {
+  "change": {
+   "test.carac": "FOR",
+   "test.chance": false,
+   "test.critique": "",
+   "test.de": 20,
+   "test.des": "[20]",
+   "test.difficulte": 30,
+   "test.divers": 0,
+   "test.etat_applique": false,
+   "test.mod": 3,
+   "test.nat": 20,
+   "test.qui": "Aldo",
+   "test.reussi": false,
+   "test.total": 23
+  },
+  "des": "d20=20",
+  "pas": "08 test"
+ },
+ {
+  "change": {
+   "c.Aldo.etat.Fourbu": null,
+   "res.att": null,
+   "res.auto_crit": null,
+   "res.chance": null,
+   "res.cible": null,
+   "res.de": null,
+   "res.def": null,
+   "res.dm_expr": null,
+   "res.dm_reel": null,
+   "res.nat": null,
+   "res.rd": null,
+   "res.sans_dm": null,
+   "res.total": null,
+   "res.type": null,
+   "res.verdict": null,
+   "tour": 1
+  },
+  "pas": "09 suivant"
+ },
+ {
+  "change": {
+   "courbe.02": "30/30",
+   "round": 2,
+   "tour": 0
+  },
+  "pas": "10 suivant_2"
+ }
+]

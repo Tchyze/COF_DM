@@ -10,9 +10,18 @@ import (
 )
 
 // Règles d'essai pour la feuille de personnage, inventées : aucune valeur ne vient d'un livre.
-const reglesFeuille = `{"format":"cof-dm-regles","personnage":{"niveau_max":9,"valeur_min":2,"valeur_max":24,"des_de_vie":["d6","d9"],"de_de_vie":"d9",
-	"caracs_magie":["SAG","CHA"],"carac_magie":"SAG","defense_base":7,"pc_max":2,"pr_max":4,"rang_max":3,"origines_voie":["métier","sang"],
-	"repos":[{"cle":"halte","libelle":"Halte","cout_pr":1,"pv":["dv","niveau"]}]}}`
+var reglesFeuille = packEssai(`{"caracteristiques":[{"cle":"for","nom":"For","min":2,"max":24,"mod":"div(valeur - 10, 2)"},{"cle":"dex","nom":"Dex","min":2,"max":24,"mod":"div(valeur - 10, 2)"},
+  {"cle":"con","nom":"Con","min":2,"max":24,"mod":"div(valeur - 10, 2)"},{"cle":"int","nom":"Int","min":2,"max":24,"mod":"div(valeur - 10, 2)"},
+  {"cle":"sag","nom":"Sag","min":2,"max":24,"mod":"div(valeur - 10, 2)"},{"cle":"cha","nom":"Cha","min":2,"max":24,"mod":"div(valeur - 10, 2)"}],
+ "ressources":[{"cle":"pv","nom":"PV","role":"vie","max_saisi":true},{"cle":"pm","nom":"PM","max_saisi":true},
+  {"cle":"pc","nom":"PC","max_saisi":true,"defaut":2},{"cle":"pr","nom":"PR","max_saisi":true,"defaut":4}],
+ "champs":[{"cle":"dv","nom":"Dé","genre":"de","options":["d6","d9"],"defaut":"d9"},{"cle":"carac_magie","nom":"Magie","genre":"carac","options":["sag","cha"],"defaut":"sag"}],
+ "derivees":[{"cle":"defense","nom":"DEF","formule":"7 + mod.dex","divers":true},{"cle":"initiative","nom":"Init","formule":"carac.dex","divers":true},
+  {"cle":"att_contact","nom":"Contact","formule":"niveau + mod.for","divers":true},{"cle":"att_distance","nom":"Distance","formule":"niveau + mod.dex","divers":true},
+  {"cle":"att_magie","nom":"Magie","si":"champ.carac_magie != ''","formule":"niveau + mod_de(champ.carac_magie)","divers":true}],
+ "parcours":{"types":[{"cle":"ecole","nom":"École","rang_max":3,"origine":true},{"cle":"sang","nom":"Sang","rang_max":3,"origine":true}]},
+ "progression":{"niveau_max":9},
+ "repos":[{"cle":"halte","nom":"Halte","cout":{"pr":"1"},"rend":{"pv":"de_lance + niveau"},"de":"champ.dv"}]}`)
 
 func TestFeuille(t *testing.T) {
 	b := nouveau(t)
@@ -31,7 +40,7 @@ func TestFeuille(t *testing.T) {
 		t.Fatalf("feuille libre sans règles : %d %v", c, v)
 	}
 	// avec des règles : valeurs de départ (caractéristiques neutres, dans les bornes) et bornes
-	b.local("POST", "/api/regles/import", reglesFeuille)
+	b.local("POST", "/api/pack/import", reglesFeuille)
 	autre := b.fiche("pj", "Bérénice", map[string]any{"niveau": 2})
 	ua := "/api/entites/" + strconv.Itoa(int(autre)) + "/feuille"
 	if _, v := b.local("GET", ua, nil); v["dv"] != "d9" || v["carac_magie"] != "SAG" || v["pc_max"] != float64(2) || v["pr"] != float64(4) || v["valeurs"].(map[string]any)["FOR"] != float64(10) {
