@@ -123,46 +123,46 @@ func TestBudgetEtatsEtDefense(t *testing.T) {
 // Points de mana : un sort les dépense en attaquant (pas plus qu'il n'en reste), une dépense ou une
 // récupération reste dans les bornes, et « Annuler » rend tout.
 func TestManaEtSorts(t *testing.T) {
-	mage := DepuisFiche(FicheCombat{Nom: "Ilse", Init: 15, Defense: 12, Pv: 10, Pm: 5, PmMax: 8,
-		Attaques: []fiches.Attaque{{Nom: "Trait de feu", Type: "M", Bonus: 3, Dm: "2d6"}}, Voies: []string{"Trait de feu", "Bouclier"}}, "pj", "", "pj")
-	orc := DepuisFiche(FicheCombat{Nom: "Orc", Init: 10, Defense: 14, Pv: 12}, "ennemi", "", "")
-	brute := DepuisFiche(FicheCombat{Nom: "Brute", Init: 1, Defense: 10, Pv: 5}, "ennemi", "", "")
+	mage := depuis(F{Nom: "Ilse", Init: 15, Defense: 12, Pv: 10, Pm: 5, PmMax: 8,
+		Attaques: []fiches.Attaque{{Nom: "Trait de feu", Type: "magie", Bonus: 3, Dm: "2d6"}}, Voies: []string{"Trait de feu", "Bouclier"}}, "pj", "", "pj")
+	orc := depuis(F{Nom: "Orc", Init: 10, Defense: 14, Pv: 12}, "ennemi", "", "")
+	brute := depuis(F{Nom: "Brute", Init: 1, Defense: 10, Pv: 5}, "ennemi", "", "")
 	st := Nouveau("Sorts", []*Combattant{mage, orc, brute}, essai)
-	if mage.Pm != 5 || mage.PmMax != 8 || len(mage.Voies) != 2 || brute.PmMax != 0 {
+	if mage.res("pm").Actuel != 5 || mage.res("pm").Max != 8 || len(mage.Voies) != 2 || brute.res("pm").Max != 0 {
 		t.Fatalf("PM à l'entrée : %+v", mage)
 	}
 	sort := func(cout int) error {
-		return st.Appliquer(Action{Type: "attaque", Att: mage.ID, Cible: orc.ID, Mode: "manuel", Nat: ptr(10), Act: "G", CoutPm: cout})
+		return st.Appliquer(Action{Type: "attaque", Att: mage.ID, Cible: orc.ID, Mode: "manuel", Nat: ptr(10), Act: "G", Cout: map[string]int{"pm": cout}})
 	}
-	if err := sort(6); err == nil || !strings.Contains(err.Error(), "n'a que 5 PM") {
+	if err := sort(6); err == nil || !strings.Contains(err.Error(), "n'a que 5 Mana") {
 		t.Fatalf("sort trop cher : %v", err)
 	}
-	if mage.Pm != 5 || st.Resultat != nil {
-		t.Fatalf("un sort refusé ne coûte rien : %d", mage.Pm)
+	if mage.res("pm").Actuel != 5 || st.Resultat != nil {
+		t.Fatalf("un sort refusé ne coûte rien : %d", mage.res("pm").Actuel)
 	}
-	if err := sort(2); err != nil || mage.Pm != 3 {
-		t.Fatalf("sort à 2 PM : %v, reste %d", err, mage.Pm)
+	if err := sort(2); err != nil || mage.res("pm").Actuel != 3 {
+		t.Fatalf("sort à 2 PM : %v, reste %d", err, mage.res("pm").Actuel)
 	}
 	if err := sort(-1); err == nil {
 		t.Fatal("coût négatif accepté")
 	}
 	pm := func(sens string, v int) error {
-		return st.Appliquer(Action{Type: "pm", ID: mage.ID, Sens: sens, Valeur: []byte(itoa(v))})
+		return st.Appliquer(Action{Type: "ressource", Cle: "pm", ID: mage.ID, Sens: sens, Valeur: []byte(itoa(v))})
 	}
 	if err := pm("depense", 4); err == nil {
 		t.Fatal("dépense de plus de PM qu'il n'en reste")
 	}
-	if err := pm("gain", 20); err != nil || mage.Pm != 8 {
-		t.Fatalf("récupération bornée au maximum : %v, %d", err, mage.Pm)
+	if err := pm("gain", 20); err != nil || mage.res("pm").Actuel != 8 {
+		t.Fatalf("récupération bornée au maximum : %v, %d", err, mage.res("pm").Actuel)
 	}
 	if err := pm("depense", 0); err == nil {
 		t.Fatal("dépense nulle acceptée")
 	}
-	if err := st.Appliquer(Action{Type: "pm", ID: brute.ID, Sens: "gain", Valeur: []byte("1")}); err == nil {
+	if err := st.Appliquer(Action{Type: "ressource", Cle: "pm", ID: brute.ID, Sens: "gain", Valeur: []byte("1")}); err == nil {
 		t.Fatal("PM donnés à un combattant qui n'en a pas")
 	}
-	if err := st.Appliquer(Action{Type: "modifier", ID: mage.ID, Champs: map[string]json.RawMessage{"pm": json.RawMessage("99"), "pmMax": json.RawMessage("10")}}); err != nil || mage.Pm != 10 || mage.PmMax != 10 {
-		t.Fatalf("modification bornée : %v, %d / %d", err, mage.Pm, mage.PmMax)
+	if err := st.Appliquer(Action{Type: "modifier", ID: mage.ID, Champs: map[string]json.RawMessage{"ressources": json.RawMessage(`{"pm":{"actuel":99,"max":10}}`)}}); err != nil || mage.res("pm").Actuel != 10 || mage.res("pm").Max != 10 {
+		t.Fatalf("modification bornée : %v, %d / %d", err, mage.res("pm").Actuel, mage.res("pm").Max)
 	}
 }
 

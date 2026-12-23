@@ -10,9 +10,9 @@ import (
 // et être caché aux joueurs ; le MJ le révèle, le renomme ou le marque sbire en cours de combat, et
 // le journal note quand il se révèle.
 func TestAliasCacheSbire(t *testing.T) {
-	st := Nouveau("Embuscade", []*Combattant{DepuisFiche(FicheCombat{Nom: "Héros", Init: 15, Pv: 12}, "pj", "", "")}, essai)
-	f := FicheCombat{Nom: "Ombre", Init: 12, Pv: 6, Sbire: true}
-	if err := st.Appliquer(Action{Type: "ajouter", Fiche: &f, Qte: 2, Alias: "Silhouette", Cache: true}); err != nil {
+	st := Nouveau("Embuscade", []*Combattant{depuis(F{Nom: "Héros", Init: 15, Pv: 12}, "pj", "", "")}, essai)
+	f := F{Nom: "Ombre", Init: 12, Pv: 6, Sbire: true}
+	if err := st.Appliquer(Action{Type: "ajouter", Fiche: f.fiche(), Qte: 2, Alias: "Silhouette", Cache: true}); err != nil {
 		t.Fatal(err)
 	}
 	var ombres []*Combattant
@@ -56,7 +56,7 @@ func TestAliasCacheSbire(t *testing.T) {
 		t.Fatalf("journal : %v", st.Log[len(st.Log)-1])
 	}
 	// un champ absent ne change rien
-	if err := st.Appliquer(Action{Type: "modifier", ID: o.ID, Champs: champs(map[string]any{"init": 3})}); err != nil || o.Cache || o.Init != 3 {
+	if err := st.Appliquer(Action{Type: "modifier", ID: o.ID, Champs: champs(map[string]any{"valeurs": map[string]int{"v.initiative": 3}})}); err != nil || o.Cache || o.val("v.initiative") != 3 {
 		t.Fatalf("modification sans cache : %v %+v", err, o)
 	}
 	// l'état relu garde tout

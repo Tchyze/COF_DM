@@ -2,6 +2,7 @@
   "format": "cof-dm-pack", "version": 1,
   "cle": "combat_minimal",
   "titre": "Combat sans pack",
+  "caracteristiques": [{"cle": "sag", "nom": "Sagesse", "abrege": "SAG", "mod": "0"}],
   "ressources": [
     {"cle": "pv", "nom": "Points de vie", "abrege": "PV", "role": "vie", "max_saisi": true},
     {"cle": "pm", "nom": "Points de magie", "abrege": "PM", "max_saisi": true},
@@ -35,7 +36,7 @@
        "des": [{"nombre": "2", "faces": "20", "garder": {"quoi": "haut", "nombre": "1"}}]}]}
   ],
   "combat": {
-    "initiative": "v.initiative", "egalite": ["camp"],
+    "initiative": "v.initiative", "egalite": ["camp", "carac.sag"],
     "reduction": "max(0, degats - cible.champ.rd)",
     "test": {"jet": "test", "superieure": "superieure"},
     "ressources": ["pm", "pc"], "afficheur": ["pm"]

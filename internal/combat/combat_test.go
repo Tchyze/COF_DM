@@ -28,9 +28,9 @@ func TestLancer(t *testing.T) {
 }
 
 func TestEtatsEtTours(t *testing.T) {
-	f := FicheCombat{Nom: "Orc", Init: 10, Defense: 12, Pv: 8, Attaques: []fiches.Attaque{{Nom: "Hache", Type: "C", Bonus: 3, Dm: "1d8"}}}
-	p := FicheCombat{Nom: "Héros", Init: 15, Defense: 15, Pv: 12}
-	cbts := append(InstancierGroupe(f, 2, "ennemi", "", nil), DepuisFiche(p, "pj", "", ""))
+	f := F{Nom: "Orc", Init: 10, Defense: 12, Pv: 8, Attaques: []fiches.Attaque{{Nom: "Hache", Type: "contact", Bonus: 3, Dm: "1d8"}}}
+	p := F{Nom: "Héros", Init: 15, Defense: 15, Pv: 12}
+	cbts := append(groupe(f, 2, "ennemi", "", nil), depuis(p, "pj", "", ""))
 	st := Nouveau("Test", cbts, essai)
 	if st.Courant().Nom != "Héros" {
 		t.Fatalf("le héros (init 15) doit commencer, pas %s", st.Courant().Nom)

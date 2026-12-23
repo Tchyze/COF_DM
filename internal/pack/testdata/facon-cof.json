@@ -99,7 +99,8 @@
   {
    "cle": "rd",
    "nom": "Réduction",
-   "genre": "nombre"
+   "genre": "nombre",
+   "min": 0
   },
   {
    "cle": "gain_pm",

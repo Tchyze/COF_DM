@@ -25,6 +25,19 @@ type Programmes struct {
 // Formule rend la formule du chemin donné (« derivees.2.formule »), nil s'il n'y en a pas.
 func (p *Programmes) Formule(chemin string) *formules.Formule { return p.formules[chemin] }
 
+// Noms : les noms que lisent les formules dont le chemin commence ainsi, triés.
+func (p *Programmes) Noms(debuts ...string) []string {
+	vus := map[string]bool{}
+	for chemin, f := range p.formules {
+		if f != nil && slices.ContainsFunc(debuts, func(d string) bool { return strings.HasPrefix(chemin, d) }) {
+			for _, n := range f.Noms() {
+				vus[n] = true
+			}
+		}
+	}
+	return slices.Sorted(maps.Keys(vus))
+}
+
 // validation garde la première erreur ; la suite ne coûte alors presque rien.
 type validation struct {
 	p     *Pack

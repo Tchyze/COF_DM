@@ -106,8 +106,8 @@ Points connus du lot 2 :
 | 1 | Références manquantes, sur le code d'avant | **faite** (`reference_complements_test.go` dans `internal/combat`, `reference_combat_test.go` dans `internal/serveur`) |
 | 2 | `internal/jets` : les quatre familles, cas de l'ADR, dés partagés avec `internal/des` | **faite** (le combat ne s'en sert pas encore) |
 | 3 | Format du pack : `combat.test`, `attaques[].contre`, ressources suivies et montrées, mini-pack (`internal/pack/minimal.json`), script de conversion | **faite** (écrit et validé ; le combat lit encore la passerelle) |
-| 4 | Moteur de combat par clés du pack | **la prochaine** |
-| 5 | Serveur et monstres par clés, versions, suppression de la passerelle | à faire |
+| 4 | Moteur de combat par clés du pack | **faite** (`internal/combat` seul : références inchangées ; `internal/serveur` ne compile pas encore, commit « WIP ») |
+| 5 | Serveur et monstres par clés, versions, suppression de la passerelle | **la prochaine** |
 | 6 | Écrans : combat, afficheur, bestiaire, créateur ; les deux restes connus | à faire |
 | 7 | Pack inventé hors famille COF : combat complet, non-fuite | à faire |
 | 8 | Clôture : `rg`, suite complète, écrans, docs, relecture, PR (sans fusion) | à faire |

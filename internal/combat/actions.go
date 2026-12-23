@@ -1,30 +1,45 @@
 package combat
 
 import (
+	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 )
 
-// Budget d'actions d'un tour, quand les règles de l'univers le demandent (budget_actions) :
-//   - 1 action limitée (L) ;
-//   - OU 1 action de mouvement (M) et 1 action d'attaque (A) ;
-//   - OU 2 actions de mouvement.
+// Budget d'actions d'un tour : le pack en donne les combinaisons permises (combat.budget), chacune
+// une liste d'actions d'attaque (A), de mouvement (M) ou limitées (L).
 // Un état « une_action » ne laisse qu'une action, attaque ou mouvement ; un état « bloque », aucune.
 // Les actions gratuites (riposte, attaque offerte par une capacité…) ne consomment rien.
 // Sans budget, seuls les états bloquants et l'inconscience empêchent d'agir.
 //
-// Clés de Combattant.Act : "A", "M", "M2" (second mouvement), "L", "LA" (action limitée
-// consommée par une attaque : les attaques suivantes de la même capacité restent permises).
+// Clés de Combattant.Act : "A", "M", "L", suivies de 2, 3… pour la même action refaite, et "LA" (action
+// limitée consommée par une attaque : les attaques suivantes de la même capacité restent permises).
 
 func nouvellesActions() map[string]bool {
 	return map[string]bool{"A": false, "M": false, "M2": false, "L": false, "LA": false}
 }
 
-func (c *Combattant) mouvements() int {
-	n := 0
-	if c.Act["M"] {
-		n++
+// genreAction : une action du tour : sa lettre, sa clé dans le budget du pack, ses noms au journal.
+type genreAction struct{ lettre, cle, nom, une, plusieurs string }
+
+var actions = []genreAction{
+	{"A", "attaque", "d'attaque", "une attaque", "attaques"},
+	{"M", "mouvement", "de mouvement", "un mouvement", "mouvements"},
+	{"L", "limitee", "limitée", "une action limitée", "actions limitées"},
+}
+
+func rangDe(k string, n int) string {
+	if n == 1 {
+		return k
 	}
-	if c.Act["M2"] {
+	return k + strconv.Itoa(n)
+}
+
+// faites : combien d'actions k le combattant a faites ce tour.
+func (c *Combattant) faites(k string) int {
+	n := 0
+	for c.Act[rangDe(k, n+1)] {
 		n++
 	}
 	return n
@@ -39,7 +54,7 @@ func (st *Etat) empecheAgir(c *Combattant) string {
 		return c.Nom + " est hors de combat."
 	}
 	for _, e := range st.etatsTries(c) {
-		if st.rg.Etat(e).Bloque {
+		if x, _ := st.rg.etat(e); x.Bloque {
 			return c.Nom + " est " + strings.ToLower(e) + " : aucune action possible ce tour."
 		}
 	}
@@ -52,73 +67,54 @@ func (st *Etat) Possible(c *Combattant, k string) (bool, string) {
 	if r := st.empecheAgir(c); r != "" {
 		return false, r
 	}
-	if k != "A" && k != "M" && k != "L" {
+	i := slices.IndexFunc(actions, func(x genreAction) bool { return x.lettre == k })
+	if i < 0 {
 		return false, "Type d'action inconnu."
 	}
-	if st.rg == nil || !st.rg.BudgetActions {
+	budget := st.rg.budget()
+	if len(budget) == 0 {
 		return true, ""
 	}
-	uneAction := false
+	total := 0
+	for _, x := range actions {
+		total += c.faites(x.lettre)
+	}
 	for e := range c.Etats {
-		uneAction = uneAction || st.rg.Etat(e).UneAction
+		if x, _ := st.rg.etat(e); x.UneAction && (total > 0 || k == "L") {
+			return false, c.Nom + " n'a qu'une action ce tour, attaque ou mouvement."
+		}
 	}
-	m := c.mouvements()
-	switch k {
-	case "L":
-		if uneAction {
-			return false, c.Nom + " n'a qu'une action ce tour, attaque ou mouvement : pas d'action limitée."
+	for _, ligne := range budget {
+		ok := true
+		for _, x := range actions {
+			n := c.faites(x.lettre)
+			if x.lettre == k {
+				n++
+			}
+			permises := 0
+			for _, y := range ligne {
+				if y == x.cle {
+					permises++
+				}
+			}
+			ok = ok && n <= permises
 		}
-		if c.Act["L"] {
-			return false, c.Nom + " a déjà utilisé son action limitée ce tour."
+		if ok {
+			return true, ""
 		}
-		if c.Act["A"] || m > 0 {
-			return false, "Une action limitée occupe tout le tour : " + c.Nom + " a déjà agi (" + resumeActions(c) + ")."
-		}
-	case "A":
-		if c.Act["L"] {
-			return false, c.Nom + " a utilisé une action limitée : plus d'attaque possible ce tour."
-		}
-		if c.Act["A"] {
-			return false, c.Nom + " a déjà utilisé son action d'attaque ce tour."
-		}
-		if m >= 2 {
-			return false, c.Nom + " a fait deux mouvements : plus d'attaque possible ce tour."
-		}
-		if uneAction && m > 0 {
-			return false, c.Nom + " s'est déjà déplacé et n'a qu'une action ce tour."
-		}
-	case "M":
-		if c.Act["L"] {
-			return false, c.Nom + " a utilisé une action limitée : plus de mouvement possible ce tour."
-		}
-		if m >= 2 {
-			return false, c.Nom + " a déjà fait ses deux mouvements."
-		}
-		if m == 1 && c.Act["A"] {
-			return false, c.Nom + " a déjà attaqué et bougé : son tour est complet."
-		}
-		if uneAction && (m > 0 || c.Act["A"]) {
-			return false, c.Nom + " n'a qu'une action ce tour."
-		}
-	default:
-		return false, "Type d'action inconnu."
 	}
-	return true, ""
+	return false, fmt.Sprintf("%s ne peut plus faire d'action %s ce tour (déjà fait : %s).", c.Nom, actions[i].nom, resumeActions(c))
 }
 
 func resumeActions(c *Combattant) string {
 	var p []string
-	if c.Act["A"] {
-		p = append(p, "attaque")
-	}
-	switch c.mouvements() {
-	case 1:
-		p = append(p, "un mouvement")
-	case 2:
-		p = append(p, "deux mouvements")
-	}
-	if c.Act["L"] {
-		p = append(p, "action limitée")
+	for _, x := range actions {
+		switch n := c.faites(x.lettre); {
+		case n == 1:
+			p = append(p, x.une)
+		case n > 1:
+			p = append(p, fmt.Sprintf("%d %s", n, x.plusieurs))
+		}
 	}
 	if len(p) == 0 {
 		return "rien"
@@ -134,13 +130,8 @@ func (st *Etat) consommer(c *Combattant, k string) error {
 	if ok, raison := st.Possible(c, k); !ok {
 		return ErrAction(raison)
 	}
-	if st.rg == nil || !st.rg.BudgetActions {
-		return nil
-	}
-	if k == "M" && c.Act["M"] {
-		c.Act["M2"] = true
-	} else {
-		c.Act[k] = true
+	if len(st.rg.budget()) > 0 {
+		c.Act[rangDe(k, c.faites(k)+1)] = true
 	}
 	return nil
 }
@@ -157,7 +148,7 @@ func (st *Etat) actionAttaque(a *Combattant, mode string) (string, error) {
 			return "", ErrAction(st.empecheAgir(a))
 		}
 		for _, e := range st.etatsTries(a) {
-			if st.rg.Etat(e).Bloque {
+			if x, _ := st.rg.etat(e); x.Bloque {
 				return "", ErrAction(a.Nom + " est " + strings.ToLower(e) + " : il ne peut pas attaquer, même en action gratuite.")
 			}
 		}
