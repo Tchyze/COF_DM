@@ -2,11 +2,11 @@
 
 Fichier de passation : où en est le projet, comment on y travaille, les décisions prises et ce qu'il reste à faire. À lire avant de reprendre le travail, et à tenir à jour à la fin de chaque lot. Ce fichier est public : rien sur l'installation du MJ (machine, chemins, fichiers, sauvegardes), qui va dans `LOCAL.md`, hors dépôt.
 
-Dernière mise à jour : 23 décembre 2026 (chantier « ouvrir à d'autres jeux », lot 2). Précédente : 12 décembre 2026 (**1.7.1 publiée** : déroulé de séance, PR 89, et mini-fiches au survol des liens, PR 90 ; modèle 15. Avant elle, 1.7.0 publiée : objets et capacités utilisables, modèle 14).
+Dernière mise à jour : 23 décembre 2026 (chantier « ouvrir à d'autres jeux » : lot 2 fusionné, PR 95). Précédente : 12 décembre 2026 (**1.7.1 publiée** : déroulé de séance, PR 89, et mini-fiches au survol des liens, PR 90 ; modèle 15. Avant elle, 1.7.0 publiée : objets et capacités utilisables, modèle 14).
 
 ## Où on en est
 
-- **Chantier en cours (22 décembre 2026) : ouvrir COF DM à d'autres jeux.** Lot 1 fusionné (PR 94) ; **reprendre au lot 2**, `feat/caracs-dynamiques`. Tout est dans « Chantier : ouvrir à d'autres jeux », ci-dessous. Depuis le lot 1 : `VersionModele` 16, `versionDonnees` 8, univers et exports antérieurs refusés sans être modifiés. **`main` n'est pas publiable avant la fusion du lot 3.** Le MJ reste en 1.7.1 ; un correctif urgent part du tag `v1.7.1`. Ce qui suit dans cette section décrit les versions publiées, d'avant ce chantier. **Mise à jour (23 décembre 2026)** : lot 2 terminé (`VersionModele` 17, `versionDonnees` 9 ; les numéros ci-dessus sont caducs), **reprendre au lot 3**, `feat/moteur-jets`.
+- **Chantier en cours (22 décembre 2026) : ouvrir COF DM à d'autres jeux.** Lots 1 (PR 94) et 2 (PR 95) fusionnés ; **reprendre au lot 3**, `feat/moteur-jets`, branche à créer depuis `main`. Tout est dans « Chantier : ouvrir à d'autres jeux », ci-dessous. Aujourd'hui : `VersionModele` 17, `versionDonnees` 9, univers et exports antérieurs refusés sans être modifiés. **`main` n'est pas publiable avant la fusion du lot 3.** Le MJ reste en 1.7.1 ; un correctif urgent part du tag `v1.7.1`. Ce qui suit dans cette section décrit les versions publiées, d'avant ce chantier.
 - **Version stable : 1.7.1** (12 décembre 2026), publiée à la demande du MJ (« fusionne et sort la version 1.7.1 ») : PR 90 (mini-fiches au survol des liens) fusionnée, tag `v1.7.1` sur `main`, approuvée par le MJ sur GitHub, run Release 49035471325 tout vert : binaires Windows et Linux (pas de Mac), image envoyée sur Docker Hub (`1.7.1` et `latest`) ; notes « Nouveautés » ajoutées en tête de la Release. Contenu : **déroulé de séance** en vue « livre » (PR 89) et **mini-fiches au survol des liens** (PR 90). **Modèle 15** : bureau et serveurs se mettent à jour ensemble. Sans version Mac.
 - **1.7.0** (12 décembre 2026), publiée à la demande du MJ après son essai (« Essai de la 1.7.0 validé. Publie la 1.7.0 depuis main, sans version Mac. ») : tag `v1.7.0` sur `main` (4e3a29f), approuvée par le MJ sur GitHub, run Release 49003943177 tout vert : binaires Windows et Linux (pas de Mac), analyse Trivy à 0 faille (image Debian 12.15 et binaire), image envoyée sur Docker Hub (`1.7.0` et `latest`, même empreinte `sha256:1391f914…`) ; notes « Nouveautés » ajoutées en tête de la Release. **Modèle 14** (`versionDonnees` 7) : bureau et serveurs se mettent à jour ensemble ; le serveur du MJ est à passer sur l'image `1.7.0`. Contenu : objets et capacités utilisables, sous-lots A à F (PR 79 à 85) et retours d'essai (PR 86 à 88).
 - **1.6.4** (10 décembre 2026) : PR 74 (rappel de la prochaine séance) et PR 73 (image Docker : `golang.org/x/net` 0.62.0, `apt-get upgrade` dans le Dockerfile), publiées à la demande du MJ sans préversion d'essai, **sans version Mac**. Analyse Trivy passée, image envoyée sur Docker Hub (`1.6.4` et `latest`, run Release 48623298445) : **première image au modèle 12**, les serveurs restés en 1.6.1 (modèle 11) se mettent à jour avec elle pour se synchroniser avec un bureau en 1.6.3 ou 1.6.4. Avant elle : 1.6.3 (7 décembre 2026) : PR 68 (sondage de dates, lots S1 à S3) et PR 70 (correctifs de sécurité WebSocket, Go 1.26.11), fusionnées et publiées à la demande du MJ sans préversion d'essai (modèle 12 : bureau et serveurs à mettre à jour ensemble), **sans version Mac** (mise de côté à la demande du MJ, PR 71). Son image Docker n'a jamais été envoyée : l'analyse (Trivy) l'a bloquée (deux failles de `golang.org/x/net`, six paquets Debian), corrigé par la PR 73 et publié dans la 1.6.4. Pas de 1.6.2 : son tag, posé avant le retrait du Mac, est resté sans publication (les tags `v*` ne se déplacent pas). Avant elle : 1.6.1 (22 novembre 2026), PR 66 (version Mac installable), publiée à la demande du MJ sans préversion d'essai, jamais essayée sur un vrai Mac. Avant elle : 1.6.0 (22 novembre 2026), PR 63 à 65 (notifications : cloche, téléphone, message du MJ), fusionnées et publiées à la demande du MJ sans retour sur la préversion 1.5.2-test.63. Avant elle : 1.5.1 (17 novembre 2026), PR 62 (QR code de l'abonnement à l'agenda) ; 1.5.0 (16 novembre 2026), PR 57 à 61 (agenda des séances) ; 1.4.0 (15 novembre 2026), PR 48 à 55 (afficheur de table, F-12) ; 1.3.2 (2 novembre 2026), PR 47 (fenêtre « Mes univers » du bureau) ; 1.3.1 (2 novembre 2026), PR 41 à 43 ; 1.3.0 (1er novembre 2026), PR 32 à 40.
@@ -69,9 +69,9 @@ Cible : D&D 5e, L'Appel de Cthulhu, Warhammer Fantasy, en gardant le nom COF DM.
 
 | Lot | Branche | Contenu | État |
 |---|---|---|---|
-| 1 | `feat/pack-systeme` | format, validation, import, suppression des anciens formats, `outils/convertir_pack.py` | fait (22 décembre 2026) |
-| 2 | `feat/caracs-dynamiques` | `Carac` en table clé → valeur, valeurs dérivées par formules | fait (23 décembre 2026) |
-| 3 | `feat/moteur-jets` | `internal/jets`, combat générique ; critère de fin : une feuille et un combat COF donnent exactement les mêmes chiffres qu'avant | à faire |
+| 1 | `feat/pack-systeme` | format, validation, import, suppression des anciens formats, `outils/convertir_pack.py` | fusionné (PR 94, 22 décembre 2026) |
+| 2 | `feat/caracs-dynamiques` | `Carac` en table clé → valeur, valeurs dérivées par formules | fusionné (PR 95, 23 décembre 2026) |
+| 3 | `feat/moteur-jets` | `internal/jets`, combat générique ; critère de fin : une feuille et un combat COF donnent exactement les mêmes chiffres qu'avant | **à faire, le prochain** |
 | 4 | `feat/mode-libre` | mode libre (cœur et dés, sans feuille chiffrée), puis un pack d'exemple | à faire |
 | 5 | `feat/moteur-d100` | jet sous la valeur à degrés, opposition | à faire |
 
@@ -87,6 +87,17 @@ Points connus du lot 2 :
 - « Nouveau jour » côté joueur est encore compté par l'écran.
 - Le détail d'un gain de niveau n'est calculé à l'écran que pour une somme simple.
 - Le coût d'action d'une voie reste limité à `pm` par la passerelle jusqu'au lot 3.
+
+### Reprendre au lot 3 (`feat/moteur-jets`)
+
+À lire d'abord : dans l'ADR 0001, le moteur de jet, la ligne du lot 3 et son critère de fin. Poser les questions de fond au MJ avant de coder.
+
+- **À faire** : `internal/jets` (les quatre familles, chacune avec un test, même si seul le d20 sert en combat ; sans `dizaines` ni `opposition`, au lot 5) ; `internal/des` partage ses dés ; le combat lit la partie `combat` du pack, sans clé du jeu dans le code.
+- **À supprimer** : `CombatAncien`, `internal/pack/ancien`, `internal/pack/passerelle*.go`, la forme actuelle de `attaquer`, `resoudre` et `jet`.
+- **Laissé par le lot 2** : attaques C, D, M et `ficheDePJ` (`internal/serveur/combats.go`) ; refus du combat pour un pack hors famille COF (`CombatRefuse`), à lever ; monstres par clés au-delà de `carac` ; coût d'action d'une voie limité à `pm`.
+- **Critère de fin** : tests de référence sans `-maj` (`internal/combat`, `internal/fiches`, `internal/serveur`), chiffres et verdicts à l'identique. Un seul chiffre qui change : s'arrêter et le signaler. Seule exception, voulue par le MJ : un point de chance est refusé sur une attaque en échec naturel.
+- **Avant la PR** : écrans vérifiés dans un navigateur isolé (combat, afficheur, page des joueurs, dés), non-fuite vers les joueurs et l'afficheur, liste ci-dessous complétée.
+- **Après** : essais du MJ en une fois, puis conversion de ses univers. Aucune version ni image Docker avant.
 
 ### À essayer par le MJ avant conversion
 
@@ -176,7 +187,7 @@ python3 -I outils/convertir_pack.py <univers.cofdm> --regles <regles.json> --pro
 
 ## Façon de travailler (consignes du MJ)
 
-- **Une branche par lot**, PR vers `main`. **Ne pas fusionner avant que le MJ l'ait essayée.** Plusieurs lots d'un même chantier : PR empilées, chacune sur la précédente.
+- **Une branche par lot**, PR vers `main`. **Ne pas fusionner avant que le MJ l'ait essayée** (chantier « ouvrir à d'autres jeux » : essais en une fois à la fin du lot 3, voir « Décisions du MJ (lot 2) » ; pour fusionner le lot 3, demander au MJ). Plusieurs lots d'un même chantier : PR empilées, chacune sur la précédente.
 - **Faire essayer** : `gh workflow run release.yml --ref <branche> -f canal=test` ; la préversion `X.Y.(Z+1)-test.N` arrive dans l'application de qui suit le canal Test.
 - **PR empilées** : une branche fusionnée est supprimée d'office sur GitHub (réglage du dépôt, depuis le 2 novembre 2026) ; avant de fusionner celle du dessous, reporter celle du dessus sur `main` par l'API REST (`gh api -X PATCH repos/Tchyze/COF_DM/pulls/<n> -f base=main` ; `gh pr edit --base` échoue). Sinon GitHub ferme la PR du dessus.
 - **Version stable** : seulement à la demande du MJ, par un tag `vX.Y.Z` (trois nombres : `internal/majour` et le workflow *Release* ne lisent rien d'autre ; « 1.2.2.1 » a été écarté pour cette raison). En tête des notes de version, un résumé « Nouveautés » en français, ajouté à la main.
