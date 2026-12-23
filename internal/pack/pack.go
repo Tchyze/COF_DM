@@ -19,6 +19,7 @@ const (
 	ClesMax      = 200     // entrées d'une section, d'une liste ou d'une table
 	ElementsMax  = 5000    // éléments de parcours
 	RangsMax     = 30      // rangs d'un élément
+	NiveauMax    = 100     // niveau_max d'une progression
 	TailleElem   = 256 << 10
 	valeursMax   = 400_000 // valeurs JSON d'un fichier : borne la mémoire du décodage
 	profondeur   = 32      // imbrication JSON

@@ -631,6 +631,9 @@ func (v *validation) progression() {
 		if x.NiveauMax < 0 || x.Points < 0 {
 			v.echec("progression", "niveau_max et points positifs attendus")
 		}
+		if x.NiveauMax > NiveauMax {
+			v.echec("progression.niveau_max", "%d au plus", NiveauMax)
+		}
 		v.taille("progression.gains", len(x.Gains), ClesMax)
 		for i, g := range x.Gains {
 			ou := joindre("progression.gains", i)
