@@ -72,7 +72,7 @@ Cible : D&D 5e, L'Appel de Cthulhu, Warhammer Fantasy, en gardant le nom COF DM.
 | 1 | `feat/pack-systeme` | format, validation, import, suppression des anciens formats, `outils/convertir_pack.py` | fusionné (PR 94, 22 décembre 2026) |
 | 2 | `feat/caracs-dynamiques` | `Carac` en table clé → valeur, valeurs dérivées par formules | fusionné (PR 95, 23 décembre 2026) |
 | 3 | `feat/moteur-jets` | `internal/jets`, combat générique ; critère de fin : une feuille et un combat COF donnent exactement les mêmes chiffres qu'avant | **en cours** (voir « Lot 3 : avancement ») |
-| 4 | `feat/mode-libre` | mode libre (cœur et dés, sans feuille chiffrée), mise en page `feuille.pages`, pack d'exemple | **en cours**, empilé sur `feat/moteur-jets` (voir « Lot 4 : avancement ») |
+| 4 | `feat/mode-libre` | mode libre (cœur et dés, sans feuille chiffrée), mise en page `feuille.pages`, pack d'exemple | **en cours**, empilé sur `feat/moteur-jets` (PR ouverte, voir « Lot 4 : avancement ») |
 | 5 | `feat/moteur-d100` | jet sous la valeur à degrés, opposition, sauvegardes en combat | à faire |
 
 Lot 1, ce qui existe : `internal/formules` (évaluateur), `internal/pack` (format, éléments de parcours, créatures, rencontres), `internal/store/pack.go`, `internal/serveur/pack.go` (routes `/api/pack…`, voir `docs/API.md`). `internal/regles` et `internal/reference` sont supprimés.
@@ -118,7 +118,7 @@ Branche `feat/mode-libre`, partie de `feat/moteur-jets` ; PR empilée (base `fea
 | 3 | Noms du pack (`termes`) sur la fiche PJ, champs masqués | **faite** (`TestTermesDuPack`) |
 | 4 | Mode libre : messages, choix à la création d'un univers (`POST /api/univers/nouveau`, `libre` ou `pack`) | **faite** (`TestSystemeALaCreation`, `TestModeLibre`) ; un pack choisi active aussi les feuilles |
 | 5 | Pack d'exemple `exemples/lanternes.json` et `exemples/README.md` | **faite** : importé comme celui d'un utilisateur (`TestPackExemple` : feuille, montée, repos, combat, non-fuite ; `TestExemples` : les packs du README aussi). Le format a suffi |
-| 6 | Suite complète, écrans, docs, relecture, PR (sans fusion) | à faire |
+| 6 | Suite complète, écrans, docs, relecture, PR (sans fusion) | **faite** : PR ouverte sur `feat/moteur-jets`, **non fusionnée**, attend les essais du MJ. Avant de fusionner la PR 97, reporter celle-ci sur `main` (voir CLAUDE.md, PR empilées) |
 
 ### Décisions du MJ (lot 4, 23 décembre 2026)
 

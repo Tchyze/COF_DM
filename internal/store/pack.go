@@ -154,6 +154,9 @@ func verifierAssemble(p *pack.Pack) error {
 	return nil
 }
 
+// VerifierPack : ce qu'ImporterPack exigerait de ce pack dans un univers neuf, sans rien écrire.
+func VerifierPack(p *pack.Pack) error { return verifierAssemble(p) }
+
 // ecrireMetaPack range le pack sans ses éléments.
 func ecrireMetaPack(q execer, p *pack.Pack) error {
 	b, err := json.Marshal(p.SansElements())

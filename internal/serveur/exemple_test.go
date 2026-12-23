@@ -40,7 +40,7 @@ func TestPackExemple(t *testing.T) {
 		"champs":      map[string]any{"ombre": 4},
 		"competences": map[string]any{"guet": map[string]any{"coche": true}},
 		"voies":       []any{map[string]any{"nom": "Parler aux flammes", "ref": "lanternes-flamme", "origine": "savoir_faire", "rang": 2}},
-		"attaques":    []any{map[string]any{"nom": "Trait de feu", "type": "flamme", "dm": "3d8"}, map[string]any{"nom": "Canne", "type": "melee", "dm": "1d6"}},
+		"attaques":    []any{map[string]any{"nom": "Trait ardent", "type": "flamme", "dm": "3d8"}, map[string]any{"nom": "Canne", "type": "melee", "dm": "1d6"}},
 	})
 	valeurs := func(f map[string]any, attendu map[string]float64) {
 		t.Helper()
@@ -57,12 +57,12 @@ func TestPackExemple(t *testing.T) {
 	// la classe donne ses sauvegardes, son huile et sa caractéristique de flamme
 	valeurs(f, map[string]float64{"v.maitrise": 2, "v.defense": 12, "comp.sauv_savoir": 5, "comp.sauv_flair": 3, "comp.sauv_carrure": 0,
 		"comp.guet": 3, "comp.escalade": 0, "v.guet_passif": 13, "v.difficulte_flamme": 13, "v.att_flamme": 5, "v.att_melee": 2,
-		"ressource.huile_1.max": 4, "ressource.huile_2.max": 1, "ressource.huile_3.max": 0, "ressource.treve.max": 3})
+		"ressource.huile_1.max": 5, "ressource.huile_2.max": 1, "ressource.huile_3.max": 0, "ressource.treve.max": 3})
 
 	// montée au niveau 4 : le dé de vie de la classe (d6), la maîtrise et l'huile suivent
 	f = ok(200, "POST", fmt.Sprintf("/api/feuilles/%v/niveau", pj), map[string]any{"des": []int{4}, "modifie": f["modifie"],
-		"rangs": []any{map[string]any{"voie": 0, "rang": 3}}, "etapes": map[string]any{"progres": "Savoir +2"}})
-	valeurs(f, map[string]float64{"v.maitrise": 3, "ressource.vie.max": 22, "ressource.huile_1.max": 4, "ressource.huile_2.max": 2, "comp.sauv_savoir": 6, "v.difficulte_flamme": 14})
+		"rangs": []any{map[string]any{"voie": 0, "rang": 3}}})
+	valeurs(f, map[string]float64{"v.maitrise": 3, "ressource.vie.max": 22, "ressource.huile_1.max": 5, "ressource.huile_2.max": 2, "comp.sauv_savoir": 6, "v.difficulte_flamme": 14})
 	if c, _ := b.local("POST", fmt.Sprintf("/api/feuilles/%v/niveau", pj), map[string]any{"des": []int{7}, "modifie": f["modifie"]}); c != 422 {
 		t.Fatalf("un 7 sur un d6 : %d", c)
 	}
@@ -119,7 +119,7 @@ func TestPackExemple(t *testing.T) {
 	if r := ok(200, "POST", u+"/actions", map[string]any{"type": "depense", "cle": "eclat", "nat": 15}); r == nil {
 		t.Fatal("éclat")
 	}
-	if r := cbts(etat())["Ondine"]["ressources"].(map[string]any); r["eclat"].(map[string]any)["actuel"] != 0.0 || r["huile_1"].(map[string]any)["max"] != 4.0 {
+	if r := cbts(etat())["Ondine"]["ressources"].(map[string]any); r["eclat"].(map[string]any)["actuel"] != 0.0 || r["huile_1"].(map[string]any)["max"] != 5.0 {
 		t.Fatalf("ressources en combat : %v", r)
 	}
 	// l'avantage est un état du pack : le jet prend sa variante (dé réel : le meilleur des deux)

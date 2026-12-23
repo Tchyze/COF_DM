@@ -19,6 +19,13 @@ assert.deepEqual(d.reste.map(b => b.bloc), ["ressources", "champs", "competences
 assert.deepEqual(d.reste[1].cles, ["devise"]);
 assert.deepEqual(d.caches, [{ bloc: "champs", cles: ["garde"] }, { bloc: "parcours", cles: ["art"] }, { bloc: "notes" }]);
 
+// un bloc sans clés laisse les clés masquées (signalées) et celles d'un bloc « texte » ; nommée, une clé l'emporte
+d = disposer({ pages: [{ colonnes: [[{ bloc: "champs" }, { bloc: "texte", champ: "devise" }, { bloc: "ressources", cles: ["vie"] }]] }], masques: [{ bloc: "champs", cles: ["garde"] }, { bloc: "ressources", cles: ["vie"] }] },
+  { champs: ["devise", "garde", "allure"], ressources: ["vie"] }, { champs: ["garde"], ressources: ["vie"] });
+assert.deepEqual(d.pages[0].colonnes[0][0].cles, ["allure"]);
+assert.deepEqual(d.reste, []);
+assert.deepEqual(d.caches, [{ bloc: "champs", cles: ["garde"] }]);
+
 // une clé peut s'appeler comme une propriété d'objet
 d = disposer({ pages: [{ colonnes: [[]] }] }, { champs: ["constructor"] });
 assert.deepEqual(d.reste, [{ bloc: "champs", cles: ["constructor"] }]);

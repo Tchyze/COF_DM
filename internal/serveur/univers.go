@@ -760,8 +760,11 @@ func (a *Application) routeNouveau(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var err error
-		if p, err = pack.Lire(in.Pack); err != nil {
-			erreur(w, 422, "Pack système refusé, aucun univers créé : "+err.Error()+".")
+		if p, err = pack.Lire(in.Pack); err == nil {
+			err = store.VerifierPack(p)
+		}
+		if err != nil {
+			erreur(w, 422, "Pack système refusé, aucun univers créé : "+strings.TrimSuffix(err.Error(), ".")+".")
 			return
 		}
 	}

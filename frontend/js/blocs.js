@@ -16,8 +16,8 @@ const vise = b => (b.bloc === "texte" ? ["champs", [b.champ]] : b.bloc === "parc
  * feuille : celle du pack. presents : ce que cette feuille a à montrer, par bloc (liste de clés, ou
  * vrai) ; remplis : ce où quelqu'un a saisi quelque chose. Rend null sans mise en page, sinon
  * {pages: [{titre, colonnes: [[bloc]]}], reste: [bloc], caches: [{bloc, cles}]} ; caches : ce que le
- * pack masque alors que la feuille le porte. Un bloc à clés dit toujours les siennes. Un bloc placé
- * l'emporte sur un masque.
+ * pack masque alors que la feuille le porte. Un bloc à clés dit toujours les siennes. Ce qui est placé
+ * nommément l'emporte sur un masque.
  */
 export function disposer(feuille, presents, remplis = {}) {
   if (!liste(feuille?.pages).length) return null;
@@ -26,15 +26,18 @@ export function disposer(feuille, presents, remplis = {}) {
     const [bloc, l] = vise(b);
     if (l) for (const k of l) (cles[bloc] ??= new Set()).add(k); else entier[bloc] = true;
   };
+  for (const b of liste(feuille.masques)) noter(toutMasque, masque, b);
+  // un bloc sans clés prend tout, sauf les clés masquées ou placées dans un bloc « texte »
+  const textes = new Set(feuille.pages.flatMap(p => liste(p.colonnes).flatMap(liste)).filter(b => b.bloc === "texte").map(b => b.champ));
+  const toutes = bloc => liste(presents[bloc]).filter(k => !masque[bloc]?.has(k) && !(bloc === "champs" && textes.has(k)));
   const pages = feuille.pages.map(p => ({
     titre: p.titre || "",
     colonnes: liste(p.colonnes).map(c => liste(c).map(b => {
       noter(tout, pris, b);
-      return A_CLES.has(b.bloc) && !b.cles?.length ? { ...b, cles: liste(presents[b.bloc]) } : b;
+      return A_CLES.has(b.bloc) && !b.cles?.length ? { ...b, cles: toutes(b.bloc) } : b;
     })),
   }));
-  for (const b of liste(feuille.masques)) noter(toutMasque, masque, b);
-  const libres = (source, bloc) => (tout[bloc] ? [] : liste(source[bloc]).filter(k => !pris[bloc]?.has(k)));
+  const libres = (source, bloc) => liste(source[bloc]).filter(k => !pris[bloc]?.has(k));
   const reste = [], caches = [];
   for (const bloc of BLOCS) {
     if (!A_CLES.has(bloc) && bloc !== "parcours") {
@@ -43,7 +46,8 @@ export function disposer(feuille, presents, remplis = {}) {
       continue;
     }
     const estMasque = k => toutMasque[bloc] || masque[bloc]?.has(k);
-    const l = libres(presents, bloc).filter(k => !estMasque(k)), c = libres(remplis, bloc).filter(estMasque);
+    const l = tout[bloc] ? [] : libres(presents, bloc).filter(k => !estMasque(k));
+    const c = libres(remplis, bloc).filter(k => (tout[bloc] ? masque[bloc]?.has(k) : estMasque(k)));
     if (bloc === "parcours") reste.push(...l.map(type => ({ bloc, type })));
     else if (l.length) reste.push({ bloc, cles: l });
     if (c.length) caches.push({ bloc, cles: c });

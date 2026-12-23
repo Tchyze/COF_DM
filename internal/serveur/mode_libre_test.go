@@ -51,6 +51,14 @@ func TestSystemeALaCreation(t *testing.T) {
 	if d := v["detail"].(string); !strings.Contains(d, "derivees.0.formule") || b.courant()["nom"] != "Nu" {
 		t.Fatalf("pack refusé : %v, univers %v", v, b.courant()["nom"])
 	}
+	// valide seul, mais que l'univers refuserait à l'import (une classe dont un rang donne un bonus)
+	classe := `{"format":"cof-dm-pack","version":1,"cle":"x","titre":"X","derivees":[{"cle":"a","nom":"A","formule":"1"}],
+		"parcours":{"types":[{"cle":"classe","nom":"Classe","champ_pj":"metier"}],
+		"elements":[{"type":"classe","nom":"Veilleur","rangs":[{"nom":"Guet","bonus":[{"cible":"v.a","valeur":"1"}]}]}]}}`
+	creer(422, map[string]any{"nom": "Raté", "pack": json.RawMessage(classe)})
+	if b.courant()["nom"] != "Nu" {
+		t.Fatalf("un pack refusé a changé d'univers : %v", b.courant()["nom"])
+	}
 	creer(200, map[string]any{"nom": "Raté", "libre": true})
 	creer(422, map[string]any{"nom": "Double", "libre": true, "pack": json.RawMessage(packEssai())})
 }

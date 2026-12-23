@@ -68,7 +68,7 @@ Du texte : `+ - * /`, comparaisons, `&&`, `||`, `!`, `condition ? a : b`, et `mi
 | `texte` | avec son `champ`, de genre `texte` |
 | `inventaire`, `monnaies`, `identite`, `capacites`, `effets`, `utilisations`, `niveaux`, `repos`, `notes` | remplis par l'application, une fois chacun |
 
-`titre` renomme un bloc. **Ce que vous ne placez pas s'affiche à la fin**, sauf ce que `masques` nomme. Le MJ est prévenu quand un bloc masqué est rempli. Les notes du MJ et les champs `mj` ne partent jamais chez les joueurs, quoi que dise le pack.
+`titre` renomme un bloc. **Ce que vous ne placez pas s'affiche à la fin**, sauf ce que `masques` nomme (mêmes blocs, `cles` comprises). Une clé placée nommément l'emporte sur un masque ; un bloc sans `cles` laisse les clés masquées. Le MJ est prévenu quand un bloc masqué est rempli. Les notes du MJ et les champs `mj` ne partent jamais chez les joueurs, quoi que dise le pack.
 
 ## Limites actuelles
 

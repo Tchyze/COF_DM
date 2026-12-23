@@ -20,7 +20,7 @@
     {
       "cle": "huile_1",
       "nom": "Huile, cercle 1",
-      "max": "champ.huile == 'pleine' ? min(4, niveau + 1) : champ.huile == 'demie' ? min(3, div(niveau, 2)) : 0",
+      "max": "champ.huile == 'pleine' ? min(5, niveau + 2) : champ.huile == 'demie' ? min(3, div(niveau, 2)) : 0",
       "depart": "max"
     },
     {
@@ -220,15 +220,15 @@
         "rangs": [
           {"nom": "Pied ferme", "texte": "Le garde ne recule pas.", "bonus": [{"cible": "v.defense", "valeur": "1"}]},
           {
-            "nom": "Second effort",
+            "nom": "Revenir à la charge",
             "texte": "Il se relève quand il devrait tomber.",
             "utilisations": {"fois": 1, "par": "repos:pause"},
-            "action": {"genre": "soin", "soin": "1d10+2"}
+            "action": {"genre": "soin", "soin": "1d8+3"}
           },
           {
             "nom": "Coup de gaffe",
             "texte": "Un coup large, qui déséquilibre.",
-            "action": {"genre": "attaque", "attaque": "melee", "degats": "2d6", "etat": "a_terre"},
+            "action": {"genre": "attaque", "attaque": "melee", "degats": "2d6", "etat": "renverse"},
             "utilisations": {"fois": 2, "par": "combat"}
           },
           {"nom": "Endurci", "texte": "Les tempêtes l'ont tanné.", "bonus": [{"cible": "ressource.vie.max", "valeur": "rang * 2"}]},
@@ -310,8 +310,8 @@
       {
         "cle": "progres",
         "nom": "Un progrès",
-        "aide": "Deux points de caractéristique, à reporter sur la feuille, ou un tour appris.",
-        "niveaux": [4, 8]
+        "aide": "Un point dans une caractéristique, à reporter sur la feuille, ou un tour appris.",
+        "niveaux": [3, 7]
       }
     ]
   },
@@ -417,15 +417,15 @@
         "fin": "tour"
       },
       {
-        "cle": "aveugle",
-        "nom": "Aveuglé",
+        "cle": "ebloui",
+        "nom": "Ébloui",
         "description": "Il frappe au jugé.",
-        "bonus": [{"cible": "v.defense", "valeur": "-2"}],
+        "bonus": [{"cible": "v.defense", "valeur": "-3"}],
         "jets": {"attaque": {"variante": "desavantage"}}
       },
       {
-        "cle": "a_terre",
-        "nom": "À terre",
+        "cle": "renverse",
+        "nom": "Renversé",
         "description": "Se relever prend le mouvement.",
         "jets": {"attaque": {"variante": "desavantage"}},
         "fin": "tour"

@@ -44,7 +44,7 @@ const phrase = f => RESUMES.filter(k => champDe(f.type, k)?.genre !== "long").ma
 function corps(f, sauf = []) {
   const t = typeDe(f.type), res = resolveur(f.mentions), refs = f.refs || {};
   const rempli = c => f.data[c.cle] != null && f.data[c.cle] !== "" && !sauf.includes(c.cle);
-  const courts = t.champs.filter(c => COURTS.has(c.genre) && !RESUMES.includes(c.cle) && rempli(c));
+  const courts = t.champs.filter(c => COURTS.has(c.genre) && !c.masque && !RESUMES.includes(c.cle) && rempli(c));
   const etapes = t.champs.find(c => c.genre === "etapes" && f.data[c.cle]?.length);
   const longs = t.champs.filter(c => c.genre === "long" && rempli(c));
   if (!courts.length && !etapes && !longs.length) return `<p class="vide">Rien d'autre sur cette fiche.</p>`;
