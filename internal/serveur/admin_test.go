@@ -37,7 +37,7 @@ func TestAdminNeLitAucuneFiche(t *testing.T) {
 	}
 	pnj, pj := creer("pnj"), creer("pj")
 	meneur.faire("POST", "/api/entites/"+pj+"/partage", map[string]any{"partage": true})
-	meneur.faire("PUT", "/api/entites/"+pj+"/feuille", map[string]any{"pv": 9, "notes": marqueContenu})
+	meneur.faire("PUT", "/api/entites/"+pj+"/feuille", map[string]any{"ressources": vie(9), "notes": marqueContenu})
 	w := meneur.brut("POST", "/api/entites/"+pnj+"/medias?nom=a.png", []byte("\x89PNG\r\n\x1a\n"+strings.Repeat("\x00", 32)), "Content-Type", "image/png")
 	if w.Code != 201 {
 		t.Fatalf("image : %d %s", w.Code, w.Body.String())

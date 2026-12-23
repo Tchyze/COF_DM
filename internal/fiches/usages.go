@@ -17,12 +17,14 @@ const usagesMax = 20
 
 // Usage : une utilisation faite, telle qu'il faut la défaire.
 type Usage struct {
-	ID     int     `json:"id"`
-	Source string  `json:"source"` // ligne:<id> ou capacite:<clé>
-	Nom    string  `json:"nom"`
-	Texte  string  `json:"texte,omitempty"` // ce qui s'est passé, en clair
-	Par    string  `json:"par,omitempty"`
-	Le     float64 `json:"le,omitempty"`
+	ID     int    `json:"id"`
+	Source string `json:"source"` // ligne:<id> ou capacite:<clé>
+	Nom    string `json:"nom"`
+	Texte  string `json:"texte,omitempty"` // ce qui s'est passé, en clair
+	// Reserve : le texte cite une valeur réservée au MJ, le joueur ne le reçoit pas
+	Reserve bool    `json:"reserve,omitempty"`
+	Par     string  `json:"par,omitempty"`
+	Le      float64 `json:"le,omitempty"`
 	// Conso : exemplaire, charges ou capacite (vide : rien de consommé). Ligne : la ligne telle
 	// qu'avant (pour la remettre si elle a disparu) ; Fiche : l'objet du monde dont une charge est
 	// partie ; Capacite : la clé de la capacité comptée.
@@ -35,9 +37,8 @@ type Usage struct {
 	Effet     int          `json:"effet,omitempty"`
 	EffetLe   float64      `json:"effet_le,omitempty"`
 	Remplaces []EffetActif `json:"remplaces,omitempty"`
-	// PV, PM : ce qui a vraiment changé (après les bornes), retiré à l'annulation.
-	PV int `json:"pv,omitempty"`
-	PM int `json:"pm,omitempty"`
+	// Change : ce qui a vraiment changé, par ressource (après les bornes), retiré à l'annulation.
+	Change map[string]int `json:"change,omitempty"`
 }
 
 // Noter range une utilisation et lui donne son identifiant ; seules les usagesMax dernières restent.
@@ -171,7 +172,7 @@ func cibleEgale(a EffetActif, ca string, b EffetActif, cb string) bool {
 	if ca != cb {
 		return false
 	}
-	return !strings.HasPrefix(ca, "arme_") || armeEgale(a.Arme, b.Arme)
+	return !strings.HasPrefix(ca, "arme.") || armeEgale(a.Arme, b.Arme)
 }
 
 // Conflits : les valeurs que le nouvel effet changerait alors que d'autres effets (pas le même,
@@ -180,7 +181,7 @@ func (f *Feuille) Conflits(e EffetActif) []Conflit {
 	meme := f.indexMeme(e)
 	var out []Conflit
 	for _, b := range e.Bonus {
-		c := Conflit{Cible: b.Cible, Libelle: LibelleCible(b.Cible), Nouveau: b.Valeur}
+		c := Conflit{Cible: b.Cible, Libelle: b.EnClair(), Nouveau: b.Valeur}
 		for i, x := range f.EffetsActifs {
 			if i == meme {
 				continue
@@ -318,6 +319,8 @@ type PropositionUsage struct {
 	Statut string `json:"statut,omitempty"`
 	Texte  string `json:"texte,omitempty"`
 	Usage  int    `json:"usage,omitempty"`
+	// Reserve : le texte cite une valeur réservée au MJ, le joueur ne le reçoit pas
+	Reserve bool `json:"reserve,omitempty"`
 }
 
 // Proposer range une proposition en attente et lui donne son identifiant.
@@ -350,7 +353,7 @@ func (f *Feuille) EnAttente(n int) (PropositionUsage, bool) {
 
 // Trancher note la décision du MJ sur la proposition n (statut vide : elle est retirée) ; seules
 // les propositionsGardees dernières tranchées restent.
-func (f *Feuille) Trancher(n int, statut, texte string, usage int) {
+func (f *Feuille) Trancher(n int, statut, texte string, usage int, reserve bool) {
 	i := slices.IndexFunc(f.Propositions, func(x PropositionUsage) bool { return x.ID == n })
 	if i < 0 {
 		return
@@ -358,7 +361,7 @@ func (f *Feuille) Trancher(n int, statut, texte string, usage int) {
 	if statut == "" {
 		f.Propositions = slices.Delete(f.Propositions, i, i+1)
 	} else {
-		f.Propositions[i].Statut, f.Propositions[i].Texte, f.Propositions[i].Usage = statut, texte, usage
+		f.Propositions[i].Statut, f.Propositions[i].Texte, f.Propositions[i].Usage, f.Propositions[i].Reserve = statut, texte, usage, reserve
 	}
 	tranchees := 0
 	for j := len(f.Propositions) - 1; j >= 0; j-- {

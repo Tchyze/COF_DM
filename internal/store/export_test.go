@@ -38,7 +38,7 @@ func TestRestaurationValidee(t *testing.T) {
 	if _, err := s.Relier(second.ID, fac.ID, "membre", DetailRelation{Superieur: &sup, Contexte: &seance.ID}, "t"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.EcrireFeuille(pj.ID, []byte(`{"pv":7}`), 0, "t"); err != nil {
+	if _, err := s.EcrireFeuille(pj.ID, []byte(`{"ressources":{"pv":{"max":7}}}`), 0, "t"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.AjouterMedia(chef.ID, "0123456789abcdef0123.png", "aldric.png", []byte("\x89PNG"), "t"); err != nil {
@@ -64,7 +64,7 @@ func TestRestaurationValidee(t *testing.T) {
 	if e, _ := s2.Lire(seance.ID); e.Data["campagne"] != float64(camp.ID) {
 		t.Fatalf("référence perdue : %#v", e.Data)
 	}
-	if b, _, err := s2.LireFeuille(pj.ID); err != nil || !strings.Contains(string(b), `"pv":7`) {
+	if b, _, err := s2.LireFeuille(pj.ID); err != nil || !strings.Contains(string(b), `"pv":{"actuel":null,"max":7}`) {
 		t.Fatalf("feuille après restauration : %v %s", err, b)
 	}
 	if pots, _ := s2.ListerDocs("pots"); len(pots) != 1 || !strings.Contains(string(pots[0].Data), `"Corde"`) {
@@ -107,7 +107,7 @@ func TestRestaurationValidee(t *testing.T) {
 		}, "négatif"},
 		{"image d'une fiche absente", func(x *Export) { x.Medias[0].Entite = 9999 }, "absente"},
 		{"nom d'image refusé", func(x *Export) { x.Medias[0].Fichier = "../../secret.png" }, "nom de fichier"},
-		{"feuille invalide", func(x *Export) { x.Feuilles[0].Data = json.RawMessage(`{"pv":0}`) }, "Feuille"},
+		{"feuille invalide", func(x *Export) { x.Feuilles[0].Data = json.RawMessage(`{"crit":0}`) }, "Feuille"},
 	}
 	for _, c := range cas {
 		t.Run(c.nom, func(t *testing.T) {

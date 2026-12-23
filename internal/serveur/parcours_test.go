@@ -105,7 +105,7 @@ func TestParcoursJoueurs(t *testing.T) {
 		}
 		voies := []any{map[string]any{"nom": "Voie du gué", "ref": "essai-gue", "rang": 1, "capacites": []any{"Pas sûr"}},
 			map[string]any{"nom": "voie de la LANTERNE", "rang": 0}}
-		if c, v := ecrire("PUT", fmt.Sprintf("/api/entites/%v/feuille", pj), map[string]any{"pv": 10, "voies": voies}); c != 200 {
+		if c, v := ecrire("PUT", fmt.Sprintf("/api/entites/%v/feuille", pj), map[string]any{"ressources": vie(10), "voies": voies}); c != 200 {
 			t.Fatalf("feuille : %d %v", c, v)
 		}
 	}
@@ -202,7 +202,7 @@ func TestParcoursEditeur(t *testing.T) {
 	}
 	b.local("POST", "/api/pack/parcours", map[string]any{"type": "metier", "nom": "Passeur", "liens": []any{"voie:Voie du gué"}})
 	pj := b.fiche("pj", "Aldric", map[string]any{"profil": "Passeur"})
-	if c, v := b.local("PUT", fmt.Sprintf("/api/entites/%v/feuille", pj), map[string]any{"pv": 10, "def_divers": 2,
+	if c, v := b.local("PUT", fmt.Sprintf("/api/entites/%v/feuille", pj), map[string]any{"ressources": vie(10), "divers": map[string]any{"defense": 2},
 		"voies": []any{map[string]any{"nom": "Voie du gué", "rang": 1, "capacites": []any{"Pas sûr"}}}}); c != 200 {
 		t.Fatalf("feuille : %d %v", c, v)
 	}
@@ -293,20 +293,20 @@ func TestParcoursEffetsFeuille(t *testing.T) {
 	sans := func(rang int, nom string) map[string]any {
 		// une voie liée peut arriver sans ses capacités : les règles en complètent les rangs
 		poserPack(t, b)
-		_, f := b.local("PUT", url, map[string]any{"pv": 10, "pv_actuel": 14, "voies": []any{map[string]any{"nom": nom, "rang": rang, "capacites": []any{}}}})
+		_, f := b.local("PUT", url, map[string]any{"ressources": vie(10, 14), "voies": []any{map[string]any{"nom": nom, "rang": rang, "capacites": []any{}}}})
 		return f
 	}
 	f := sans(2, "Voie libre")
-	if f["effets"] != nil || f["pv_actuel"] != float64(10) {
-		t.Fatalf("voie libre : %v %v", f["effets"], f["pv_actuel"])
+	if f["effets"] != nil || res(f, "pv", "actuel") != float64(10) {
+		t.Fatalf("voie libre : %v %v", f["effets"], res(f, "pv", "actuel"))
 	}
 	f = sans(2, "voie du GUÉ") // liée par son nom : rangs 1 et 2, pas le 3
 	e := f["effets"].(map[string]any)
-	if e["bonus"].(map[string]any)["def"] != float64(2) || e["bonus"].(map[string]any)["pv"] != float64(5) || f["pv_actuel"] != float64(14) || f["pv"] != float64(10) {
-		t.Fatalf("voie liée : %v, PV %v/%v", e, f["pv_actuel"], f["pv"])
+	if e["bonus"].(map[string]any)["v.defense"] != float64(2) || e["bonus"].(map[string]any)["ressource.pv.max"] != float64(5) || res(f, "pv", "actuel") != float64(14) || res(f, "pv", "max") != float64(10) {
+		t.Fatalf("voie liée : %v, PV %v/%v", e, res(f, "pv", "actuel"), res(f, "pv", "max"))
 	}
-	if base := e["base"].(map[string]any)["def"].(float64); f["defense"] != base+2 {
-		t.Fatalf("DEF : %v, base %v", f["defense"], base)
+	if base := e["base"].(map[string]any)["v.defense"].(float64); val(f, "v.defense") != base+2 {
+		t.Fatalf("DEF : %v, base %v", val(f, "v.defense"), base)
 	}
 	// rangée sans les effets, relue avec
 	raw, _, _ := b.s.store.LireFeuille(int64(pj))
@@ -336,7 +336,7 @@ func TestCapacitesEnCombat(t *testing.T) {
 	}
 	pj := b.fiche("pj", "Aldric", map[string]any{"statut": "actif"})
 	feuille := fmt.Sprintf("/api/entites/%v/feuille", pj)
-	b.local("PUT", feuille, map[string]any{"pv": 10, "pv_actuel": 5, "pm": 5, "pm_max": 5, "voies": []any{map[string]any{"nom": "Voie du gué", "rang": 3, "capacites": []any{"Trait d'eau", "Halte", "Brume"}}}})
+	b.local("PUT", feuille, map[string]any{"ressources": map[string]any{"pv": jauge(10, 5), "pm": jauge(5, 5)}, "voies": []any{map[string]any{"nom": "Voie du gué", "rang": 3, "capacites": []any{"Trait d'eau", "Halte", "Brume"}}}})
 	c, v := b.local("POST", "/api/combats", map[string]any{"nom": "Au gué", "pj": []any{pj}})
 	if c != 201 {
 		t.Fatalf("combat : %d %v", c, v)
@@ -363,8 +363,8 @@ func TestCapacitesEnCombat(t *testing.T) {
 		t.Fatalf("soin : %d %v %v", c, pv, v)
 	}
 	_, f := b.local("GET", feuille, nil)
-	if us := f["utilisations"].(map[string]any)["voie du gue#2"].(map[string]any); us["n"] != float64(1) || us["par"] != "jour" || f["pv_actuel"] != float64(8) {
-		t.Fatalf("utilisation reportée : %v, PV %v", f["utilisations"], f["pv_actuel"])
+	if us := f["utilisations"].(map[string]any)["voie du gue#2"].(map[string]any); us["n"] != float64(1) || us["par"] != "jour" || res(f, "pv", "actuel") != float64(8) {
+		t.Fatalf("utilisation reportée : %v, PV %v", f["utilisations"], res(f, "pv", "actuel"))
 	}
 	if c, _ := b.local("POST", u, map[string]any{"type": "capacite", "id": aldric, "cible": aldric, "capacite": "voie du gue#2", "soin": "3"}); c != 422 {
 		t.Fatalf("second soin du jour : %d", c)
@@ -417,11 +417,11 @@ func TestVoiesAjouteesParLeJoueur(t *testing.T) {
 	url := fmt.Sprintf("/api/entites/%v/feuille", pj)
 	cinq := []any{"I", "II", "III", "IV", "V"} // comme l'écran envoie une voie liée : tous ses rangs
 	gue := map[string]any{"nom": "Voie du gué", "ref": "essai-gue", "rang": 1, "capacites": cinq}
-	b.local("PUT", url, map[string]any{"pv": 10, "voies": []any{gue}})
+	b.local("PUT", url, map[string]any{"ressources": vie(10), "voies": []any{gue}})
 	b.local("POST", "/api/acces/joueurs", map[string]any{"active": true})
 	b.local("PUT", "/api/joueurs/edition", map[string]any{"active": true})
 	ecrire := func(voies ...any) (int, string) {
-		return b.joueurLibre("PUT", url, map[string]any{"pv": 10, "voies": voies}, true)
+		return b.joueurLibre("PUT", url, map[string]any{"ressources": vie(10), "voies": voies}, true)
 	}
 	gue["rang"] = 2
 	libre := map[string]any{"nom": "Voie des haies", "rang": 1, "capacites": []any{"Saut"}}
@@ -433,7 +433,7 @@ func TestVoiesAjouteesParLeJoueur(t *testing.T) {
 		t.Fatalf("voie de la bibliothèque ajoutée par le joueur : %d %s", c, corps)
 	}
 	// le MJ, lui, l'ajoute
-	if c, _ := b.local("PUT", url, map[string]any{"pv": 10, "voies": []any{gue, libre, lanterne}}); c != 200 {
+	if c, _ := b.local("PUT", url, map[string]any{"ressources": vie(10), "voies": []any{gue, libre, lanterne}}); c != 200 {
 		t.Fatalf("voie ajoutée par le MJ : %d", c)
 	}
 	lanterne["rang"] = 1
@@ -447,7 +447,7 @@ func TestPackRetraitConfirme(t *testing.T) {
 	for nom, occuper := range map[string]func(b *banc){
 		"feuille": func(b *banc) {
 			pj := b.fiche("pj", "Aldric", nil)
-			if c, v := b.local("PUT", fmt.Sprintf("/api/entites/%v/feuille", pj), map[string]any{"pv": 7}); c != 200 {
+			if c, v := b.local("PUT", fmt.Sprintf("/api/entites/%v/feuille", pj), map[string]any{"ressources": vie(7)}); c != 200 {
 				t.Fatalf("feuille : %d %v", c, v)
 			}
 		},

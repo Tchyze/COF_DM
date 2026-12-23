@@ -4,6 +4,7 @@
 // elles, le combat est minimal.
 import { $, $$, esc, api, toast, armer, lien, dialogue } from "../ui.js";
 import { editeurEffet, texteActif, texteDuree } from "../effets.js";
+import { poserRegles, propre, court } from "../regles.js";
 import { libelleJet } from "../jets-choix.js";
 import { recapHTML, recapMarkdown } from "../recap.js";
 import { actif as fonctionActive } from "../schema.js";
@@ -130,7 +131,9 @@ function lireDes() {
 // integre : l'écran est logé dans une autre page (écran du MJ) ; auRetour y remplace le lien vers
 // la liste des combats.
 export async function ecran(el, cid, { integre = false, auRetour = null } = {}) {
-  const RG = (await api("GET", "/api/pack").catch(() => ({}))).combat || null;
+  const PACK = await api("GET", "/api/pack").catch(() => ({}));
+  const RG = PACK.combat || null;
+  poserRegles(PACK.pack); // les noms des caractéristiques et des cibles d'effets
   const ETATS = Object.fromEntries((RG?.etats || []).map(e => [e.nom, e]));
   const DE = RG?.de || 20, ECHEC = RG?.echec_naturel || 0, CRIT = RG?.critique_dm || 0, CHANCE = RG?.chance || 0, BUDGET = !!RG?.budget_actions;
   const POSTURES = (RG?.etats || []).filter(e => e.action);
@@ -238,12 +241,12 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
         <div class="seg" aria-label="Type de test"><button type="button" id="tDiff" aria-pressed="true">Difficulté</button><button type="button" id="tOpp" aria-pressed="false">Opposition</button></div>
         <div class="row">
           <label>Combattant<select id="tWho"></select></label>
-          <label class="s">Carac.<select id="tCar">${["FOR", "DEX", "CON", "INT", "SAG", "CHA"].map(c => `<option>${c}</option>`).join("")}</select></label>
+          <label class="s">Carac.<select id="tCar"></select></label>
           <label class="s" id="tDiffWrap">Difficulté<input type="number" id="tDiffV" value="10" min="0" inputmode="numeric"></label>
         </div>
         <div class="row" id="tOppWrap" hidden>
           <label>Opposant (défenseur)<select id="tOppWho"></select></label>
-          <label class="s">Carac.<select id="tOppCar">${["FOR", "DEX", "CON", "INT", "SAG", "CHA"].map(c => `<option>${c}</option>`).join("")}</select></label>
+          <label class="s">Carac.<select id="tOppCar"></select></label>
         </div>
         <div class="row">
           <label>En cas d'échec<input id="tEtat" list="dlEtats" maxlength="40" placeholder="Aucun état"></label>
@@ -864,18 +867,27 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     $e("#tDiff").setAttribute("aria-pressed", !opposition); $e("#tOpp").setAttribute("aria-pressed", opposition);
     $e("#tDiffWrap").hidden = opposition; $e("#tOppWrap").hidden = !opposition;
     const C = st.cbts[who], O = st.cbts[opp];
+    // les caractéristiques du pack ; sans lui, celles que portent les combattants
+    const cles = PACK.pack?.caracteristiques?.map(c => [c.cle, court(c)])
+      || [...new Set(tous.flatMap(c => Object.keys(c.carac || {})))].map(k => [k, k.toUpperCase()]);
+    const options = cles.map(([k, n]) => `<option value="${esc(k)}">${esc(n)}</option>`).join("");
+    for (const sel of [$e("#tCar"), $e("#tOppCar")]) if (sel.dataset.l !== options) {
+      const v = sel.value;
+      sel.innerHTML = options; sel.dataset.l = options;
+      if (cles.some(([k]) => k === v)) sel.value = v;
+    }
     $e("#tNatWrap").hidden = virtuel(C); $e("#tNatOppWrap").hidden = !opposition || virtuel(O);
     if (C) {
-      const car = $e("#tCar").value, m = C.carac?.[car] ?? 0, s = (C.superieures || []).includes(car);
+      const car = $e("#tCar").value, m = propre(C.carac, car) ?? 0, s = (C.superieures || []).includes(car);
       const reduit = Math.min(DE, ...etatsDe(C).map(e => ETATS[e]?.de || DE));
       $e("#tNat").max = reduit; $e("#tNat").placeholder = "d" + reduit;
-      $e("#tInfo").textContent = `${C.nom} : ${car} ${signe(m)}${s ? " (supérieure : deux dés, meilleur gardé)" : ""}${reduit !== DE ? ` · d${reduit} à cause de son état` : ""}.${opposition ? " Égalité : le défenseur l'emporte." : ""}${virtuel(C) ? "" : " Dés réels : saisissez le dé conservé."}`;
+      $e("#tInfo").textContent = `${C.nom} : ${cles.find(([k]) => k === car)?.[1] || car} ${signe(m)}${s ? " (supérieure : deux dés, meilleur gardé)" : ""}${reduit !== DE ? ` · d${reduit} à cause de son état` : ""}.${opposition ? " Égalité : le défenseur l'emporte." : ""}${virtuel(C) ? "" : " Dés réels : saisissez le dé conservé."}`;
     }
     $e("#bTest").disabled = st.termine;
     const r = st.test, box = $e("#tRes");
     if (!r) { box.innerHTML = ""; return; }
     const j = r.jet, cj = st.cbts[j.id];
-    const calc = x => `d${x.de} ${x.nat}${x.des.length > 1 ? ` [${x.des.join(", ")}]` : ""} ${signe(x.mod)} ${x.carac}${x.divers ? " " + signe(x.divers) : ""}${x.chance ? ` + ${CHANCE} PC` : ""} = ${x.total}`;
+    const calc = x => `d${x.de} ${x.nat}${x.des.length > 1 ? ` [${x.des.join(", ")}]` : ""} ${signe(x.mod)} ${x.nom_carac || x.carac}${x.divers ? " " + signe(x.divers) : ""}${x.chance ? ` + ${CHANCE} PC` : ""} = ${x.total}`;
     let h = `<div class="result ${r.reussi ? "hit" : "miss"}"><div class="verdict">${r.reussi ? "Test réussi" : "Test raté"}${j.critique === "reussite" ? " (critique)" : j.critique === "echec" ? " (échec critique)" : ""}</div>
       <div class="calc">${esc(j.nom)} · ${esc(calc(j))}</div>
       ${r.opposant ? `<div class="calc">${esc(r.opposant.nom)} · ${esc(calc(r.opposant))}</div>` : ""}

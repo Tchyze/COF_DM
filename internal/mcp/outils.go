@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -173,12 +175,16 @@ func idFiche(c *Client, a arguments) (int64, error) {
 	return r.ID, nil
 }
 
+// ciblesPack : ce qu'un bonus peut changer, par les clés du pack système (feuille_personnage les donne
+// dans « regles »).
+const ciblesPack = "carac.<clé>, v.<valeur dérivée>, comp.<compétence>, champ.<clé>, groupe.<clé>, ressource.<clé>.max"
+
 // formeEffet : la forme d'un effet (objet, ligne d'inventaire, capacité, effet posé), pour les
 // descriptions des outils qui en écrivent.
-const formeEffet = "effet : {immediat: [{cible (pv ou pm), formule (5 ou 1d8+3), perte (vrai : retire)}] (4 au plus), " +
-	"bonus: [{cible (FOR…CHA, def, init, pv, pm, rd, att, att_c, att_d, att_m, dm, dm_c, dm_d, dm_m, arme_att, arme_dm), valeur (−20 à +20, négative : malus), " +
-	"par_rang (vrai : × le rang de la capacité), niveau (vrai : + le niveau du PJ), carac (FOR…CHA : + son modificateur)}] (10 au plus), " +
-	"recurrent: {cible (pv ou pm), formule, perte} (à la fin de chaque tour du porteur en combat), " +
+const formeEffet = "effet : {immediat: [{cible (la clé d'une ressource du pack, ex. pv), formule (5 ou 1d8+3), perte (vrai : retire)}] (4 au plus), " +
+	"bonus: [{cible (" + ciblesPack + ", et pour un effet degats, degats.<type d'attaque>, arme.attaque, arme.degats), valeur (−20 à +20, négative : malus), " +
+	"par_rang (vrai : × le rang de la capacité), niveau (vrai : + le niveau du PJ), carac (la clé d'une caractéristique : + son modificateur)}] (10 au plus), " +
+	"recurrent: {cible (clé de ressource), formule, perte} (à la fin de chaque tour du porteur en combat), " +
 	"duree: {genre (rounds, combat, repos, jour, main), rounds (1 à 999), repos (clé d'un repos du pack, vide : n'importe lequel)} (exigée avec un bonus ou un effet récurrent)}"
 
 // formeUtilisation : la forme de l'utilisation d'un objet.
@@ -291,7 +297,7 @@ func outils() []outil {
 		},
 		{
 			Nom: "feuille_personnage", Fonction: "feuilles", Titre: "Feuille de personnage", Lecture: true,
-			Description: "La feuille de personnage d'un PJ : caractéristiques, PV, DEF, ressources, attaques, voies, équipement, bourse, notes du MJ.",
+			Description: "La feuille de personnage d'un PJ. Tout y va par les clés du pack système (« regles » les décrit) : « carac » (valeurs saisies), « ressources » ({clé: {actuel, max}}, actuel null : au maximum), « champs », « competences », « divers » ; « valeurs » : tout ce qui est calculé (carac.x, mod.x, v.x, ressource.x.max). Aussi attaques, voies, inventaire, bourse, effets actifs, notes du MJ. « chiffree » faux : sans pack, les chiffres rangés ne se calculent ni ne se changent.",
 			Proprietes:  proprieteFiche,
 			Faire: func(c *Client, a arguments) (any, error) {
 				id, err := idFiche(c, a)
@@ -821,8 +827,8 @@ func outils() []outil {
 		{
 			Nom: "poser_effet", Fonction: "feuilles", Titre: "Poser un effet sur un PJ",
 			Description: "Pose à la main un effet temporaire sur la feuille d'un PJ (un sort d'un PNJ, une potion déjà bue…), noté au journal ; en combat, le combat le reçoit aussitôt. " +
-				"origine : ce qui le donne ; " + formeEffet + ", sans « immediat » (ignoré : un soin se fait sur les PV de la feuille) ; au moins un bonus ou un effet récurrent. " +
-				"arme : {objet, nom}, une attaque de la feuille, exigée pour arme_att et arme_dm ; rang : le rang pour par_rang. Les valeurs sont figées à la pose. Le même effet (même origine, même arme) renouvelle sa durée.",
+				"origine : ce qui le donne ; " + formeEffet + ", sans « immediat » (ignoré : un soin se fait sur les ressources de la feuille) ; au moins un bonus ou un effet récurrent. " +
+				"arme : {objet, nom}, une attaque de la feuille, exigée pour arme.attaque et arme.degats ; rang : le rang pour par_rang. Les valeurs sont figées à la pose. Le même effet (même origine, même arme) renouvelle sa durée.",
 			Proprietes: map[string]any{
 				"id":      entier("Identifiant du PJ"),
 				"origine": texte("Ce qui donne l'effet (120 caractères au plus)"),
@@ -862,7 +868,7 @@ func outils() []outil {
 		},
 		{
 			Nom: "modifier_feuille", Fonction: "feuilles", Titre: "Modifier une feuille de personnage",
-			Description: "Modifie la feuille de personnage d'un PJ : seuls les champs donnés changent (pv_actuel, pc, pr, pm, inventaire, bourse, attaques, voies…). Une liste (attaques, voies, inventaire) se donne en entier. Inventaire : [{id, fiche, nom, quantite, porte, emplacement, bonus: [{cible, valeur}], arme: {type, dm, mod, bonus_dm, portee}, notes}] ; garder l'id d'un objet existant ; « fiche » : une fiche Objet du monde, dont la ligne prend le nom et les chiffres (champ « equipement » de la fiche) et dont le PJ devient le détenteur (changer le détenteur de la fiche Objet la met dans l'inventaire de ce PJ, ou l'en retire) ; un objet porté a un emplacement (regles.emplacements de la feuille), un seul par emplacement ; une ligne sans fiche peut porter son " + formeUtilisation + " (une ligne liée à une fiche Objet prend l'utilisation de la fiche) ; ses bonus (cibles des capacités : def, init, att, pv…) et son arme (ligne d'attaque) ne comptent que porté. Le niveau se change sur la fiche du PJ, pas ici. Attaque ou arme : dm, les dés seuls (1d8) ; mod, le bonus d'attaque ; bonus_dm, le bonus de DM ; la caractéristique que le pack ajoute aux DM (regles.degats) s'ajoute d'elle-même (dm_total, dm_detail). carac_magie vide : PJ sans magie, sans attaque magique. Les valeurs dérivées (modificateurs, DEF, initiative, DM) sont recalculées ; regles_manquent dit ce que le pack ne définit pas pour la feuille (défense de base…).",
+			Description: "Modifie la feuille de personnage d'un PJ : seuls les champs donnés changent (ressources, carac, champs, inventaire, bourse, attaques, voies…). Dans carac, ressources, champs, competences et divers, seules les clés données changent, ex. {\"ressources\": {\"pv\": {\"actuel\": 5}}} ; une liste (attaques, voies, inventaire) se donne en entier. Inventaire : [{id, fiche, nom, quantite, porte, emplacement, bonus: [{cible, valeur}], arme: {type, dm, mod, bonus_dm, portee}, notes}] ; garder l'id d'un objet existant ; « fiche » : une fiche Objet du monde, dont la ligne prend le nom et les chiffres (champ « equipement » de la fiche) et dont le PJ devient le détenteur (changer le détenteur de la fiche Objet la met dans l'inventaire de ce PJ, ou l'en retire) ; un objet porté a un emplacement (« emplacements » de la feuille), un seul par emplacement ; une ligne sans fiche peut porter son " + formeUtilisation + " (une ligne liée à une fiche Objet prend l'utilisation de la fiche) ; ses bonus (cibles : " + ciblesPack + ") et son arme (ligne d'attaque) ne comptent que porté. Le niveau se change sur la fiche du PJ, pas ici. Attaque ou arme : type, la clé d'un type d'attaque (regles.attaques) ; dm, les dés seuls (1d8) ; mod, le bonus d'attaque ; bonus_dm, le bonus de DM ; la caractéristique que le pack ajoute aux DM s'ajoute d'elle-même (dm_total, dm_detail). Les valeurs dérivées sont recalculées ; « inconnues » dit ce que la feuille porte et que le pack n'a pas. Pour un repos : « reposer ».",
 			Proprietes: map[string]any{
 				"id":     entier("Identifiant du PJ"),
 				"champs": objet("Champs de la feuille à changer"),
@@ -871,14 +877,31 @@ func outils() []outil {
 			Faire:  modifierFeuille,
 		},
 		{
+			Nom: "reposer", Fonction: "feuilles", Titre: "Faire reposer un PJ",
+			Description: "Le PJ prend un repos du pack système (« regles.repos » de sa feuille : clé, coût, ce qu'il rend) : ressources, capacités de nouveau utilisables, effets qui prennent fin, objets rechargés, le tout noté au journal. « de » : le résultat du dé lancé en vrai ; absent, l'application le lance. Refusé si une ressource manque pour le coût.",
+			Proprietes: map[string]any{
+				"id":  entier("Identifiant du PJ"),
+				"cle": texte("Clé du repos"),
+				"de":  entier("Résultat du dé lancé en vrai (facultatif)"),
+			},
+			Requis: []string{"id", "cle"},
+			Faire: func(c *Client, a arguments) (any, error) {
+				id, err := a.id("id")
+				if err != nil {
+					return nil, err
+				}
+				return c.appel("POST", chemin("/api/feuilles/%d/repos", id), nil, a.copier("cle", "de"))
+			},
+		},
+		{
 			Nom: "monter_niveau", Fonction: "feuilles", Titre: "Faire monter un PJ de niveau",
-			Description: "Le PJ passe au niveau suivant (un seul à la fois) : le niveau de sa fiche augmente ; ses PV max gagnent ce que donne la formule du pack avec les « des » (résultats des dés de vie lancés en vrai) ou, sans formule, les « pv » donnés ; ses PM max, ce que les règles donnent à son profil ; « rangs » : les rangs pris dans les voies déjà sur sa feuille ({\"voie\": indice de la voie dans la feuille, \"rang\": rang atteint}), au prix en points de capacité que fixent les règles ; « etapes » : ce qui est noté aux étapes en plus que les règles prévoient à ce niveau ({\"<clé>\": \"texte\"}). La montée est notée dans l'historique des niveaux de la feuille.",
+			Description: "Le PJ passe au niveau suivant (un seul à la fois) : le niveau de sa fiche augmente ; ses ressources gagnent ce que donnent les formules du pack, avec les « des » (résultats des dés lancés en vrai, dans l'ordre de montee_prevue.gains qui en demandent) ; sans formule pour la ressource de vie, les points de « vie » donnés ; « rangs » : les rangs pris dans les voies déjà sur sa feuille ({\"voie\": indice de la voie dans la feuille, \"rang\": rang atteint}), au prix en points de capacité que fixent les règles ; « etapes » : ce qui est noté aux étapes en plus que les règles prévoient à ce niveau ({\"<clé>\": \"texte\"}). La montée est notée dans l'historique des niveaux de la feuille.",
 			Proprietes: map[string]any{
 				"id":  entier("Identifiant du PJ"),
 				"des": map[string]any{"type": "array", "items": map[string]any{"type": "integer"}, "description": "Résultats des dés de vie lancés en vrai"},
 				"rangs": map[string]any{"type": "array", "description": "Rangs pris : indice de la voie sur la feuille (à partir de 0) et rang atteint",
 					"items": map[string]any{"type": "object", "properties": map[string]any{"voie": entier("Indice de la voie"), "rang": entier("Rang atteint")}, "required": []string{"voie", "rang"}}},
-				"pv":     entier("PV gagnés, seulement si le pack n'en donne pas la formule"),
+				"vie":    entier("Points de vie gagnés, seulement si le pack n'en donne pas la formule"),
 				"etapes": objet("Ce qui est noté aux étapes en plus, par clé d'étape"),
 			},
 			Requis: []string{"id"},
@@ -887,7 +910,7 @@ func outils() []outil {
 				if err != nil {
 					return nil, err
 				}
-				return c.appel("POST", chemin("/api/feuilles/%d/niveau", id), nil, a.copier("des", "rangs", "pv", "etapes"))
+				return c.appel("POST", chemin("/api/feuilles/%d/niveau", id), nil, a.copier("des", "rangs", "vie", "etapes"))
 			},
 		},
 		{
@@ -1065,7 +1088,28 @@ func modifierFeuille(c *Client, a arguments) (any, error) {
 		case "entite", "niveau", "existe", "regles", "modifie":
 			return nil, fmt.Errorf("%s : ne se change pas par la feuille", k)
 		}
+		// une table (caractéristiques, ressources…) garde les clés que l'appel ne donne pas
+		if t, ok := v.(map[string]any); ok && slices.Contains(tablesFeuille, k) {
+			v = fusionner(f[k], t)
+		}
 		f[k] = v
 	}
 	return c.appel("PUT", chemin("/api/entites/%d/feuille", id), nil, f)
+}
+
+var tablesFeuille = []string{"carac", "ressources", "champs", "competences", "divers"}
+
+// fusionner : la table avant, où plus change ses clés (et celles de ses tables).
+func fusionner(avant any, plus map[string]any) map[string]any {
+	out := map[string]any{}
+	if t, ok := avant.(map[string]any); ok {
+		maps.Copy(out, t)
+	}
+	for k, v := range plus {
+		if t, ok := v.(map[string]any); ok {
+			v = fusionner(out[k], t)
+		}
+		out[k] = v
+	}
+	return out
 }

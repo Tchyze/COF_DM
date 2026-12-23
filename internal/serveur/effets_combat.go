@@ -112,13 +112,12 @@ func pjsDuCombat(st *combat.Etat) []int64 {
 
 // ficheAvecEffets : la fiche de combat du PJ e si sa feuille fe portait les effets donnés.
 func (s *Serveur) ficheAvecEffets(e store.Entite, fe *fiches.Feuille, effets []fiches.EffetActif) (combat.FicheCombat, error) {
-	g, err := fiches.RelireFeuille(fe.Stockage(), niveauDe(e))
+	g, err := fiches.RelireFeuille(fe.Stockage(), niveauDe(e), nil)
 	if err != nil {
 		return combat.FicheCombat{}, err
 	}
 	g.EffetsActifs = effets
-	g.PrendreEffets(s.effetsDe(g.Voies))
-	g.Deriver(niveauDe(e), orVide(s.reglesFeuille()))
+	s.deriver(e, g)
 	return s.ficheDePJ(e, g), nil
 }
 
@@ -140,7 +139,7 @@ func (s *Serveur) rafraichir(st *combat.Etat, e store.Entite, fe *fiches.Feuille
 // par une action du combat, recalculée (PV et PM plafonnés), écrite avec sa ligne au journal ; le
 // combat st suit, et l'écart est noté pour « Annuler ».
 func (s *Serveur) ecrireEffetsCombat(st *combat.Etat, e store.Entite, fe *fiches.Feuille, avant []fiches.EffetActif, action, detail, auteur string, ecarts map[int64]ecartEffets, deja map[int64]string) error {
-	fe.Deriver(niveauDe(e), orVide(s.reglesFeuille()))
+	s.deriver(e, fe)
 	if _, err := s.store.EcrireFeuilleNotee(e.ID, fe.Stockage(), 0, action, detail, auteur); err != nil {
 		return err
 	}
@@ -260,7 +259,7 @@ func (s *Serveur) feuillesAnnuler(st *combat.Etat, ecarts map[int64]ecartEffets,
 			continue
 		}
 		f.EffetsActifs = x.defaire(f.EffetsActifs)
-		f.Deriver(niveauDe(e), orVide(s.reglesFeuille()))
+		s.deriver(e, f)
 		if _, err := s.store.EcrireFeuilleNotee(pj, f.Stockage(), 0, "effets rétablis", "annulation en combat", auteur); err != nil {
 			log.Printf("annulation des effets sur la feuille n°%d : %v", pj, err)
 			continue

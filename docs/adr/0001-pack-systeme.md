@@ -64,7 +64,8 @@ Toutes les sections sont facultatives, sauf `format`, `version`, `cle` et `titre
   "champs": [
     {"cle": "de_vie", "nom": "Dé de vie", "genre": "de", "options": ["d6", "d9"]},
     {"cle": "carac_magie", "nom": "Magie", "genre": "carac", "vide": "sans magie"},
-    {"cle": "resistance", "nom": "Résistance", "genre": "nombre", "defaut": 0}
+    {"cle": "resistance", "nom": "Résistance", "genre": "nombre", "defaut": 0,
+     "min": 0, "max": 30}                  // facultatifs, genre « nombre » seulement
   ],
 
   // Valeurs calculées. À chacune s'ajoutent d'office son « divers » saisi et ses bonus.
@@ -74,6 +75,9 @@ Toutes les sections sont facultatives, sauf `format`, `version`, `cle` et `titre
     {"cle": "att_magie", "nom": "Magie", "si": "champ.carac_magie != ''",
      "formule": "niveau + mod_de(champ.carac_magie)"}
   ],
+
+  // Groupes de cibles : un seul bonus change plusieurs valeurs (« groupe.<clé> »).
+  "groupes": [{"cle": "attaques", "nom": "Attaques", "cibles": ["v.att_contact", "v.att_magie"]}],
 
   // Types d'attaque : remplacent C, D et M.
   "attaques": [
@@ -146,6 +150,10 @@ Précisions de schéma : un champ de genre `carac` restreint ses choix par `opti
 - **Gain par métier** : le métier pose un champ (`"champs": {"gain_mana": 2}`), le gain le lit (`"formule": "champ.gain_mana"`).
 - **Bonus** : aucun ne lit une valeur calculée. Sur une caractéristique, il lit `niveau`, `rang` et `mod.x` au sens du modificateur **de base, sans effet** (la première passe de la feuille) ; sur un champ nombre, les caractéristiques mais aucun autre champ nombre. Aucun cycle possible.
 - **Réimport** : un élément gardé que le nouveau pack n'accepte plus bloque l'import, qui les cite tous ; rien n'est modifié.
+
+- **Groupes** : `cibles` ne prend que des valeurs dérivées (`v.x`) ou des compétences (`comp.x`), 40 au plus, sans doublon. Un bonus sur `groupe.<clé>` s'ajoute à chacune, avec une seule ligne de détail.
+- **Compétence `saisie`** : `points` (défaut : les points saisis s'ajoutent), `coche` (la `base` lit `saisie`, 1 si la case est cochée), `aucune`.
+- **Champ `min` / `max`** : bornes de la saisie et du `defaut` d'un champ `nombre`.
 
 ### Les créatures
 
@@ -338,11 +346,11 @@ Pas de `seuil`, donc ni `marge` ni `reussi` : un palier qui les emploie est refu
 | Ordre et contenu des blocs de la feuille | Un rendu par genre de bloc, verrou, **ce qui est réservé au MJ** |
 | Tables du créateur, points de rencontre | Validation des créatures, calcul d'une rencontre |
 
-**La confidentialité ne dépend jamais du pack** : notes du MJ, chiffres des adversaires et jets cachés restent filtrés par le code. Un champ peut être *ajouté* aux secrets (`"mj": true`), jamais en être retiré. Un pack est une donnée non sûre : ses textes sont échappés, aucun HTML.
+**La confidentialité ne dépend jamais du pack** : notes du MJ, chiffres des adversaires et jets cachés restent filtrés par le code. Un champ peut être *ajouté* aux secrets (`"mj": true`), jamais en être retiré. Ce qui en dépend l'est aussi (valeur dérivée, compétence, bonus, texte rangé), comme tout ce que le pack ne déclare pas ; le total d'une ressource, d'une attaque, ou d'une valeur visible qui reçoit un bonus tiré d'un champ réservé se montre, sans formule, montant ni détail. **Un champ vraiment secret ne doit donc entrer dans aucune valeur visible** (dérivée, compétence, ressource, attaque, ni bonus sur l'une d'elles) : le joueur qui connaît le reste du calcul le déduirait du total. Un dé que le joueur lance (`de` d'un repos ou d'un gain) ne peut pas être un champ `mj` : le pack est refusé. Un pack est une donnée non sûre : ses textes sont échappés, aucun HTML.
 
 **Rangement.** Le pack sans `parcours.elements` va dans `meta` (`pack`). Les éléments restent des documents un par un (collection `parcours`, champ `type`), donc modifiables et synchronisés un par un. Exporter réassemble un fichier complet. Réimporter met à jour par `ref` et garde les éléments maison. Changer de système (`cle` différente) est refusé tant qu'il existe des feuilles, des monstres ou un combat en cours, sauf confirmation explicite.
 
-**Feuille rangée** : `carac`, `ressources` (`{"actuel", "max"}`), `competences`, `champs`, `divers` : des tables ; `parcours` : `[{"type", "ref", "nom", "rang"}]`. Une clé inconnue du pack est gardée et signalée, jamais effacée. Les cibles de bonus sont des clés (`v.defense`, `carac.vigueur`) vérifiées contre le pack par la couche `serveur` ; `modele` n'en vérifie que la forme, car il ne connaît pas l'univers.
+**Feuille rangée** : `carac`, `ressources` (`{"actuel", "max"}`), `competences`, `champs`, `divers` : des tables ; `parcours` : `[{"type", "ref", "nom", "rang"}]` (au lot 2, la feuille garde encore `voies` : pas renommé). Une clé inconnue du pack est gardée et signalée, jamais effacée. Les cibles de bonus sont des clés (`v.defense`, `carac.vigueur`) vérifiées contre le pack par la couche `serveur` ; `modele` n'en vérifie que la forme, car il ne connaît pas l'univers.
 
 ## Lots et fichiers touchés
 
@@ -359,6 +367,8 @@ Chaque lot : `VersionModele` augmentée, `docs/API.md`, `SUIVI.md`, `CLAUDE.md` 
 | **5. `feat/moteur-d100`** | un pack inventé d100 | `internal/jets` (`dizaines`, `opposition`), `combat/combat.go`, `serveur/des.go` ; `views/combat.js`, `feuille.js` (compétences) | |
 
 Le pipeline du lot 3 est complet dès le départ, sauf `dizaines` et `opposition`, qui n'ont d'usage qu'au lot 5. Les quatre familles y ont chacune un test, même si seul le d20 sert alors en combat.
+
+**Fait au lot 2** (23 décembre 2026, à essayer) : la feuille range ses valeurs par clés du pack et le serveur les calcule (`fiches/derivees.go`) ; compétences, groupes de cibles et bornes de champ ; repos calculé par le serveur ; bonus, effets, objets et caractéristiques des monstres désignés par ces clés ; `FeuilleAncienne` supprimée ; `VersionModele` 17, `versionDonnees` 9. La mise en page `feuille.pages` (et `js/blocs.js`) passe au **lot 4**. Le combat et les attaques C, D, M restent au lot 3 : un pack hors famille COF a sa feuille, pas de combat.
 
 **Passerelle provisoire.** `internal/regles` et `internal/reference` disparaissent au lot 1. La feuille et le combat ne passent aux tables qu'aux lots 2 et 3 : d'ici là, `FeuilleAncienne` et `CombatAncien` déduisent du pack les structures qu'ils lisent (`internal/pack/ancien`). Elles ne valent que pour un pack de la famille COF, et refusent toute formule que l'ancien code ne sait pas calculer à l'identique. `FeuilleAncienne` disparaît au lot 2, `CombatAncien` et le paquet `ancien` au lot 3.
 

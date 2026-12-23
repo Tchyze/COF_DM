@@ -83,6 +83,7 @@ type Formule struct {
 	noms   []string
 	modDe  bool
 	calcul noeud
+	portee Portee
 }
 
 // Texte rend le texte d'origine.
@@ -134,7 +135,7 @@ func Compiler(texte string, portee Portee) (f *Formule, err error) {
 		noms = append(noms, nom)
 	}
 	slices.Sort(noms)
-	return &Formule{texte: texte, type_: t, noms: noms, modDe: c.modDe, calcul: calcul}, nil
+	return &Formule{texte: texte, type_: t, noms: noms, modDe: c.modDe, calcul: calcul, portee: portee}, nil
 }
 
 // examiner écarte, avant toute analyse, ce que l'arbre ne montrerait pas ou ce

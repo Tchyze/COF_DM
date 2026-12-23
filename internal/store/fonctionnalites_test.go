@@ -41,7 +41,7 @@ func TestFonctionnalitesReprise(t *testing.T) {
 		t.Fatal(err)
 	}
 	pj := creer(t, s, "pj", "Aelis", nil)
-	if _, err := s.EcrireFeuille(pj.ID, []byte(`{"pv":10}`), 0, "mj"); err != nil {
+	if _, err := s.EcrireFeuille(pj.ID, []byte(`{"ressources":{"pv":{"max":10}}}`), 0, "mj"); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.RetirerMeta(MetaFonctions); err != nil { // comme avant cette version

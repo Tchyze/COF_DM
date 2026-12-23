@@ -55,6 +55,7 @@ func (s *Serveur) routesPageJoueurs() {
 	s.mux.HandleFunc("PUT /api/joueurs/edition", s.reglerEditionJoueurs)
 	s.mux.HandleFunc("POST /api/acces/joueurs", s.changerPageJoueurs)
 	s.mux.HandleFunc("POST /api/joueur/pj/{id}/niveau", s.monterNiveauJoueur(s.pjLibre))
+	s.mux.HandleFunc("POST /api/joueur/pj/{id}/repos", s.reposerJoueur(s.pjLibre))
 	s.routesPropositionsJoueur(s.mux, s.pjLibre)
 	l := http.NewServeMux()
 	l.HandleFunc("GET /api/joueur/etat", s.joueurEtat)
@@ -73,6 +74,7 @@ func (s *Serveur) routesPageJoueurs() {
 	l.HandleFunc("GET /api/entites/{id}/feuille", s.feuilleLireLibre)
 	l.HandleFunc("PUT /api/entites/{id}/feuille", s.feuilleEcrireLibre)
 	l.HandleFunc("POST /api/joueur/pj/{id}/niveau", s.monterNiveauJoueur(s.pjLibre)) // le niveau accordé par le MJ
+	l.HandleFunc("POST /api/joueur/pj/{id}/repos", s.reposerJoueur(s.pjLibre))       // un repos, quand sa feuille est déverrouillée
 	s.routesPropositionsJoueur(l, s.pjLibre)                                         // proposer d'utiliser un objet ou une capacité ; le MJ valide
 	l.HandleFunc("GET /api/pack", s.packJoueur)                                      // ce qui décrit une feuille
 	l.HandleFunc("GET /api/pack/parcours", s.parcoursJoueur(s.pjLibre))              // ?pj= : les voies, le profil et le peuple de ce PJ

@@ -1,33 +1,33 @@
-// Montée de niveau d'un PJ, en assistant : dés de vie (lancés en vrai, saisis), rangs de voie, PM du
-// profil, étapes en plus que prévoient les règles à ce niveau, récapitulatif. Le MJ la lance : il la
+// Montée de niveau d'un PJ, en assistant : dés (lancés en vrai, saisis), rangs de voie, autres gains,
+// étapes en plus que prévoient les règles à ce niveau, récapitulatif. Le MJ la lance : il la
 // fait lui-même, ou l'accorde et le joueur la prend depuis sa page (la fenêtre s'y ouvre seule).
-// Tout ce qui tient au jeu vient des règles de l'univers (personnage.montee) ; sans elles, PV saisis
-// et rangs libres. Le serveur vérifie tout : l'assistant ne fait que préparer.
+// Tout ce qui tient au jeu vient du pack système (progression) et de ce que le serveur prévoit
+// (montee_prevue) ; sans formule, le gain de vie est saisi et les rangs sont libres. Le serveur vérifie tout : l'assistant ne fait que préparer.
 import { $, $$, esc, api, toast, dialogue } from "./ui.js";
 import { voieLiee } from "./capacites.js";
 import { actif } from "./schema.js";
 import { lireParcours } from "./parcours.js";
+import { poserRegles, packLu, propre, court, nomCible } from "./regles.js";
 
 const signe = n => (n >= 0 ? "+" : "−") + Math.abs(n);
 const terme = n => `${n >= 0 ? "+" : "−"} ${Math.abs(n)}`;
 const pluriel = n => (n > 1 ? "s" : "");
 
-// coût d'un rang et niveau qu'il demande, comme internal/regles (Montee.Cout, Montee.NiveauPour)
-export function coutRang(m, origine, r) {
-  const c = m?.couts_origine?.[origine]?.length ? m.couts_origine[origine] : m?.couts;
-  return !c?.length ? 1 : (c[r - 1] ?? c.at(-1));
-}
-export const niveauPour = (m, r) => m?.niveau_min?.[r - 1] || 0;
-const formule = m => !!(m && (m.pv?.length || m.pv_fixe));
-
-/** Une ligne de l'historique en clair : PV et PM gagnés, rangs pris, capacités débloquées, étapes. */
-export function texteMontee(m) {
-  const morceaux = [`${signe(m.pv)} PV${m.jet ? ` (${m.jet})` : ""}`];
-  if (m.pm) morceaux.push(`${signe(m.pm)} PM`);
+/** Une ligne de l'historique en clair : ce que les ressources ont gagné, rangs pris, capacités, étapes. */
+export function texteMontee(m, R = packLu()) {
+  const morceaux = (m.gains || []).map(g => `${signe(g.valeur)} ${nomCible(g.ressource, R)}${g.jet ? ` (${g.jet})` : ""}`);
   for (const r of m.rangs || []) morceaux.push(`${r.voie} rang ${r.de} → ${r.a}${r.capacites?.length ? ` (${r.capacites.join(", ")})` : ""}`);
   if (m.points) morceaux.push(`${m.points} point${pluriel(m.points)} de capacité dépensé${pluriel(m.points)}`);
   for (const e of m.etapes || []) morceaux.push(`${e.libelle} : ${e.texte}`);
   return morceaux.join(" ; ");
+}
+
+// une formule faite de termes additionnés (dé saisi, niveau, modificateur, champ, nombre) se calcule
+// ici pour le détail ; toute autre s'affiche telle quelle (le serveur calcule)
+function termesSimples(formule) {
+  const bruts = String(formule || "").replace(/\s+/g, "").split(/(?=[+-])/);
+  const l = bruts.map(b => b.match(/^([+-]?)(de_saisi|niveau|\d+|(?:mod|champ)\.[a-z0-9_]+)$/));
+  return formule && l.every(Boolean) ? l.map(m => ({ signe: m[1] === "-" ? -1 : 1, t: m[2] })) : null;
 }
 
 /**
@@ -41,42 +41,71 @@ export async function monterNiveau(id, nom, apres, { joueur = false, plusTard } 
   try { [F, REF] = await Promise.all([api("GET", `/api/entites/${id}/feuille`), lireParcours(id).catch(() => ({ voies: [] }))]); }
   catch (e) { toast(e.message, true); return; }
   if (!F.existe) { toast("Ce PJ n'a pas encore de feuille : remplissez-la d'abord.", true); return; }
-  const R = F.regles || {}, M = R.montee || null, niveau = F.niveau + 1;
-  if (R.niveau_max && niveau > R.niveau_max) { toast(`Niveau ${R.niveau_max} au plus.`, true); return; }
+  poserRegles(F.regles);
+  const R = F.regles || {}, M = R.progression || {}, MP = F.montee_prevue || {}, niveau = F.niveau + 1;
+  if (M.niveau_max && niveau > M.niveau_max) { toast(`Niveau ${M.niveau_max} au plus.`, true); return; }
   if (document.getElementById("mn")) return;
-  const parPoints = M?.points > 0, dispo = parPoints ? M.points + (F.points_capacite || 0) : 0;
-  const rangMax = v => R.rang_max || Math.max(5, v.capacites.length, v.rang + 1);
+  const parPoints = M.points > 0, dispo = parPoints ? MP.points || 0 : 0;
+  const prevus = j => MP.rangs?.[j] || [];
   const capacites = v => voieLiee(REF, v)?.rangs || v.capacites.map(nom => ({ nom }));
-  const faces = +(F.dv || "").slice(1) || 0, nbDes = (M?.pv || []).filter(t => t === "dv").length;
-  const extra = (M?.etapes || []).filter(e => e.niveaux.includes(niveau));
+  // le rang le plus haut montré d'une voie : celui que fixe son type, sinon les lignes habituelles
+  const rangMax = (v, j) => {
+    const fixe = R.parcours?.types?.find(t => t.cle === v.origine)?.rang_max;
+    const haut = fixe || Math.max(5, v.capacites.length, v.rang + 1);
+    return prevus(j).length ? Math.min(haut, v.rang + prevus(j).length) : haut;
+  };
+  const prevu = (j, rang) => prevus(j).find(x => x.rang === rang);
+  const coutRang = (j, rang) => prevu(j, rang)?.cout ?? 1;
+  const bloque = (j, rang) => prevu(j, rang)?.permis === false;
+  const demande = (j, rang) => (prevu(j, rang)?.niveau ? `demande le niveau ${prevu(j, rang).niveau}` : "n'est pas permis");
+
+  // les gains : ceux qui demandent un dé, et ceux que le pack fixe ; sans aucun, la vie est saisie
+  const gains = MP.gains || [];
+  const avecDe = gains.filter(g => g.demande_de), fixes = gains.filter(g => !g.demande_de && g.valeur);
+  const vie = R.ressources?.find(r => r.role === "vie");
+  const nomVie = court(vie);
+  const saisieVie = !!vie && !vie.max && !gains.length && !M.gains?.length;
+  const champDe = g => {
+    const cle = M.gains?.find(x => x.cible === `ressource.${g.ressource}.max` && x.de)?.de?.slice(6);
+    return R.champs?.find(c => c.cle === cle);
+  };
+  const nomDe = g => champDe(g)?.nom || "Dé";
+  const faces = g => +String(g.de || "").slice(1) || 0;
+  const extra = (M.etapes || []).filter(e => e.niveaux.includes(niveau));
 
   // ce que le joueur choisit, d'une fenêtre à l'autre
-  const choix = { des: Array(nbDes).fill(""), pv: "", vise: F.voies.map(v => v.rang), etapes: Object.fromEntries(extra.map(e => [e.cle, ""])) };
+  const choix = { des: Array(avecDe.length).fill(""), vie: "", vise: F.voies.map(v => v.rang), etapes: Object.fromEntries(extra.map(e => [e.cle, ""])) };
   const etapes = [
-    { cle: "des", titre: formule(M) && nbDes ? "Dés de vie" : "Points de vie" },
+    ...(avecDe.length || saisieVie ? [{ cle: "des", titre: avecDe.length ? nomDe(avecDe[0]) : vie.nom }] : []),
     { cle: "rangs", titre: "Rangs de voie" },
-    ...(F.montee_pm ? [{ cle: "pm", titre: "Points de mana" }] : []),
-    ...extra.map(e => ({ cle: "etape", etape: e, titre: e.libelle })),
+    ...(fixes.length ? [{ cle: "fixes", titre: [...new Set(fixes.map(g => g.nom))].join(", ") }] : []),
+    ...extra.map(e => ({ cle: "etape", etape: e, titre: e.nom })),
     { cle: "recap", titre: "Récapitulatif" },
   ];
   let i = 0;
 
-  // PV gagnés, comme le serveur les calcule
-  function pvGagnes() {
-    if (!formule(M)) return choix.pv === "" ? null : +choix.pv;
-    let total = 0, k = 0;
-    const det = [];
-    for (const t of M.pv) {
-      if (t === "dv") { const v = +choix.des[k++]; total += v; det.push(`${F.dv}[${v}]`); }
-      else if (t === "con") { total += F.carac.CON; det.push(`${terme(F.carac.CON)} (CON)`); }
-      else { total += niveau; det.push(`${terme(niveau)} (niveau)`); }
+  // le détail du gain du k-ième dé : { total (null : formule que seul le serveur calcule), detail, ajoute }
+  function gainDe(k) {
+    const g = avecDe[k], termes = termesSimples(g.formule), saisi = choix.des[k];
+    const lisible = String(g.formule || "").replace(/\bde_saisi\b/g, g.de || "dé").replace(/\b(?:mod|champ)\.[a-z0-9_]+/g, x => nomCible(x, R));
+    if (!termes) return { total: null, detail: lisible, ajoute: lisible };
+    let total = 0;
+    const det = [], ajoute = [];
+    for (const { signe: sg, t } of termes) {
+      if (t === "de_saisi") { total += sg * +saisi; det.push(`${g.de}[${saisi}]`); continue; }
+      const n = sg * (t === "niveau" ? niveau : /^\d+$/.test(t) ? +t : +(propre(F.valeurs, t) ?? propre(F.champs_effectifs, t.slice(6)) ?? 0));
+      const texte = `${terme(n)}${/^\d+$/.test(t) ? "" : ` (${t === "niveau" ? "niveau" : nomCible(t, R)})`}`;
+      total += n; det.push(texte); ajoute.push(texte);
     }
-    if (M.pv_fixe) { total += M.pv_fixe; det.push(terme(M.pv_fixe)); }
-    return { total: Math.max(0, total, M.pv_min || 0), detail: det.join(" ").replace(/^\+ /, "") };
+    return { total: Math.max(0, total, g.min || 0), detail: det.join(" ").replace(/^\+ /, ""), ajoute: ajoute.join(" ") };
   }
-  const cout = j => { let c = 0; for (let r = F.voies[j].rang + 1; r <= choix.vise[j]; r++) c += coutRang(M, F.voies[j].origine, r); return c; };
+  const cout = j => { let c = 0; for (let r = F.voies[j].rang + 1; r <= choix.vise[j]; r++) c += coutRang(j, r); return c; };
   const depense = () => F.voies.reduce((s, _, j) => s + cout(j), 0);
   const nouvelles = j => { const v = F.voies[j], caps = capacites(v); return [...Array(choix.vise[j] - v.rang).keys()].map(k => ({ r: v.rang + k + 1, c: caps[v.rang + k] || {} })); };
+  const lignesGain = () => [
+    ...(saisieVie ? [`${signe(+choix.vie)} ${esc(nomVie)}`] : []),
+    ...avecDe.map((g, k) => { const x = gainDe(k); return `${x.total === null ? "" : `${signe(x.total)} `}${esc(court(R.ressources?.find(r => r.cle === g.ressource)) || g.nom)} <span class="hint">(${esc(x.detail)})</span>`; }),
+  ];
 
   // le MJ peut laisser le joueur faire ses choix depuis sa page
   const accorde = F.niveau_accorde === niveau;
@@ -87,15 +116,16 @@ export async function monterNiveau(id, nom, apres, { joueur = false, plusTard } 
 
   const corps = {
     des() {
-      const tete = (i === 0 ? accord : "") + (M?.aide ? `<p class="hint">${esc(M.aide)}</p>` : "");
-      if (!formule(M)) return tete + `<p>Les règles de l'univers ne donnent pas la formule des PV : ${joueur ? "entrez les PV que le MJ vous accorde" : "saisissez les PV gagnés"}.</p>
-        <label class="champ"><span>PV gagnés</span><input type="number" id="mn-pv" min="0" max="999" inputmode="numeric" value="${esc(choix.pv)}"></label>`;
-      if (nbDes && !faces) return tete + `<p class="alerte">La feuille n'a pas de dé de vie${joueur ? " : demandez au MJ de le choisir." : " : choisissez-le d'abord en la modifiant."}</p>`;
-      const autres = (M.pv || []).filter(t => t !== "dv").map(t => t === "con" ? `${terme(F.carac.CON)} (CON)` : `${terme(niveau)} (niveau)`).concat(M.pv_fixe ? [terme(M.pv_fixe)] : []);
-      return tete + (nbDes ? `<p>Lancez ${nbDes > 1 ? `${nbDes} dés de vie (${esc(F.dv)})` : `votre dé de vie (${esc(F.dv)})`} et entrez le résultat.</p>
-        <div class="mn-des">${choix.des.map((v, k) => `<label class="champ"><span>Dé de vie${nbDes > 1 ? ` ${k + 1}` : ""} (${esc(F.dv)})</span>
-          <input type="number" data-dv="${k}" min="1" max="${faces}" inputmode="numeric" value="${esc(v)}" placeholder="1 à ${faces}"></label>`).join("")}</div>` : "")
-        + (autres.length ? `<p class="hint">Ajouté au dé : ${esc(autres.join(" "))}${M.pv_min ? `, au moins ${M.pv_min} PV` : ""}.</p>` : "")
+      const tete = M.aide ? `<p class="hint">${esc(M.aide)}</p>` : "";
+      if (saisieVie) return tete + `<p>Les règles de l'univers ne donnent pas la formule du gain : ${joueur ? "entrez ce que le MJ vous accorde" : "saisissez-le"} (${esc(nomVie)}).</p>
+        <label class="champ"><span>${esc(nomVie)} gagnés</span><input type="number" id="mn-pv" min="0" max="999" inputmode="numeric" value="${esc(choix.vie)}"></label>`;
+      const sans = avecDe.find(g => !faces(g));
+      if (sans) return tete + `<p class="alerte">La feuille n'a pas de ${esc(nomDe(sans).toLowerCase())}${joueur ? " : demandez au MJ de le choisir." : " : choisissez-le d'abord en la modifiant."}</p>`;
+      const un = avecDe.length === 1;
+      return tete + `<p>Lancez ${un ? "votre dé" : `${avecDe.length} dés`} et entrez le résultat.</p>
+        <div class="mn-des">${avecDe.map((g, k) => `<label class="champ"><span>${esc(nomDe(g))}${un ? "" : ` ${k + 1}`} (${esc(g.de)})</span>
+          <input type="number" data-dv="${k}" min="1" max="${faces(g)}" inputmode="numeric" value="${esc(choix.des[k])}" placeholder="1 à ${faces(g)}"></label>`).join("")}</div>`
+        + avecDe.map((g, k) => { const a = gainDe(k).ajoute; return a ? `<p class="hint">Ajouté au dé : ${esc(a)}${g.min ? `, au moins ${g.min} ${esc(g.nom)}` : ""}.</p>` : ""; }).join("")
         + `<p class="mn-total" id="mn-total"></p>`;
     },
     rangs() {
@@ -104,19 +134,19 @@ export async function monterNiveau(id, nom, apres, { joueur = false, plusTard } 
         <p class="hint">Touchez une case pour prendre la capacité (et celles d'avant dans la voie) ; touchez-la de nouveau pour y renoncer.</p>
         <div id="mn-grille"></div><p class="hint" id="mn-detail"></p>`;
     },
-    pm: () => `<p>Votre profil vous donne <b>${signe(F.montee_pm)} PM max</b> à chaque niveau : ${F.pm_max} → ${F.pm_max + F.montee_pm}.</p>`,
+    fixes: () => fixes.map(g => {
+      const max = propre(F.valeurs, `ressource.${g.ressource}.max`) ?? propre(F.ressources, g.ressource)?.max ?? 0;
+      return `<p>Vous gagnez <b>${signe(g.valeur)} ${esc(g.nom)} max</b> à ce niveau : ${max} → ${max + g.valeur}.</p>`;
+    }).join(""),
     etape: e => `${e.aide ? `<p class="hint">${esc(e.aide)}</p>` : ""}
-      <label class="champ"><span>${esc(e.libelle)}</span><textarea data-etape="${esc(e.cle)}" maxlength="200" rows="3">${esc(choix.etapes[e.cle])}</textarea></label>
+      <label class="champ"><span>${esc(e.nom)}</span><textarea data-etape="${esc(e.cle)}" maxlength="200" rows="3">${esc(choix.etapes[e.cle])}</textarea></label>
       <p class="hint">Noté dans les capacités de la feuille.</p>`,
     recap() {
-      const pv = pvGagnes(), lignes = [];
-      lignes.push(`<b>Niveau ${F.niveau} → ${niveau}</b>`);
-      lignes.push(formule(M) ? `${signe(pv.total)} PV <span class="hint">(${esc(pv.detail)})</span>` : `${signe(pv)} PV`);
-      lignes.push(`Attaques ${signe(1)} <span class="hint">(le niveau compte dans chaque attaque)</span>`);
-      if (F.montee_pm) lignes.push(`${signe(F.montee_pm)} PM max`);
+      const lignes = [`<b>Niveau ${F.niveau} → ${niveau}</b>`, ...lignesGain()];
+      for (const g of fixes) lignes.push(`${signe(g.valeur)} ${esc(g.nom)} max`);
       F.voies.forEach((v, j) => { if (choix.vise[j] > v.rang) lignes.push(`${esc(v.nom)} : rang ${v.rang} → ${choix.vise[j]}${nouvelles(j).length ? ` <span class="hint">(${nouvelles(j).map(x => esc(x.c.nom || `rang ${x.r}`)).join(", ")})</span>` : ""}`); });
       if (parPoints) { const reste = dispo - depense(); lignes.push(`${depense()} point${pluriel(depense())} de capacité dépensé${pluriel(depense())}${M.report && reste ? `, ${reste} gardé${pluriel(reste)}` : !M.report && reste ? ` <span class="fp-epuise">(${reste} perdu${pluriel(reste)})</span>` : ""}`); }
-      for (const e of extra) lignes.push(`${esc(e.libelle)} : ${esc(choix.etapes[e.cle])}`);
+      for (const e of extra) lignes.push(`${esc(e.nom)} : ${esc(choix.etapes[e.cle])}`);
       return `<ul class="mn-recap">${lignes.map(l => `<li>${l}</li>`).join("")}</ul>`;
     },
   };
@@ -141,17 +171,20 @@ export async function monterNiveau(id, nom, apres, { joueur = false, plusTard } 
   function bloquant() {
     const e = etapes[i];
     if (e.cle === "des") {
-      if (!formule(M)) return choix.pv === "" || +choix.pv < 0 || +choix.pv > 999 ? "Entrez les PV gagnés (0 à 999)." : "";
-      if (nbDes && !faces) return "La feuille n'a pas de dé de vie.";
-      if (choix.des.some(v => v === "" || !Number.isInteger(+v) || +v < 1 || +v > faces)) return `Entrez le résultat du dé de vie : de 1 à ${faces}.`;
+      if (saisieVie) return choix.vie === "" || +choix.vie < 0 || +choix.vie > 999 ? `Entrez les ${nomVie} gagnés (0 à 999).` : "";
+      for (const [k, g] of avecDe.entries()) {
+        if (!faces(g)) return `La feuille n'a pas de ${nomDe(g).toLowerCase()}.`;
+        const v = choix.des[k];
+        if (v === "" || !Number.isInteger(+v) || +v < 1 || +v > faces(g)) return `Entrez le résultat (${nomDe(g)}) : de 1 à ${faces(g)}.`;
+      }
     }
     if (e.cle === "rangs" && parPoints && depense() > dispo) return `Trop de rangs : ${depense()} points pour ${dispo}.`;
-    if (e.cle === "etape" && !choix.etapes[e.etape.cle].trim()) return `${e.etape.libelle} : à remplir.`;
+    if (e.cle === "etape" && !choix.etapes[e.etape.cle].trim()) return `${e.etape.nom} : à remplir.`;
     return "";
   }
   function majDes() {
     const t = $("#mn-total", voile);
-    if (t) { const pv = pvGagnes(); t.innerHTML = choix.des.every(v => v !== "") ? `PV gagnés : <b>${pv.total}</b> <span class="hint">(${esc(pv.detail)})</span>` : ""; }
+    if (t) t.innerHTML = choix.des.every(v => v !== "") ? avecDe.map((g, k) => { const x = gainDe(k); return x.total === null ? "" : `${esc(g.nom)} gagnés : <b>${x.total}</b> <span class="hint">(${esc(x.detail)})</span>`; }).join("<br>") : "";
   }
   // le tableau des voies, comme sur la feuille : une colonne par voie, une ligne par rang ; les rangs
   // acquis en surbrillance, ceux choisis à ce niveau marqués, ceux qu'interdit le niveau grisés
@@ -161,13 +194,13 @@ export async function monterNiveau(id, nom, apres, { joueur = false, plusTard } 
     let html = "";
     for (let d = 0; d < F.voies.length; d += parBloc) {
       const idx = [...Array(parBloc).keys()].map(k => d + k);
-      const nb = Math.max(...idx.filter(j => j < F.voies.length).map(j => rangMax(F.voies[j])));
+      const nb = Math.max(...idx.filter(j => j < F.voies.length).map(j => rangMax(F.voies[j], j)));
       const cellule = (j, r) => {
         if (j >= F.voies.length) return `<div class="fp-vcase vide"></div>`;
         const v = F.voies[j], c = caps[j][r] || {}, rang = r + 1;
-        if (rang > rangMax(v)) return `<div class="fp-vcase vide"></div>`;
-        const etat = rang <= v.rang ? "acquise" : rang <= choix.vise[j] ? "choisie" : niveauPour(M, rang) > niveau ? "bloquee" : "";
-        const aide = [c.nom || `Rang ${rang}`, c.texte, etat === "bloquee" ? `Demande le niveau ${niveauPour(M, rang)}.` : parPoints && etat !== "acquise" ? `${coutRang(M, v.origine, rang)} point${pluriel(coutRang(M, v.origine, rang))}` : ""].filter(Boolean).join("\n");
+        if (rang > rangMax(v, j)) return `<div class="fp-vcase vide"></div>`;
+        const etat = rang <= v.rang ? "acquise" : rang <= choix.vise[j] ? "choisie" : bloque(j, rang) ? "bloquee" : "";
+        const aide = [c.nom || `Rang ${rang}`, c.texte, etat === "bloquee" ? `Ce rang ${demande(j, rang)}.` : parPoints && etat !== "acquise" ? `${coutRang(j, rang)} point${pluriel(coutRang(j, rang))}` : ""].filter(Boolean).join("\n");
         return `<button type="button" class="fp-vcase ${etat}" data-v="${j}" data-r="${r}" title="${esc(aide)}"${etat === "acquise" || etat === "bloquee" ? ` aria-disabled="true"` : ""}>${esc(c.nom || "")}</button>`;
       };
       html += `<div class="fp-vbloc" style="grid-template-columns:1.8em repeat(${idx.length},minmax(0,1fr))">
@@ -192,8 +225,8 @@ export async function monterNiveau(id, nom, apres, { joueur = false, plusTard } 
     if (rang <= v.rang) return;
     if (rang <= choix.vise[j]) choix.vise[j] = rang - 1;
     else {
-      const bloque = [...Array(rang - v.rang).keys()].map(k => v.rang + k + 1).find(x => niveauPour(M, x) > niveau);
-      if (bloque) { erreurDe(`Le rang ${bloque} demande le niveau ${niveauPour(M, bloque)}.`); return; }
+      const refuse = [...Array(rang - v.rang).keys()].map(k => v.rang + k + 1).find(x => bloque(j, x));
+      if (refuse) { erreurDe(`Le rang ${refuse} ${demande(j, refuse)}.`); return; }
       choix.vise[j] = rang;
     }
     erreurDe("");
@@ -202,7 +235,7 @@ export async function monterNiveau(id, nom, apres, { joueur = false, plusTard } 
   function peindre() {
     const e = etapes[i];
     $("#mn-fil", voile).innerHTML = `<span class="hint">Étape ${i + 1} sur ${etapes.length}</span> <b>${esc(e.titre)}</b>`;
-    boite.innerHTML = e.cle === "etape" ? corps.etape(e.etape) : corps[e.cle]();
+    boite.innerHTML = (i === 0 ? accord : "") + (e.cle === "etape" ? corps.etape(e.etape) : corps[e.cle]());
     $("#mn-prec", voile).hidden = i === 0;
     $("#mn-oui", voile).textContent = e.cle === "recap" ? `Valider le niveau ${niveau}` : "Suivant →";
     erreurDe("");
@@ -211,7 +244,7 @@ export async function monterNiveau(id, nom, apres, { joueur = false, plusTard } 
     if (bAccord) bAccord.onclick = async () => { if (await accorderNiveau(id, nom, !accorde, F.modifie, apres)) fermer(); };
     $$("[data-dv]", voile).forEach(x => x.oninput = () => { choix.des[+x.dataset.dv] = x.value; majDes(); });
     const pv = $("#mn-pv", voile);
-    if (pv) pv.oninput = () => { choix.pv = pv.value; };
+    if (pv) pv.oninput = () => { choix.vie = pv.value; };
     const g = $("#mn-grille", voile);
     if (g) g.onclick = ev => { const x = ev.target.closest("[data-v][data-r]"); if (x) toucher(+x.dataset.v, +x.dataset.r); };
     $$("[data-etape]", voile).forEach(x => x.oninput = () => { choix.etapes[x.dataset.etape] = x.value; });
@@ -225,13 +258,14 @@ export async function monterNiveau(id, nom, apres, { joueur = false, plusTard } 
     if (b) { erreurDe(b); return; }
     if (etapes[i].cle !== "recap") { i++; peindre(); return; }
     const envoi = { rangs: F.voies.map((v, j) => ({ voie: j, rang: choix.vise[j] })).filter((x, j) => x.rang > F.voies[j].rang), modifie: F.modifie || undefined };
-    if (formule(M)) envoi.des = choix.des.map(Number); else envoi.pv = +choix.pv;
+    if (avecDe.length) envoi.des = choix.des.map(Number);
+    if (saisieVie) envoi.vie = +choix.vie;
     if (extra.length) envoi.etapes = Object.fromEntries(extra.map(e => [e.cle, choix.etapes[e.cle].trim()]));
     $("#mn-oui", voile).disabled = true;
     try {
       const r = await api("POST", joueur ? `/api/joueur/pj/${id}/niveau` : `/api/feuilles/${id}/niveau`, envoi);
       fermer();
-      toast(`${joueur ? "Vous passez" : `${nom} passe`} au niveau ${r.niveau} : ${texteMontee(r.montee)}.`);
+      toast(`${joueur ? "Vous passez" : `${nom} passe`} au niveau ${r.niveau} : ${texteMontee(r.montee, r.regles || R)}.`);
       apres?.(r);
     } catch (x) {
       erreurDe(x.status === 409 ? "La feuille a été modifiée ailleurs : fermez et recommencez." : x.message);

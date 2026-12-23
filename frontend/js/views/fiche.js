@@ -5,7 +5,7 @@ import { rendu, inline, resolveur } from "../md.js";
 import { selecteur, saisieDate, completerLiens, hauteurAuto, selecteurMonstre, editeurAdversaires, editeurChiffres, texteChiffres, listeEmplacements, editeurButin, texteButin } from "../composants.js";
 import * as panneaux from "./panneaux.js";
 import { panneauFeuille } from "./feuille.js";
-import { reposDesRegles } from "../effets.js";
+import { lirePack } from "../regles.js";
 import { organigramme } from "./organigramme.js";
 import { ouvrirMontrer } from "../montrer.js";
 import { ouvrirDeroule } from "../deroule.js";
@@ -21,7 +21,7 @@ export async function mount(el, id, edition) {
   const f = await api("GET", "/api/entites/" + id);
   courant = f.type;
   document.title = f.nom + " — COF DM";
-  if (f.data?.equipement?.utilisation) await reposDesRegles(); // ses repos, par leur libellé
+  if (f.data?.equipement) await lirePack(); // ses valeurs et ses repos, par leur nom
   return edition ? formulaire(el, f, false) : lecture(el, f);
 }
 

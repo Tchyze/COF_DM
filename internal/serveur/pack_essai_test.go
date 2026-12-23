@@ -53,3 +53,48 @@ func poserPack(t *testing.T, b *banc, surcharges ...string) {
 		t.Fatalf("pack d'essai : %d %v", c, v)
 	}
 }
+
+// groupeAttaques : un groupe qui réunit les trois attaques, pour une surcharge de « groupes ».
+const groupeAttaques = `{"groupes":[{"cle":"attaques","nom":"Attaques","cibles":["v.att_contact","v.att_distance","v.att_magie"]}]}`
+
+// caracsNeutres : des caractéristiques qui partent à 10 (modificateur nul).
+const caracsNeutres = `{"caracteristiques":[{"cle":"for","nom":"For","defaut":10,"mod":"div(valeur - 10, 2)"},{"cle":"dex","nom":"Dex","defaut":10,"mod":"div(valeur - 10, 2)"},
+ {"cle":"con","nom":"Con","defaut":10,"mod":"div(valeur - 10, 2)"},{"cle":"int","nom":"Int","defaut":10,"mod":"div(valeur - 10, 2)"},
+ {"cle":"sag","nom":"Sag","defaut":10,"mod":"div(valeur - 10, 2)"},{"cle":"cha","nom":"Cha","defaut":10,"mod":"div(valeur - 10, 2)"}]}`
+
+// jauge : une ressource à envoyer ; sans valeur actuelle, au maximum.
+func jauge(max int, actuel ...int) map[string]any {
+	j := map[string]any{"max": max}
+	if len(actuel) > 0 {
+		j["actuel"] = actuel[0]
+	}
+	return j
+}
+
+// vie : les ressources d'une feuille qui n'a que ses PV.
+func vie(max int, actuel ...int) map[string]any { return map[string]any{"pv": jauge(max, actuel...)} }
+
+// res lit « actuel » ou « max » d'une ressource d'une feuille reçue (nil : absent).
+func res(f map[string]any, cle, champ string) any {
+	l, _ := f["ressources"].(map[string]any)
+	r, _ := l[cle].(map[string]any)
+	return r[champ]
+}
+
+// val lit une valeur calculée d'une feuille reçue.
+func val(f map[string]any, cle string) any {
+	l, _ := f["valeurs"].(map[string]any)
+	return l[cle]
+}
+
+// gain : ce qu'une montée de niveau (ou une montée prévue) donne à une ressource.
+func gain(m any, ressource string) map[string]any {
+	x, _ := m.(map[string]any)
+	l, _ := x["gains"].([]any)
+	for _, y := range l {
+		if g := y.(map[string]any); g["ressource"] == ressource {
+			return g
+		}
+	}
+	return map[string]any{}
+}

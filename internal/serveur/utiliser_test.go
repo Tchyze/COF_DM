@@ -21,15 +21,15 @@ func feuilleUtiliser(t *testing.T, b *banc) (float64, string) {
 	}
 	pj := b.fiche("pj", "Aldric", map[string]any{"statut": "actif", "niveau": 2})
 	u := fmt.Sprintf("/api/entites/%v/feuille", pj)
-	if c, v := b.local("PUT", u, map[string]any{"pv": 15, "pv_actuel": 8, "pm_max": 6, "pm": 2,
-		"valeurs":  map[string]any{"FOR": 12, "DEX": 10, "CON": 10, "INT": 10, "SAG": 10, "CHA": 10},
-		"attaques": []any{map[string]any{"nom": "Épée", "type": "C", "dm": "1d8"}},
+	if c, v := b.local("PUT", u, map[string]any{"ressources": map[string]any{"pv": jauge(15, 8), "pm": jauge(6, 2)},
+		"carac":    map[string]any{"for": 12, "dex": 10, "con": 10, "int": 10, "sag": 10, "cha": 10},
+		"attaques": []any{map[string]any{"nom": "Épée", "type": "contact", "dm": "1d8"}},
 		"voies":    []any{map[string]any{"nom": "Voie du saule", "rang": 2}},
 		"inventaire": []any{
 			map[string]any{"nom": "Fiole d'ambre", "quantite": 2, "notes": "RAPPEL-FIOLE", "utilisation": map[string]any{"conso": "exemplaire",
-				"effet": map[string]any{"immediat": []any{map[string]any{"cible": "pv", "formule": "1d8+2"}}, "bonus": []any{map[string]any{"cible": "FOR", "valeur": 2}}, "duree": map[string]any{"genre": "rounds", "rounds": 3}}}},
+				"effet": map[string]any{"immediat": []any{map[string]any{"cible": "pv", "formule": "1d8+2"}}, "bonus": []any{map[string]any{"cible": "carac.for", "valeur": 2}}, "duree": map[string]any{"genre": "rounds", "rounds": 3}}}},
 			map[string]any{"nom": "Pierre d'écorce", "quantite": 1, "utilisation": map[string]any{"conso": "illimite",
-				"effet": map[string]any{"bonus": []any{map[string]any{"cible": "def", "valeur": 1}}, "duree": map[string]any{"genre": "repos"}}}},
+				"effet": map[string]any{"bonus": []any{map[string]any{"cible": "v.defense", "valeur": 1}}, "duree": map[string]any{"genre": "repos"}}}},
 		}}); c != 200 {
 		t.Fatalf("feuille : %d %v", c, v)
 	}
@@ -45,7 +45,7 @@ func ligneNommee(v map[string]any, nom string) map[string]any {
 	return nil
 }
 
-func pvDe(v map[string]any) float64 { return v["pv_actuel"].(float64) }
+func pvDe(v map[string]any) float64 { return res(v, "pv", "actuel").(float64) }
 
 // Le MJ utilise une potion : aperçu, jet exigé, PV rendus (bornés), effet posé, exemplaire
 // consommé ; le dernier fait disparaître la ligne ; l'annulation défait tout.
@@ -72,7 +72,7 @@ func TestUtiliserObjet(t *testing.T) {
 		t.Fatalf("ligne absente : %d", c)
 	}
 	c, v = b.local("POST", url, map[string]any{"source": fiole, "jets": []int{5}})
-	if c != 200 || pvDe(v) != 13 || ligneNommee(v, "Fiole d'ambre")["quantite"] != float64(1) || len(effetsDe(v)) != 1 || v["carac"].(map[string]any)["FOR"] != float64(2) {
+	if c != 200 || pvDe(v) != 13 || ligneNommee(v, "Fiole d'ambre")["quantite"] != float64(1) || len(effetsDe(v)) != 1 || val(v, "mod.for") != float64(2) {
 		t.Fatalf("première fiole : %d %v", c, v)
 	}
 	// la seconde : PV bornés au maximum, la ligne disparaît, l'effet se renouvelle
@@ -81,7 +81,7 @@ func TestUtiliserObjet(t *testing.T) {
 		t.Fatalf("seconde fiole : %d %v", c, v)
 	}
 	usage := v["usage"].(map[string]any)
-	if usage["pv"] != float64(2) {
+	if usage["change"].(map[string]any)["pv"] != float64(2) {
 		t.Fatalf("PV vraiment rendus : %v", usage)
 	}
 	// annuler la seconde : la ligne revient (×1), PV 13, l'effet de la première reste
@@ -102,10 +102,10 @@ func TestUtiliserObjet(t *testing.T) {
 	c, v = b.local("POST", url, map[string]any{"source": fiole, "jets": []int{7}})
 	n := v["usage"].(map[string]any)["id"]
 	_, v = b.local("GET", u, nil)
-	v["pv_actuel"] = 2
+	v["ressources"].(map[string]any)["pv"].(map[string]any)["actuel"] = 2
 	b.local("PUT", u, v)
 	if c, v = b.local("POST", fmt.Sprintf("/api/feuilles/%v/usages/%v/annuler", pj, n), map[string]any{}); c != 200 || pvDe(v) != 0 {
-		t.Fatalf("PV sous 0 : %d %v", c, v["pv_actuel"])
+		t.Fatalf("PV sous 0 : %d %v", c, res(v, "pv", "actuel"))
 	}
 	_, j := b.local("GET", "/api/journal", nil)
 	for _, attendu := range []string{"utilisation", "Fiole d'ambre : ", "PV +5", "utilisation annulée"} {
@@ -127,7 +127,7 @@ func TestUtiliserCapacite(t *testing.T) {
 		t.Fatalf("aperçu : %d %v", c, a)
 	}
 	c, v := b.local("POST", url, map[string]any{"source": source})
-	if c != 200 || v["pm"] != float64(5) || v["init"] != float64(12) || v["utilisations"].(map[string]any)["voie du saule#1"] == nil {
+	if c != 200 || res(v, "pm", "actuel") != float64(5) || val(v, "v.initiative") != float64(12) || v["utilisations"].(map[string]any)["voie du saule#1"] == nil {
 		t.Fatalf("capacité : %d %v", c, v)
 	}
 	if c, _ := b.local("POST", url, map[string]any{"source": source}); c != 422 {
@@ -135,7 +135,7 @@ func TestUtiliserCapacite(t *testing.T) {
 	}
 	n := v["usage"].(map[string]any)["id"]
 	c, v = b.local("POST", fmt.Sprintf("/api/feuilles/%v/usages/%v/annuler", pj, n), map[string]any{})
-	if c != 200 || v["pm"] != float64(2) || v["init"] != float64(10) || v["utilisations"] != nil {
+	if c != 200 || res(v, "pm", "actuel") != float64(2) || val(v, "v.initiative") != float64(10) || v["utilisations"] != nil {
 		t.Fatalf("annulation : %d %v", c, v)
 	}
 }
@@ -150,7 +150,7 @@ func TestUtiliserCumul(t *testing.T) {
 	pierre := fmt.Sprintf("ligne:%v", ligneNommee(v, "Pierre d'écorce")["id"])
 	poser := func(valeur int) {
 		if c, v := b.local("POST", fmt.Sprintf("/api/feuilles/%v/effets", pj), map[string]any{"origine": "Égide de saule",
-			"effet": map[string]any{"bonus": []any{map[string]any{"cible": "def", "valeur": valeur}}, "duree": map[string]any{"genre": "main"}}}); c != 200 {
+			"effet": map[string]any{"bonus": []any{map[string]any{"cible": "v.defense", "valeur": valeur}}, "duree": map[string]any{"genre": "main"}}}); c != 200 {
 			t.Fatalf("égide : %d %v", c, v)
 		}
 	}
@@ -164,21 +164,21 @@ func TestUtiliserCumul(t *testing.T) {
 	}
 	// le plus fort : l'égide (+2) l'emporte sur la pierre (+1), qui n'est pas posée
 	c, v = b.local("POST", url, map[string]any{"source": pierre, "cumul": "fort"})
-	if c != 200 || len(effetsDe(v)) != 1 || v["defense"] != float64(12) {
+	if c != 200 || len(effetsDe(v)) != 1 || val(v, "v.defense") != float64(12) {
 		t.Fatalf("le plus fort : %d %v", c, v["effets_actifs"])
 	}
 	// remplacer : l'égide est retirée, la pierre posée ; l'annulation rend l'égide
 	c, v = b.local("POST", url, map[string]any{"source": pierre, "cumul": "remplacer"})
-	if c != 200 || len(effetsDe(v)) != 1 || effetsDe(v)[0]["origine"] != "Pierre d'écorce" || v["defense"] != float64(11) {
+	if c != 200 || len(effetsDe(v)) != 1 || effetsDe(v)[0]["origine"] != "Pierre d'écorce" || val(v, "v.defense") != float64(11) {
 		t.Fatalf("remplacer : %d %v", c, v["effets_actifs"])
 	}
 	c, v = b.local("POST", fmt.Sprintf("/api/feuilles/%v/usages/%v/annuler", pj, v["usage"].(map[string]any)["id"]), map[string]any{})
-	if c != 200 || len(effetsDe(v)) != 1 || effetsDe(v)[0]["origine"] != "Égide de saule" || v["defense"] != float64(12) {
+	if c != 200 || len(effetsDe(v)) != 1 || effetsDe(v)[0]["origine"] != "Égide de saule" || val(v, "v.defense") != float64(12) {
 		t.Fatalf("annulation du remplacement : %d %v", c, v["effets_actifs"])
 	}
 	// cumuler : les deux
 	c, v = b.local("POST", url, map[string]any{"source": pierre, "cumul": "cumuler"})
-	if c != 200 || len(effetsDe(v)) != 2 || v["defense"] != float64(13) {
+	if c != 200 || len(effetsDe(v)) != 2 || val(v, "v.defense") != float64(13) {
 		t.Fatalf("cumuler : %d %v", c, v["effets_actifs"])
 	}
 	// le même objet renouvelle son effet, sans conflit avec lui-même
@@ -233,7 +233,7 @@ func TestUtiliserCharges(t *testing.T) {
 	// le repos d'un joueur ne recharge pas ; la halte du MJ non plus, sa nuit oui
 	b.local("POST", "/api/acces/joueurs", map[string]any{"active": true})
 	b.local("PUT", "/api/joueurs/edition", map[string]any{"active": true})
-	if c, corps := b.joueurLibre("PUT", u, map[string]any{"pv": 10, "evenement": "repos:nuit"}, true); c != 200 || charges(baguette)["restantes"] != float64(1) {
+	if c, corps := b.joueurLibre("PUT", u, map[string]any{"ressources": vie(10), "evenement": "repos:nuit"}, true); c != 200 || charges(baguette)["restantes"] != float64(1) {
 		t.Fatalf("rechargée par le joueur : %d %s %v", c, corps, charges(baguette))
 	}
 	_, v = b.local("GET", u, nil)
@@ -292,7 +292,7 @@ func TestUtiliserArme(t *testing.T) {
 	_, v := b.local("GET", u, nil)
 	inv := v["inventaire"].([]any)
 	inv = append(inv, map[string]any{"nom": "Huile d'aube", "quantite": 1, "utilisation": map[string]any{
-		"effet": map[string]any{"bonus": []any{map[string]any{"cible": "arme_dm", "valeur": 1}}, "duree": map[string]any{"genre": "combat"}}}})
+		"effet": map[string]any{"bonus": []any{map[string]any{"cible": "arme.degats", "valeur": 1}}, "duree": map[string]any{"genre": "combat"}}}})
 	v["inventaire"] = inv
 	_, v = b.local("PUT", u, v)
 	source := fmt.Sprintf("ligne:%v", ligneNommee(v, "Huile d'aube")["id"])
@@ -331,7 +331,7 @@ func TestUtiliserJoueurs(t *testing.T) {
 		t.Fatal("annulation par la page des joueurs")
 	}
 	for _, faux := range []any{[]any{}, []any{map[string]any{"id": 9, "source": "ligne:1", "nom": "Triche", "pv": -50}}} {
-		c, corps := b.joueurLibre("PUT", u, map[string]any{"pv": 15, "USAGES": faux, "usages": faux}, true)
+		c, corps := b.joueurLibre("PUT", u, map[string]any{"ressources": vie(15), "USAGES": faux, "usages": faux}, true)
 		if c != 200 || strings.Contains(corps, "Triche") || !strings.Contains(corps, `"usages":[{`) {
 			t.Fatalf("usages réécrits par le joueur : %d %s", c, corps)
 		}
@@ -369,7 +369,7 @@ func TestUtiliserAnnulerDesordre(t *testing.T) {
 	annuler(v1["usage"].(map[string]any)["id"])
 	v = annuler(v2["usage"].(map[string]any)["id"])
 	if len(effetsDe(v)) != 0 || ligneNommee(v, "Fiole d'ambre")["quantite"] != float64(2) || pvDe(v) != 8 {
-		t.Fatalf("fiole : %v %v %v", v["effets_actifs"], v["inventaire"], v["pv_actuel"])
+		t.Fatalf("fiole : %v %v %v", v["effets_actifs"], v["inventaire"], res(v, "pv", "actuel"))
 	}
 	// une ligne à charges sans recharge : vidée, elle disparaît ; annulée dans l'ordre, 1 puis 2
 	v["inventaire"] = append(v["inventaire"].([]any), map[string]any{"nom": "Cierge de cendre", "quantite": 1, "utilisation": map[string]any{"conso": "charges",
@@ -445,7 +445,7 @@ func TestUtiliserNouveauJourRecharge(t *testing.T) {
 		return map[string]any{"conso": "charges", "charges": map[string]any{"restantes": restantes, "max": 3, "recharge": "jour"},
 			"effet": map[string]any{"immediat": []any{map[string]any{"cible": "pv", "formule": "1"}}}}
 	}
-	if c, v := b.local("PUT", ua, map[string]any{"pv": 10, "inventaire": []any{map[string]any{"nom": "Lanterne", "quantite": 1, "utilisation": jour(0)}}}); c != 200 {
+	if c, v := b.local("PUT", ua, map[string]any{"ressources": vie(10), "inventaire": []any{map[string]any{"nom": "Lanterne", "quantite": 1, "utilisation": jour(0)}}}); c != 200 {
 		t.Fatalf("autre feuille : %d %v", c, v)
 	}
 	_, v := b.local("GET", u, nil)

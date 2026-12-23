@@ -14,6 +14,7 @@ import (
 	"io"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -43,6 +44,11 @@ type Univers struct {
 	// MJ : export du MJ. Un lien [[Nom]] vers une fiche absente de l'export y reste un lien ; dans
 	// l'export des joueurs, il devient du texte (la fiche existe peut-être, mais n'est pas partagée).
 	MJ bool
+	// Noms : le nom d'une valeur du pack (nil : tiré de sa clé). Tue : cette valeur est réservée au MJ.
+	Noms modele.Noms
+	// Cite : cette formule lit une valeur réservée.
+	Tue  func(cible string) bool
+	Cite func(formule string) bool
 }
 
 // Fichier : une note ou une image, à son chemin dans le vault.
@@ -501,7 +507,7 @@ func (x *exporteur) noteFiche(n *note, images []string, combats []string) string
 			}
 			section(titre, strings.Join(l, "\n"))
 		case c.Genre == modele.Equipement:
-			section(titre, chiffres(v))
+			section(titre, x.chiffres(v))
 		case c.Genre == modele.Adversaires:
 			var l []string
 			lst, _ := v.([]any)
@@ -828,7 +834,11 @@ func (x *exporteur) journal() {
 }
 
 // chiffres : ceux d'une fiche « Objet » (emplacement, bonus, arme), une ligne chacun.
-func chiffres(v any) string {
+func (e *exporteur) chiffres(v any) string {
+	nom := e.u.Noms
+	if nom == nil {
+		nom = modele.NomSans
+	}
 	var c modele.ChiffresObjet
 	b, _ := json.Marshal(v)
 	if json.Unmarshal(b, &c) != nil {
@@ -838,11 +848,18 @@ func chiffres(v any) string {
 	if c.Emplacement != "" {
 		l = append(l, "- Emplacement : "+c.Emplacement)
 	}
+	tue := func(cible string) bool { return !e.u.MJ && e.u.Tue != nil && e.u.Tue(cible) }
 	for _, x := range c.Bonus {
-		l = append(l, fmt.Sprintf("- %s %+d", x.Cible, x.Valeur))
+		if tue(x.Cible) {
+			continue
+		}
+		l = append(l, fmt.Sprintf("- %s %+d", nom(x.Cible), x.Valeur))
 	}
 	if a := c.Arme; a != nil {
-		ligne := "- Arme (" + a.Type + ")"
+		ligne := "- Arme"
+		if a.Type != "" {
+			ligne += " (" + nom("attaque."+a.Type) + ")"
+		}
 		if a.Dm != "" {
 			ligne += " : DM " + a.Dm
 		}
@@ -857,7 +874,14 @@ func chiffres(v any) string {
 		}
 		l = append(l, ligne)
 	}
-	if t := c.Utilisation.Texte(); t != "" {
+	if u := c.Utilisation; u != nil && u.Effet != nil {
+		eff := *u.Effet
+		eff.Bonus = slices.DeleteFunc(slices.Clone(eff.Bonus), func(b modele.BonusEffet) bool {
+			return tue(b.Cible) || !e.u.MJ && e.u.Cite != nil && e.u.Cite(b.Formule)
+		})
+		u.Effet = &eff
+	}
+	if t := c.Utilisation.Texte(nom); t != "" {
 		l = append(l, "- Utilisation : "+t)
 	}
 	return strings.Join(l, "\n")

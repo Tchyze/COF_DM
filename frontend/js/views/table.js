@@ -131,13 +131,17 @@ export async function mount(el, arg) {
     const e = trk?.pj?.[p.fiche.id] || p.vie;
     let vie = "";
     if (e) {
-      const pct = e.pv_max > 0 ? Math.max(0, Math.min(100, Math.round(e.pv / e.pv_max * 100))) : 0;
-      const ton = e.pv <= 0 ? "ko" : pct <= 25 ? "bas" : pct <= 50 ? "moyen" : "haut";
-      vie = `<span class="t-pv ${ton}"><i style="width:${pct}%"></i><span>${e.pv <= 0 ? "à terre · " : ""}${e.pv} / ${e.pv_max} PV</span></span>
-        <span class="t-stats"><span>DEF <b>${e.defense}</b></span><span>Init <b>${e.init}</b></span><span>PC <b>${e.pc}</b>/${e.pc_max}</span><span>PR <b>${e.pr}</b>/${e.pr_max}</span>${e.pm_max ? `<span>PM <b>${e.pm}</b>/${e.pm_max}</span>` : ""}</span>`;
+      // la jauge : la ressource de vie du pack ; puis les valeurs de la feuille et les autres ressources
+      const v = e.ressources?.find(r => r.role === "vie");
+      if (v) {
+        const pct = v.max > 0 ? Math.max(0, Math.min(100, Math.round(v.actuel / v.max * 100))) : 0;
+        const ton = v.actuel <= 0 ? "ko" : pct <= 25 ? "bas" : pct <= 50 ? "moyen" : "haut";
+        vie = `<span class="t-pv ${ton}"><i style="width:${pct}%"></i><span>${v.actuel <= 0 ? "à terre · " : ""}${esc(v.actuel)} / ${esc(v.max)} ${esc(v.nom)}</span></span>`;
+      }
+      vie += `<span class="t-stats">${(e.valeurs || []).map(x => `<span>${esc(x.nom)} <b>${esc(x.valeur)}</b></span>`).join("")}${(e.ressources || []).filter(r => r !== v && (r.max || r.actuel)).map(r => `<span>${esc(r.nom)} <b>${esc(r.actuel)}</b>/${esc(r.max)}</span>`).join("")}</span>`;
     } else if (fonctionActive("feuilles")) vie = `<span class="t-stats">pas encore de feuille de personnage</span>`;
     const niv = +(carte.niveau || 1) + 1;
-    const monter = e && !lecture && fonctionActive("feuilles") ? `<button type="button" class="petit t-niveau" data-niveau="${p.fiche.id}" title="Passer au niveau ${niv} : PV gagnés, rangs de voie" aria-label="${esc(p.fiche.nom)} : passer au niveau ${niv}">⬆</button>` : "";
+    const monter = e && !lecture && fonctionActive("feuilles") ? `<button type="button" class="petit t-niveau" data-niveau="${p.fiche.id}" title="Passer au niveau ${niv} : gains, rangs de voie" aria-label="${esc(p.fiche.nom)} : passer au niveau ${niv}">⬆</button>` : "";
     return `<div class="t-pj-l"><a class="t-pj${p.statut === "absent" ? " absent" : ""}" href="#/f/${p.fiche.id}" data-type="pj">
       ${vignette(p.fiche, 36)}
       <span class="c"><span class="n"><b>${esc(p.fiche.nom)}</b>${sous ? `<small>${esc(sous)}</small>` : ""}${p.statut === "absent" ? `<span class="badge">absent</span>` : ""}</span>

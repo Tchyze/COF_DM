@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/Tchyze/cof_dm/internal/fiches"
 	"github.com/Tchyze/cof_dm/internal/pack"
 	"github.com/Tchyze/cof_dm/internal/pack/ancien"
 )
@@ -28,6 +29,7 @@ const CollParcours = "parcours"
 type PackLu struct {
 	Pack *pack.Pack // avec ses éléments, chacun avec son identifiant ; nil : pas de pack
 	pack.Traduction
+	Regles *fiches.Regles // le pack compilé, tel que la feuille le lit ; nil : pas de pack
 	// Err : le pack rangé ne se lit pas ou ne se traduit pas (jamais après une écriture vérifiée).
 	// Rien n'en est alors lu, plutôt que des chiffres faux.
 	Err error
@@ -65,10 +67,12 @@ func (s *Store) Pack() PackLu {
 	p, err := assembler(s.db)
 	if err == nil && p != nil {
 		lu.Pack = p
-		lu.Traduction, err = p.Traduire()
+		if lu.Traduction, err = p.Traduire(); err == nil {
+			lu.Regles, err = fiches.NouvellesRegles(p)
+		}
 	}
 	if err != nil {
-		lu.Traduction, lu.Err = pack.Traduction{}, err
+		lu.Traduction, lu.Regles, lu.Err = pack.Traduction{}, nil, err
 	}
 	if lu.Voies == nil {
 		lu.Voies = []ancien.Voie{}
@@ -128,6 +132,20 @@ func assembler(q execer) (*pack.Pack, error) {
 	return p.AvecElements(elements), nil
 }
 
+// traduisible : le combat et le serveur savent lire ce pack. Un pack dont l'application ne sait pas
+// mener les combats est accepté (sa feuille marche) ; mais un élément n'en prive pas un pack qui, sans
+// lui, en a.
+func traduisible(p *pack.Pack) error {
+	x, err := p.Traduire()
+	if err != nil || x.CombatRefuse == nil {
+		return err
+	}
+	if sans, err := p.AvecElements(nil).Traduire(); err == nil && sans.CombatRefuse == nil {
+		return x.CombatRefuse
+	}
+	return nil
+}
+
 // verifierAssemble : le pack entier se compile, tient dans un fichier et se traduit sans perte.
 func verifierAssemble(p *pack.Pack) error {
 	_, err := p.Compiler()
@@ -135,26 +153,12 @@ func verifierAssemble(p *pack.Pack) error {
 		_, err = p.Exporter()
 	}
 	if err == nil {
-		_, err = p.Traduire()
+		err = traduisible(p)
 	}
 	if err != nil {
 		return invalide("%s", majusculeInitiale(err.Error()))
 	}
 	return nil
-}
-
-// verifierImport : verifierAssemble, qui dit d'abord au MJ que le système lui-même ne se joue pas
-// encore, quand c'est le cas.
-func verifierImport(p *pack.Pack) error {
-	err := verifierAssemble(p)
-	if err == nil {
-		return nil
-	}
-	var e *pack.Erreur
-	if _, entete := p.SansElements().Traduire(); errors.As(entete, &e) && e.NonJouable {
-		return invalide("COF DM ne sait pas encore jouer ce système. %s", e.Error())
-	}
-	return err
 }
 
 // ecrireMetaPack range le pack sans ses éléments.
@@ -239,7 +243,7 @@ func (s *Store) ImporterPack(n *pack.Pack, confirmer bool, auteur string) (pack.
 			return bilan, err
 		}
 		if cle != n.Cle {
-			if err := verifierImport(n); err != nil {
+			if err := verifierAssemble(n); err != nil {
 				return bilan, err
 			}
 		}
@@ -254,7 +258,7 @@ func (s *Store) ImporterPack(n *pack.Pack, confirmer bool, auteur string) (pack.
 			base = base.AvecElements(l)
 		}
 	case actuel != nil && actuel.Cle != n.Cle:
-		if err := verifierImport(n); err != nil { // refusé avant de demander quoi que ce soit
+		if err := verifierAssemble(n); err != nil { // refusé avant de demander quoi que ce soit
 			return bilan, err
 		}
 		utilise, err := systemeUtilise(tx)
@@ -278,7 +282,7 @@ func (s *Store) ImporterPack(n *pack.Pack, confirmer bool, auteur string) (pack.
 	if bilan, err = base.Fusionner(n.AvecElements(recu)); err != nil {
 		return bilan, invalide("%s", majusculeInitiale(err.Error()))
 	}
-	if err := verifierImport(base); err != nil {
+	if err := verifierAssemble(base); err != nil {
 		return pack.Bilan{}, err
 	}
 	anciens := map[int64]string{}
@@ -637,12 +641,10 @@ func renommerVoie(tx execer, avant, apres identite) (int, error) {
 // Utilisation : un PJ dont la feuille a une voie de la bibliothèque, à tel rang, avec ses
 // « divers » (bonus saisis à la main).
 type Utilisation struct {
-	ID         int64          `json:"id"`
-	Nom        string         `json:"nom"`
-	Rang       int            `json:"rang"`
-	DefDivers  int            `json:"def_divers"`
-	InitDivers int            `json:"init_divers"`
-	AttDivers  map[string]int `json:"att_divers"`
+	ID     int64          `json:"id"`
+	Nom    string         `json:"nom"`
+	Rang   int            `json:"rang"`
+	Divers map[string]int `json:"divers"`
 }
 
 // UtilisationsVoie : les PJ dont la feuille a la voie id.
@@ -672,16 +674,14 @@ func (s *Store) UtilisationsVoie(id int64) ([]Utilisation, error) {
 				Nom, Ref string
 				Rang     int
 			} `json:"voies"`
-			DefDivers  int            `json:"def_divers"`
-			InitDivers int            `json:"init_divers"`
-			AttDivers  map[string]int `json:"att_divers"`
+			Divers map[string]int `json:"divers"`
 		}
 		if json.Unmarshal([]byte(data), &f) != nil {
 			continue
 		}
 		for _, v := range f.Voies {
 			if designe(v.Nom, v.Ref, x) {
-				u.Rang, u.DefDivers, u.InitDivers, u.AttDivers = v.Rang, f.DefDivers, f.InitDivers, f.AttDivers
+				u.Rang, u.Divers = v.Rang, f.Divers
 				out = append(out, u)
 				break
 			}

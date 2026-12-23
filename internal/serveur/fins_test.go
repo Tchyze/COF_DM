@@ -40,7 +40,7 @@ func TestPJHorsJeuLectureSeule(t *testing.T) {
 	marche := b.fiche("campagne", "La Marche", nil)
 	arwen := b.fiche("pj", "Arwen", map[string]any{"campagne": marche, "joueur": "Léa", "niveau": 1})
 	id := ftoa(arwen)
-	b.local("PUT", "/api/entites/"+id+"/feuille", map[string]any{"pv": 6})
+	b.local("PUT", "/api/entites/"+id+"/feuille", map[string]any{"ressources": vie(6)})
 	seance := b.fiche("seance", "Séance 8", map[string]any{"campagne": marche, "date_reelle": "2099-03-06", "heure": "14:00"})
 	c, sd := b.local("POST", "/api/sondages", map[string]any{"campagne": marche, "titre": "Mars", "creneaux": []any{map[string]any{"date": "2099-03-13"}}})
 	if c != 201 {
@@ -62,8 +62,8 @@ func TestPJHorsJeuLectureSeule(t *testing.T) {
 		quoi, methode, url string
 		corps              any
 	}{
-		{"feuille", "PUT", "/api/entites/" + id + "/feuille", map[string]any{"pv": 1}},
-		{"montée de niveau", "POST", "/api/joueur/pj/" + id + "/niveau", map[string]any{"pv": 2}},
+		{"feuille", "PUT", "/api/entites/" + id + "/feuille", map[string]any{"ressources": vie(1)}},
+		{"montée de niveau", "POST", "/api/joueur/pj/" + id + "/niveau", map[string]any{"vie": 2}},
 		{"réponse à une séance", "POST", "/api/joueur/agenda/" + ftoa(seance) + "/reponse" + pj, map[string]any{"reponse": "présent"}},
 		{"vote", "POST", fmt.Sprintf("/api/joueur/sondages/%v/vote", sd["id"]) + pj, map[string]any{"creneau": premierCreneau(sd), "reponse": "oui"}},
 		{"partage du pot", "POST", "/api/joueur/pot/propositions", map[string]any{"pj": arwen, "pieces": map[string]any{"po": 1}}},
@@ -207,9 +207,9 @@ func TestFinsCompteJoueur(t *testing.T) {
 	for _, x := range []float64{arwen, brom, cid} {
 		b.proxy("POST", "/api/entites/"+ftoa(x)+"/partage", map[string]any{"partage": true}, mj)
 	}
-	b.proxy("PUT", "/api/entites/"+ftoa(arwen)+"/feuille", map[string]any{"pv": 3, "notes": "SECRET-NOTES-MJ"}, mj)
-	b.proxy("PUT", "/api/entites/"+ftoa(vieux)+"/feuille", map[string]any{"pv": 3}, mj)
-	b.proxy("PUT", "/api/entites/"+ftoa(cid)+"/feuille", map[string]any{"pv": 3}, mj)
+	b.proxy("PUT", "/api/entites/"+ftoa(arwen)+"/feuille", map[string]any{"ressources": vie(3), "notes": "SECRET-NOTES-MJ"}, mj)
+	b.proxy("PUT", "/api/entites/"+ftoa(vieux)+"/feuille", map[string]any{"ressources": vie(3)}, mj)
+	b.proxy("PUT", "/api/entites/"+ftoa(cid)+"/feuille", map[string]any{"ressources": vie(3)}, mj)
 	aide := creer("aide", "Carte du moulin", map[string]any{"campagne": marche, "contenu": "Au nord."})
 	b.proxy("POST", fmt.Sprintf("/api/aides/%v/envoyer", aide), map[string]any{"qui": []any{arwen}}, mj)
 	reg.Creer("joueuse", "mot-de-passe-esueuoj", false)
@@ -271,7 +271,7 @@ func TestFinsCompteJoueur(t *testing.T) {
 		t.Errorf("choix du PJ avec ses anciens : %d %s", c, corps)
 	}
 	// plus rien ne s'écrit pour Arwen, pas même en la nommant
-	if c, _, _ := b.proxy("PUT", "/api/entites/"+ftoa(arwen)+"/feuille", map[string]any{"pv": 1}, joueuse); c == 200 {
+	if c, _, _ := b.proxy("PUT", "/api/entites/"+ftoa(arwen)+"/feuille", map[string]any{"ressources": vie(1)}, joueuse); c == 200 {
 		t.Errorf("feuille de son ancien PJ écrite : %d", c)
 	}
 	if c, _, _ := b.proxy("GET", "/api/agenda/prochaine", nil, joueuse); c != 403 {

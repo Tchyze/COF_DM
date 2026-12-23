@@ -610,7 +610,7 @@ func (s *Serveur) creer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if in.Type == "objet" {
-		if err := s.verifierChiffres(in.Data); err != nil {
+		if err := s.verifierChiffres(in.Data, nil); err != nil {
 			erreur(w, 422, err.Error())
 			return
 		}
@@ -653,7 +653,11 @@ func (s *Serveur) maj(w http.ResponseWriter, r *http.Request, remplacer bool) {
 			return
 		}
 	case "objet":
-		if err := s.verifierChiffres(m.Data); err != nil {
+		var deja map[string]any
+		if e, err := s.store.Lire(id); err == nil {
+			deja = e.Data
+		}
+		if err := s.verifierChiffres(m.Data, deja); err != nil {
 			erreur(w, 422, err.Error())
 			return
 		}

@@ -13,6 +13,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strconv"
@@ -185,9 +186,8 @@ type FicheCombat struct {
 	Voies       []string         `json:"voies"`
 	Carac       fiches.Carac     `json:"carac"`
 	Superieures []string         `json:"superieures"`
-	Valeurs     *struct {
-		SAG int `json:"SAG"`
-	} `json:"valeurs"`
+	// Sag : la valeur qui départage deux PJ à égalité d'initiative
+	Sag     int              `json:"sag,omitempty"`
 	Actives []CapaciteActive `json:"actives"`
 	Sbire   bool             `json:"sbire,omitempty"` // monstre marqué « disparaît en tombant »
 	// Effets : les effets actifs de la feuille d'un PJ (copiés sur son combattant, Feuille : vrai)
@@ -299,17 +299,10 @@ func DepuisFiche(f FicheCombat, camp, nom, kind string) *Combattant {
 		ID: uid(), Nom: nom, Camp: camp, Ref: ref, Init: f.Init, Defense: f.Defense, PvMax: pvMax, Pv: pv,
 		Rd: f.Rd, Crit: crit, Pc: f.Pc, Pm: max(0, min(pmMax, f.Pm)), PmMax: pmMax, Voies: append([]string(nil), f.Voies...),
 		Actives:  append([]CapaciteActive(nil), f.Actives...),
-		Attaques: atks, Capacites: f.Capacites, Sag: sagDe(f),
-		Carac: f.Carac, Superieures: append([]string{}, f.Superieures...),
+		Attaques: atks, Capacites: f.Capacites, Sag: f.Sag,
+		Carac: maps.Clone(f.Carac), Superieures: append([]string{}, f.Superieures...),
 		Etats: map[string]Duree{}, Act: nouvellesActions(), Sbire: f.Sbire, Effets: effetsDeFeuille(f.Effets),
 	}
-}
-
-func sagDe(f FicheCombat) int {
-	if f.Valeurs != nil {
-		return f.Valeurs.SAG
-	}
-	return 0
 }
 
 // InitEffective : initiative modifiée par les états.
@@ -1341,7 +1334,8 @@ func (st *Etat) Resume(id int64, updated float64) Resume {
 type JetTest struct {
 	ID       string `json:"id"`
 	Nom      string `json:"nom"`
-	Carac    string `json:"carac"`
+	Carac    string `json:"carac"`     // sa clé
+	NomCarac string `json:"nom_carac"` // et son nom court
 	De       int    `json:"de"`
 	Des      []int  `json:"des"` // deux dés pour une Carac. supérieure
 	Nat      int    `json:"nat"`
@@ -1376,7 +1370,8 @@ func superieure(c *Combattant, carac string) bool {
 // le meilleur.
 func (st *Etat) jet(c *Combattant, carac string, nat *int, divers int) (JetTest, error) {
 	normal := st.rg.DeNormal()
-	j := JetTest{ID: c.ID, Nom: c.Nom, Carac: carac, De: normal, Mod: c.Carac.Get(carac), Divers: divers}
+	nom, _ := st.rg.NomCarac(carac)
+	j := JetTest{ID: c.ID, Nom: c.Nom, Carac: carac, NomCarac: nom, De: normal, Mod: c.Carac[carac], Divers: divers}
 	for e := range c.Etats {
 		if d := st.rg.Etat(e).De; d != 0 && d < j.De {
 			j.De = d
@@ -1416,7 +1411,7 @@ func (j JetTest) calcul() string {
 		}
 		des = " [" + strings.Join(parts, ", ") + " : meilleur gardé]"
 	}
-	out := fmt.Sprintf("d%d %d%s %s %s", j.De, j.Nat, des, signe(j.Mod), j.Carac)
+	out := fmt.Sprintf("d%d %d%s %s %s", j.De, j.Nat, des, signe(j.Mod), j.NomCarac)
 	if j.Divers != 0 {
 		out += " " + signe(j.Divers)
 	}
@@ -1431,13 +1426,7 @@ func (st *Etat) test(p Action) error {
 	if err != nil {
 		return err
 	}
-	valide := false
-	for _, k := range fiches.Caracs {
-		if p.Carac == k {
-			valide = true
-		}
-	}
-	if !valide {
+	if _, ok := st.rg.NomCarac(p.Carac); !ok {
 		return ErrAction("Choisissez une caractéristique.")
 	}
 	if p.EtatEchec != "" {
@@ -1461,6 +1450,9 @@ func (st *Etat) test(p Action) error {
 		co := p.CaracOpp
 		if co == "" {
 			co = p.Carac
+		}
+		if _, ok := st.rg.NomCarac(co); !ok {
+			return ErrAction("Choisissez la caractéristique de l'opposant.")
 		}
 		jo, err := st.jet(o, co, p.NatOpp, 0)
 		if err != nil {
@@ -1511,9 +1503,9 @@ func (st *Etat) trancherTest() {
 	}
 	contre := fmt.Sprintf("difficulté %d", r.Difficulte)
 	if r.Opposant != nil {
-		contre = fmt.Sprintf("%s de %s (%s)", r.Opposant.Carac, gras(r.Opposant.Nom), r.Opposant.calcul())
+		contre = fmt.Sprintf("%s de %s (%s)", r.Opposant.NomCarac, gras(r.Opposant.Nom), r.Opposant.calcul())
 	}
-	st.log(fmt.Sprintf("Test de %s de %s contre %s : %s → %s", j.Carac, gras(j.Nom), contre, j.calcul(), libelle), "etat")
+	st.log(fmt.Sprintf("Test de %s de %s contre %s : %s → %s", j.NomCarac, gras(j.Nom), contre, j.calcul(), libelle), "etat")
 	if !r.Reussi && r.EtatEchec != "" && !r.EtatApplique {
 		if c, ok := st.Cbts[j.ID]; ok {
 			c.Etats[r.EtatEchec] = Duree(r.Duree)

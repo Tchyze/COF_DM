@@ -35,13 +35,16 @@ func detenteurDe(e store.Entite) int64 {
 
 // verifierChiffres : l'emplacement des chiffres d'une fiche « Objet » (data, avant l'écriture) est
 // l'un de ceux de l'univers, désigné par sa clé ou par son nom (« Tête ») ; il se range par sa clé.
-func (s *Serveur) verifierChiffres(data map[string]any) error {
+func (s *Serveur) verifierChiffres(data, avant map[string]any) error {
+	if err := s.objetConnu(data, avant); err != nil {
+		return err
+	}
 	c, _ := data["equipement"].(map[string]any)
 	e, _ := c["emplacement"].(string)
 	if strings.TrimSpace(e) == "" {
 		return nil
 	}
-	l := s.reglesFeuille().LesEmplacements()
+	l := s.store.Pack().Pack.LesEmplacements()
 	if cle := ancien.CleEmplacement(l, e); cle != "" {
 		c["emplacement"] = cle
 		return nil
@@ -195,7 +198,7 @@ func (s *Serveur) changerInventaire(pj int64, auteur string, changer func(*fiche
 	}
 	avant := f.Stockage()
 	changer(f)
-	f, err = fiches.NormaliserFeuilleAvec(f.JSON(), niveauDe(e), s.reglesFeuille(), s.effetsDe(f.Voies))
+	f, err = s.normaliser(e, f.JSON(), f.Voies, nil)
 	if err != nil {
 		log.Printf("inventaire du PJ n°%d : %v", pj, err)
 		return

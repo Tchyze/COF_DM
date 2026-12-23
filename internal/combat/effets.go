@@ -2,6 +2,7 @@ package combat
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -30,10 +31,6 @@ type EffetCombat struct {
 
 // effetsCombatMax : le plus d'effets que le combat porte sur un combattant.
 const effetsCombatMax = 20
-
-// CiblesCombat : ce qu'un effet porté par le combat peut changer. Une caractéristique n'y est pas :
-// un PNJ ou un monstre n'en a que le modificateur ; le bonus se met sur ce qu'elle change.
-var CiblesCombat = []string{"pv", "pm", "def", "init", "rd", "att", "att_c", "att_d", "att_m", "dm", "dm_c", "dm_d", "dm_m", "arme_att", "arme_dm"}
 
 // GenresCombat : les durées d'un effet porté par le combat.
 var GenresCombat = []string{"rounds", "combat", "main"}
@@ -125,7 +122,18 @@ func (c *Combattant) appliquerEffet(e *EffetCombat, sens int) {
 		*val = max(plancher, *val-n)
 		delete(e.Ecarts, cible)
 	}
+	type unBonus struct {
+		Cible  string
+		Valeur int
+	}
+	var bonus []unBonus
 	for _, b := range e.Bonus {
+		cibles, _ := ciblesDe(b)
+		for _, k := range cibles {
+			bonus = append(bonus, unBonus{k, b.Valeur})
+		}
+	}
+	for _, b := range bonus {
 		v := b.Valeur * sens
 		switch b.Cible {
 		case "pv":
@@ -220,17 +228,21 @@ func (st *Etat) poserEffet(p Action) error {
 		return ErrAction("Durée : de 1 à 999 rounds.")
 	}
 	for _, b := range e.Bonus {
-		if !slices.Contains(CiblesCombat, b.Cible) {
+		cibles, ok := ciblesDe(b)
+		if !ok {
 			return ErrAction("Sur un PNJ ou un monstre, un bonus de caractéristique ne s'applique pas : mettez-le sur ce qu'elle change (attaque, DEF, DM…).")
 		}
 		if b.Valeur < -99 || b.Valeur > 99 {
 			return ErrAction("Un bonus va de −99 à +99.")
 		}
-		if strings.HasPrefix(b.Cible, "arme_") && (e.Arme == nil || len(c.visees(b.Cible, e.Arme, nil)) == 0) {
+		if surArme(cibles[0]) && (e.Arme == nil || len(c.visees(cibles[0], e.Arme, nil)) == 0) {
 			return ErrAction("Choisissez l'attaque de " + c.Nom + " que vise cet effet.")
 		}
 	}
 	if r := e.Recurrent; r != nil {
+		if r.Cible != "pv" && r.Cible != "pm" {
+			return ErrAction("En combat, un effet récurrent rend ou retire des PV ou des PM.")
+		}
 		if _, err := lancerOuNombre(r.Formule); err != nil {
 			return ErrAction("Effet récurrent : formule « " + r.Formule + " » illisible.")
 		}
@@ -345,6 +357,9 @@ func (st *Etat) appliquerRecurrent(c *Combattant, origine string, r modele.Recur
 	if n <= 0 {
 		return
 	}
+	if r.Cible != "pv" && r.Cible != "pm" {
+		return // une autre ressource : le combat ne la suit pas encore (lot 3 de l'ADR 0001)
+	}
 	pourquoi := fmt.Sprintf("%s : %s (%s → %d)", gras(c.Nom), origine, formule, n)
 	switch {
 	case r.Cible == "pm":
@@ -426,14 +441,17 @@ func (st *Etat) RafraichirPJ(pj int64, avant, apres FicheCombat, avecPv bool) bo
 		c.PvMax = max(1, c.PvMax+apres.Pv-avant.Pv)
 		c.Rd = max(0, c.Rd+apres.Rd-avant.Rd)
 		c.PmMax = max(0, c.PmMax+apres.PmMax-avant.PmMax)
-		c.Sag += sagDe(apres) - sagDe(avant)
-		ca, cb, cc := &c.Carac, avant.Carac, apres.Carac
-		ca.FOR += cc.FOR - cb.FOR
-		ca.DEX += cc.DEX - cb.DEX
-		ca.CON += cc.CON - cb.CON
-		ca.INT += cc.INT - cb.INT
-		ca.SAG += cc.SAG - cb.SAG
-		ca.CHA += cc.CHA - cb.CHA
+		c.Sag += apres.Sag - avant.Sag
+		carac := maps.Clone(c.Carac) // la table est peut-être partagée avec la fiche
+		for k, v := range apres.Carac {
+			if d := v - avant.Carac[k]; d != 0 {
+				if carac == nil {
+					carac = fiches.Carac{}
+				}
+				carac[k] += d
+			}
+		}
+		c.Carac = carac
 		for _, ap := range apres.Attaques {
 			k := slices.IndexFunc(avant.Attaques, func(x fiches.Attaque) bool { return x.Nom == ap.Nom })
 			m := slices.IndexFunc(c.Attaques, func(x fiches.Attaque) bool { return x.Nom == ap.Nom })

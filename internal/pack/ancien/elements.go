@@ -6,20 +6,6 @@ import "github.com/Tchyze/cof_dm/internal/modele"
 // la passerelle les tire des éléments de parcours du pack. Les profils et les peuples ne sont plus
 // lus que par leur nom : ils restent des éléments du pack.
 
-// Bonus permanent d'une capacité, ajouté à la feuille quand le PJ a atteint son rang. Il vaut
-// Valeur, multipliée par le rang atteint dans la voie si ParRang, plus le niveau du PJ si Niveau,
-// plus le modificateur de Carac si elle est donnée.
-type Bonus struct {
-	Cible   string `json:"cible"` // pv, pm, def, init, att (toutes), att_c, att_d, att_m, rd, ou une caractéristique (sa valeur)
-	Valeur  int    `json:"valeur"`
-	ParRang bool   `json:"par_rang,omitempty"`
-	Niveau  bool   `json:"niveau,omitempty"`
-	Carac   string `json:"carac,omitempty"`
-}
-
-// CiblesBonus : ce qu'un bonus peut augmenter, en plus des caractéristiques.
-var CiblesBonus = []string{"pv", "pm", "def", "init", "att", "att_c", "att_d", "att_m", "rd"}
-
 // Action : ce qu'une capacité active préremplit en combat ; le MJ valide toujours.
 type Action struct {
 	Genre   string `json:"genre"`             // sort, attaque, soin, etat, autre
@@ -43,7 +29,6 @@ type Capacite struct {
 	Texte        string        `json:"texte"`
 	Limitee      bool          `json:"limitee"` // (L) : action limitée
 	Sort         bool          `json:"sort"`    // * : sort
-	Bonus        []Bonus       `json:"bonus,omitempty"`
 	Action       *Action       `json:"action,omitempty"`
 	Utilisations *Utilisations `json:"utilisations,omitempty"`
 	// Effet : ce que fait la capacité quand le PJ l'utilise (immédiat, temporaire, récurrent), hors
@@ -53,9 +38,11 @@ type Capacite struct {
 
 // Voie : un élément de parcours qui se prend rang par rang. ID : son document dans l'univers.
 type Voie struct {
-	ID    int64      `json:"id,omitempty"`
-	Ref   string     `json:"ref"`
-	Nom   string     `json:"nom"`
-	Type  string     `json:"type"` // clé du type de parcours
-	Rangs []Capacite `json:"rangs"`
+	ID   int64  `json:"id,omitempty"`
+	Ref  string `json:"ref"`
+	Nom  string `json:"nom"`
+	Type string `json:"type"` // clé du type de parcours
+	// Element : sa place parmi les éléments du pack
+	Element int        `json:"-"`
+	Rangs   []Capacite `json:"rangs"`
 }

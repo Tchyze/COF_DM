@@ -77,9 +77,14 @@ import "strconv"
 // Modèle 16 : le pack système (réglage « pack », collection « parcours ») remplace le fichier de
 // règles (réglage « regles ») et les profils, peuples et voies (collections « profils »,
 // « peuples », « voies ») ; versionDonnees 8, et rien d'antérieur ne s'ouvre plus.
+//
+// Modèle 17 : la feuille range ses valeurs par clés du pack (« carac », « ressources », « champs »,
+// « competences », « divers »), chacune voyageant seule ; les bonus, les effets, les armes et les
+// monstres désignent les valeurs par ces clés ; le pack a des groupes de cibles et des bornes de
+// champ. versionDonnees 9, et rien d'antérieur ne s'ouvre plus.
 const (
 	VersionProtocole = 1
-	VersionModele    = 16
+	VersionModele    = 17
 )
 
 // MetaModele : le modèle le plus récent qui a ouvert cet univers. Une application plus ancienne

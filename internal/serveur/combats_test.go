@@ -40,14 +40,15 @@ func (b *banc) scene() scene {
 		return v["id"].(float64)
 	}
 	var s scene
+	poserPack(b.t, b)
 	s.gluon = monstre(map[string]any{"nom": "Gluon", "nc": 1, "pv": 9, "defense": 12, "init": 8, "rd": 1,
 		"attaques": []any{map[string]any{"nom": "Dard", "type": "C", "bonus": 3, "dm": "1d6"}}})
 	s.meneur = monstre(map[string]any{"nom": "Meneur gluon", "nc": 2, "pv": 20, "defense": 14, "init": 13})
 	s.camp = b.fiche("campagne", "Les Marches", map[string]any{"statut": "en cours"})
 	s.seance = b.fiche("seance", "Séance 4", map[string]any{"campagne": s.camp, "numero": 4, "statut": "prévue"})
 	s.aldric = b.fiche("pj", "Aldric", map[string]any{"campagne": s.camp, "statut": "actif", "niveau": 3})
-	if c, v := b.local("PUT", fmt.Sprintf("/api/entites/%v/feuille", s.aldric), map[string]any{"pv": 21, "pc": 2, "pc_max": 2,
-		"valeurs": map[string]any{"FOR": 16, "DEX": 14, "SAG": 10}, "attaques": []any{map[string]any{"nom": "Épée", "type": "C", "dm": "1d8+3"}}}); c != 200 {
+	if c, v := b.local("PUT", fmt.Sprintf("/api/entites/%v/feuille", s.aldric), map[string]any{"ressources": map[string]any{"pv": jauge(21), "pc": jauge(2, 2)},
+		"carac": map[string]any{"for": 16, "dex": 14, "sag": 10}, "attaques": []any{map[string]any{"nom": "Épée", "type": "contact", "dm": "1d8+3"}}}); c != 200 {
 		b.t.Fatalf("feuille : %d %v", c, v)
 	}
 	s.mira = b.fiche("pj", "Mira", map[string]any{"campagne": s.camp, "statut": "actif"}) // pas encore de feuille
@@ -79,14 +80,14 @@ func TestCombat(t *testing.T) {
 	if c != 201 {
 		t.Fatalf("lancement : %d %v", c, v)
 	}
-	res := v["combat"].(map[string]any)
-	if res["nom"] != "Embuscade" || res["total"] != float64(4) || res["pj"] != float64(1) || res["seance"] != s.seance || res["campagne"] != s.camp || res["rencontre"] != s.renc {
-		t.Fatalf("combat lancé : %v", res)
+	lance := v["combat"].(map[string]any)
+	if lance["nom"] != "Embuscade" || lance["total"] != float64(4) || lance["pj"] != float64(1) || lance["seance"] != s.seance || lance["campagne"] != s.camp || lance["rencontre"] != s.renc {
+		t.Fatalf("combat lancé : %v", lance)
 	}
 	if a := fmt.Sprint(v["absents"]); !strings.Contains(a, "Mira") || !strings.Contains(a, "Le valet") || strings.Contains(a, "Abel") {
 		t.Fatalf("absents : %v", v["absents"])
 	}
-	u := fmt.Sprintf("/api/combats/%v", res["id"])
+	u := fmt.Sprintf("/api/combats/%v", lance["id"])
 	agir := func(a map[string]any) (int, map[string]any) { t.Helper(); return b.local("POST", u+"/actions", a) }
 	c, v = b.local("GET", u, nil)
 	l := cbts(v)
@@ -124,15 +125,15 @@ func TestCombat(t *testing.T) {
 		_, f := b.local("GET", fmt.Sprintf("/api/entites/%v/feuille", s.aldric), nil)
 		return f
 	}
-	if c, _ := agir(map[string]any{"type": "pv", "id": aldric, "sens": "degats", "valeur": 6}); c != 200 || feuille()["pv_actuel"] != float64(15) {
-		t.Fatalf("PV reportés : %d %v", c, feuille()["pv_actuel"])
+	if c, _ := agir(map[string]any{"type": "pv", "id": aldric, "sens": "degats", "valeur": 6}); c != 200 || res(feuille(), "pv", "actuel") != float64(15) {
+		t.Fatalf("PV reportés : %d %v", c, res(feuille(), "pv", "actuel"))
 	}
 	agir(map[string]any{"type": "attaque", "att": aldric, "cible": gluon, "attaque": -1, "mode": "manuel", "nat": 2, "dm": dm, "act": "G", "divers": -9})
-	if c, v := agir(map[string]any{"type": "chance"}); c != 200 || feuille()["pc"] != float64(1) {
-		t.Fatalf("point de chance reporté : %d %v %v", c, v, feuille()["pc"])
+	if c, v := agir(map[string]any{"type": "chance"}); c != 200 || res(feuille(), "pc", "actuel") != float64(1) {
+		t.Fatalf("point de chance reporté : %d %v %v", c, v, res(feuille(), "pc", "actuel"))
 	}
-	if c, v := agir(map[string]any{"type": "annuler"}); c != 200 || feuille()["pc"] != float64(2) || v["annulable"] == float64(0) {
-		t.Fatalf("annulation : %d %v", c, feuille()["pc"])
+	if c, v := agir(map[string]any{"type": "annuler"}); c != 200 || res(feuille(), "pc", "actuel") != float64(2) || v["annulable"] == float64(0) {
+		t.Fatalf("annulation : %d %v", c, res(feuille(), "pc", "actuel"))
 	}
 	// entrées en cours de combat : la fiche vient du serveur, sauf en saisie libre
 	if c, v := agir(map[string]any{"type": "ajouter", "kind": "monstre", "ref_id": s.gluon, "qte": 1}); c != 200 || cbts(v)["Gluon"] == nil {
@@ -290,10 +291,11 @@ func TestCombatDirect(t *testing.T) {
 // et la feuille suit (annulation comprise).
 func TestCombatMana(t *testing.T) {
 	b := nouveau(t)
+	poserPack(t, b)
 	ilse := b.fiche("pj", "Ilse", map[string]any{"statut": "actif", "niveau": 2})
 	u := fmt.Sprintf("/api/entites/%v/feuille", ilse)
-	if c, v := b.local("PUT", u, map[string]any{"pv": 10, "pm": 5, "pm_max": 8,
-		"attaques": []any{map[string]any{"nom": "Trait", "type": "M", "dm": "2d6"}},
+	if c, v := b.local("PUT", u, map[string]any{"ressources": map[string]any{"pv": jauge(10), "pm": jauge(8, 5)}, "champs": map[string]any{"carac_magie": "sag"},
+		"attaques": []any{map[string]any{"nom": "Trait", "type": "magie", "dm": "2d6"}},
 		"voies":    []any{map[string]any{"nom": "Voie du feu", "rang": 2, "capacites": []any{"Trait", "Mur de flammes", "Brasier"}}}}); c != 200 {
 		t.Fatalf("feuille : %d %v", c, v)
 	}
@@ -309,7 +311,7 @@ func TestCombatMana(t *testing.T) {
 	if moi["pm"] != float64(5) || moi["pmMax"] != float64(8) || fmt.Sprint(moi["voies"]) != "[Trait Mur de flammes]" {
 		t.Fatalf("Ilse en combat : %v", moi)
 	}
-	pmFeuille := func() any { _, f := b.local("GET", u, nil); return f["pm"] }
+	pmFeuille := func() any { _, f := b.local("GET", u, nil); return res(f, "pm", "actuel") }
 	agir := func(a map[string]any) (int, map[string]any) { return b.local("POST", cu+"/actions", a) }
 	if c, v := agir(map[string]any{"type": "attaque", "att": moi["id"], "cible": lui["id"], "attaque": 0, "mode": "manuel", "nat": 12, "act": "G", "cout_pm": 9}); c != 422 {
 		t.Fatalf("sort trop cher : %d %v", c, v)

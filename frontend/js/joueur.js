@@ -6,7 +6,8 @@
 import { $, $$, esc, api, toast, lien, universOnglet, choisirUniversOnglet } from "./ui.js";
 import { panneauCompte } from "./views/comptes.js";
 import { boutonInstaller } from "./installer.js";
-import { panneauFeuille, CARACS } from "./views/feuille.js";
+import { panneauFeuille } from "./views/feuille.js";
+import { propre, court } from "./regles.js";
 import { monterNiveau } from "./niveau.js";
 import { lignesEffets, libellePar, voieLiee } from "./capacites.js";
 import { texteRestantes } from "./jets-choix.js";
@@ -223,7 +224,7 @@ async function vueVoies() {
     const rangs = lib ? lib.rangs : v.capacites.map(nom => ({ nom }));
     const nommes = rangs.reduce((m, c, i) => (c?.nom ? i + 1 : m), 0);
     return `<section class="panneau pj-voie">
-      <h2>${esc(v.nom)} <span class="hint">${esc(v.origine || "")}${v.origine ? " · " : ""}rang ${v.rang}${lib ? "" : " · voie libre"}</span></h2>
+      <h2>${esc(v.nom)} <span class="hint">${esc(F.regles?.parcours?.types?.find(t => t.cle === v.origine)?.nom || v.origine || "")}${v.origine ? " · " : ""}rang ${v.rang}${lib ? "" : " · voie libre"}</span></h2>
       ${lib?.description ? `<p class="hint">${esc(lib.description)}</p>` : ""}
       <ol class="pj-rangs">${rangs.slice(0, Math.max(nommes, v.rang)).map((c, i) => {
         const acquis = i < v.rang, u = lib && compte(lib.nom, i + 1);
@@ -532,10 +533,13 @@ async function vueDes() {
   const box = $("#des-tests", vue);
   if (!f || !f.existe) { box.innerHTML = `<p class="hint">Les tests tout faits apparaîtront quand le MJ aura rempli votre feuille.</p>`; return; }
   etat.crit = f.crit || etat.de;
-  const caracs = CARACS.filter(k => k in (f.carac || {})).map(k => [k, f.carac[k]]);
+  // les tests : le modificateur de chaque caractéristique, dans l'ordre du pack (sans lui, des clés rangées)
+  const caracs = (f.regles?.caracteristiques || Object.keys(f.carac || {}).map(k => ({ cle: k, nom: k.toUpperCase() })))
+    .map(c => [court(c), propre(f.valeurs, "mod." + c.cle)]).filter(([, v]) => v !== undefined);
+  const attaques = (f.attaques || []).filter(a => !a.indisponible);
   box.innerHTML = `
     <div class="des-groupe"><span class="hint">Tests</span>${caracs.map(([k, v]) => `<button type="button" data-formule="" data-test="${v}" data-libelle="Test de ${esc(k)}">${esc(k)} <b>${signe(v) || "+0"}</b></button>`).join("")}</div>
-    ${(f.attaques || []).some(a => a.type !== "M" || f.carac_magie) ? `<div class="des-groupe"><span class="hint">Attaques</span>${f.attaques.filter(a => a.type !== "M" || f.carac_magie).map(a => `
+    ${attaques.length ? `<div class="des-groupe"><span class="hint">Attaques</span>${attaques.map(a => `
       <button type="button" data-formule="" data-test="${a.bonus || 0}" data-libelle="${esc(a.nom)}">${esc(a.nom)} <b>${signe(a.bonus) || "+0"}</b></button>
       ${a.dm_total || a.dm ? `<button type="button" class="ghost" data-formule="${esc(a.dm_total || a.dm)}" data-libelle="Dégâts : ${esc(a.nom)}">DM ${esc(a.dm_total || a.dm)}</button>` : ""}`).join("")}</div>` : ""}`;
 }

@@ -35,7 +35,7 @@ type validation struct {
 	sans  map[string]*formules.Formule // formules des valeurs, pour le graphe
 	autre map[string][]*formules.Formule
 
-	caracs, ressources, competences, champs, derivees, attaques, jets, types, etats, repos map[string]int
+	caracs, ressources, competences, champs, derivees, attaques, jets, types, etats, repos, groupes map[string]int
 
 	fiche, rang, combat, jet, bonusStable, bonusLibre formules.Portee
 	bonusCarac, bonusChamp, progressionRang           formules.Portee
@@ -163,6 +163,7 @@ func (v *validation) cles() {
 	v.competences = v.section("competences", len(p.Competences), func(i int) string { return p.Competences[i].Cle })
 	v.champs = v.section("champs", len(p.Champs), func(i int) string { return p.Champs[i].Cle })
 	v.derivees = v.section("derivees", len(p.Derivees), func(i int) string { return p.Derivees[i].Cle })
+	v.groupes = v.section("groupes", len(p.Groupes), func(i int) string { return p.Groupes[i].Cle })
 	v.attaques = v.section("attaques", len(p.Attaques), func(i int) string { return p.Attaques[i].Cle })
 	v.jets = v.section("jets", len(p.Jets), func(i int) string { return p.Jets[i].Cle })
 	v.repos = v.section("repos", len(p.Repos), func(i int) string { return p.Repos[i].Cle })
@@ -329,7 +330,12 @@ func (v *validation) valeurs() {
 			c.Saisie = "points"
 		}
 		v.choix(ou+".saisie", c.Saisie, "points", "coche", "aucune")
-		if f := v.nombre(ou+".base", c.Base, v.fiche); f != nil {
+		portee := v.fiche
+		if c.Saisie == "coche" { // 1 si la case est cochée
+			portee = maps.Clone(v.fiche)
+			portee["saisie"] = formules.Nombre
+		}
+		if f := v.nombre(ou+".base", c.Base, portee); f != nil {
 			v.sans["comp."+c.Cle] = f
 		}
 	}
@@ -349,6 +355,12 @@ func (v *validation) valeurs() {
 		if c.Genre == "choix" && len(c.Options) == 0 {
 			v.echec(ou+".options", "un choix demande des options")
 		}
+		if (c.Min != nil || c.Max != nil) && c.Genre != "nombre" {
+			v.echec(ou, "min et max ne valent que pour le genre « nombre »")
+		}
+		if c.Min != nil && c.Max != nil && *c.Min > *c.Max {
+			v.echec(ou+".max", "le maximum est sous le minimum")
+		}
 		if c.Defaut != nil {
 			v.valeurChamp(ou+".defaut", *c, c.Defaut)
 		}
@@ -365,13 +377,34 @@ func (v *validation) valeurs() {
 			v.autre["v."+d.Cle] = append(v.autre["v."+d.Cle], f)
 		}
 	}
+	for i := range p.Groupes {
+		g, ou := &p.Groupes[i], joindre("groupes", i)
+		v.nom(ou+".nom", &g.Nom)
+		if len(g.Cibles) == 0 {
+			v.echec(ou+".cibles", "au moins une cible")
+		}
+		v.taille(ou+".cibles", len(g.Cibles), 40)
+		vues := map[string]bool{}
+		for j, c := range g.Cibles {
+			x := joindre(ou+".cibles", j)
+			if genre, _, _ := strings.Cut(c, "."); genre != "v" && genre != "comp" {
+				v.echec(x, "une valeur dérivée (v.x) ou une compétence (comp.x) attendue")
+			}
+			v.cible(x, c)
+			if vues[c] {
+				v.echec(x, "cible « %.60s » en double", c)
+			}
+			vues[c] = true
+		}
+	}
 }
 
 // valeurChamp : la valeur convient au genre du champ.
 func (v *validation) valeurChamp(chemin string, c Champ, val any) {
 	switch x := val.(type) {
 	case float64:
-		if c.Genre == "nombre" && x == math.Trunc(x) && math.Abs(x) <= nombreAbsMax {
+		if c.Genre == "nombre" && x == math.Trunc(x) && math.Abs(x) <= nombreAbsMax &&
+			(c.Min == nil || int(x) >= *c.Min) && (c.Max == nil || int(x) <= *c.Max) {
 			return
 		}
 	case bool:
@@ -393,7 +426,7 @@ func (v *validation) valeurChamp(chemin string, c Champ, val any) {
 			}
 		}
 	}
-	v.echec(chemin, "valeur qui ne convient pas au genre « %s » (ou hors des options)", c.Genre)
+	v.echec(chemin, "valeur qui ne convient pas au genre « %s » (ou hors des options ou des bornes)", c.Genre)
 }
 
 // graphe refuse les cycles entre valeurs et rend leur ordre de calcul. formules.Ordonner ne prend
@@ -434,6 +467,10 @@ func (v *validation) graphe() []string {
 		etat[k] = 1
 		pile = append(pile, k)
 		for _, d := range deps[k] {
+			// une jauge pleine vaut son maximum : son actuel en dépend
+			if r, ok := strings.CutSuffix(d, ".actuel"); ok {
+				d = r + ".max"
+			}
 			if _, ok := v.sans[d]; ok {
 				visiter(d)
 			}
@@ -526,6 +563,8 @@ func (v *validation) cible(ou, c string) string {
 		v.connu(ou, cle, v.competences, "compétence")
 	case "v":
 		v.connu(ou, cle, v.derivees, "valeur dérivée")
+	case "groupe":
+		v.connu(ou, cle, v.groupes, "groupe de cibles")
 	case "champ":
 		if j, ok := v.champs[cle]; !ok || v.p.Champs[j].Genre != "nombre" {
 			v.echec(ou, "champ de genre nombre attendu")
@@ -537,7 +576,7 @@ func (v *validation) cible(ou, c string) string {
 		}
 		v.connu(ou, r, v.ressources, "ressource")
 	default:
-		v.echec(ou, "cible « %.60s » inconnue (carac, comp, v, champ, ressource.x.max, degats)", c)
+		v.echec(ou, "cible « %.60s » inconnue (carac, comp, v, groupe, champ, ressource.x.max, degats)", c)
 	}
 	return genre
 }
@@ -548,6 +587,8 @@ func (v *validation) champDe(chemin, ref string) {
 	j, connu := v.champs[cle]
 	if !ok || !connu || v.p.Champs[j].Genre != "de" {
 		v.echec(chemin, "« champ.<clé> » désignant un champ de genre « de » attendu")
+	} else if v.p.Champs[j].MJ {
+		v.echec(chemin, "le joueur lance ce dé : son champ ne peut pas être réservé au MJ")
 	}
 }
 

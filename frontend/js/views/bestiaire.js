@@ -1,8 +1,8 @@
 // Bestiaire de l'univers (repris de tracker_COF) : filtres, fiches officielles verrouillées, éditeur
 // des monstres maison, import de fichiers.
 import { $, $$, esc, api, toast, armer } from "../ui.js";
+import { poserRegles, packLu, caracsMonstre } from "../regles.js";
 
-export const CARAC = ["FOR", "DEX", "CON", "INT", "SAG", "CHA"];
 const TYPE = { C: "Contact", D: "Distance", M: "Magique" };
 const FILTRES_VIDES = { q: "", source: "", categorie: "", taille: "", ncMin: "", ncMax: "", tri: "nc" };
 const PREFS = "cof-dm-filtres-bestiaire";
@@ -16,9 +16,11 @@ const opts = (liste, val) => liste.map(x => `<option${x === val ? " selected" : 
 // Ce qui aide à jouer le monstre : clé, titre, lignes du champ (1 : une ligne).
 const POUR_JOUER = [["comportement", "Comportement & tactique", 3], ["habitat", "Où le croiser", 1], ["butin", "Butin", 2], ["langues", "Langues", 1]];
 
+const valeurCarac = (m, k) => (Object.hasOwn(m.carac || {}, k) ? m.carac[k] : 0);
+
 function vide() {
   return { nom: "", source: "maison", nc: 1, categorie: "", taille: "", tags: [], superieures: [],
-    defense: 12, pv: 8, init: 10, rd: 0, crit: 20, carac: Object.fromEntries(CARAC.map(c => [c, 0])),
+    defense: 12, pv: 8, init: 10, rd: 0, crit: 20, carac: Object.fromEntries((packLu()?.caracteristiques || []).map(c => [c.cle, 0])),
     attaques: [{ nom: "Attaque", type: "C", bonus: 2, dm: "1d6" }], capacites: "", description: "", notes: "" };
 }
 
@@ -26,7 +28,7 @@ function vide() {
 export function blocStats(m, attaques = m.attaques || []) {
   return `<div class="bst-stats">
     <div class="bst-nc">${["NC " + fmtNC(m.nc), m.categorie, m.taille && "taille " + m.taille].filter(Boolean).map(esc).join(" · ")}</div>
-    <div class="bst-car">${CARAC.map(c => `<span><b>${c}</b> ${signe(m.carac?.[c] ?? 0)}${sup(m, c)}</span>`).join("")}</div>
+    <div class="bst-car">${caracsMonstre(m.carac).map(([c, n]) => `<span><b>${esc(n)}</b> ${signe(valeurCarac(m, c))}${sup(m, c)}</span>`).join("")}</div>
     <div class="bst-car"><span><b>DEF</b> ${esc(m.defense)}</span><span><b>PV</b> ${esc(m.pv)}${m.rd ? ` (RD ${esc(m.rd)})` : ""}</span><span><b>Init</b> ${esc(m.init)}</span></div>
     ${attaques.map(a => `<div><b>${esc(a.nom)}</b> ${signe(+a.bonus || 0)} DM ${esc(a.dm || "—")}${a.notes ? ` <span class="hint">${esc(a.notes)}</span>` : ""}</div>`).join("")}
     ${m.superieures?.length ? `<p class="hint">* Carac. supérieure : deux dés, on garde le meilleur.</p>` : ""}
@@ -39,7 +41,7 @@ export async function mount(el, arg) {
   try { filtres = { ...FILTRES_VIDES, ...JSON.parse(localStorage.getItem(PREFS) || "{}") }; } catch { /* stockage indisponible */ }
   // tailles et catégories : celles du pack de l'univers, complétées par celles des fiches
   let listes = {};
-  try { listes = (await api("GET", "/api/pack")).listes || {}; } catch { /* sans pack : saisie libre */ }
+  try { const P = await api("GET", "/api/pack"); listes = P.listes || {}; poserRegles(P.pack); } catch { /* sans pack : saisie libre */ }
   let TAILLES = listes.tailles || [], CATEGORIES = listes.categories || [];
   const proposer = (id, liste) => `<datalist id="${id}">${liste.map(x => `<option value="${esc(x)}">`).join("")}</datalist>`;
   const garder = () => { try { localStorage.setItem(PREFS, JSON.stringify(filtres)); } catch { /* stockage indisponible */ } };
@@ -162,7 +164,7 @@ export async function mount(el, arg) {
   function ouvrir(f, estNouveau = false) {
     if (lecture || (!estNouveau && verrouillee(f))) return afficher(f);
     sel = f.id ?? null; rendreListe();
-    const c = f.carac || {};
+    const caracs = caracsMonstre(f.carac);
     const nombre = (nom, libelle, valeur, plus = "") => `<label class="champ"><span>${libelle}</span><input name="${nom}" type="number" value="${esc(valeur)}" ${plus}></label>`;
     fiche.innerHTML = `
       <form id="b-form" class="colonne" style="gap:12px" novalidate>
@@ -179,7 +181,7 @@ export async function mount(el, arg) {
           ${nombre("defense", "DEF", f.defense)}${nombre("pv", "PV", f.pv, 'min="1"')}${nombre("init", "Init", f.init)}${nombre("rd", "RD", f.rd, 'min="0"')}${nombre("crit", "Critique sur", f.crit, 'min="2" max="20"')}
         </div>
         <label class="bst-case"><input type="checkbox" name="sbire"${f.sbire ? " checked" : ""}> Disparaît en tombant <small>(sbire, invocation : il quitte l'afficheur de table et la page des joueurs dès qu'il tombe, au lieu d'y rester grisé)</small></label>
-        <div class="bst-grille">${CARAC.map(k => `<label class="champ"><span>${k} <small><input type="checkbox" name="s_${k}"${sup(f, k) ? " checked" : ""}> sup.</small></span><input name="c_${k}" type="number" value="${esc(c[k] ?? 0)}"></label>`).join("")}</div>
+        <div class="bst-grille">${caracs.map(([k, n]) => `<label class="champ"><span>${esc(n)} <small><input type="checkbox" name="s_${esc(k)}"${sup(f, k) ? " checked" : ""}> sup.</small></span><input name="c_${esc(k)}" type="number" value="${esc(valeurCarac(f, k))}"></label>`).join("")}</div>
         <p class="hint">Modificateurs (−2, +1, +3…). « sup. » : Carac. supérieure, deux dés et on garde le meilleur.</p>
         <h3>Attaques</h3>
         <div class="colonne" style="gap:6px" id="b-atks"></div>
@@ -207,7 +209,7 @@ export async function mount(el, arg) {
         ...f, nom: (g("nom") || "").trim(), source: "maison", ref: undefined, nc: Math.max(0, +g("nc") || 0), categorie: (g("categorie") || "").trim(), taille: (g("taille") || "").trim(),
         tags: g("tags").split(",").map(s => s.trim()).filter(Boolean),
         defense: +g("defense") || 0, pv: Math.max(1, +g("pv") || 1), init: +g("init") || 0, rd: Math.max(0, +g("rd") || 0), crit: Math.min(20, Math.max(2, +g("crit") || 20)),
-        carac: Object.fromEntries(CARAC.map(k => [k, +g("c_" + k) || 0])), superieures: CARAC.filter(k => fd.get("s_" + k)),
+        carac: Object.fromEntries(caracs.map(([k]) => [k, +g("c_" + k) || 0])), superieures: caracs.map(([k]) => k).filter(k => fd.get("s_" + k)),
         attaques: $$(".bst-atk", atks).map(r => ({ nom: $("[data-k=nom]", r).value.trim() || "Attaque", type: $("[data-k=type]", r).value,
           bonus: +$("[data-k=bonus]", r).value || 0, dm: $("[data-k=dm]", r).value.trim() })),
         capacites: g("capacites") || "", description: g("description") || "", notes: g("notes") || "", sbire: fd.get("sbire") === "on",

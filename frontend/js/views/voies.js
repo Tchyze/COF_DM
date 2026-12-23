@@ -3,7 +3,8 @@
 // (officielle ou maison) sert à trier, elle ne verrouille rien.
 import { $, $$, esc, api, toast, armer } from "../ui.js";
 import { editeurEffet, texteEffet, reposDesRegles } from "../effets.js";
-import { lireFormule, ecrireFormule, reunirAttaques, ciblesPack, effetAncien, effetPack, cibleLien } from "../parcours.js";
+import { poserRegles, cibles, court, nomCible } from "../regles.js";
+import { lireFormule, ecrireFormule, effetAncien, effetPack, cibleLien } from "../parcours.js";
 import { cle } from "../capacites.js";
 
 // genre : [nom d'un élément, titre de l'onglet, féminin]
@@ -23,7 +24,8 @@ export async function mount(el, arg) {
   const lecture = !!window.cofAcces?.lecture_seule; // auditeur : consulter sans modifier
   let P = {};
   try { P = await api("GET", "/api/pack"); } catch { /* sans pack : rien à éditer */ }
-  const pack = P.pack || null, perso = P.personnage || {};
+  const pack = P.pack || null;
+  poserRegles(pack);
   const types = (pack?.parcours?.types || []).filter(t => (t.champ_pj || "") === CHAMP[genre]);
   const typesVoie = (pack?.parcours?.types || []).filter(t => !t.champ_pj);
   const typeMetier = (pack?.parcours?.types || []).find(t => t.champ_pj === "metier");
@@ -31,14 +33,13 @@ export async function mount(el, arg) {
   const etats = (pack?.combat?.etats || []).map(e => [e.cle, e.nom]);
   const caracs = pack?.caracteristiques || [];
   const attaques = [["", "Pas de jet d'attaque"], ...(pack?.attaques || []).map(a => [a.cle, a.nom])];
-  const ressourcePm = (pack?.ressources || []).find(r => r.cle === "pm");
-  // ce qu'un bonus permanent peut augmenter : ce que la feuille sait calculer (provisoire)
-  const nomDerivee = (cle, defaut) => (pack?.derivees || []).find(d => d.cle === cle)?.nom || defaut;
-  const CIBLES = [["ressource.pv.max", "PV max"], ["ressource.pm.max", "PM max"], ["v.defense", nomDerivee("defense", "DEF")], ["v.initiative", nomDerivee("initiative", "Initiative")],
-    ["att", "Toutes les attaques"], ["v.att_contact", "Attaque au contact"], ["v.att_distance", "Attaque à distance"], ["v.att_magie", "Attaque magique"], ["champ.rd", "RD"],
-    ...caracs.map(c => ["carac." + c.cle, `${c.abrege || c.nom} (valeur)`])];
-  const rangsDefaut = Math.min(RANGS_MAX, types[0]?.rang_max || perso.rang_max || 5);
-  const PAR = [["combat", "par combat"], ["jour", "par jour"], ...repos.map(r => [`repos:${r.cle}`, `par ${r.libelle.toLowerCase()}`]), ["main", "à remettre à zéro à la main"]];
+  // une action coûte la première ressource qui n'est pas la vie, plus celles qu'elle cite déjà
+  const ressources = pack?.ressources || [];
+  const ressourceCout = ressources.find(r => r.role !== "vie");
+  // ce qu'un bonus permanent peut augmenter
+  const CIBLES = cibles();
+  const rangsDefaut = Math.min(RANGS_MAX, types[0]?.rang_max || 5);
+  const PAR = [["combat", "par combat"], ["jour", "par jour"], ...repos.map(r => [`repos:${r.cle}`, `par ${r.nom.toLowerCase()}`]), ["main", "à remettre à zéro à la main"]];
   let tousElements = [], sel = null, filtre = { q: "", etiquette: "" };
 
   const vide = () => ({ type: types[0]?.cle || "", nom: "", ref: "", etiquette: "maison", description: "", livre: "", page: 0,
@@ -112,13 +113,13 @@ export async function mount(el, arg) {
     return r.dataset.formule && JSON.stringify(cases) === r.dataset.cases ? r.dataset.formule : ecrireFormule(cases);
   };
 
-  function ligneBonus(b = { cible: "v.defense", valeur: "1" }) {
+  function ligneBonus(b = { cible: CIBLES[0]?.[0] || "", valeur: "1" }) {
     const lu = lireFormule(b.valeur), v = lu || { valeur: 0, par_rang: false, niveau: false, carac: "" };
-    const cibles = CIBLES.some(([k]) => k === b.cible) ? CIBLES : [...CIBLES, [b.cible, b.cible]];
-    const noms = caracs.map(c => [c.cle.toUpperCase(), `+ mod. ${c.abrege || c.nom}`]);
+    const liste = CIBLES.some(([k]) => k === b.cible) ? CIBLES : [...CIBLES, [b.cible, nomCible(b.cible)]];
+    const noms = caracs.map(c => [c.cle, `+ mod. ${court(c)}`]);
     if (v.carac && !noms.some(([k]) => k === v.carac)) noms.push([v.carac, `+ mod. ${v.carac}`]);
     return `<div class="v-bonus" data-formule="${esc(b.valeur)}" data-cases="${esc(JSON.stringify({ valeur: v.valeur, par_rang: v.par_rang, niveau: v.niveau, carac: v.carac }))}">
-      <select data-b="cible" aria-label="Ce qui augmente">${opts(cibles, b.cible)}</select>
+      <select data-b="cible" aria-label="Ce qui augmente">${opts(liste, b.cible)}</select>
       <span data-cases-zone${lu ? "" : " hidden"}>
         <input data-b="valeur" type="number" value="${esc(v.valeur)}" aria-label="Valeur" style="width:5em">
         <label class="hint"><input type="checkbox" data-b="par_rang"${v.par_rang ? " checked" : ""}> × rang</label>
@@ -155,6 +156,7 @@ export async function mount(el, arg) {
     const liste = [["", "Aucun état"], ...etats];
     if (a.etat && !etats.some(([k]) => k === a.etat)) liste.push([a.etat, a.etat]);
     const effet = texteEffet(effetAncien(c.effet), repos);
+    const couts = [...new Set([...(ressourceCout ? [ressourceCout.cle] : []), ...Object.keys(a.cout || {})])];
     return `<details class="v-rang" data-r="${r}"${c.nom ? "" : " open"}>
       <summary><b>Rang ${r + 1}</b> <span class="v-rang-nom">${esc(c.nom || "")}</span></summary>
       <div class="colonne" style="gap:8px;margin-top:8px">
@@ -163,11 +165,11 @@ export async function mount(el, arg) {
           <label class="hint"><input type="checkbox" data-c="sort"${c.sort ? " checked" : ""}> Sort (*)</label></div>
         ${champ("Texte", `<textarea data-c="texte" rows="3">${esc(c.texte || "")}</textarea>`)}
         <div><b class="hint">Bonus permanents</b> <span class="hint">ajoutés à la feuille quand le PJ a ce rang</span></div>
-        <div class="colonne v-bonus-liste" style="gap:4px">${reunirAttaques(c.bonus).map(ligneBonus).join("")}</div>
+        <div class="colonne v-bonus-liste" style="gap:4px">${(c.bonus || []).map(ligneBonus).join("")}</div>
         <div><button type="button" class="petit" data-ajouter-bonus>＋ Bonus</button></div>
         <div class="ligne">${champ("En combat", `<select data-a="genre">${opts(ACTIONS, a.genre)}</select>`)}</div>
         <div class="bst-grille v-action"${a.genre ? "" : " hidden"}>
-          ${champ(`Coût en ${esc(ressourcePm?.cle.toUpperCase() || "PM")}`, `<input data-a="cout_pm" type="number" min="0" value="${esc(a.cout?.pm ?? 0)}">`)}
+          ${couts.map(k => champ(`Coût en ${esc(nomCible(k))}`, `<input data-cout="${esc(k)}" type="number" min="0" value="${esc(Object.hasOwn(a.cout || {}, k) ? a.cout[k] : 0)}">`)).join("")}
           ${champ("Jet d'attaque", `<select data-a="attaque">${opts(attaques, a.attaque)}</select>`)}
           ${champ("Bonus au jet", `<input data-a="bonus" type="number" value="${esc(a.bonus ?? 0)}">`)}
           ${champ("Dégâts", `<input data-a="degats" value="${esc(a.degats || "")}" placeholder="1d6">`)}
@@ -316,15 +318,13 @@ export async function mount(el, arg) {
   function lireRang(b) {
     const c = { nom: $("[data-c=nom]", b).value.trim(), texte: $("[data-c=texte]", b).value.trim(),
       limitee: $("[data-c=limitee]", b).checked, sort: $("[data-c=sort]", b).checked };
-    const bonus = $$(".v-bonus", b).flatMap(r => {
-      const cible = $("[data-b=cible]", r).value, valeur = formuleLigne(r);
-      return (cible === "att" ? ciblesPack("att") : [cible]).map(k => ({ cible: k, valeur }));
-    });
+    const bonus = $$(".v-bonus", b).map(r => ({ cible: $("[data-b=cible]", r).value, valeur: formuleLigne(r) })).filter(x => x.cible);
     if (bonus.length) c.bonus = bonus;
     const genreA = $("[data-a=genre]", b).value;
     if (genreA) {
       const v = k => $(`[data-a=${k}]`, b).value.trim();
-      c.action = { genre: genreA, cout: +v("cout_pm") ? { pm: +v("cout_pm") } : undefined, attaque: v("attaque") || undefined, bonus: +v("bonus") || 0,
+      const cout = Object.fromEntries($$("[data-cout]", b).map(i => [i.dataset.cout, +i.value]).filter(([, n]) => n));
+      c.action = { genre: genreA, cout: Object.keys(cout).length ? cout : undefined, attaque: v("attaque") || undefined, bonus: +v("bonus") || 0,
         degats: v("degats") || undefined, soin: v("soin") || undefined, etat: v("etat") || undefined };
     }
     const fois = +$("[data-u=fois]", b).value;

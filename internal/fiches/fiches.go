@@ -7,7 +7,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
+
+	"github.com/Tchyze/cof_dm/internal/modele"
+	"github.com/Tchyze/cof_dm/internal/pack"
 )
 
 // ErrValidation est renvoyée quand une fiche est refusée ; son message s'affiche tel quel.
@@ -17,13 +21,13 @@ func (e ErrValidation) Error() string { return "Fiche invalide. " + e.Msg }
 
 func invalide(format string, a ...any) error { return ErrValidation{fmt.Sprintf(format, a...)} }
 
-var Caracs = []string{"FOR", "DEX", "CON", "INT", "SAG", "CHA"}
-
 // ---------------------------------------------------------------- types communs
 
 type Attaque struct {
-	Nom    string `json:"nom"`
-	Type   string `json:"type"` // C contact, D distance, M magique
+	Nom string `json:"nom"`
+	// Type : la clé d'une attaque du pack (feuille d'un PJ) ; C, D ou M (monstre, combat) jusqu'au
+	// lot 3 de l'ADR 0001
+	Type   string `json:"type"`
 	Bonus  int    `json:"bonus"`
 	Dm     string `json:"dm"`
 	Notes  string `json:"notes"`
@@ -41,60 +45,12 @@ type Attaque struct {
 	BonusTemp int      `json:"bonus_temp,omitempty"`
 	DmTemp    int      `json:"dm_temp,omitempty"`
 	Temp      []string `json:"temp,omitempty"`
+	// personnages : ce type d'attaque ne s'emploie pas (magie sans caractéristique de magie) ; calculé
+	Indisponible bool `json:"indisponible,omitempty"`
 }
 
-type Carac struct {
-	FOR int `json:"FOR"`
-	DEX int `json:"DEX"`
-	CON int `json:"CON"`
-	INT int `json:"INT"`
-	SAG int `json:"SAG"`
-	CHA int `json:"CHA"`
-}
-
-func (c Carac) Get(k string) int {
-	switch k {
-	case "FOR":
-		return c.FOR
-	case "DEX":
-		return c.DEX
-	case "CON":
-		return c.CON
-	case "INT":
-		return c.INT
-	case "SAG":
-		return c.SAG
-	case "CHA":
-		return c.CHA
-	}
-	return 0
-}
-
-func (c *Carac) Set(k string, v int) {
-	switch k {
-	case "FOR":
-		c.FOR = v
-	case "DEX":
-		c.DEX = v
-	case "CON":
-		c.CON = v
-	case "INT":
-		c.INT = v
-	case "SAG":
-		c.SAG = v
-	case "CHA":
-		c.CHA = v
-	}
-}
-
-// Modificateur selon la table COF : 10-11 → +0, 12-13 → +1, 8-9 → −1…
-func Modificateur(valeur int) int {
-	m := valeur - 10
-	if m < 0 {
-		return (m - 1) / 2
-	}
-	return m / 2
-}
+// Carac : une valeur par caractéristique, sous la clé que lui donne le pack.
+type Carac = Table
 
 type base struct {
 	Nom       string    `json:"nom"`
@@ -110,7 +66,7 @@ type base struct {
 }
 
 func baseParDefaut() base {
-	return base{Defense: 10, Pv: 1, Init: 10, Crit: 20, Attaques: []Attaque{}}
+	return base{Defense: 10, Pv: 1, Init: 10, Crit: 20, Carac: Carac{}, Attaques: []Attaque{}}
 }
 
 func (b *base) valider() error {
@@ -130,6 +86,12 @@ func (b *base) valider() error {
 	if b.Crit < 2 || b.Crit > 20 {
 		return invalide("crit : entre 2 et 20.")
 	}
+	if err := verifierCaracs(b.Carac); err != nil {
+		return err
+	}
+	if b.Carac == nil {
+		b.Carac = Carac{}
+	}
 	if b.Attaques == nil {
 		b.Attaques = []Attaque{}
 	}
@@ -143,6 +105,19 @@ func (b *base) valider() error {
 		}
 		if strings.TrimSpace(a.Nom) == "" {
 			a.Nom = "Attaque"
+		}
+	}
+	return nil
+}
+
+// verifierCaracs : des clés de pack bien formées (celles que le pack ne connaît pas sont gardées).
+func verifierCaracs(c Carac) error {
+	if len(c) > pack.ClesMax {
+		return invalide("carac : %d valeurs au plus.", pack.ClesMax)
+	}
+	for k := range c {
+		if !modele.CleValide(k) {
+			return invalide("carac : « %.40s » n'est pas une clé de caractéristique (minuscules, chiffres et « _ »).", k)
 		}
 	}
 	return nil
@@ -196,10 +171,11 @@ func NormaliserMonstre(raw []byte) (*Monstre, error) {
 	}
 	sup := []string{}
 	for _, c := range m.Superieures {
-		for _, k := range Caracs {
-			if c == k {
-				sup = append(sup, c)
-			}
+		if !modele.CleValide(c) {
+			return nil, invalide("superieures : « %.40s » n'est pas la clé d'une caractéristique.", c)
+		}
+		if !slices.Contains(sup, c) {
+			sup = append(sup, c)
 		}
 	}
 	m.Superieures = sup

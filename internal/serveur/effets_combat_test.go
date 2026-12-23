@@ -15,10 +15,11 @@ import (
 func (b *banc) combatAuGue() (pj any, fu string, agir func(map[string]any) (int, map[string]any), etat func() map[string]map[string]any) {
 	t := b.t
 	t.Helper()
+	b.local("POST", "/api/pack/import", reglesEffets)
 	_, v := b.local("POST", "/api/entites", map[string]any{"type": "pj", "nom": "Aldric", "data": map[string]any{"statut": "actif"}})
 	pj = v["id"]
 	fu = fmt.Sprintf("/api/entites/%v/feuille", pj)
-	if c, v := b.local("PUT", fu, map[string]any{"pv": 20, "pv_actuel": 15, "valeurs": map[string]any{"DEX": 30},
+	if c, v := b.local("PUT", fu, map[string]any{"ressources": vie(20, 15), "carac": map[string]any{"dex": 30},
 		"inventaire": []any{map[string]any{"nom": "Fiole d'ambre", "quantite": 2, "utilisation": map[string]any{"effet": map[string]any{"immediat": []any{map[string]any{"cible": "pv", "formule": "3"}}}}}}}); c != 200 {
 		t.Fatalf("feuille : %d %v", c, v)
 	}
@@ -65,29 +66,29 @@ func TestEffetsCombatServeur(t *testing.T) {
 			t.Fatalf("effet %s : %d %v", origine, c, v)
 		}
 	}
-	poser("Givre", map[string]any{"bonus": []any{map[string]any{"cible": "def", "valeur": -2}}, "recurrent": map[string]any{"cible": "pv", "formule": "2", "perte": true}, "duree": map[string]any{"genre": "rounds", "rounds": 2}})
+	poser("Givre", map[string]any{"bonus": []any{map[string]any{"cible": "v.defense", "valeur": -2}}, "recurrent": map[string]any{"cible": "pv", "formule": "2", "perte": true}, "duree": map[string]any{"genre": "rounds", "rounds": 2}})
 	if a := etat()["Aldric"]; a["defense"] != def0-2 || len(a["effets"].([]any)) != 1 {
 		t.Fatalf("effet de la feuille en combat : %v", a)
 	}
 	// la fin du tour d'Aldric : 2 PV en moins (combat et feuille), un round de moins sur la feuille
 	agir(map[string]any{"type": "suivant"})
 	_, f := b.local("GET", fu, nil)
-	if f["pv_actuel"] != float64(13) || fmt.Sprint(resumeEffets(f)) != "[Givre:1]" {
-		t.Fatalf("fin du tour : %v %v", f["pv_actuel"], resumeEffets(f))
+	if res(f, "pv", "actuel") != float64(13) || fmt.Sprint(resumeEffets(f)) != "[Givre:1]" {
+		t.Fatalf("fin du tour : %v %v", res(f, "pv", "actuel"), resumeEffets(f))
 	}
 	agir(map[string]any{"type": "suivant"}) // le loup
 	agir(map[string]any{"type": "suivant"}) // Aldric : l'effet prend fin
 	_, f = b.local("GET", fu, nil)
-	if a := etat()["Aldric"]; f["pv_actuel"] != float64(11) || f["effets_actifs"] != nil || a["defense"] != def0 || a["effets"] != nil {
-		t.Fatalf("expiré : feuille %v %v, combat %v", f["pv_actuel"], f["effets_actifs"], a)
+	if a := etat()["Aldric"]; res(f, "pv", "actuel") != float64(11) || f["effets_actifs"] != nil || a["defense"] != def0 || a["effets"] != nil {
+		t.Fatalf("expiré : feuille %v %v, combat %v", res(f, "pv", "actuel"), f["effets_actifs"], a)
 	}
 	// « Annuler » défait toute la fin de tour : PV, et l'effet rendu sur la feuille et au combat
 	if c, v := agir(map[string]any{"type": "annuler"}); c != 200 {
 		t.Fatalf("annuler : %d %v", c, v)
 	}
 	_, f = b.local("GET", fu, nil)
-	if a := etat()["Aldric"]; f["pv_actuel"] != float64(13) || fmt.Sprint(resumeEffets(f)) != "[Givre:1]" || a["defense"] != def0-2 || len(a["effets"].([]any)) != 1 {
-		t.Fatalf("fin de tour annulée : feuille %v %v, combat %v", f["pv_actuel"], resumeEffets(f), a)
+	if a := etat()["Aldric"]; res(f, "pv", "actuel") != float64(13) || fmt.Sprint(resumeEffets(f)) != "[Givre:1]" || a["defense"] != def0-2 || len(a["effets"].([]any)) != 1 {
+		t.Fatalf("fin de tour annulée : feuille %v %v, combat %v", res(f, "pv", "actuel"), resumeEffets(f), a)
 	}
 	agir(map[string]any{"type": "suivant"}) // de nouveau : Givre prend fin
 
@@ -100,8 +101,8 @@ func TestEffetsCombatServeur(t *testing.T) {
 		t.Fatalf("fiole en combat : %v", pv)
 	}
 	agir(map[string]any{"type": "annuler"}) // les 1 DM s'annulent, pas la fiole
-	if _, f = b.local("GET", fu, nil); etat()["Aldric"]["pv"] != float64(14) || f["pv_actuel"] != float64(14) {
-		t.Fatalf("annulé : combat %v, feuille %v", etat()["Aldric"]["pv"], f["pv_actuel"])
+	if _, f = b.local("GET", fu, nil); etat()["Aldric"]["pv"] != float64(14) || res(f, "pv", "actuel") != float64(14) {
+		t.Fatalf("annulé : combat %v, feuille %v", etat()["Aldric"]["pv"], res(f, "pv", "actuel"))
 	}
 
 	// la DEF que le MJ a changée en combat reste, à l'annulation comme à la pose d'un effet
@@ -112,7 +113,7 @@ func TestEffetsCombatServeur(t *testing.T) {
 		t.Fatalf("modification du MJ perdue à l'annulation : %v", d)
 	}
 	// un effet posé depuis le combat sur Aldric : sur sa feuille ; « Annuler » le retire
-	if c, v := agir(map[string]any{"type": "effet", "id": aldric["id"], "origine": "Poix", "effet": map[string]any{"bonus": []any{map[string]any{"cible": "def", "valeur": -3}}, "duree": map[string]any{"genre": "jour"}}}); c != 200 || cbts(v)["Aldric"]["defense"] != float64(22) {
+	if c, v := agir(map[string]any{"type": "effet", "id": aldric["id"], "origine": "Poix", "effet": map[string]any{"bonus": []any{map[string]any{"cible": "v.defense", "valeur": -3}}, "duree": map[string]any{"genre": "jour"}}}); c != 200 || cbts(v)["Aldric"]["defense"] != float64(22) {
 		t.Fatalf("effet du combat sur un PJ : %d %v", c, cbts(v)["Aldric"])
 	}
 	if _, f = b.local("GET", fu, nil); fmt.Sprint(resumeEffets(f)) != "[Poix:<nil>]" {
@@ -124,17 +125,17 @@ func TestEffetsCombatServeur(t *testing.T) {
 	}
 
 	// un effet porté par le combat, sur le loup
-	effet := map[string]any{"bonus": []any{map[string]any{"cible": "def", "valeur": -3}}, "duree": map[string]any{"genre": "combat"}}
+	effet := map[string]any{"bonus": []any{map[string]any{"cible": "v.defense", "valeur": -3}}, "duree": map[string]any{"genre": "combat"}}
 	if c, v := agir(map[string]any{"type": "effet", "id": loup["id"], "origine": "Poix", "effet": effet}); c != 200 || cbts(v)["Loup"]["defense"] != float64(9) {
 		t.Fatalf("effet sur le loup : %d %v", c, cbts(v)["Loup"])
 	}
-	if c, v := agir(map[string]any{"type": "effet", "id": loup["id"], "origine": "Rang", "effet": map[string]any{"bonus": []any{map[string]any{"cible": "def", "valeur": 1, "niveau": true}}, "duree": map[string]any{"genre": "combat"}}}); c != 422 {
+	if c, v := agir(map[string]any{"type": "effet", "id": loup["id"], "origine": "Rang", "effet": map[string]any{"bonus": []any{map[string]any{"cible": "v.defense", "valeur": 1, "niveau": true}}, "duree": map[string]any{"genre": "combat"}}}); c != 422 {
 		t.Fatalf("bonus au niveau sur un monstre : %d %v", c, v)
 	}
 
 	// fin du combat : l'effet « jusqu'à la fin du combat » de la feuille prend fin, celui du loup aussi
-	poser("Rage froide", map[string]any{"bonus": []any{map[string]any{"cible": "att", "valeur": 1}}, "duree": map[string]any{"genre": "combat"}})
-	poser("Sève claire", map[string]any{"bonus": []any{map[string]any{"cible": "init", "valeur": 1}}, "duree": map[string]any{"genre": "jour"}})
+	poser("Rage froide", map[string]any{"bonus": []any{map[string]any{"cible": "groupe.attaques", "valeur": 1}}, "duree": map[string]any{"genre": "combat"}})
+	poser("Sève claire", map[string]any{"bonus": []any{map[string]any{"cible": "v.initiative", "valeur": 1}}, "duree": map[string]any{"genre": "jour"}})
 	if c, v := agir(map[string]any{"type": "terminer"}); c != 200 || cbts(v)["Loup"]["effets"] != nil {
 		t.Fatalf("fin du combat : %d %v", c, cbts(v)["Loup"])
 	}
@@ -164,8 +165,8 @@ func TestEffetsCombatJoueurEcrit(t *testing.T) {
 	var lue map[string]any
 	_, corps := b.joueurLibre("GET", fu, nil, false)
 	json.Unmarshal([]byte(corps), &lue)
-	lue["pv"], lue["pv_actuel"], lue["defense"] = 50, 50, 40
-	lue["valeurs"] = map[string]any{"DEX": 1}
+	lue["ressources"], lue["divers"] = vie(50, 50), map[string]any{"defense": 30}
+	lue["carac"] = map[string]any{"dex": 1}
 	lue["evenement"] = "jour"
 	if c, corps := b.joueurLibre("PUT", fu, lue, true); c != 200 {
 		t.Fatalf("écriture du joueur : %d %s", c, corps)
@@ -182,8 +183,8 @@ func TestEffetsCombatJoueurEcrit(t *testing.T) {
 // valeurs ni ce qu'ils touchent ; rien d'un combattant caché.
 func TestEffetsCombatJoueurs(t *testing.T) {
 	effets := []combat.EffetCombat{
-		{EffetActif: fiches.EffetActif{Origine: "Poix", Bonus: []fiches.BonusActif{{Cible: "def", Valeur: -3}}, Duree: modele.DureeEffet{Genre: "rounds", Rounds: 4}, Restant: 2}},
-		{EffetActif: fiches.EffetActif{Origine: "Rage", Bonus: []fiches.BonusActif{{Cible: "att", Valeur: 7}}, Duree: modele.DureeEffet{Genre: "combat"}}},
+		{EffetActif: fiches.EffetActif{Origine: "Poix", Bonus: []fiches.BonusActif{{Cible: "v.defense", Valeur: -3}}, Duree: modele.DureeEffet{Genre: "rounds", Rounds: 4}, Restant: 2}},
+		{EffetActif: fiches.EffetActif{Origine: "Rage", Bonus: []fiches.BonusActif{{Cible: "groupe.attaques", Valeur: 7}}, Duree: modele.DureeEffet{Genre: "combat"}}},
 	}
 	loup := &combat.Combattant{ID: "l", Nom: "Loup", Camp: "ennemi", Pv: 9, PvMax: 20, Etats: map[string]combat.Duree{}, Effets: effets}
 	ombre := &combat.Combattant{ID: "o", Nom: "Ombre", Camp: "ennemi", Pv: 9, PvMax: 20, Etats: map[string]combat.Duree{}, Cache: true,
@@ -194,7 +195,7 @@ func TestEffetsCombatJoueurs(t *testing.T) {
 	if !strings.Contains(vu, `"effets":["Poix (2 r.)","Rage"]`) {
 		t.Fatalf("effets vus : %s", vu)
 	}
-	for _, x := range []string{"def", "att", "-3", "7", "bonus", "valeur", "Voile", "Ombre"} {
+	for _, x := range []string{"v.defense", "attaques", "-3", "7", "bonus", "valeur", "Voile", "Ombre"} {
 		if strings.Contains(vu, x) {
 			t.Fatalf("la table voit %q : %s", x, vu)
 		}
@@ -234,12 +235,12 @@ func TestEffetCache(t *testing.T) {
 	pj, fu, agir, etat := b.combatAuGue()
 	_, v := b.local("GET", fu, nil)
 	inv := append(v["inventaire"].([]any), map[string]any{"nom": "Plaque de saule", "quantite": 1,
-		"utilisation": map[string]any{"effet": map[string]any{"bonus": []any{map[string]any{"cible": "def", "valeur": 2}}, "duree": map[string]any{"genre": "combat"}}}})
-	b.local("PUT", fu, map[string]any{"attaques": []any{map[string]any{"nom": "Épée", "type": "C", "dm": "1d8"}}, "inventaire": inv})
+		"utilisation": map[string]any{"effet": map[string]any{"bonus": []any{map[string]any{"cible": "v.defense", "valeur": 2}}, "duree": map[string]any{"genre": "combat"}}}})
+	b.local("PUT", fu, map[string]any{"attaques": []any{map[string]any{"nom": "Épée", "type": "contact", "dm": "1d8"}}, "inventaire": inv})
 	poser := func(origine string, def int) {
 		t.Helper()
 		if c, v := b.local("POST", fmt.Sprintf("/api/feuilles/%v/effets", pj), map[string]any{"origine": origine, "cache": true,
-			"effet": map[string]any{"bonus": []any{map[string]any{"cible": "def", "valeur": def}, map[string]any{"cible": "dm", "valeur": 1}}, "duree": map[string]any{"genre": "rounds", "rounds": 3}}}); c != 200 {
+			"effet": map[string]any{"bonus": []any{map[string]any{"cible": "v.defense", "valeur": def}, map[string]any{"cible": "degats", "valeur": 1}}, "duree": map[string]any{"genre": "rounds", "rounds": 3}}}); c != 200 {
 			t.Fatalf("effet caché : %d %v", c, v)
 		}
 	}
@@ -254,7 +255,7 @@ func TestEffetCache(t *testing.T) {
 	// posés depuis le combat : sur le PJ (sa feuille le porte) et sur le loup
 	for nom, origine := range map[string]string{"Aldric": "Voile de suie", "Loup": "Souffle de cendre"} {
 		if c, v := agir(map[string]any{"type": "effet", "id": etat()[nom]["id"], "origine": origine, "cache": true,
-			"effet": map[string]any{"bonus": []any{map[string]any{"cible": "def", "valeur": -1}}, "duree": map[string]any{"genre": "combat"}}}); c != 200 {
+			"effet": map[string]any{"bonus": []any{map[string]any{"cible": "v.defense", "valeur": -1}}, "duree": map[string]any{"genre": "combat"}}}); c != 200 {
 			t.Fatalf("effet caché sur %s : %d %v", nom, c, v)
 		}
 	}
@@ -317,8 +318,8 @@ func TestEffetsCombatJetSaisiServeur(t *testing.T) {
 	if c, v := agir(map[string]any{"type": "jet_recurrent", "cle": fmt.Sprint(n), "valeur": 3}); c != 200 || etat()["Aldric"]["pv"] != float64(18) {
 		t.Fatalf("jet saisi : %d %v", c, v)
 	}
-	if _, f := b.local("GET", fu, nil); f["pv_actuel"] != float64(18) {
-		t.Fatalf("PV de la feuille : %v", f["pv_actuel"])
+	if _, f := b.local("GET", fu, nil); res(f, "pv", "actuel") != float64(18) {
+		t.Fatalf("PV de la feuille : %v", res(f, "pv", "actuel"))
 	}
 	if c, _ := agir(map[string]any{"type": "jet_recurrent", "cle": fmt.Sprint(n), "valeur": 3}); c == 200 {
 		t.Fatal("jet appliqué deux fois")

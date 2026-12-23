@@ -1,6 +1,8 @@
 package serveur
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -10,7 +12,7 @@ import (
 )
 
 // Règles d'essai pour la montée de niveau, inventées : aucune valeur ne vient d'un livre.
-var reglesMontee = packEssai(`{"champs":[{"cle":"dv","nom":"Dé","genre":"de"},{"cle":"carac_magie","nom":"Magie","genre":"carac"},{"cle":"gain_pm","nom":"PM par niveau","genre":"nombre"}],
+var reglesMontee = packEssai(`{"champs":[{"cle":"dv","nom":"Dé de vie","genre":"de"},{"cle":"carac_magie","nom":"Magie","genre":"carac"},{"cle":"gain_pm","nom":"PM par niveau","genre":"nombre"}],
  "parcours":{"types":[{"cle":"voie","nom":"Voie","rang_max":4,"plusieurs":true},{"cle":"metier","nom":"Métier","champ_pj":"metier"},{"cle":"gens","nom":"Gens","champ_pj":"origine"}],
   "elements":[{"type":"metier","nom":"Sourcier","champs":{"gain_pm":2}}]},
  "progression":{"niveau_max":7,"gains":[{"cible":"ressource.pv.max","formule":"de_saisi + mod.con + 1","de":"champ.dv"},{"cible":"ressource.pm.max","formule":"champ.gain_pm"}],
@@ -25,12 +27,13 @@ func niveauFiche(b *banc, id string) any {
 // Sans règles, la montée se fait en saisie libre ; l'annulation défait exactement la dernière.
 func TestMonteeLibre(t *testing.T) {
 	b := nouveau(t)
+	poserPack(t, b)
 	id := strconv.Itoa(int(b.fiche("pj", "Aldric", map[string]any{"niveau": 2})))
 	u, un := "/api/feuilles/"+id+"/niveau", "/api/feuilles/"+id+"/niveau/annuler"
-	if c, _ := b.local("POST", u, map[string]any{"pv": 4}); c != 422 {
+	if c, _ := b.local("POST", u, map[string]any{"vie": 4}); c != 422 {
 		t.Fatalf("montée sans feuille : %d", c)
 	}
-	b.local("PUT", "/api/entites/"+id+"/feuille", map[string]any{"pv": 10, "pv_actuel": 6,
+	b.local("PUT", "/api/entites/"+id+"/feuille", map[string]any{"ressources": vie(10, 6),
 		"voies": []any{map[string]any{"nom": "Voie du gué", "rang": 1, "capacites": []string{"Pied sûr", "Passeur", "Rive"}}}})
 	if c, _ := b.local("POST", u, map[string]any{}); c != 422 {
 		t.Fatalf("montée sans PV saisis ni formule : %d", c)
@@ -40,7 +43,7 @@ func TestMonteeLibre(t *testing.T) {
 		"rang déjà pris": {map[string]any{"voie": 0, "rang": 1}},
 		"voie en double": {map[string]any{"voie": 0, "rang": 2}, map[string]any{"voie": 0, "rang": 3}},
 	} {
-		if c, _ := b.local("POST", u, map[string]any{"pv": 4, "rangs": rangs}); c != 422 {
+		if c, _ := b.local("POST", u, map[string]any{"vie": 4, "rangs": rangs}); c != 422 {
 			t.Fatalf("%s acceptée : %d", nom, c)
 		}
 	}
@@ -48,13 +51,13 @@ func TestMonteeLibre(t *testing.T) {
 		t.Fatal("une montée refusée a changé le niveau")
 	}
 	// sans règles, les rangs sont libres : deux d'un coup
-	c, v := b.local("POST", u, map[string]any{"pv": 4, "rangs": []any{map[string]any{"voie": 0, "rang": 3}}})
-	if c != 200 || v["niveau"] != float64(3) || v["pv"] != float64(14) || v["pv_actuel"] != float64(10) || v["voies"].([]any)[0].(map[string]any)["rang"] != float64(3) {
+	c, v := b.local("POST", u, map[string]any{"vie": 4, "rangs": []any{map[string]any{"voie": 0, "rang": 3}}})
+	if c != 200 || v["niveau"] != float64(3) || res(v, "pv", "max") != float64(14) || res(v, "pv", "actuel") != float64(10) || v["voies"].([]any)[0].(map[string]any)["rang"] != float64(3) {
 		t.Fatalf("montée libre : %d %v", c, v)
 	}
 	m := v["montee"].(map[string]any)
 	pris := m["rangs"].([]any)[0].(map[string]any)
-	if m["niveau"] != float64(3) || m["pv"] != float64(4) || m["jet"] != nil || pris["de"] != float64(1) || pris["a"] != float64(3) ||
+	if m["niveau"] != float64(3) || gain(m, "pv")["valeur"] != float64(4) || gain(m, "pv")["jet"] != nil || pris["de"] != float64(1) || pris["a"] != float64(3) ||
 		toJSON(pris["capacites"]) != `["Passeur","Rive"]` || len(v["niveaux"].([]any)) != 1 {
 		t.Fatalf("ligne de l'historique : %v", v)
 	}
@@ -67,7 +70,7 @@ func TestMonteeLibre(t *testing.T) {
 	}
 	// annuler la dernière
 	c, v = b.local("POST", un, map[string]any{})
-	if c != 200 || v["niveau"] != float64(2) || v["pv"] != float64(10) || v["pv_actuel"] != float64(6) || v["voies"].([]any)[0].(map[string]any)["rang"] != float64(1) || v["niveaux"] != nil {
+	if c != 200 || v["niveau"] != float64(2) || res(v, "pv", "max") != float64(10) || res(v, "pv", "actuel") != float64(6) || v["voies"].([]any)[0].(map[string]any)["rang"] != float64(1) || v["niveaux"] != nil {
 		t.Fatalf("annulation : %d %v", c, v)
 	}
 	if niveauFiche(b, id) != float64(2) {
@@ -77,7 +80,7 @@ func TestMonteeLibre(t *testing.T) {
 		t.Fatalf("annulation sans montée : %d", c)
 	}
 	// une voie changée à la main depuis la montée : l'annulation est refusée, rien ne bouge
-	b.local("POST", u, map[string]any{"pv": 2, "rangs": []any{map[string]any{"voie": 0, "rang": 2}}})
+	b.local("POST", u, map[string]any{"vie": 2, "rangs": []any{map[string]any{"voie": 0, "rang": 2}}})
 	_, f := b.local("GET", "/api/entites/"+id+"/feuille", nil)
 	f["voies"].([]any)[0].(map[string]any)["rang"] = 1
 	b.local("PUT", "/api/entites/"+id+"/feuille", f)
@@ -90,7 +93,7 @@ func TestMonteeLibre(t *testing.T) {
 		t.Fatalf("annulation après un changement de niveau : %d", c)
 	}
 	// une feuille périmée est refusée
-	if c, _ := b.local("POST", u, map[string]any{"pv": 1, "modifie": 1}); c != 409 {
+	if c, _ := b.local("POST", u, map[string]any{"vie": 1, "modifie": 1}); c != 409 {
 		t.Fatalf("montée sur une feuille périmée : %d", c)
 	}
 }
@@ -102,19 +105,19 @@ func TestMonteeRegles(t *testing.T) {
 	b.local("POST", "/api/pack/import", reglesMontee)
 	id := strconv.Itoa(int(b.fiche("pj", "Bérénice", map[string]any{"niveau": 4, "profil": "sourcier"})))
 	u := "/api/feuilles/" + id + "/niveau"
-	b.local("PUT", "/api/entites/"+id+"/feuille", map[string]any{"pv": 20, "pm": 3, "pm_max": 5, "capacites": "Nage",
-		"valeurs": map[string]any{"FOR": 10, "DEX": 10, "CON": 14, "INT": 10, "SAG": 10, "CHA": 10},
-		"voies":   []any{map[string]any{"nom": "Voie du gué", "rang": 0}, map[string]any{"nom": "Voie libre", "rang": 2}, map[string]any{"nom": "Voie du sang", "origine": "sang", "rang": 0}}})
-	if c, v := b.local("POST", u, map[string]any{"des": []int{4}}); c != 422 || !strings.Contains(toJSON(v), "dé de vie") {
+	b.local("PUT", "/api/entites/"+id+"/feuille", map[string]any{"ressources": map[string]any{"pv": jauge(20), "pm": jauge(5, 3)}, "capacites": "Nage",
+		"carac": map[string]any{"for": 10, "dex": 10, "con": 14, "int": 10, "sag": 10, "cha": 10},
+		"voies": []any{map[string]any{"nom": "Voie du gué", "rang": 0}, map[string]any{"nom": "Voie libre", "rang": 2}, map[string]any{"nom": "Voie du sang", "origine": "sang", "rang": 0}}})
+	if c, v := b.local("POST", u, map[string]any{"des": []int{4}}); c != 422 || !strings.Contains(toJSON(v), "Dé de vie") {
 		t.Fatalf("montée sans dé de vie : %d %v", c, v)
 	}
 	_, f := b.local("GET", "/api/entites/"+id+"/feuille", nil)
-	if f["montee_pm"] != float64(2) {
-		t.Fatalf("PM du profil annoncés : %v", f["montee_pm"])
+	if gain(f["montee_prevue"], "pm")["valeur"] != float64(2) {
+		t.Fatalf("PM du profil annoncés : %v", f["montee_prevue"])
 	}
-	f["dv"] = "d9"
+	f["champs"].(map[string]any)["dv"] = "d9"
 	b.local("PUT", "/api/entites/"+id+"/feuille", f)
-	con := int(f["carac"].(map[string]any)["CON"].(float64))
+	con := int(val(f, "mod.con").(float64))
 	for nom, corps := range map[string]map[string]any{
 		"dé absent":              {},
 		"dé trop haut":           {"des": []int{10}},
@@ -129,13 +132,13 @@ func TestMonteeRegles(t *testing.T) {
 		}
 	}
 	// les PV saisis sont ignorés quand les règles donnent la formule
-	c, v := b.local("POST", u, map[string]any{"des": []int{4}, "pv": 99, "rangs": []any{map[string]any{"voie": 0, "rang": 1}}})
-	gain := 4 + con + 1
-	if c != 200 || v["niveau"] != float64(5) || v["pv"] != float64(20+gain) || v["points_capacite"] != float64(2) || v["pm_max"] != float64(7) || v["pm"] != float64(5) {
+	c, v := b.local("POST", u, map[string]any{"des": []int{4}, "vie": 99, "rangs": []any{map[string]any{"voie": 0, "rang": 1}}})
+	attendu := 4 + con + 1
+	if c != 200 || v["niveau"] != float64(5) || res(v, "pv", "max") != float64(20+attendu) || v["points_capacite"] != float64(2) || res(v, "pm", "max") != float64(7) || res(v, "pm", "actuel") != float64(5) {
 		t.Fatalf("montée avec les règles : %d %v", c, v)
 	}
 	m := v["montee"].(map[string]any)
-	if m["pv"] != float64(gain) || !strings.HasPrefix(m["jet"].(string), "d9[4] + ") || m["points"] != float64(1) || m["pm"] != float64(2) || v["jet"] != nil {
+	if gain(m, "pv")["valeur"] != float64(attendu) || !strings.HasPrefix(fmt.Sprint(gain(m, "pv")["jet"]), "d9[4] + ") || m["points"] != float64(1) || gain(m, "pm")["valeur"] != float64(2) || v["jet"] != nil {
 		t.Fatalf("ligne de l'historique : %v", m)
 	}
 	if _, j := b.local("GET", "/api/des", nil); len(j["jets"].([]any)) != 0 {
@@ -151,10 +154,10 @@ func TestMonteeRegles(t *testing.T) {
 		t.Fatalf("seconde montée, étape en plus : %d %v", c, v)
 	}
 	// annuler rend les points gardés, les PM et les capacités d'avant
-	if _, v = b.local("POST", u+"/annuler", map[string]any{}); v["points_capacite"] != float64(2) || v["niveau"] != float64(5) || v["capacites"] != "Nage" || v["pm_max"] != float64(7) {
+	if _, v = b.local("POST", u+"/annuler", map[string]any{}); v["points_capacite"] != float64(2) || v["niveau"] != float64(5) || v["capacites"] != "Nage" || res(v, "pm", "max") != float64(7) {
 		t.Fatalf("annulation : %v", v)
 	}
-	if _, v = b.local("POST", u+"/annuler", map[string]any{}); v["pm_max"] != float64(5) || v["pm"] != float64(3) {
+	if _, v = b.local("POST", u+"/annuler", map[string]any{}); res(v, "pm", "max") != float64(5) || res(v, "pm", "actuel") != float64(3) {
 		t.Fatalf("annulation des PM : %v", v)
 	}
 	// le niveau maximum des règles
@@ -185,13 +188,14 @@ func TestMonteeRoles(t *testing.T) {
 	b.proxy("POST", "/api/entites/"+id+"/partage", map[string]any{"partage": true}, mj)
 	b.proxy("PUT", "/api/joueurs/edition", map[string]any{"active": true}, mj)
 	u := "/api/entites/" + id + "/feuille"
-	b.proxy("PUT", u, map[string]any{"pv": 8, "voies": []any{map[string]any{"nom": "Voie du gué", "rang": 0, "capacites": []string{"Pied sûr"}}}}, mj)
+	b.proxy("POST", "/api/pack/import", json.RawMessage(packEssai()), mj)
+	b.proxy("PUT", u, map[string]any{"ressources": vie(8), "voies": []any{map[string]any{"nom": "Voie du gué", "rang": 0, "capacites": []string{"Pied sûr"}}}}, mj)
 	for nom, qui := range map[string]func(*http.Request){"auditeur": audit, "joueur": joueuse} {
-		if c, _, _ := b.proxy("POST", "/api/feuilles/"+id+"/niveau", map[string]any{"pv": 3}, qui); c != 403 {
+		if c, _, _ := b.proxy("POST", "/api/feuilles/"+id+"/niveau", map[string]any{"vie": 3}, qui); c != 403 {
 			t.Fatalf("montée par le %s : %d", nom, c)
 		}
 	}
-	if c, _, _ := b.proxy("POST", "/api/feuilles/"+id+"/niveau", map[string]any{"pv": 3, "rangs": []any{map[string]any{"voie": 0, "rang": 1}}}, mj); c != 200 {
+	if c, _, _ := b.proxy("POST", "/api/feuilles/"+id+"/niveau", map[string]any{"vie": 3, "rangs": []any{map[string]any{"voie": 0, "rang": 1}}}, mj); c != 200 {
 		t.Fatalf("montée par le MJ : %d", c)
 	}
 	c, v, _ := b.proxy("GET", u, nil, joueuse)
@@ -203,7 +207,7 @@ func TestMonteeRoles(t *testing.T) {
 	if c, v, _ = b.proxy("PUT", u, v, joueuse); c != 200 || len(v["niveaux"].([]any)) != 1 || v["points_capacite"] != nil {
 		t.Fatalf("historique réécrit par le joueur : %d %v", c, v)
 	}
-	if _, v, _ = b.proxy("GET", u, nil, mj); v["niveaux"].([]any)[0].(map[string]any)["pv"] != float64(3) {
+	if _, v, _ = b.proxy("GET", u, nil, mj); gain(v["niveaux"].([]any)[0], "pv")["valeur"] != float64(3) {
 		t.Fatalf("historique après l'écriture du joueur : %v", v)
 	}
 }
@@ -226,8 +230,9 @@ func TestMonteeAccordee(t *testing.T) {
 	b.proxy("PATCH", "/api/joueurs/comptes/joueuse", map[string]any{"pj": v["id"]}, mj)
 	b.proxy("POST", "/api/entites/"+id+"/partage", map[string]any{"partage": true}, mj)
 	u, uj := "/api/entites/"+id+"/feuille", "/api/joueur/pj/"+id+"/niveau"
-	b.proxy("PUT", u, map[string]any{"pv": 8, "notes": "SECRET-MJ", "voies": []any{map[string]any{"nom": "Voie du gué", "rang": 1, "capacites": []string{"Pied sûr", "Passeur"}}}}, mj)
-	monter := map[string]any{"pv": 3, "rangs": []any{map[string]any{"voie": 0, "rang": 2}}}
+	b.proxy("POST", "/api/pack/import", json.RawMessage(packEssai()), mj)
+	b.proxy("PUT", u, map[string]any{"ressources": vie(8), "notes": "SECRET-MJ", "voies": []any{map[string]any{"nom": "Voie du gué", "rang": 1, "capacites": []string{"Pied sûr", "Passeur"}}}}, mj)
+	monter := map[string]any{"vie": 3, "rangs": []any{map[string]any{"voie": 0, "rang": 2}}}
 	if c, _, _ := b.proxy("POST", uj, monter, joueuse); c != 403 {
 		t.Fatalf("montée sans accord du MJ : %d", c)
 	}
@@ -253,7 +258,7 @@ func TestMonteeAccordee(t *testing.T) {
 	}
 	// feuilles verrouillées : l'accord suffit ; les notes restent au MJ
 	c, v, _ := b.proxy("POST", uj, monter, joueuse)
-	if c != 200 || v["niveau"] != float64(3) || v["pv"] != float64(11) || v["niveau_accorde"] != nil || strings.Contains(toJSON(v), "SECRET-MJ") {
+	if c != 200 || v["niveau"] != float64(3) || res(v, "pv", "max") != float64(11) || v["niveau_accorde"] != nil || strings.Contains(toJSON(v), "SECRET-MJ") {
 		t.Fatalf("montée par le joueur : %d %v", c, v)
 	}
 	if c, _, _ := b.proxy("POST", uj, monter, joueuse); c != 403 {
@@ -272,18 +277,19 @@ func TestMonteeAccordee(t *testing.T) {
 // À la maison, la page des joueurs ouverte : le joueur prend le niveau accordé, et rien d'autre.
 func TestMonteeAccordeeMaison(t *testing.T) {
 	b, _ := bancReseau(t)
+	poserPack(t, b)
 	id := strconv.Itoa(int(b.fiche("pj", "Bérénice", map[string]any{"niveau": 1})))
-	b.local("PUT", "/api/entites/"+id+"/feuille", map[string]any{"pv": 6})
+	b.local("PUT", "/api/entites/"+id+"/feuille", map[string]any{"ressources": vie(6)})
 	b.local("POST", "/api/acces/joueurs", map[string]any{"active": true})
 	uj := "/api/joueur/pj/" + id + "/niveau"
-	if c, _ := b.joueurLibre("POST", uj, map[string]any{"pv": 2}, true); c != 403 {
+	if c, _ := b.joueurLibre("POST", uj, map[string]any{"vie": 2}, true); c != 403 {
 		t.Fatalf("montée libre sans accord : %d", c)
 	}
 	if c, _ := b.joueurLibre("POST", "/api/feuilles/"+id+"/niveau/accorder", map[string]any{"accorde": true}, true); c != 401 {
 		t.Fatalf("accord depuis la page libre : %d", c)
 	}
 	b.local("POST", "/api/feuilles/"+id+"/niveau/accorder", map[string]any{"accorde": true})
-	if c, corps := b.joueurLibre("POST", uj, map[string]any{"pv": 2}, true); c != 200 || !strings.Contains(corps, `"niveau":2`) {
+	if c, corps := b.joueurLibre("POST", uj, map[string]any{"vie": 2}, true); c != 200 || !strings.Contains(corps, `"niveau":2`) {
 		t.Fatalf("montée libre : %d %s", c, corps)
 	}
 }

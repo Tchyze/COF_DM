@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -112,6 +113,40 @@ func lireFiche(t *testing.T, s *Store, id int64) Entite {
 }
 
 // Les deux côtés écrivent ; un échange les rend identiques, champ par champ.
+// Les tables d'une feuille fusionnent clé par clé, et une clé retirée d'un côté l'est de l'autre.
+func TestSynchronisationTablesFeuille(t *testing.T) {
+	var pj Entite
+	ecrire := func(s *Store, data string) {
+		t.Helper()
+		if _, err := s.EcrireFeuille(pj.ID, []byte(data), 0, "essai"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := nouvellePaire(t, func(s *Store) {
+		pj = creer(t, s, "pj", "Aldric", nil)
+		ecrire(s, `{"carac":{"for":10,"dex":10},"champs":{"rd":1,"souffle":2},"competences":{"guet":{"points":1}}}`)
+	})
+	ecrire(p.copie, `{"carac":{"for":14,"dex":10},"champs":{"rd":1},"competences":{"guet":{"points":1},"nage":{"coche":true}}}`)
+	ecrire(p.serveur, `{"carac":{"for":10,"dex":16},"champs":{"rd":3,"souffle":2},"competences":{"guet":{"points":1}}}`)
+	if conflits, refus := p.synchroniser(); len(conflits) != 0 || len(refus) != 0 {
+		t.Fatalf("conflits %v, refus %v", conflits, refus)
+	}
+	for _, s := range []*Store{p.serveur, p.copie} {
+		d, _, err := s.LireFeuille(pj.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var v, attendu map[string]any
+		json.Unmarshal(d, &v)
+		json.Unmarshal([]byte(`{"carac":{"for":14,"dex":16},"champs":{"rd":3},"competences":{"guet":{"points":1},"nage":{"coche":true}}}`), &attendu)
+		for k := range attendu {
+			if !reflect.DeepEqual(v[k], attendu[k]) {
+				t.Fatalf("feuille fusionnée, %s : %v", k, v[k])
+			}
+		}
+	}
+}
+
 func TestSynchronisationFusion(t *testing.T) {
 	var gue, baron Entite
 	p := nouvellePaire(t, func(s *Store) {
@@ -202,7 +237,7 @@ func TestSynchronisationFusion(t *testing.T) {
 func TestSynchronisationObjets(t *testing.T) {
 	var pj Entite
 	p := nouvellePaire(t, func(s *Store) { pj = creer(t, s, "pj", "Céleste", map[string]any{"niveau": 2.0}) })
-	if _, err := p.copie.EcrireFeuille(pj.ID, []byte(`{"pv":9}`), 0, "copie"); err != nil {
+	if _, err := p.copie.EcrireFeuille(pj.ID, []byte(`{"ressources":{"pv":{"max":9}}}`), 0, "copie"); err != nil {
 		t.Fatal(err)
 	}
 	image := []byte("\x89PNG portrait")
@@ -243,7 +278,7 @@ func TestSynchronisationObjets(t *testing.T) {
 	}
 	p.synchroniser()
 
-	if b, _, err := p.serveur.LireFeuille(pj.ID); err != nil || !strings.Contains(string(b), `"pv":9`) {
+	if b, _, err := p.serveur.LireFeuille(pj.ID); err != nil || !strings.Contains(string(b), `"pv":{"actuel":null,"max":9}`) {
 		t.Fatalf("feuille : %v %s", err, b)
 	}
 	if b, _, err := p.serveur.ContenuMedia(m.Fichier); err != nil || string(b) != string(image) {

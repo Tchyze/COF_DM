@@ -2,14 +2,17 @@ package serveur
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/Tchyze/cof_dm/internal/combat"
 	"github.com/Tchyze/cof_dm/internal/modele"
+	"github.com/Tchyze/cof_dm/internal/pack"
 	"github.com/Tchyze/cof_dm/internal/store"
 )
 
@@ -34,18 +37,25 @@ type pjTable struct {
 	Vie    *viePJ       `json:"vie,omitempty"` // lue sur sa feuille de personnage ; absente sans feuille
 }
 
-// viePJ : ce que la feuille d'un PJ dit de son état en jeu.
+// viePJ : ce que la feuille d'un PJ dit de son état en jeu : ses ressources, et ses valeurs dérivées
+// qui ne sont pas le bonus d'une attaque. Sans pack, ce qui est rangé.
 type viePJ struct {
-	Pv      int `json:"pv"`
-	PvMax   int `json:"pv_max"`
-	Defense int `json:"defense"`
-	Init    int `json:"init"`
-	Pc      int `json:"pc"`
-	PcMax   int `json:"pc_max"`
-	Pr      int `json:"pr"`
-	PrMax   int `json:"pr_max"`
-	Pm      int `json:"pm"`
-	PmMax   int `json:"pm_max"`
+	Ressources []ressourceVie `json:"ressources"`
+	Valeurs    []valeurVie    `json:"valeurs"`
+}
+
+type ressourceVie struct {
+	Cle    string `json:"cle"`
+	Nom    string `json:"nom"` // abrégé
+	Role   string `json:"role,omitempty"`
+	Actuel int    `json:"actuel"`
+	Max    int    `json:"max"`
+}
+
+type valeurVie struct {
+	Cle    string `json:"cle"`
+	Nom    string `json:"nom"`
+	Valeur int    `json:"valeur"`
 }
 
 // vieDe lit l'état d'un PJ sur sa feuille (nil s'il n'en a pas encore).
@@ -54,9 +64,22 @@ func (s *Serveur) vieDe(e store.Entite) *viePJ {
 	if err != nil || !existe {
 		return nil
 	}
-	v := &viePJ{Pv: f.PvMax(), PvMax: f.PvMax(), Defense: f.Defense, Init: f.Init, Pc: f.Pc, PcMax: f.PcMax, Pr: f.Pr, PrMax: f.PrMax, Pm: f.Pm, PmMax: f.PmMaxTotal()}
-	if f.PvActuel != nil {
-		v.Pv = *f.PvActuel
+	v := &viePJ{Ressources: []ressourceVie{}, Valeurs: []valeurVie{}}
+	p := s.store.Pack().Pack
+	if p == nil {
+		for _, k := range slices.Sorted(maps.Keys(f.Ressources)) {
+			v.Ressources = append(v.Ressources, ressourceVie{Cle: k, Nom: s.regles().NomCible(k), Actuel: f.ActuelDe(k), Max: f.MaxDe(k)})
+		}
+		return v
+	}
+	for _, x := range p.Ressources {
+		v.Ressources = append(v.Ressources, ressourceVie{Cle: x.Cle, Nom: x.Court(), Role: x.Role, Actuel: f.ActuelDe(x.Cle), Max: f.MaxDe(x.Cle)})
+	}
+	for _, x := range p.Derivees {
+		n, ok := f.Valeurs["v."+x.Cle]
+		if ok && !slices.ContainsFunc(p.Attaques, func(a pack.Attaque) bool { return strings.TrimSpace(a.Bonus) == "v."+x.Cle }) {
+			v.Valeurs = append(v.Valeurs, valeurVie{x.Cle, x.Court(), n})
+		}
 	}
 	return v
 }

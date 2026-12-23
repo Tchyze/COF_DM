@@ -18,12 +18,13 @@ import (
 
 // Feuille de personnage d'un PJ (reprise de tracker_COF) : caractéristiques, ressources, attaques,
 // voies. Elle complète la fiche du PJ, qui garde son nom, son niveau et ses textes. Ses bornes et
-// ses valeurs de départ viennent du fichier de règles de l'univers.
+// ses valeurs de départ viennent du pack système de l'univers.
 
 func (s *Serveur) routesFeuille() {
 	s.mux.HandleFunc("GET /api/entites/{id}/feuille", s.feuilleLire)
 	s.mux.HandleFunc("PUT /api/entites/{id}/feuille", s.feuilleEcrire)
 	s.mux.HandleFunc("POST /api/feuilles/nouveau-jour", s.nouveauJour)
+	s.mux.HandleFunc("POST /api/feuilles/{id}/repos", s.reposer)
 	s.mux.HandleFunc("POST /api/feuilles/{id}/niveau", s.monterNiveau)
 	s.mux.HandleFunc("POST /api/feuilles/{id}/niveau/annuler", s.annulerNiveau)
 	s.mux.HandleFunc("POST /api/feuilles/{id}/niveau/accorder", s.accorderNiveau)
@@ -40,23 +41,20 @@ func niveauDe(e store.Entite) int {
 // feuilleDe renvoie la feuille d'un PJ, recalculée avec son niveau et les règles de l'univers ; une
 // fiche qui n'en a pas encore reçoit une feuille vierge (existe : false).
 func (s *Serveur) feuilleDe(e store.Entite) (f *fiches.Feuille, modifie float64, existe bool, err error) {
-	rg := s.reglesFeuille()
 	raw, modifie, err := s.store.LireFeuille(e.ID)
 	if errors.Is(err, store.ErrIntrouvable) {
-		f = fiches.FeuilleNeuve(rg)
-		f.PrendreEffets(nil)
-		f.Deriver(niveauDe(e), orVide(rg))
+		f = fiches.FeuilleNeuve(s.regles())
+		s.deriver(e, f)
 		return f, 0, false, nil
 	}
 	if err != nil {
 		return nil, 0, false, err
 	}
 	// relue sans bornes : une feuille enregistrée reste lisible si les règles ont changé depuis
-	if f, err = fiches.RelireFeuille(raw, niveauDe(e)); err != nil {
+	if f, err = fiches.RelireFeuille(raw, niveauDe(e), nil); err != nil {
 		return nil, 0, false, err
 	}
-	f.PrendreEffets(s.effetsDe(f.Voies))
-	f.Deriver(niveauDe(e), orVide(rg))
+	s.deriver(e, f)
 	return f, modifie, true, nil
 }
 
@@ -102,7 +100,7 @@ func (s *Serveur) nouveauJour(w http.ResponseWriter, r *http.Request) {
 		if rendues == 0 && detail == "" {
 			continue
 		}
-		f.Deriver(niveauDe(e), orVide(s.reglesFeuille())) // PV et PM plafonnés au nouveau maximum
+		s.deriver(e, f) // PV et PM plafonnés au nouveau maximum
 		action := "feuille de personnage"
 		if detail != "" {
 			action = "effets terminés"
@@ -118,30 +116,6 @@ func (s *Serveur) nouveauJour(w http.ResponseWriter, r *http.Request) {
 		n++
 	}
 	repondre(w, 200, map[string]int{"feuilles": n})
-}
-
-// effetsDe : les bonus permanents des capacités atteintes dans les voies d'une feuille qui sont
-// liées à la bibliothèque (même ref, sinon même nom). Une voie libre n'en donne aucun.
-func (s *Serveur) effetsDe(voies []fiches.Voie) []fiches.EffetVoie {
-	if len(voies) == 0 {
-		return nil
-	}
-	ref := s.store.Pack().Voies
-	var out []fiches.EffetVoie
-	for _, v := range voies {
-		lib := voieLiee(ref, v)
-		if lib == nil {
-			continue
-		}
-		for r := 0; r < v.Rang && r < len(lib.Rangs); r++ {
-			c := lib.Rangs[r]
-			for _, b := range c.Bonus {
-				out = append(out, fiches.EffetVoie{Cible: b.Cible, Valeur: b.Valeur, ParRang: b.ParRang, Niveau: b.Niveau, Carac: b.Carac,
-					Rang: v.Rang, Capacite: c.Nom, Voie: lib.Nom, RangCapa: r + 1})
-			}
-		}
-	}
-	return out
 }
 
 // capacitesActives : les capacités de la bibliothèque atteintes par le PJ qui ont une action en
@@ -221,17 +195,25 @@ func (s *Serveur) vueFeuille(e store.Entite, f fiches.Feuille, modifie float64, 
 	_ = json.Unmarshal(f.JSON(), &m)
 	m["entite"], m["niveau"], m["modifie"], m["existe"] = e.ID, niveauDe(e), modifie, existe
 	lu := s.store.Pack()
-	rg := orVide(lu.Personnage)
-	m["regles"] = rg
-	m["emplacements"] = rg.LesEmplacements() // ceux des règles, sinon ceux par défaut
-	// ce que les règles importées ne définissent pas pour la feuille (défense de base…) : la feuille
-	// l'annonce ; sans fichier de règles, rien (saisie libre)
+	m["regles"] = reglesDeFeuille(lu.Pack)
+	m["emplacements"] = lu.Pack.LesEmplacements() // ceux du pack, sinon ceux par défaut
+	// chiffree : les chiffres se saisissent et se calculent ; sinon ils restent ceux qui sont rangés
+	m["chiffree"] = lu.Regles.Chiffree()
 	if l := manquesFeuille(lu); len(l) > 0 {
 		m["regles_manquent"] = l
 	}
-	// les PM max que ce PJ gagne à chaque niveau, selon son profil (montée de niveau)
-	if pm := rg.Montee.GainPmDe(profilDe(e)); pm > 0 {
-		m["montee_pm"] = pm
+	if l := f.Inconnues(lu.Regles); len(l) > 0 {
+		m["inconnues"] = l
+	}
+	if lu.Pack != nil {
+		champs := map[string]any{}
+		for _, c := range lu.Pack.Champs {
+			champs[c.Cle] = f.Champ(lu.Regles, c.Cle)
+		}
+		m["champs_effectifs"] = champs
+	}
+	if p := f.Prevoir(niveauDe(e)+1, lu.Regles); p != nil {
+		m["montee_prevue"] = p
 	}
 	// les capacités atteintes dont les utilisations se comptent, avec ce qui en a servi
 	comptees := []combat.CapaciteActive{}
@@ -243,18 +225,18 @@ func (s *Serveur) vueFeuille(e store.Entite, f fiches.Feuille, modifie float64, 
 	}
 	m["comptees"] = comptees
 	// ce que le PJ peut utiliser (objets, capacités qui ont un effet)
-	m["utilisables"] = s.utilisables(&f)
+	m["utilisables"] = s.utilisables(&f, caches{})
 	return m
 }
 
 // niveauPermis refuse à un PJ un niveau au-delà de ce que disent les règles de l'univers.
 func (s *Serveur) niveauPermis(typ string, data map[string]any) error {
 	n, ok := data["niveau"].(float64)
-	rg := s.reglesFeuille()
-	if typ != "pj" || !ok || rg == nil || rg.NiveauMax <= 0 || int(n) <= rg.NiveauMax {
+	haut := s.regles().NiveauMax()
+	if typ != "pj" || !ok || haut <= 0 || int(n) <= haut {
 		return nil
 	}
-	return store.ErrValidation{Msg: "Niveau : " + strconv.Itoa(rg.NiveauMax) + " au plus."}
+	return store.ErrValidation{Msg: "Niveau : " + strconv.Itoa(haut) + " au plus."}
 }
 
 // pjDe lit la fiche d'un PJ ; toute autre fiche n'a pas de feuille.
@@ -306,6 +288,10 @@ func (s *Serveur) enregistrerFeuille(w http.ResponseWriter, r *http.Request, e s
 	_ = json.Unmarshal(corps, &attendu)
 	ancienne, _, _, errAncienne := s.feuilleDe(e)
 	if errAncienne != nil {
+		if garderNotes { // illisible : l'écrire effacerait ce que le joueur ne voit pas
+			erreur(w, 422, "Cette feuille ne se relit pas : voyez avec le MJ.")
+			return
+		}
 		ancienne = nil
 	}
 	if corps, err = effetsGardes(corps, ancienne); err != nil {
@@ -324,10 +310,24 @@ func (s *Serveur) enregistrerFeuille(w http.ResponseWriter, r *http.Request, e s
 		Voies []fiches.Voie `json:"voies"`
 	}
 	_ = json.Unmarshal(corps, &recue)
-	f, err := fiches.NormaliserFeuilleAvec(corps, niveauDe(e), s.reglesFeuille(), s.effetsDe(recue.Voies))
+	// un joueur ne touche pas à ce qu'il ne voit pas
+	lu := s.store.Pack()
+	var garder func(*fiches.Feuille)
+	refus := func(err error) { erreurFiche(w, err) }
+	if garderNotes {
+		refus = func(err error) { s.erreurJoueur(w, err, false) }
+		if lu.Regles.Chiffree() {
+			c := champsCaches(lu.Pack)
+			garder = func(f *fiches.Feuille) { c.garderReserves(f, ancienne) }
+		}
+	}
+	f, err := s.normaliser(e, corps, recue.Voies, garder)
 	if err != nil {
-		erreurFiche(w, err)
+		refus(err)
 		return
+	}
+	if !lu.Regles.Chiffree() {
+		f.FigerChiffres(ancienne) // sans règles, les chiffres ne se saisissent pas
 	}
 	if garderNotes && f.LiesAjoutes(ancienne) {
 		erreur(w, 403, "Seul le MJ lie un objet du monde à une feuille.")
@@ -348,8 +348,8 @@ func (s *Serveur) enregistrerFeuille(w http.ResponseWriter, r *http.Request, e s
 		erreur(w, 422, err.Error())
 		return
 	}
-	if f, err = fiches.NormaliserFeuilleAvec(f.JSON(), niveauDe(e), s.reglesFeuille(), s.effetsDe(f.Voies)); err != nil {
-		erreurFiche(w, err)
+	if f, err = s.normaliser(e, f.JSON(), f.Voies, garder); err != nil {
+		refus(err)
 		return
 	}
 	if garderNotes {
@@ -365,7 +365,7 @@ func (s *Serveur) enregistrerFeuille(w http.ResponseWriter, r *http.Request, e s
 	if detail = s.expirerA(f, attendu.Evenement, garderNotes); detail != "" {
 		effetsFinis = true
 		action = "effets terminés"
-		f.Deriver(niveauDe(e), orVide(s.reglesFeuille())) // PV et PM plafonnés au nouveau maximum
+		s.deriver(e, f) // PV et PM plafonnés au nouveau maximum
 	}
 	// les charges ne reviennent qu'au repos ou au Nouveau jour du MJ (un joueur se rechargerait à
 	// volonté)
@@ -439,7 +439,7 @@ func (s *Serveur) feuilleLireJoueur(w http.ResponseWriter, r *http.Request) {
 func (s *Serveur) vuJoueur(e store.Entite, f *fiches.Feuille) fiches.Feuille {
 	g := f.PourJoueur()
 	g.Attaques = slices.Clone(g.Attaques)
-	g.Deriver(niveauDe(e), orVide(s.reglesFeuille()))
+	s.deriver(e, &g)
 	return g
 }
 
@@ -522,34 +522,37 @@ func (s *Serveur) monterNiveauJoueur(pj func(http.ResponseWriter, *http.Request)
 	}
 }
 
-// profilDe : le profil du PJ, lu sur sa fiche.
-func profilDe(e store.Entite) string {
-	p, _ := e.Data["profil"].(string)
-	return p
-}
-
 // monter : la montée elle-même, pour le MJ ou pour le joueur (réponse sans les notes du MJ).
 func (s *Serveur) monter(w http.ResponseWriter, r *http.Request, e store.Entite, f *fiches.Feuille, in demandeMontee, joueur bool) {
-	rg := orVide(s.reglesFeuille())
+	rg := s.regles()
 	avant := niveauDe(e)
 	niveau := avant + 1
-	if rg.NiveauMax > 0 && niveau > rg.NiveauMax {
-		erreur(w, 422, "Niveau : "+strconv.Itoa(rg.NiveauMax)+" au plus.")
+	if haut := rg.NiveauMax(); haut > 0 && niveau > haut {
+		erreur(w, 422, "Niveau : "+strconv.Itoa(haut)+" au plus.")
 		return
 	}
-	ligne, err := f.Monter(niveau, in.ChoixMontee, profilDe(e), rg, float64(time.Now().UnixMilli())/1000)
+	ligne, err := f.Monter(niveau, in.ChoixMontee, rg, float64(time.Now().UnixMilli())/1000)
 	if err != nil {
-		erreurFiche(w, err)
+		if joueur {
+			s.erreurJoueur(w, err, false)
+		} else {
+			erreurFiche(w, err)
+		}
 		return
 	}
-	f.PrendreEffets(s.effetsDe(f.Voies))
-	f.Deriver(niveau, rg)
-	detail := fmt.Sprintf("niveau %d → %d ; %+d PV", avant, niveau, ligne.Pv)
-	if ligne.Jet != "" {
-		detail += " (" + ligne.Jet + ")"
+	p := s.store.Pack().Pack
+	secrets := champsCaches(p).gains(p)
+	for i := range ligne.Gains {
+		ligne.Gains[i].Reserve = ligne.Gains[i].Jet != "" && secrets[ligne.Gains[i].Ressource]
 	}
-	if ligne.Pm != 0 {
-		detail += fmt.Sprintf(" ; %+d PM", ligne.Pm)
+	f.PrendreApports(s.apportsDe(e, f.Voies))
+	f.Deriver(niveau, rg)
+	detail := fmt.Sprintf("niveau %d → %d", avant, niveau)
+	for _, g := range ligne.Gains {
+		detail += fmt.Sprintf(" ; %+d %s", g.Valeur, rg.NomCible(g.Ressource))
+		if g.Jet != "" {
+			detail += " (" + g.Jet + ")"
+		}
 	}
 	for _, x := range ligne.Rangs {
 		detail += fmt.Sprintf(" ; %s rang %d → %d", x.Voie, x.De, x.A)
@@ -574,6 +577,16 @@ func (s *Serveur) monter(w http.ResponseWriter, r *http.Request, e store.Entite,
 	if joueur {
 		out = s.vueFeuilleJoueur(e, vue, modifie, true)
 	}
+	if joueur {
+		vu := *ligne
+		vu.Gains = slices.Clone(ligne.Gains)
+		for i := range vu.Gains {
+			if vu.Gains[i].Reserve {
+				vu.Gains[i].Jet, vu.Gains[i].Reserve = "", false
+			}
+		}
+		ligne = &vu
+	}
 	out["montee"] = ligne
 	s.joueurs.fiche(e.ID)
 	repondre(w, 200, out)
@@ -597,12 +610,11 @@ func (s *Serveur) accorderNiveau(w http.ResponseWriter, r *http.Request) {
 	if in.Accorde && refusHorsJeu(w, e) { // retirer un niveau accordé reste permis
 		return
 	}
-	rg := orVide(s.reglesFeuille())
 	f.NiveauAccorde = 0
 	if in.Accorde {
 		f.NiveauAccorde = niveauDe(e) + 1
-		if rg.NiveauMax > 0 && f.NiveauAccorde > rg.NiveauMax {
-			erreur(w, 422, "Niveau : "+strconv.Itoa(rg.NiveauMax)+" au plus.")
+		if haut := s.regles().NiveauMax(); haut > 0 && f.NiveauAccorde > haut {
+			erreur(w, 422, "Niveau : "+strconv.Itoa(haut)+" au plus.")
 			return
 		}
 	}
@@ -630,16 +642,19 @@ func (s *Serveur) annulerNiveau(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	avant := niveauDe(e)
-	ligne, err := f.Annuler(avant)
+	ligne, err := f.Annuler(avant, s.regles())
 	if err != nil {
 		erreurFiche(w, err)
 		return
 	}
 	niveau := max(1, ligne.Niveau-1)
-	rg := orVide(s.reglesFeuille())
-	f.PrendreEffets(s.effetsDe(f.Voies))
+	rg := s.regles()
+	f.PrendreApports(s.apportsDe(e, f.Voies))
 	f.Deriver(niveau, rg)
-	detail := fmt.Sprintf("niveau %d → %d ; %+d PV", avant, niveau, -ligne.Pv)
+	detail := fmt.Sprintf("niveau %d → %d", avant, niveau)
+	for _, g := range ligne.Gains {
+		detail += fmt.Sprintf(" ; %+d %s", -g.Valeur, rg.NomCible(g.Ressource))
+	}
 	for _, x := range ligne.Rangs {
 		detail += fmt.Sprintf(" ; %s rang %d → %d", x.Voie, x.A, x.De)
 	}

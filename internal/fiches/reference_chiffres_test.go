@@ -19,7 +19,6 @@ import (
 	"testing"
 
 	"github.com/Tchyze/cof_dm/internal/modele"
-	"github.com/Tchyze/cof_dm/internal/pack/ancien"
 )
 
 var majReference = flag.Bool("maj", false, "régénérer les fichiers de référence")
@@ -30,41 +29,62 @@ type table = map[string]any
 
 // projeter : la seule fonction qui lit une feuille.
 func projeter(f *Feuille) table {
+	// une feuille neuve n'est pas encore dérivée : ses totaux sont ce qui est saisi
+	rd, _ := valeurChamp("nombre", f.Champs["rd"]).(int)
+	rdTotal := rd
+	if n, ok := f.Valeurs["champ.rd"]; ok {
+		rdTotal = n
+	}
+	magie, _ := f.Champs["carac_magie"].(string)
 	t := table{
-		"def": f.Defense, "init": f.Init, "rd": f.Rd, "rd_total": f.RdTotal(), "crit": f.Crit,
-		"pv": f.Pv, "pv_max": f.PvMax(), "pm": f.Pm, "pm_max": f.PmMax, "pm_max_total": f.PmMaxTotal(),
-		"pc": f.Pc, "pc_max": f.PcMax, "pr": f.Pr, "pr_max": f.PrMax,
-		"sans_magie": f.SansMagie(), "points_capacite": f.PointsCapacite, "niveaux": len(f.Niveaux),
+		"def": f.valeur("def"), "init": f.valeur("init"), "rd": rd, "rd_total": rdTotal, "crit": f.Crit,
+		"pv": f.Ressources["pv"].Max, "pv_max": f.MaxDe("pv"), "pm": f.ActuelDe("pm"), "pm_max": f.Ressources["pm"].Max, "pm_max_total": f.MaxDe("pm"),
+		"pc": f.ActuelDe("pc"), "pc_max": f.Ressources["pc"].Max, "pr": f.ActuelDe("pr"), "pr_max": f.Ressources["pr"].Max,
+		"sans_magie": magie == "", "points_capacite": f.PointsCapacite, "niveaux": len(f.Niveaux),
 	}
-	if f.PvActuel != nil {
-		t["pv_actuel"] = *f.PvActuel
+	if a := f.Ressources["pv"].Actuel; a != nil {
+		t["pv_actuel"] = *a
 	}
-	for _, k := range []string{"FOR", "DEX", "CON", "INT", "SAG", "CHA"} {
-		t["val."+k], t["mod."+k], t["tot."+k] = f.Valeurs.Get(k), f.Carac.Get(k), f.ValeurTotale(k)
+	for _, k := range caracsEssai {
+		total, ok := f.Valeurs[cible(k)]
+		if !ok {
+			total = f.Carac[strings.ToLower(k)]
+		}
+		t["val."+k], t["mod."+k], t["tot."+k] = f.Carac[strings.ToLower(k)], f.mod(k), total
 	}
 	for i, a := range f.Attaques {
 		p := fmt.Sprintf("att.%d.%s.", i, a.Nom)
-		t[p+"type"], t[p+"bonus"], t[p+"dm_total"] = a.Type, a.Bonus, a.DmTotal
+		t[p+"type"], t[p+"bonus"], t[p+"dm_total"] = court(a.Type), a.Bonus, a.DmTotal
 		if a.BonusTemp != 0 || a.DmTemp != 0 {
 			t[p+"bonus_temp"], t[p+"dm_temp"] = a.BonusTemp, a.DmTemp
 		}
 	}
 	if e := f.Effets; e != nil {
+		// PC, PR et gain_pm : des valeurs que la feuille calcule désormais, sans équivalent avant
+		neuves := map[string]bool{"ressource.pc.max": true, "ressource.pr.max": true, "champ.gain_pm": true}
+		nom := func(k string) string {
+			if k = court(k); strings.HasPrefix(k, "att_") {
+				return "att_" + strings.ToUpper(k[4:])
+			}
+			return k
+		}
 		for k, v := range e.Base {
-			t["effets.base."+k] = v
+			if !neuves[k] {
+				t["effets.base."+nom(k)] = v
+			}
 		}
 		for k, v := range e.Bonus {
-			t["effets.bonus."+k] = v
+			t["effets.bonus."+nom(k)] = v
 		}
 		for i, d := range e.Detail {
-			t[fmt.Sprintf("effets.detail.%02d", i)] = fmt.Sprintf("%s %+d", d.Cible, d.Valeur)
+			t[fmt.Sprintf("effets.detail.%02d", i)] = fmt.Sprintf("%s %+d", court(d.Cible), d.Valeur)
 		}
 	}
 	for _, e := range f.EffetsActifs {
 		p := fmt.Sprintf("actif.%d.", e.ID)
 		t[p+"genre"], t[p+"restant"] = e.Duree.Genre, e.Restant
 		for _, b := range e.Bonus {
-			t[p+b.Cible] = b.Valeur
+			t[p+court(b.Cible)] = b.Valeur
 		}
 	}
 	for i, v := range f.Voies {
@@ -75,7 +95,7 @@ func projeter(f *Feuille) table {
 	}
 	if n := len(f.Niveaux); n > 0 {
 		m := f.Niveaux[n-1]
-		t["montee.niveau"], t["montee.pv"], t["montee.pm"] = m.Niveau, m.Pv, m.Pm
+		t["montee.niveau"], t["montee.pv"], t["montee.pm"] = m.Niveau, m.Gain("pv"), m.Gain("pm")
 		t["montee.points"], t["montee.reste"] = m.Points, m.Reste
 		for _, r := range m.Rangs {
 			t["montee.rang."+r.Voie] = fmt.Sprintf("%d>%d", r.De, r.A)
@@ -86,20 +106,12 @@ func projeter(f *Feuille) table {
 
 // ---------------------------------------------------------------- entrées
 
-// reglesReference : la partie « personnage » de règles inventées.
-func reglesReference() *ancien.Feuille {
-	return &ancien.Feuille{
-		DefenseBase: 9, ValeurMin: 1, ValeurMax: 25, PcMax: 3, PrMax: 4, RangMax: 4,
-		DesDeVie: []string{"d6", "d8", "d12"}, DeDeVie: "d8",
-		Degats: map[string]string{"C": "FOR", "D": "DEX", "M": "INT"},
-		Montee: &ancien.Montee{
-			Pv: []string{"dv", "con", "niveau"}, PvFixe: 1, PvMin: 3, Points: 3, Couts: []int{1, 2, 3},
-			CoutsOrigine: map[string][]int{"rare": {2, 3}}, NiveauMin: []int{0, 0, 4, 6}, Report: true,
-			Pm:     []ancien.GainPm{{Profils: []string{"Tisseur"}, Gain: 2}},
-			Etapes: []ancien.Etape{{Cle: "don", Libelle: "Don", Niveaux: []int{4}}},
-		},
-	}
-}
+// reglesReference : des règles inventées. L'accès aux PM dépend du champ gain_pm, que pose le métier.
+var reglesReference = essai{Defense: 9, Min: 1, Max: 25, Pc: 3, Pr: 4, Des: []string{"d6", "d8", "d12"}, De: "d8",
+	Degats: map[string]string{"C": "FOR", "D": "DEX", "M": "INT"},
+	Progression: `{"gains":[{"cible":"ressource.pv.max","formule":"de_saisi + mod.con + niveau + 1","de":"champ.dv","min":3},{"cible":"ressource.pm.max","formule":"champ.gain_pm"}],
+		"points":3,"report":true,"cout_rang":"origine == 'rare' ? (rang == 1 ? 2 : 3) : (rang < 3 ? rang : 3)",
+		"rang_permis":"niveau >= (rang < 3 ? 0 : rang == 3 ? 4 : 6)","etapes":[{"cle":"don","nom":"Don","niveaux":[4]}]}`}
 
 // entree : le JSON d'une feuille, à partir des six valeurs (FOR DEX CON INT SAG CHA) et du reste.
 func entree(valeurs [6]int, reste table) []byte {
@@ -111,7 +123,7 @@ func entree(valeurs [6]int, reste table) []byte {
 	if err != nil {
 		panic(err)
 	}
-	return b
+	return traduire(b)
 }
 
 func attaque(nom, typ, dm string, mod, bonusDm int) table {
@@ -151,24 +163,24 @@ func actif(id int, origine, genre, arme string, restant int, bonus ...any) table
 }
 
 // capa : un bonus permanent d'une capacité ; options : « rang », « niveau » ou une caractéristique.
-func capa(cible string, valeur, rang int, options ...string) EffetVoie {
-	e := EffetVoie{Cible: cible, Valeur: valeur, Rang: rang, Capacite: "Capacité " + cible, Voie: "Voie du gué", RangCapa: 1}
+func capa(c string, valeur, rang int, options ...string) EffetVoie {
+	texte := fmt.Sprint(valeur)
 	for _, o := range options {
 		switch o {
 		case "rang":
-			e.ParRang = true
+			texte += " * rang"
 		case "niveau":
-			e.Niveau = true
+			texte += " + niveau"
 		default:
-			e.Carac = o
+			texte += " + mod." + strings.ToLower(o)
 		}
 	}
-	return e
+	return EffetVoie{Cible: cible(c), formule: formuleBonus(texte), Rang: rang, Capacite: "Capacité " + c, Voie: "Voie du gué", RangCapa: 1}
 }
 
-func feuille(t *testing.T, raw []byte, niveau int, rg *ancien.Feuille, effets ...EffetVoie) *Feuille {
+func feuille(t *testing.T, raw []byte, niveau int, rg *Regles, effets ...EffetVoie) *Feuille {
 	t.Helper()
-	f, err := NormaliserFeuilleAvec(raw, niveau, rg, effets)
+	f, err := NormaliserFeuille(raw, niveau, rg, Apports{Effets: effets})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -232,7 +244,7 @@ func cles[V any](a, b map[string]V) []string {
 // ---------------------------------------------------------------- cas
 
 func TestReferenceValeursDerivees(t *testing.T) {
-	rg := reglesReference()
+	rg := reglesReference.regles(t)
 	magie := func(extra table) table {
 		extra["carac_magie"] = "INT"
 		if _, ok := extra["attaques"]; !ok {
@@ -249,13 +261,13 @@ func TestReferenceValeursDerivees(t *testing.T) {
 	}
 	c["divers"] = projeter(feuille(t, entree(impaires, magie(table{"def_divers": 3, "init_divers": -2, "att_divers": table{"C": 1, "D": -1, "M": 2}, "rd": 2, "crit": 19, "pm_max": 6, "pm": 5})), 4, rg))
 	c["sans_magie"] = projeter(feuille(t, entree(paires, table{"carac_magie": "", "attaques": troisAttaques(), "att_divers": table{"M": 2}}), 3, rg, capa("att_m", 2, 1), capa("att", 1, 1)))
-	c["sans_regles"] = projeter(feuille(t, entree(impaires, magie(table{})), 2, nil))
-	c["sans_regles_de_degats"] = projeter(feuille(t, entree(basses, magie(table{})), 2, &ancien.Feuille{DefenseBase: 9}))
+	c["sans_regles"] = projeter(feuille(t, entree(impaires, magie(table{})), 2, essai{}.regles(t)))
+	c["sans_regles_de_degats"] = projeter(feuille(t, entree(basses, magie(table{})), 2, essai{Defense: 9}.regles(t)))
 	comparerReference(t, "feuille_valeurs", c)
 }
 
 func TestReferenceBonus(t *testing.T) {
-	rg := reglesReference()
+	rg := reglesReference.regles(t)
 	valeurs := [6]int{13, 14, 12, 15, 11, 9}
 	base := func(extra table) []byte {
 		extra["carac_magie"], extra["pm_max"], extra["pm"], extra["rd"], extra["pv_actuel"] = "INT", 6, 6, 1, 17
@@ -292,18 +304,26 @@ func TestReferenceBonus(t *testing.T) {
 	c["tout"] = projeter(f)
 	// les bonus figés au moment de poser un effet, avec les modificateurs de cette feuille
 	figes := table{}
-	for i, b := range f.FigerBonus([]modele.BonusEffet{
+	figer := []modele.BonusEffet{
 		{Cible: "def", Valeur: 1, ParRang: true}, {Cible: "att", Niveau: true}, {Cible: "dm", Valeur: -1, Carac: "DEX"},
 		{Cible: "init", Carac: "FOR", Niveau: true}, {Cible: "rd"},
-	}, 5, 3) {
-		figes[fmt.Sprintf("%d.%s", i, b.Cible)] = b.Valeur
+	}
+	for i := range figer {
+		figer[i].Cible, figer[i].Carac = cible(figer[i].Cible), strings.ToLower(figer[i].Carac)
+	}
+	l, err := f.FigerBonus(figer, 5, 3, rg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, b := range l {
+		figes[fmt.Sprintf("%d.%s", i, court(b.Cible))] = b.Valeur
 	}
 	c["figes"] = figes
 	comparerReference(t, "feuille_bonus", c)
 }
 
 func TestReferenceExpirations(t *testing.T) {
-	rg := reglesReference()
+	rg := reglesReference.regles(t)
 	raw := entree([6]int{12, 12, 12, 12, 12, 12}, table{"carac_magie": "INT", "effets_actifs": []table{
 		actif(1, "Un", "rounds", "", 1, "def", 1), actif(2, "Deux", "rounds", "", 2, "def", 2), actif(3, "Trois", "combat", "", 0, "def", 3),
 		actif(4, "Quatre", "repos", "", 0, "def", -4), actif(5, "Cinq", "jour", "", 0, "def", 5), actif(6, "Six", "main", "", 0, "def", 6),
@@ -331,7 +351,7 @@ func TestReferenceExpirations(t *testing.T) {
 }
 
 func TestReferenceBornes(t *testing.T) {
-	rg := reglesReference()
+	rg := reglesReference.regles(t)
 	v := [6]int{12, 12, 12, 12, 12, 12}
 	trop := table{"pv_actuel": 99, "pm": 40, "pm_max": 5, "pc": 9, "pc_max": 2, "pr": 9, "pr_max": 3, "carac_magie": "INT"}
 	bonus := []EffetVoie{capa("pv", 6, 1), capa("pm", 4, 1)}
@@ -340,15 +360,15 @@ func TestReferenceBornes(t *testing.T) {
 	c["plafond_avec_bonus"] = projeter(feuille(t, entree(v, trop), 2, rg, bonus...))
 	c["plafond_abaisse"] = projeter(feuille(t, entree(v, trop), 2, rg, capa("pv", -20, 1), capa("pm", -9, 1)))
 	c["pv_negatifs"] = projeter(feuille(t, entree(v, table{"pv_actuel": -5}), 2, rg))
-	relue, err := RelireFeuille(entree(v, trop), 2)
+	relue, err := RelireFeuille(entree(v, trop), 2, essai{}.regles(t))
 	if err != nil {
 		t.Fatal(err)
 	}
 	c["relue"] = projeter(relue)
 	c["neuve"] = projeter(FeuilleNeuve(rg))
-	haute := reglesReference()
-	haute.ValeurMin = 13
-	c["neuve_valeur_min"] = projeter(FeuilleNeuve(haute))
+	haute := reglesReference
+	haute.Min = 13
+	c["neuve_valeur_min"] = projeter(FeuilleNeuve(haute.regles(t)))
 	refus := table{}
 	for nom, raw := range map[string][]byte{
 		"valeur_haute": entree([6]int{26, 10, 10, 10, 10, 10}, nil), "valeur_basse": entree([6]int{0, 10, 10, 10, 10, 10}, nil),
@@ -356,7 +376,7 @@ func TestReferenceBornes(t *testing.T) {
 		"crit_21": entree(v, table{"crit": 21}), "crit_2": entree(v, table{"crit": 2}), "pm_negatifs": entree(v, table{"pm": -1}),
 		"de_inconnu": entree(v, table{"dv": "d10"}),
 	} {
-		_, err := NormaliserFeuille(raw, 1, rg)
+		_, err := NormaliserFeuille(raw, 1, rg, Apports{})
 		refus[nom] = err != nil
 	}
 	c["refus"] = refus
@@ -364,16 +384,18 @@ func TestReferenceBornes(t *testing.T) {
 }
 
 func TestReferenceMontees(t *testing.T) {
-	rg := reglesReference()
+	rg := reglesReference.regles(t)
 	f := feuille(t, entree([6]int{12, 12, 15, 12, 12, 12}, table{
 		"dv": "d8", "pv_actuel": 9, "pm_max": 3, "pm": 1, "carac_magie": "INT", "capacites": "Note d'essai",
 		"attaques": troisAttaques(),
 		"voies":    []table{{"nom": "Voie du gué", "rang": 1, "capacites": []string{"Pas sûr", "Agile"}}, {"nom": "Voie des joncs", "origine": "rare", "rang": 0}},
 	}), 2, rg)
+	tisseur := map[string]any{"gain_pm": 2} // ce que pose le métier du PJ
+	f.apports.Champs = tisseur
 	c := map[string]table{"depart": projeter(f)}
 	nombre := func(n int) *int { return &n }
-	monter := func(nom string, f *Feuille, niveau int, rg *ancien.Feuille, ch ChoixMontee) {
-		_, err := f.Monter(niveau, ch, "tisseur", rg, 1)
+	monter := func(nom string, f *Feuille, niveau int, rg *Regles, ch ChoixMontee) {
+		_, err := f.Monter(niveau, ch, rg, 1)
 		if err == nil {
 			f.Deriver(niveau, rg)
 		}
@@ -382,7 +404,7 @@ func TestReferenceMontees(t *testing.T) {
 		c[nom] = p
 	}
 	annuler := func(nom string, f *Feuille, niveau int) {
-		_, err := f.Annuler(niveau)
+		_, err := f.Annuler(niveau, rg)
 		if err == nil {
 			f.Deriver(niveau-1, rg)
 		}
@@ -399,10 +421,12 @@ func TestReferenceMontees(t *testing.T) {
 	annuler("7_rien_a_annuler", f, 2)
 
 	faible := feuille(t, entree([6]int{10, 10, 1, 10, 10, 10}, table{"dv": "d6"}), 1, rg)
+	faible.apports.Champs = tisseur
 	monter("pv_au_minimum", faible, 2, rg, ChoixMontee{Des: []int{1}})
-	libre := reglesReference()
-	libre.Montee = nil
+	sans := reglesReference
+	sans.Progression = ""
+	libre := sans.regles(t)
 	g := feuille(t, entree([6]int{10, 10, 10, 10, 10, 10}, table{"voies": []table{{"nom": "Voie du gué", "rang": 0}}}), 1, libre)
-	monter("saisie_libre", g, 2, libre, ChoixMontee{Pv: nombre(7), Rangs: []ChoixRang{{Voie: 0, Rang: 2}}})
+	monter("saisie_libre", g, 2, libre, ChoixMontee{Vie: nombre(7), Rangs: []ChoixRang{{Voie: 0, Rang: 2}}})
 	comparerReference(t, "feuille_montees", c)
 }

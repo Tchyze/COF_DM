@@ -1,7 +1,6 @@
 package modele
 
 import (
-	"strings"
 	"testing"
 )
 
@@ -9,7 +8,7 @@ import (
 func TestNormaliserEffet(t *testing.T) {
 	e, err := NormaliserEffet(map[string]any{
 		"immediat":  []any{map[string]any{"cible": "pv", "formule": " 1d6 + 2 "}},
-		"bonus":     []any{map[string]any{"cible": "FOR", "valeur": 2}, map[string]any{"cible": "arme_dm", "valeur": 1}, map[string]any{"cible": "def", "valeur": 0}},
+		"bonus":     []any{map[string]any{"cible": "carac.for", "valeur": 2}, map[string]any{"cible": "arme.degats", "valeur": 1}, map[string]any{"cible": "v.defense", "valeur": 0}},
 		"recurrent": map[string]any{"cible": "pv", "formule": "1d4", "perte": true},
 		"duree":     map[string]any{"genre": "rounds", "rounds": 3},
 	})
@@ -25,15 +24,15 @@ func TestNormaliserEffet(t *testing.T) {
 		t.Fatalf("effet vide : %v %+v", err, e)
 	}
 	refuses := []map[string]any{
-		{"bonus": []any{map[string]any{"cible": "FOR", "valeur": 2}}},                                                           // sans durée
-		{"bonus": []any{map[string]any{"cible": "vitesse", "valeur": 2}}, "duree": map[string]any{"genre": "jour"}},             // cible inconnue
-		{"bonus": []any{map[string]any{"cible": "FOR", "valeur": 50}}, "duree": map[string]any{"genre": "jour"}},                // trop fort
-		{"bonus": []any{map[string]any{"cible": "FOR", "valeur": 1}}, "duree": map[string]any{"genre": "semaine"}},              // durée inconnue
-		{"bonus": []any{map[string]any{"cible": "FOR", "valeur": 1}}, "duree": map[string]any{"genre": "rounds"}},               // rounds manquants
-		{"immediat": []any{map[string]any{"cible": "pv", "formule": "beaucoup"}}},                                               // formule illisible
-		{"immediat": []any{map[string]any{"cible": "pv", "formule": "-3"}}},                                                     // négative : « perte »
-		{"immediat": []any{map[string]any{"cible": "pc", "formule": "1"}}},                                                      // cible immédiate
-		{"bonus": []any{map[string]any{"cible": "FOR", "valeur": 1, "carac": "XYZ"}}, "duree": map[string]any{"genre": "main"}}, // carac
+		{"bonus": []any{map[string]any{"cible": "carac.for", "valeur": 2}}},                                                               // sans durée
+		{"bonus": []any{map[string]any{"cible": "vitesse", "valeur": 2}}, "duree": map[string]any{"genre": "jour"}},                       // cible inconnue
+		{"bonus": []any{map[string]any{"cible": "carac.for", "valeur": 50}}, "duree": map[string]any{"genre": "jour"}},                    // trop fort
+		{"bonus": []any{map[string]any{"cible": "carac.for", "valeur": 1}}, "duree": map[string]any{"genre": "semaine"}},                  // durée inconnue
+		{"bonus": []any{map[string]any{"cible": "carac.for", "valeur": 1}}, "duree": map[string]any{"genre": "rounds"}},                   // rounds manquants
+		{"immediat": []any{map[string]any{"cible": "pv", "formule": "beaucoup"}}},                                                         // formule illisible
+		{"immediat": []any{map[string]any{"cible": "pv", "formule": "-3"}}},                                                               // négative : « perte »
+		{"immediat": []any{map[string]any{"cible": "PV max", "formule": "1"}}},                                                            // cible immédiate
+		{"bonus": []any{map[string]any{"cible": "carac.for", "valeur": 1, "carac": "Force !"}}, "duree": map[string]any{"genre": "main"}}, // carac
 	}
 	for i, x := range refuses {
 		if _, err := NormaliserEffet(x); err == nil {
@@ -80,8 +79,11 @@ func TestLireCharges(t *testing.T) {
 			t.Fatalf("%q lu", texte)
 		}
 	}
-	if !strings.Contains(strings.Join(CiblesEffet, ","), "arme_dm") {
-		t.Fatal("cibles des effets")
+	for c, attendu := range map[string][2]bool{"v.defense": {true, true}, "ressource.pv.max": {true, true}, "groupe.attaques": {true, true}, "arme.degats": {false, true},
+		"degats.contact": {false, true}, "degats": {false, true}, "ressource.pv": {}, "mod.for": {}, "arme.portee": {}, "v.Defense": {}, "": {}} {
+		if CibleBonus(c) != attendu[0] || CibleEffet(c) != attendu[1] {
+			t.Errorf("cible %q : bonus %v, effet %v", c, CibleBonus(c), CibleEffet(c))
+		}
 	}
 }
 
@@ -89,8 +91,8 @@ func TestLireCharges(t *testing.T) {
 func TestTexteEffet(t *testing.T) {
 	u, _ := NormaliserUtilisation(map[string]any{"conso": "charges", "charges": map[string]any{"restantes": 2, "max": 5, "recharge": "jour"},
 		"effet": map[string]any{"immediat": []any{map[string]any{"cible": "pv", "formule": "1d8+3"}},
-			"bonus": []any{map[string]any{"cible": "FOR", "valeur": 2}}, "duree": map[string]any{"genre": "rounds", "rounds": 3}}})
-	if got := u.Texte(); got != "rend 1d8+3 PV ; FOR +2, 3 rounds (charges : 2 / 5, rechargées au Nouveau jour)" {
+			"bonus": []any{map[string]any{"cible": "carac.for", "valeur": 2}}, "duree": map[string]any{"genre": "rounds", "rounds": 3}}})
+	if got := u.Texte(nil); got != "rend 1d8+3 PV ; FOR +2, 3 rounds (charges : 2 / 5, rechargées au Nouveau jour)" {
 		t.Fatalf("texte : %q", got)
 	}
 }

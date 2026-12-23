@@ -23,11 +23,12 @@
   "champs": [
     {"cle": "de_vie", "nom": "Dé de vie", "genre": "de", "options": ["d6", "d9"]},
     {"cle": "carac_magie", "nom": "Magie", "genre": "carac", "vide": "sans magie"},
-    {"cle": "resistance", "nom": "Résistance", "genre": "nombre", "defaut": 0},
+    {"cle": "resistance", "nom": "Résistance", "genre": "nombre", "defaut": 0, "min": 0, "max": 30},
     {"cle": "langues", "nom": "Langues", "genre": "texte", "defaut": ""},
     {"cle": "humeur", "nom": "Humeur", "genre": "choix", "options": ["calme", "vive"], "defaut": "calme"},
     {"cle": "marque", "nom": "Marqué", "genre": "coche", "defaut": false, "mj": true}
   ],
+  "groupes": [{"cle": "attaques", "nom": "Attaques", "cibles": ["v.att_contact", "v.att_magie"]}],
   "derivees": [
     {"cle": "defense", "nom": "Défense", "abrege": "DEF", "formule": "11 + mod.agilite", "divers": true},
     {"cle": "initiative", "nom": "Initiative", "formule": "carac.agilite + v.defense"},

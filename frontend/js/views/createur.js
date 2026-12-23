@@ -2,7 +2,8 @@
 // (GET /api/bestiaire/tables) : tailles, archétypes, modèles, groupes d'ajouts, textes. Le calcul
 // est fait par le serveur (POST /api/bestiaire/calculer).
 import { $, $$, esc, api, toast } from "../ui.js";
-import { signe, blocStats, CARAC } from "./bestiaire.js";
+import { signe, blocStats } from "./bestiaire.js";
+import { poserRegles } from "../regles.js";
 
 export async function mount(el) {
   if (window.cofAcces?.lecture_seule) { location.replace("#/bestiaire"); return; }
@@ -11,6 +12,7 @@ export async function mount(el) {
     let P;
     [T, P] = await Promise.all([api("GET", "/api/bestiaire/tables"), api("GET", "/api/pack")]);
     caracs = P.pack?.caracteristiques || [];
+    poserRegles(P.pack);
   } catch (e) {
     el.innerHTML = `<div class="entete"><h1>Créer un monstre selon les règles</h1><span class="sp"></span><a href="#/bestiaire"><button>◀ Bestiaire</button></a></div>
       <div class="panneau"><p class="alerte">${esc(e.message)}</p></div>`;
@@ -116,7 +118,7 @@ export async function mount(el) {
   // la créature calculée, sous la forme d'une fiche de monstre
   const fiche = () => ({
     nc: res.puissance, categorie: val("categorie").trim(), taille: nomTaille(val("taille")),
-    carac: Object.fromEntries(CARAC.map(k => [k, res.valeurs[k.toLowerCase()] || 0])), superieures: (res.superieures || []).map(s => s.toUpperCase()),
+    carac: Object.fromEntries(caracs.map(c => [c.cle, (Object.hasOwn(res.valeurs, c.cle) && res.valeurs[c.cle]) || 0])), superieures: res.superieures || [],
     defense: res.valeurs.defense || 0, pv: res.valeurs.pv || 0, init: res.valeurs.initiative || 0, rd: res.valeurs.rd || 0,
   });
   const attaque = () => ({ nom: val("nomAtk").trim() || "Attaque", type: val("typeAtk", "C"), bonus: res.valeurs.att_contact || 0, dm: dmFinal(res.degats) });

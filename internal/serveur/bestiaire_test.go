@@ -13,7 +13,7 @@ import (
 
 // Fiches et règles d'essai, inventées pour les tests : aucune valeur ne vient d'un livre.
 const gobelin = `{"nom":"Rampant des dunes","source":"officiel","ref":"essai-rampant","livre":"Livre d'essai","page":12,"nc":0.5,"categorie":"de chair","taille":"nain",
-	"defense":13,"pv":5,"init":14,"carac":{"FOR":-1,"DEX":2},"attaques":[{"nom":"Dard","type":"C","bonus":1,"dm":"1d6"}]}`
+	"defense":13,"pv":5,"init":14,"carac":{"for":-1,"dex":2},"attaques":[{"nom":"Dard","type":"C","bonus":1,"dm":"1d6"}]}`
 
 var reglesEssai = packEssai(`{"titre":"Pack d'essai","listes":{"peuples_pnj":["Spectre"]},
  "parcours":{` + typesEssai + `,"elements":[{"type":"gens","nom":"Sélénite"},{"type":"gens","nom":"Marcheur"},

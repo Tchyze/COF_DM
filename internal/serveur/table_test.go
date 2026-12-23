@@ -104,6 +104,18 @@ func TestTable(t *testing.T) {
 	}
 }
 
+// vieTable : une ressource dans l'état d'un PJ sur l'écran de table.
+func vieTable(etat any, cle string) map[string]any {
+	m, _ := etat.(map[string]any)
+	l, _ := m["ressources"].([]any)
+	for _, x := range l {
+		if r := x.(map[string]any); r["cle"] == cle {
+			return r
+		}
+	}
+	return map[string]any{}
+}
+
 // L'état de la partie : les PV des PJ lus sur leur feuille, et le combat en cours.
 func TestTableEtat(t *testing.T) {
 	b := nouveau(t)
@@ -113,7 +125,7 @@ func TestTableEtat(t *testing.T) {
 	if c != 200 || v["combat"] != nil || len(pj) != 1 {
 		t.Fatalf("état sans combat : %d %v", c, v)
 	}
-	if a := pj[fmt.Sprint(s.aldric)].(map[string]any); a["pv"] != float64(21) || a["pv_max"] != float64(21) || a["pc"] != float64(2) {
+	if a := pj[fmt.Sprint(s.aldric)]; vieTable(a, "pv")["actuel"] != float64(21) || vieTable(a, "pv")["max"] != float64(21) || vieTable(a, "pc")["actuel"] != float64(2) {
 		t.Fatalf("état d'Aldric : %v", a)
 	}
 	// l'écran lui-même donne l'état des PJ ; un PJ sans feuille n'en a pas
@@ -135,7 +147,7 @@ func TestTableEtat(t *testing.T) {
 		t.Fatalf("dégâts : %d", c)
 	}
 	_, v = b.local("GET", fmt.Sprintf("/api/table/etat?campagne=%v", s.camp), nil)
-	if cb := v["combat"].(map[string]any); cb["id"] != id || cb["nom"] != "Embuscade" || v["pj"].(map[string]any)[fmt.Sprint(s.aldric)].(map[string]any)["pv"] != float64(15) {
+	if cb := v["combat"].(map[string]any); cb["id"] != id || cb["nom"] != "Embuscade" || vieTable(v["pj"].(map[string]any)[fmt.Sprint(s.aldric)], "pv")["actuel"] != float64(15) {
 		t.Fatalf("état pendant le combat : %v", v)
 	}
 	// terminé, il n'est plus « en cours »
