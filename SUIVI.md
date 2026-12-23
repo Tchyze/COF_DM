@@ -6,7 +6,7 @@ Dernière mise à jour : 23 décembre 2026 (chantier « ouvrir à d'autres jeux 
 
 ## Où on en est
 
-- **Chantier en cours (22 décembre 2026) : ouvrir COF DM à d'autres jeux.** Lots 1 (PR 94), 2 (PR 95), 3 (PR 97) et 4 (PR 98) fusionnés dans `main` le 23 décembre 2026, après les essais du MJ sur la bêta 1 (`1.8.0-test.75`, « Mes essais de la bêta 1 sont bons sur mes trois univers convertis »), CI verte et références COF inchangées. Reste le **lot 5** (bêta 2), pas commencé ; pas de nouvelle bêta pour l'instant (décision du MJ). 
+- **Chantier en cours (22 décembre 2026) : ouvrir COF DM à d'autres jeux.** Lots 1 (PR 94), 2 (PR 95), 3 (PR 97) et 4 (PR 98) fusionnés dans `main` le 23 décembre 2026, après les essais du MJ sur la bêta 1 (`1.8.0-test.75`, « Mes essais de la bêta 1 sont bons sur mes trois univers convertis »), CI verte et références COF inchangées. Programme de la 1.8.0 arrêté par le MJ (23 décembre 2026, détail dans `PROJETS.md`) : **bêta 2** = lot 5 (`feat/moteur-d100`), puis types de dégâts (21), effets de zone (20), monnaies du pack ; bêta 3 et 1.9 seulement notées. Questions de fond de la bêta 2 posées au MJ, rien de codé.
 - **Version stable : 1.7.2** (23 décembre 2026), version de sécurité publiée à la demande du MJ : tag `v1.7.2` sur `fix/1.7.2` (1e27801, branche partie de `v1.7.1`, non fusionnée : ses changements sont dans `main` par le lot 4), approuvée par le MJ sur GitHub. Go 1.26.12 (image et binaires), `golang.org/x/net` 0.64.0 ; rien d'autre. Signature de `SHA256SUMS` vérifiée avec la clé publique de `internal/majour`, empreintes des trois fichiers bonnes ; image `tchyze/cof-dm` `1.7.2` = `latest`, démarre et annonce 1.7.2. Modèle 15, `versionDonnees` 7 : bureau et serveur 1.7.1 / 1.7.2 se synchronisent.
 - Tout est dans « Chantier : ouvrir à d'autres jeux », ci-dessous. Aujourd'hui : `VersionModele` 18, `versionDonnees` 10, univers et exports antérieurs refusés sans être modifiés. **`main` n'est pas publiable avant la fusion du lot 3.** Le MJ reste en 1.7.1 ; un correctif urgent part du tag `v1.7.1`. Ce qui suit dans cette section décrit les versions publiées, d'avant ce chantier.
 - **Version stable : 1.7.1** (12 décembre 2026), publiée à la demande du MJ (« fusionne et sort la version 1.7.1 ») : PR 90 (mini-fiches au survol des liens) fusionnée, tag `v1.7.1` sur `main`, approuvée par le MJ sur GitHub, run Release 49035471325 tout vert : binaires Windows et Linux (pas de Mac), image envoyée sur Docker Hub (`1.7.1` et `latest`) ; notes « Nouveautés » ajoutées en tête de la Release. Contenu : **déroulé de séance** en vue « livre » (PR 89) et **mini-fiches au survol des liens** (PR 90). **Modèle 15** : bureau et serveurs se mettent à jour ensemble. Sans version Mac.
@@ -132,6 +132,25 @@ Branche `feat/mode-libre`, partie de `feat/moteur-jets` ; PR empilée (base `fea
 - pack reçu par synchronisation, fichier `.cofdm` ou export : mêmes limites ; les caractères invisibles rangés par une version plus ancienne sont retirés, sans bloquer l'échange.
 - **Accepté tel quel par le MJ** : le `429` rendu au second de deux imports lancés en même temps par un même compte. Il suffit de recommencer.
 
+### Décisions du MJ (bêta 2, 23 décembre 2026)
+
+Format des quatre lots arrêté dans l'ADR (« Format de la bêta 2 »), avant tout code. Réponses du MJ aux questions de fond, toutes les recommandations validées :
+
+1. « Critique sur » : 0 = maximum du dé, défaut 0, sans borne à 20 ; un bonus sur `crit` part du maximum quand la valeur est 0 ; champ masqué si aucun jet ne lit `crit`. Reprise 10 → 11 (20 → 0).
+2. Sans seuil, le palier décide du toucher ; `degats_jet` lit `rang`, `marge`, `ecart`.
+3. Opposition d'une attaque : défense choisie par le MJ (première par défaut, « aucune » possible). Une riposte qui blesse l'attaquant reste au MJ, hors de ce lot.
+4. Variantes : cases cumulables, précochées par les états ; `annule` entre deux variantes, montré à l'écran, le MJ garde le dernier mot.
+5. Sauvegardes : `combat.sauvegardes`, à côté de `combat.test`.
+6. Pertes de ressource : en combat **et** hors combat depuis la feuille, par le MJ ; le joueur voit la perte sur sa feuille, jamais le montant prévu.
+7. `combat.reduction_sans_jet` ; absente pour COF tant que le MJ n'a pas vérifié la règle.
+8. Localisation affichée ; sa formule lit `dizaine` et `unite`.
+9. Résistances : modes déclarés ; un même mode d'un même type ne compte qu'une fois, modes différents dans l'ordre du pack ; jamais moins de 0 ; arrondi de la formule. *Ajout de l'orchestrateur, à confirmer par le MJ* : quand deux sources donnent le même mode avec des valeurs différentes, la plus grande l'emporte (exception au cumul des bonus).
+10. Plusieurs parts de dégâts dès le projet 21 : modes part par part, puis la réduction une fois sur le total ; vrais dés part par part.
+11. Zones : nombre de cibles plafonné ; une dépense sur un jet commun est recalculée pour toutes les cibles.
+12. Monnaies : entiers seulement (un pack en dollars déclare dollar = 100 et cent = 1) ; le reste d'un partage reste au pot.
+- **Sauvegarde avant reprise** : si elle échoue, l'univers ne s'ouvre pas et n'est pas modifié (message clair) ; bureau et serveur ; jamais effacée par les quotas ; son test restaure l'univers d'avant. Vérifier ensuite que `CLAUDE.md` dit vrai.
+- **Branches** : PR empilées (`feat/moteur-d100` → `feat/types-degats` → `feat/effets-zone` → `feat/monnaies-pack`) ; la bêta 2 part de la dernière, avec l'accord du MJ. Arrêt et bilan court à la fin de chaque lot.
+
 ### Décisions du MJ (lot 4, 23 décembre 2026)
 
 1. **Pas de renommage** des données, définitivement : `peuple`, `profil` et `voies` gardent leur clé. Le pack renomme ou masque à l'écran `peuple`, `profil` **et** `niveau` (`termes`). Masqué, un champ garde sa donnée et ne bloque aucun calcul ni écran.
@@ -191,7 +210,8 @@ Méthode : la capacité magique qui prépare une attaque de contact se corrige d
 
 - **Bêta 1** : `1.8.0-test.N`, publiée sur le canal Test depuis `feat/mode-libre` (lots 3, 4 et sécurité), sans fusion ni image Docker. Le MJ fait ses essais (liste ci-dessous) sur cette bêta, avec des copies converties.
 - **Pendant la bêta 1** : retours du MJ, `outils/essais/comparer_univers` (feuilles et monstres comparés à la 1.7.1), tests automatiques de bout en bout, relecture des dernières corrections de sécurité.
-- **Bêta 2** : lot 5 (d100, degrés, opposition, sauvegardes en combat, choix de l'avantage).
+- **Bêta 2** (programme du MJ, 23 décembre 2026) : une branche et une PR par lot, dans l'ordre : lot 5 (d100 et d20 sous la valeur, degrés, dizaines, opposition, pertes de ressource, réserve et 2d6 en combat, sauvegardes, choix de l'avantage, « critique sur » sans borne, deux packs d'exemple inventés en d100, réduction d'une capacité sans jet déclarée par le pack) ; types de dégâts, résistances et vulnérabilités (21) ; effets de zone (20) ; monnaies du pack (po, pa, pc gardées pour COF). Format des quatre lots pensé ensemble, changé une fois.
+  - Règles : tout vient du pack ; références COF inchangées (au premier chiffre qui bouge, arrêt) ; un univers en `versionDonnees` 10 se met à niveau seul à l'ouverture, après sauvegarde, avec un test ; le script de conversion écrit directement le nouveau format ; non-fuite et limites du pack à chaque ajout ; à chaque lot, tests de bout en bout et parcours d'écran complétés, relecture, CI verte, commits poussés à chaque étape verte ; PR ouvertes, non fusionnées ; aucune publication sans accord.
 - **Étapes demandées par le MJ** (23 décembre 2026, pendant l'essai de `1.8.0-test.75`) :
   - **1.7.2 de sécurité** sur `fix/1.7.2`, depuis le tag `v1.7.1` (rien des packs) : Dockerfile à Go 1.26.12, `golang.org/x/net` ≥ 0.64.0 (Trivy : CVE-2026-97044, 97048, 97049, 97053), rien d'autre ; govulncheck sur la 1.7.1 ; tests complets ; *Release* `canal=aucun` (job `docker` vert) ; `VersionModele` et `versionDonnees` inchangés ; notes « Nouveautés ». **Arrêt** : le tag `v1.7.2` attend l'accord du MJ.
   - **Bêta 1** sur `feat/mode-libre` : mêmes mises à jour ; `outils/essais/comparer_univers` (copie de chaque `.cofdm` 1.7.1, conversion, comparaison des feuilles et des monstres avec la 1.7.1, `--regles`, `--profils`, écarts dus aux règles séparés des défauts) ; tests de bout en bout (packs d'exemple, COF inventé, mode libre, conversion d'un univers inventé très rempli, bureau relié avec conflits et compte joueur, fuzzing court, `-race`, gitleaks) ; parcours d'écran rejouables dans `outils/essais/` (Node sans dépendance, navigateur à profil jetable, 1300 et 390 px) ; un défaut = un test puis sa correction, un commit chacun.
