@@ -110,6 +110,9 @@ Une seule série d'essais, à la fin du lot 3, avant de convertir les univers (d
 | 2 | Créer un monstre selon les règles et l'enregistrer | Mêmes chiffres qu'en 1.7.1 pour les mêmes choix |
 | 2 | Univers sans pack : ouvrir une feuille et la modifier | L'écran le dit ; textes, inventaire, bourse et notes se modifient, les chiffres non |
 | 2 | Bureau relié au serveur : modifier une feuille des deux côtés, puis synchroniser | Les deux changements sont là ; un conflit est signalé, rien n'est perdu en silence |
+| 2 | **Non vérifié au lot 2** : ouvrir les vrais univers convertis (tous, sur des copies), parcourir feuilles, voies, bestiaire et combats | Tout s'ouvre sans erreur ; mêmes chiffres qu'en 1.7.1 |
+| 2 | **Non vérifié à l'écran** : retirer le pack d'une copie d'univers qui a des feuilles, ouvrir une feuille, puis réimporter le pack | L'écran dit que le pack manque ; chiffres gardés, ni saisis ni calculés ; tout revient après le réimport |
+| 2 | **Non vérifié à l'écran** : bureau relié à un serveur, ouvrir une feuille, faire un repos, monter un niveau, lancer un combat | Mêmes écrans et mêmes chiffres des deux côtés ; le combat tourne sur le serveur |
 
 ### Décisions du MJ (22 décembre 2026)
 
@@ -130,7 +133,7 @@ Une seule série d'essais, à la fin du lot 3, avant de convertir les univers (d
 - **Combat** et attaques C, D, M : au **lot 3**.
 - **Essais du MJ** : en une fois, à la fin du lot 3, avant la conversion (liste ci-dessus, complétée à chaque lot). **Aucune version ni image Docker publiée avant ces essais.** Les écrans restent vérifiés à chaque lot dans un navigateur isolé, sur des univers inventés.
 - **Fusion de la PR du lot 2** sans essai du MJ, si la CI est verte, les références inchangées, les écrans vérifiés et la relecture sans point bloquant.
-- Un champ réservé au MJ ne peut pas servir de dé au joueur ; le total d'une ressource ou d'une attaque qui en dépend, ou d'une valeur visible qui en reçoit un bonus, se montre, sans formule ni montant (choix fait au code, à confirmer par le MJ).
+- Un champ réservé au MJ ne peut pas servir de dé au joueur ; le total d'une ressource ou d'une attaque qui en dépend, ou d'une valeur visible qui en reçoit un bonus, se montre, sans formule ni montant (**confirmé par le MJ**). Un champ vraiment secret ne doit donc entrer dans aucune valeur visible : c'est à l'auteur du pack d'y veiller (ADR 0001).
 - Un univers converti au lot 1 est **refusé** et se reconvertit depuis l'original (`VersionModele` 17, `versionDonnees` 9).
 
 ### Passerelle provisoire
