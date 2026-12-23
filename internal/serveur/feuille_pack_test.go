@@ -291,13 +291,17 @@ func TestFeuilleBonusReserve(t *testing.T) {
 	u := fmt.Sprintf("/api/entites/%v/feuille", pj)
 	appel("PUT", u, map[string]any{"champs": map[string]any{"ombre": 37}, "ressources": vie(10), "voies": []any{map[string]any{"nom": "Voie du gué", "rang": 2}},
 		"attaques": []any{map[string]any{"nom": "Gaule", "type": "contact", "dm": "1d6"}}}, mj)
+	joueuse := joueurDe(t, b, reg, pj)
+	montant := regexp.MustCompile(`"reserve"|SECRET-|[^0-9.](37|77|87)[^0-9]|\+97 |"(bonus_temp|dm_temp|temp)":[^0n]`)
+	// la voie seule
+	if x := toJSON(appel("GET", u, nil, joueuse)); montant.MatchString(x) {
+		t.Fatalf("fuite par la voie « %s » : %s", montant.FindString(x), x)
+	}
 	v := appel("POST", fmt.Sprintf("/api/feuilles/%v/utiliser", pj), map[string]any{"source": "capacite:" + fiches.CleCapacite("Voie du gué", 2), "arme": map[string]any{"nom": "Gaule"}}, mj)
 	if x := toJSON(v); !strings.Contains(x, "77") || !strings.Contains(x, "87") || !strings.Contains(x, "97") {
 		t.Fatalf("le MJ voit les montants : %s", x)
 	}
-	joueuse := joueurDe(t, b, reg, pj)
 	b.proxy("PUT", "/api/joueurs/edition", map[string]any{"active": true}, mj)
-	montant := regexp.MustCompile(`"reserve"|SECRET-|[^0-9.](37|77|87)[^0-9]|\+97 |"(bonus_temp|dm_temp|temp)":[^0n]`)
 	for range 2 {
 		v = appel("GET", u, nil, joueuse)
 		if x := toJSON(v); montant.MatchString(x) {
