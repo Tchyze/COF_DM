@@ -672,18 +672,22 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     return Math.max(0, x.fois - n);
   }
   const parLib = p => p === "combat" ? "par combat" : p === "jour" ? "par jour" : p === "main" ? "avant remise à zéro" : "par repos";
+  const AUCUNE = -2; // aucune attaque choisie
   function ouvrirCapa(id, cle) {
     const c = st.cbts[id], x = c?.actives?.find(a => a.cle === cle);
     if (!x) return;
     const a = x.action || {};
     if (a.attaque) { // un jet d'attaque : l'attaque se prépare, le MJ la lance
       fermerFenetres();
-      ui.att = id; ui.atk = 0; ui.capa = cle; ui.tgtAuto = true;
+      ui.att = id; ui.capa = cle; ui.tgtAuto = true;
+      // la première attaque du type que dit la capacité ; le PJ n'en a pas : au MJ de choisir
+      const i = (c.attaques || []).findIndex(y => y.type === a.attaque);
+      ui.atk = i < 0 ? AUCUNE : i; ui.dmAuto = !a.degats;
       if (x.limitee) { ui.act = "L"; ui.actAuto = false; }
       rendreSelects();
       poserCouts(a.cout);
       $e("#aDiv").value = a.bonus || 0;
-      if (a.degats) { $e("#aDm").value = a.degats; ui.dmAuto = false; }
+      if (a.degats) $e("#aDm").value = a.degats;
       rendreCapaAtk(); rendreVs(); setPane("action");
       return;
     }
@@ -714,7 +718,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     const box = $e("#aCapa"), x = ui.capa && st?.cbts[ui.att]?.actives?.find(a => a.cle === ui.capa);
     if (!x) ui.capa = null;
     box.hidden = !x;
-    box.innerHTML = x ? `Capacité : <b>${esc(x.nom)}</b> (compte une utilisation) <button type="button" class="ghost petit" data-a="sansCapa" aria-label="Attaque sans la capacité">✕</button>` : "";
+    box.innerHTML = x ? `Capacité : <b>${esc(x.nom)}</b> (compte une utilisation)${ui.atk === AUCUNE ? ` · <b>${esc(st.cbts[ui.att].nom)} n'a aucune attaque « ${esc(nomAttaque(x.action?.attaque))} » : choisissez l'attaque.</b>` : ""} <button type="button" class="ghost petit" data-a="sansCapa" aria-label="Attaque sans la capacité">✕</button>` : "";
   }
 
   // Fenêtre d'un combattant : tout ce que sa ligne ne montre pas.
@@ -799,7 +803,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     $e("#aTgt").innerHTML = cand.map(c => option(c, ui.tgt)).join("");
     const atks = A?.attaques || [];
     if (ui.atk >= atks.length) ui.atk = atks.length ? 0 : -1;
-    $e("#aAtk").innerHTML = atks.map((a, i) => `<option value="${i}"${i === ui.atk ? " selected" : ""}>${esc(a.nom)} (${esc(nomAttaque(a.type))} ${signe(a.bonus)})</option>`).join("")
+    $e("#aAtk").innerHTML = (ui.atk === AUCUNE ? `<option value="${AUCUNE}" selected disabled>Aucune : à choisir</option>` : "") + atks.map((a, i) => `<option value="${i}"${i === ui.atk ? " selected" : ""}>${esc(a.nom)} (${esc(nomAttaque(a.type))} ${signe(a.bonus)})</option>`).join("")
       + `<option value="-1"${ui.atk === -1 ? " selected" : ""}>Attaque libre (bonus via « divers »)</option>`;
     if (ui.dmAuto) { $e("#aDm").value = atks[ui.atk]?.dm || ""; ui.dmAuto = false; }
     if (A) {
@@ -1108,7 +1112,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
       q.value = "";
     } else if (a === "usage") send({ type: "usage", id, cle: b.dataset.cap, valeur: b.dataset.u !== "1" });
     else if (a === "capa") ouvrirCapa(id, b.dataset.cle);
-    else if (a === "sansCapa") { ui.capa = null; rendreCapaAtk(); }
+    else if (a === "sansCapa") { ui.capa = null; if (ui.atk === AUCUNE) { ui.atk = 0; ui.dmAuto = true; } rendreSelects(); rendreCapaAtk(); rendreVs(); }
     else if (a === "usageLibre") {
       const q = $e("#ficheCap");
       if (!q.value.trim()) { q.focus(); toast("Nommez la capacité utilisée."); return; }
@@ -1181,9 +1185,10 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
   };
   $e("#aTgt").onchange = e => { ui.tgt = e.target.value; ui.tgtAuto = false; rendreVs(); };
   $e("#aAct").onchange = e => { ui.act = e.target.value; ui.actAuto = false; rendreSelects(); };
-  $e("#aAtk").onchange = e => { ui.atk = +e.target.value; ui.dmAuto = true; rendreSelects(); rendreVs(); };
+  $e("#aAtk").onchange = e => { ui.dmAuto = ui.atk !== AUCUNE || !$e("#aDm").value; ui.atk = +e.target.value; rendreSelects(); rendreCapaAtk(); rendreVs(); };
   $e("#aDiv").oninput = rendreVs;
   const attaquer = () => {
+    if (ui.atk === AUCUNE) { $e("#aAtk").focus(); toast("Choisissez l'attaque de cette capacité."); return; }
     const reel = !virtuel(st?.cbts[ui.att]), nat = $e("#aNat").value;
     if (reel && nat === "") { $e("#aNat").focus(); toast("Saisissez d'abord le dé lancé à la table."); return; }
     ui.resFerme = 0;
