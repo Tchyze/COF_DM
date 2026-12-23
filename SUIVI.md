@@ -190,6 +190,10 @@ Méthode : la capacité magique qui prépare une attaque de contact se corrige d
 - **Bêta 1** : `1.8.0-test.N`, publiée sur le canal Test depuis `feat/mode-libre` (lots 3, 4 et sécurité), sans fusion ni image Docker. Le MJ fait ses essais (liste ci-dessous) sur cette bêta, avec des copies converties.
 - **Pendant la bêta 1** : retours du MJ, `outils/essais/comparer_univers` (feuilles et monstres comparés à la 1.7.1), tests automatiques de bout en bout, relecture des dernières corrections de sécurité.
 - **Bêta 2** : lot 5 (d100, degrés, opposition, sauvegardes en combat, choix de l'avantage).
+- **Étapes demandées par le MJ** (23 décembre 2026, pendant l'essai de `1.8.0-test.75`) :
+  - **1.7.2 de sécurité** sur `fix/1.7.2`, depuis le tag `v1.7.1` (rien des packs) : Dockerfile à Go 1.26.12, `golang.org/x/net` ≥ 0.64.0 (Trivy : CVE-2026-97044, 97048, 97049, 97053), rien d'autre ; govulncheck sur la 1.7.1 ; tests complets ; *Release* `canal=aucun` (job `docker` vert) ; `VersionModele` et `versionDonnees` inchangés ; notes « Nouveautés ». **Arrêt** : le tag `v1.7.2` attend l'accord du MJ.
+  - **Bêta 1** sur `feat/mode-libre` : mêmes mises à jour ; `outils/essais/comparer_univers` (copie de chaque `.cofdm` 1.7.1, conversion, comparaison des feuilles et des monstres avec la 1.7.1, `--regles`, `--profils`, écarts dus aux règles séparés des défauts) ; tests de bout en bout (packs d'exemple, COF inventé, mode libre, conversion d'un univers inventé très rempli, bureau relié avec conflits et compte joueur, fuzzing court, `-race`, gitleaks) ; parcours d'écran rejouables dans `outils/essais/` (Node sans dépendance, navigateur à profil jetable, 1300 et 390 px) ; un défaut = un test puis sa correction, un commit chacun.
+  - Interdits : changer une référence COF sans accord, reconvertir les univers du MJ, données des livres, fusion, tag, publication ; le lot 5 ne commence pas.
 
 ### À essayer par le MJ avant conversion
 
