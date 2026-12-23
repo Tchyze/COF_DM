@@ -127,7 +127,7 @@ func (s *Serveur) reposVuJoueur(x *fiches.ReposFait) {
 		}
 		return
 	}
-	c := champsCaches(p)
+	c := s.cachesDe(p)
 	for _, r := range p.Repos {
 		if r.Cle != x.Cle {
 			continue
@@ -146,7 +146,7 @@ func (s *Serveur) reposReserve(cle string) bool {
 	if p == nil {
 		return false
 	}
-	c := champsCaches(p)
+	c := s.cachesDe(p)
 	return slices.ContainsFunc(p.Repos, func(r pack.Repos) bool {
 		return r.Cle == cle && (c.cite(slices.Collect(maps.Values(r.Cout))...) || c.cite(slices.Collect(maps.Values(r.Rend))...))
 	})

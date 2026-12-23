@@ -2,6 +2,7 @@ package fiches
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -88,11 +89,12 @@ type GainPrevu struct {
 }
 
 // RangPrevu : ce que coûte un rang, et le niveau qu'il demande (0 : aucun niveau ne le permet).
+// Cout et Permis à nil : la vue d'un joueur, quand le pack les calcule avec une valeur réservée au MJ.
 type RangPrevu struct {
-	Rang   int  `json:"rang"`
-	Cout   int  `json:"cout"`
-	Permis bool `json:"permis"`
-	Niveau int  `json:"niveau,omitempty"`
+	Rang   int   `json:"rang"`
+	Cout   *int  `json:"cout,omitempty"`
+	Permis *bool `json:"permis,omitempty"`
+	Niveau int   `json:"niveau,omitempty"`
 }
 
 // MonteePrevue : ce que l'écran de montée montre avant le choix. Rangs : ceux de chaque voie de la
@@ -125,10 +127,7 @@ func (rg *Regles) coutRang(c contexte, niveau int, origine string, rang int) (co
 	if p.CoutRang == "" && p.RangPermis == "" {
 		return cout, permis, nil
 	}
-	x := contexte{}
-	for k, v := range c {
-		x[k] = v
-	}
+	x := maps.Clone(c)
 	x["niveau"], x["rang"], x["origine"] = niveau, rang, origine
 	if p.CoutRang != "" {
 		if cout, err = rg.prog.Formule("progression.cout_rang").Entier(x.evaluer()); err != nil {
@@ -142,14 +141,21 @@ func (rg *Regles) coutRang(c contexte, niveau int, origine string, rang int) (co
 	return cout, permis, err
 }
 
-// niveauPour : le premier niveau, à partir de celui donné, qui permet ce rang (0 : aucun).
+// niveauPour : le premier niveau, à partir de celui donné, qui permet ce rang (0 : aucun). La recherche
+// s'arrête cent niveaux plus haut, quoi que dise le pack : l'écran la refait pour chaque rang.
 func (rg *Regles) niveauPour(c contexte, niveau int, origine string, rang int) int {
-	haut := rg.NiveauMax()
-	if haut == 0 {
-		haut = niveau + 100
+	if rg.progression().RangPermis == "" {
+		return niveau
 	}
+	haut := niveau + pack.NiveauMax
+	if n := rg.NiveauMax(); n > 0 {
+		haut = min(haut, n)
+	}
+	f, x := rg.prog.Formule("progression.rang_permis"), maps.Clone(c)
+	x["rang"], x["origine"] = rang, origine
 	for n := niveau; n <= haut; n++ {
-		if _, ok, err := rg.coutRang(c, n, origine, rang); err == nil && ok {
+		x["niveau"] = n
+		if ok, err := f.Booleen(x.evaluer()); err == nil && ok {
 			return n
 		}
 	}
@@ -181,8 +187,11 @@ func (f *Feuille) Prevoir(niveau int, rg *Regles) *MonteePrevue {
 		haut, _ := rg.rangMax(v.Origine)
 		for r := v.Rang + 1; r <= haut; r++ {
 			cout, permis, err := rg.coutRang(c, niveau, v.Origine, r)
-			x := RangPrevu{Rang: r, Cout: cout, Permis: permis && err == nil, Niveau: niveau}
-			if !x.Permis {
+			permis = permis && err == nil
+			x := RangPrevu{Rang: r, Cout: &cout, Permis: &permis, Niveau: niveau}
+			if err != nil {
+				x.Niveau = 0
+			} else if !permis {
 				x.Niveau = rg.niveauPour(c, niveau, v.Origine, r)
 			}
 			l = append(l, x)

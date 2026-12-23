@@ -233,7 +233,8 @@ func (s *Serveur) vueFeuille(e store.Entite, f fiches.Feuille, modifie float64, 
 func (s *Serveur) niveauPermis(typ string, data map[string]any) error {
 	n, ok := data["niveau"].(float64)
 	haut := s.regles().NiveauMax()
-	if typ != "pj" || !ok || haut <= 0 || int(n) <= haut {
+	// un niveau que le pack masque ne se voit ni ne se corrige : il ne bloque pas la fiche
+	if typ != "pj" || !ok || haut <= 0 || int(n) <= haut || termesDe(s.store.Pack().Pack)["niveau"] == "" {
 		return nil
 	}
 	return store.ErrValidation{Msg: "Niveau : " + strconv.Itoa(haut) + " au plus."}
@@ -317,7 +318,7 @@ func (s *Serveur) enregistrerFeuille(w http.ResponseWriter, r *http.Request, e s
 	if garderNotes {
 		refus = func(err error) { s.erreurJoueur(w, err, false) }
 		if lu.Regles.Chiffree() {
-			c := champsCaches(lu.Pack)
+			c := s.cachesDe(lu.Pack)
 			garder = func(f *fiches.Feuille) { c.garderReserves(f, ancienne) }
 		}
 	}
@@ -531,17 +532,38 @@ func (s *Serveur) monter(w http.ResponseWriter, r *http.Request, e store.Entite,
 		erreur(w, 422, "Niveau : "+strconv.Itoa(haut)+" au plus.")
 		return
 	}
-	ligne, err := f.Monter(niveau, in.ChoixMontee, rg, float64(time.Now().UnixMilli())/1000)
+	quand := float64(time.Now().UnixMilli()) / 1000
+	p := s.store.Pack().Pack
+	tait := false
+	if cout, permis := s.cachesDe(p).rangs(p); joueur && (cout || permis) {
+		// tout ce qui peut être refusé sans regarder les rangs l'est d'abord : sinon un joueur essaierait
+		// les rangs sans jamais monter, l'autre refus lui disant que le rang passait
+		sans, modifie, _, err := s.feuilleDe(e)
+		if err == nil && in.Modifie != 0 && modifie != 0 && in.Modifie != modifie {
+			err = store.ErrConflit
+		}
+		if err != nil {
+			erreurStore(w, err)
+			return
+		}
+		choix := in.ChoixMontee
+		choix.Rangs = nil
+		if _, err := sans.Monter(niveau, choix, rg, quand); err != nil {
+			s.erreurJoueur(w, err, false)
+			return
+		}
+		tait = true
+	}
+	ligne, err := f.Monter(niveau, in.ChoixMontee, rg, quand)
 	if err != nil {
 		if joueur {
-			s.erreurJoueur(w, err, false)
+			s.erreurJoueur(w, err, tait)
 		} else {
 			erreurFiche(w, err)
 		}
 		return
 	}
-	p := s.store.Pack().Pack
-	secrets := champsCaches(p).gains(p)
+	secrets := s.cachesDe(p).gains(p)
 	for i := range ligne.Gains {
 		ligne.Gains[i].Reserve = ligne.Gains[i].Jet != "" && secrets[ligne.Gains[i].Ressource]
 	}
@@ -584,6 +606,9 @@ func (s *Serveur) monter(w http.ResponseWriter, r *http.Request, e store.Entite,
 			if vu.Gains[i].Reserve {
 				vu.Gains[i].Jet, vu.Gains[i].Reserve = "", false
 			}
+		}
+		if cout, _ := s.cachesDe(p).rangs(p); cout {
+			vu.Points, vu.Reste = 0, 0
 		}
 		ligne = &vu
 	}

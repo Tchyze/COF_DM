@@ -66,7 +66,7 @@ export function contenuApercu(f) {
   const statutTete = rempli(statut) && chStatut && !reserveMJ(chStatut);
   const presentation = PRESENTATIONS.map(k => champDe(f.type, k)).find(c => c && !reserveMJ(c) && rempli(data[c.cle]));
   const resume = presentation ? data[presentation.cle] : "";
-  const champs = (t?.champs || []).filter(c => COURTS.has(c.genre) && (!c.auto || c.genre === "refs")
+  const champs = (t?.champs || []).filter(c => COURTS.has(c.genre) && !c.masque && (!c.auto || c.genre === "refs")
     && !RESUMES.includes(c.cle) && c !== presentation && !(statutTete && c.cle === "statut") && rempli(data[c.cle]) && visibleSi(c, data));
   const publics = champs.filter(c => !reserveMJ(c)).slice(0, MAX_CHAMPS);
   const reserves = champs.filter(reserveMJ).slice(0, MAX_MJ);

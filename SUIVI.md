@@ -72,8 +72,8 @@ Cible : D&D 5e, L'Appel de Cthulhu, Warhammer Fantasy, en gardant le nom COF DM.
 | 1 | `feat/pack-systeme` | format, validation, import, suppression des anciens formats, `outils/convertir_pack.py` | fusionné (PR 94, 22 décembre 2026) |
 | 2 | `feat/caracs-dynamiques` | `Carac` en table clé → valeur, valeurs dérivées par formules | fusionné (PR 95, 23 décembre 2026) |
 | 3 | `feat/moteur-jets` | `internal/jets`, combat générique ; critère de fin : une feuille et un combat COF donnent exactement les mêmes chiffres qu'avant | **en cours** (voir « Lot 3 : avancement ») |
-| 4 | `feat/mode-libre` | mode libre (cœur et dés, sans feuille chiffrée), puis un pack d'exemple | à faire |
-| 5 | `feat/moteur-d100` | jet sous la valeur à degrés, opposition | à faire |
+| 4 | `feat/mode-libre` | mode libre (cœur et dés, sans feuille chiffrée), mise en page `feuille.pages`, pack d'exemple | **en cours**, empilé sur `feat/moteur-jets` (PR ouverte, voir « Lot 4 : avancement ») |
+| 5 | `feat/moteur-d100` | jet sous la valeur à degrés, opposition, sauvegardes en combat | à faire |
 
 Lot 1, ce qui existe : `internal/formules` (évaluateur), `internal/pack` (format, éléments de parcours, créatures, rencontres), `internal/store/pack.go`, `internal/serveur/pack.go` (routes `/api/pack…`, voir `docs/API.md`). `internal/regles` et `internal/reference` sont supprimés.
 
@@ -105,6 +105,48 @@ Depuis l'étape 1, `git diff` sur `internal/*/testdata/reference` doit rester **
 **Capacité qui prépare une attaque** (corrigé avec l'accord du MJ, 23 décembre 2026) : elle choisit la première attaque du type qu'elle dit ; si le PJ n'en a aucune, rien n'est choisi, l'écran le dit et l'attaque ne part pas.
 
 Corrigé en passant : entre 1181 et 1280 px, le journal passait sous le combat et laissait une colonne vide ; « Poser un effet » ne reconnaissait plus les cibles « arme choisie » depuis le lot 2.
+
+### Lot 4 : avancement
+
+Branche `feat/mode-libre`, partie de `feat/moteur-jets` ; PR empilée (base `feat/moteur-jets`). La branche du lot 3 ne se modifie pas d'ici.
+
+| Étape | Contenu | État |
+|---|---|---|
+| 0 | Réponses du MJ, ADR corrigé | **faite** |
+| 1 | Feuille découpée en blocs, aspect identique | **faite** : HTML identique octet pour octet (MJ, page des joueurs, feuille verrouillée et déverrouillée, vierge, sans pack ; 1300 et 390 px) |
+| 2 | Rendu de `feuille.pages` (`js/blocs.js` place, `views/feuille.js` dessine), blocs non placés à la fin, `masques`, `VersionModele` 19 | **faite** (`TestBlocsJS`, `TestMasquePackMJ`) |
+| 3 | Noms du pack (`termes`) sur la fiche PJ, champs masqués | **faite** (`TestTermesDuPack`) |
+| 4 | Mode libre : messages, choix à la création d'un univers (`POST /api/univers/nouveau`, `libre` ou `pack`) | **faite** (`TestSystemeALaCreation`, `TestModeLibre`) ; un pack choisi active aussi les feuilles (gardé par le MJ) |
+| 5 | Pack d'exemple `exemples/lanternes.json` et `exemples/README.md` | **faite** : importé comme celui d'un utilisateur (`TestPackExemple` : feuille, montée, repos, combat, non-fuite ; `TestExemples` : les packs du README aussi). Le format a suffi |
+| 6 | Suite complète, écrans, docs, relecture, PR (sans fusion) | **faite** : PR ouverte sur `feat/moteur-jets`, **non fusionnée**, attend les essais du MJ. Avant de fusionner la PR 97, reporter celle-ci sur `main` (voir CLAUDE.md, PR empilées) |
+
+**Sécurité des packs** (revue puis corrections demandées par le MJ, 23 décembre 2026, un commit et un test chacune, sur `feat/mode-libre`) :
+- `niveau_max` à 100 au plus, boucle bornée dans le code (un pack à 100 000 niveaux tenait une lecture de feuille 8 s) ;
+- filtre des joueurs calculé une fois par pack lu (une longue chaîne de valeurs réservées : feuille d'une joueuse de 2,3 s à 3 ms) ;
+- montée de niveau : coût, permission et niveau d'un rang tus, et refus neutre, s'ils lisent un champ réservé ;
+- caractères invisibles et de sens d'écriture refusés à l'import ; `constructor`, `prototype`, `__proto__` refusés comme clés ;
+- textes d'un pack : 4 Mo en tout, dont 512 Ko hors des éléments de parcours ;
+- politique de sécurité des pages : balises `<style>` bloquées, attributs `style` gardés ;
+- pack reçu par synchronisation, fichier `.cofdm` ou export : mêmes limites ; les caractères invisibles rangés par une version plus ancienne sont retirés, sans bloquer l'échange.
+- **Accepté tel quel par le MJ** : le `429` rendu au second de deux imports lancés en même temps par un même compte. Il suffit de recommencer.
+
+### Décisions du MJ (lot 4, 23 décembre 2026)
+
+1. **Pas de renommage** des données, définitivement : `peuple`, `profil` et `voies` gardent leur clé. Le pack renomme ou masque à l'écran `peuple`, `profil` **et** `niveau` (`termes`). Masqué, un champ garde sa donnée et ne bloque aucun calcul ni écran.
+2. **Mode libre = absence de pack**, sans réglage rangé. Le combat minimal du lot 3 (décision 7) y reste.
+3. **Mise en page** : un bloc que `feuille.pages` ne place pas s'affiche à la fin, sauf si le pack le masque explicitement (`feuille.masques`). Un bloc masqué qui contient des données est signalé au MJ. Les filtres des joueurs restent dans le code, quoi que dise le pack.
+4. La mise en page ne vaut que pour la **lecture** ; le formulaire « Modifier » garde son ordre.
+5. **Création d'un univers** : sur le bureau, « Mode libre » (défaut, dés activés) ou « Importer un pack ». Sur un serveur, l'administrateur crée un univers vide et le MJ importe le pack dans Paramètres.
+6. **Monnaies du pack** : pas dans ce lot ; l'ADR dit comment les ajouter sans conversion.
+7. **Sauvegardes en combat** : au **lot 5**. Le test du combat ne lit que les caractéristiques ; d'ici là, la maîtrise s'ajoute dans « divers ».
+
+Relevé au lot 4, à reprendre :
+
+- **Choisir l'avantage d'un jet** : l'écran de combat ne propose pas les variantes d'un jet, alors que l'ADR le prévoit (« choisis par le MJ, un état ou la fiche »). Seul un état les règle ; le pack d'exemple fait ainsi. À voir au lot 5, avec les sauvegardes.
+- Des aides du formulaire « Modifier » disent encore « voie » pour tous les jeux ; les titres et boutons suivent le pack s'il donne le pluriel de son type.
+- Noms de champs d'un pack affichés sans échappement dans l'identité d'une feuille (défaut d'avant le lot 3) : corrigé à l'étape 2.
+
+**Règle pour le lot 5 et la suite** : toute évolution du format rangé se fait **seule, à l'ouverture de l'univers, après une sauvegarde automatique**, sans repasser par le script de conversion. Vaut d'abord pour le « critique sur » d'une feuille (« Reste pour le lot 5 », ci-dessous). Le MJ ne convertit ses univers qu'une fois.
 
 ### Décisions du MJ (lot 3, 23 décembre 2026)
 
@@ -142,6 +184,21 @@ Méthode : la capacité magique qui prépare une attaque de contact se corrige d
 **En attente** : les dégâts d'une capacité sans jet d'attaque ignorent la réduction de la cible (`magie.json`). Le MJ vérifie la règle dans le livre ; ne rien changer d'ici là.
 
 **Reste pour le lot 5** : le « critique sur » d'une feuille de PJ est borné à 20 et vaut 20 par défaut (`internal/fiches/feuille.go`) ; avec un d100, un jet qui lit `crit` serait critique dès 20. Les monstres ont déjà 0 = maximum du dé. À reprendre avec une hausse de version.
+
+### Bêta 1.8.0 (décisions du MJ, 23 décembre 2026)
+
+- **Bêta 1** : `1.8.0-test.N`, publiée sur le canal Test depuis `feat/mode-libre` (lots 3, 4 et sécurité), sans fusion ni image Docker. Le MJ fait ses essais (liste ci-dessous) sur cette bêta, avec des copies converties.
+- **Pendant la bêta 1** : retours du MJ, `outils/essais/comparer_univers` (feuilles et monstres comparés à la 1.7.1), tests automatiques de bout en bout, relecture des dernières corrections de sécurité.
+- **Bêta 2** : lot 5 (d100, degrés, opposition, sauvegardes en combat, choix de l'avantage).
+- **Étapes demandées par le MJ** (23 décembre 2026, pendant l'essai de `1.8.0-test.75`) :
+  - **1.7.2 de sécurité** sur `fix/1.7.2`, depuis le tag `v1.7.1` (rien des packs) : Dockerfile à Go 1.26.12, `golang.org/x/net` ≥ 0.64.0 (Trivy : CVE-2026-97044, 97048, 97049, 97053), rien d'autre ; govulncheck sur la 1.7.1 ; tests complets ; *Release* `canal=aucun` (job `docker` vert) ; `VersionModele` et `versionDonnees` inchangés ; notes « Nouveautés ». **Arrêt** : le tag `v1.7.2` attend l'accord du MJ.
+  - **Bêta 1** sur `feat/mode-libre` : mêmes mises à jour ; `outils/essais/comparer_univers` (copie de chaque `.cofdm` 1.7.1, conversion, comparaison des feuilles et des monstres avec la 1.7.1, `--regles`, `--profils`, écarts dus aux règles séparés des défauts) ; tests de bout en bout (packs d'exemple, COF inventé, mode libre, conversion d'un univers inventé très rempli, bureau relié avec conflits et compte joueur, fuzzing court, `-race`, gitleaks) ; parcours d'écran rejouables dans `outils/essais/` (Node sans dépendance, navigateur à profil jetable, 1300 et 390 px) ; un défaut = un test puis sa correction, un commit chacun.
+  - Interdits : changer une référence COF sans accord, reconvertir les univers du MJ, données des livres, fusion, tag, publication ; le lot 5 ne commence pas.
+- **Fait le 23 décembre 2026** :
+  - `fix/1.7.2` poussée (depuis `v1.7.1`, seulement Dockerfile, `go.mod`, `go.sum` : x/net 0.64.0 tire x/crypto 0.60.0 et x/sys 0.50.0). Tests complets verts ; *Release* `canal=aucun` vert, job `docker` et analyse Trivy compris. `VersionModele` 15 et `versionDonnees` 7 inchangés. govulncheck sur la 1.7.1 (Go 1.26.11) : 5 failles de la bibliothèque standard atteintes par le code (envoi de fichiers `ajouterMedia` → multipart ; client HTTP de `majour.Chercher` et de la synchro), aucune dans les modules. **Tag `v1.7.2` : attend l'accord du MJ.**
+  - Bêta 1 : mêmes mises à jour ; `outils/essais/comparer_univers.py` (voir `outils/essais/README.md`) ; tests `TestParcoursCompletPacks`, `TestConversionBoutEnBout`, `TestBureauRelieFeuilleConflit` ; `outils/essais/parcours_ecrans.mjs` (6 parcours, 1300 et 390 px, 12/12) ; `go test -race` vert ; fuzzing 60 s des trois cibles sans faille ; gitleaks sans fuite.
+  - Défaut corrigé : en mode libre, la fin d'un combat écrivait des PV (max 0) sur une feuille de textes (`reporterSurFeuilles`).
+  - Restes : `comparer_univers` n'a tourné que sur un univers inventé ; la page des joueurs n'est vérifiée à l'écran que depuis l'ordinateur du MJ (la non-fuite réseau reste couverte par les tests Go) ; `FuzzFichierRecu` est lent (≈ 250 essais par minute).
 
 ### À essayer par le MJ avant conversion
 
@@ -181,6 +238,13 @@ Une seule série d'essais, à la fin du lot 3, avant de convertir les univers (d
 | 3 | Afficheur sur la télé et page des joueurs pendant le combat | PV et mana des PJ sur la télé ; aucun chiffre d'un adversaire, aucun combattant caché |
 | 3 | Bestiaire : modifier un monstre maison, en dupliquer un officiel | Défense, vie, initiative, réduction et attaques gardées |
 | 3 | Lancer un combat dans un univers sans pack | Combat minimal : attaques et dégâts, sans critique, ni chance, ni budget d'actions |
+| 4 | Ouvrir une feuille COF convertie, chez le MJ et sur la page du joueur | Même aspect qu'à la fin du lot 3 |
+| 4 | Mes univers → Nouvel univers → « Mode libre », puis créer un PJ, une séance, lancer des dés | Tout marche, dés activés, aucune alerte de pack |
+| 4 | Nouvel univers → « Importer un pack » avec `exemples/lanternes.json` | Univers prêt, feuilles activées, feuille en trois onglets |
+| 4 | Le même avec un fichier faux | La raison s'affiche, aucun univers n'est créé |
+| 4 | Pack d'exemple : créer une Allumeuse de niveau 3, la monter, prendre une nuit, mener un combat | Maîtrise, sauvegardes et huile suivent le niveau ; l'avantage se pose comme un état |
+| 4 | Changer `termes` d'un pack (renommer, puis masquer le niveau) et réimporter | Fiche, feuille, écran du MJ et page du joueur suivent ; la donnée revient quand on ne masque plus |
+| 4 | **Non vérifié à l'écran** : mise en page d'un pack sur la page d'un compte joueur (édition serveur) | Mêmes onglets, rien de réservé au MJ |
 | 3 | **Non vérifié à l'écran** : combat d'un bureau relié, connexion coupée puis rendue | Le combat s'arrête à la coupure et reprend seul |
 
 ### Décisions du MJ (22 décembre 2026)
@@ -242,7 +306,7 @@ python3 -I outils/convertir_pack.py <univers.cofdm> --regles <regles.json> --pro
 ## Façon de travailler (consignes du MJ)
 
 - **Une branche par lot**, PR vers `main`. **Ne pas fusionner avant que le MJ l'ait essayée** (chantier « ouvrir à d'autres jeux » : essais en une fois à la fin du lot 3, voir « Décisions du MJ (lot 2) » ; pour fusionner le lot 3, demander au MJ). Plusieurs lots d'un même chantier : PR empilées, chacune sur la précédente.
-- **Faire essayer** : `gh workflow run release.yml --ref <branche> -f canal=test` ; la préversion `X.Y.(Z+1)-test.N` arrive dans l'application de qui suit le canal Test.
+- **Faire essayer** : `gh workflow run release.yml --ref <branche> -f canal=test` (`-f base=1.8.0` pour viser une version : `1.8.0-test.N`) ; la préversion `X.Y.(Z+1)-test.N` arrive dans l'application de qui suit le canal Test.
 - **PR empilées** : une branche fusionnée est supprimée d'office sur GitHub (réglage du dépôt, depuis le 2 novembre 2026) ; avant de fusionner celle du dessous, reporter celle du dessus sur `main` par l'API REST (`gh api -X PATCH repos/Tchyze/COF_DM/pulls/<n> -f base=main` ; `gh pr edit --base` échoue). Sinon GitHub ferme la PR du dessus.
 - **Version stable** : seulement à la demande du MJ, par un tag `vX.Y.Z` (trois nombres : `internal/majour` et le workflow *Release* ne lisent rien d'autre ; « 1.2.2.1 » a été écarté pour cette raison). En tête des notes de version, un résumé « Nouveautés » en français, ajouté à la main.
 - **SUIVI.md** : commit direct sur `main`, sans PR. Le tenir à jour à la fin de chaque lot.

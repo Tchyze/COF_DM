@@ -11,7 +11,8 @@ import { editeurEffet, editeurUtilisation, texteActif, texteDuree, texteUtilisat
 import { libelleJet, lignesAvertissements, texteRestantes } from "../jets-choix.js";
 import { touchee, ligneSomme } from "../valeurs-choix.js";
 import { lireParcours } from "../parcours.js";
-import { poserRegles, propre, court, nomCible, cibles, deriveeAttaque } from "../regles.js";
+import { disposer } from "../blocs.js";
+import { poserRegles, propre, court, nomCible, cibles, deriveeAttaque, terme, niveauN, niveauEn } from "../regles.js";
 
 const signe = n => (n >= 0 ? "+" : "−") + Math.abs(n);
 const nomCap = c => c.nom ? c.nom + (c.limitee ? " (L)" : "") + (c.sort ? "*" : "") : "";
@@ -23,6 +24,8 @@ const nomCap = c => c.nom ? c.nom + (c.limitee ? " (L)" : "") + (c.sort ? "*" : 
  */
 // les propositions déjà vues par le joueur (fiche → id → statut), pour annoncer la décision du MJ
 const propositionsVues = new Map();
+// l'onglet ouvert de chaque feuille (fiche → n° de page) : il reste quand elle se repeint
+const pagesVues = new Map();
 
 export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fige = false, proposer = false, desJoueur = false }) {
   let F, REF = { profils: [], peuples: [], voies: [] };
@@ -40,7 +43,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
   const E = () => F.effets || { base: {}, bonus: {}, detail: [] };
   // ce qui change la valeur k : un bonus sur elle, ou sur un groupe qui la compte
   const touche = k => d => d.cible === k || !!R().groupes?.find(g => "groupe." + g.cle === d.cible)?.cibles.includes(k);
-  const terme = n => `${n >= 0 ? "+" : "−"} ${Math.abs(n)}`;
+  const termeSigne = n => `${n >= 0 ? "+" : "−"} ${Math.abs(n)}`;
   // un effet actif (temporaire) : son origine et le temps qui lui reste
   const actif = n => (F.effets_actifs || []).find(a => a.id === n);
   const dureeActif = a => (a ? texteDuree(a.duree, R().repos, a.restant) : "");
@@ -51,18 +54,18 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
     const directs = E().detail.filter(touche(k));
     // des bonus qui s'annulent (FOR −2 et +2) touchent quand même la valeur : elle reste en évidence
     if (!touchee(b, directs)) return esc(affiche(base));
-    const sources = directs.map(d => `${terme(d.valeur)} ${nomSource(d)}`);
+    const sources = directs.map(d => `${termeSigne(d.valeur)} ${nomSource(d)}`);
     // le reste vient de la caractéristique dont la valeur dépend, augmentée par un objet ou une capacité
     const reste = b - directs.reduce((n, d) => n + d.valeur, 0);
     const lues = propre(E().sources, k) || [];
     const parCarac = E().detail.filter(d => lues.includes(d.cible));
-    const parLaCarac = reste ? `${terme(reste)} par ${lues.map(c => nomCible(c, R())).join(", ") || "une caractéristique"}${parCarac.length ? ` (${[...new Set(parCarac.map(d => d.effet || d.objet || d.capacite))].join(", ")})` : ""}` : "";
+    const parLaCarac = reste ? `${termeSigne(reste)} par ${lues.map(c => nomCible(c, R())).join(", ") || "une caractéristique"}${parCarac.length ? ` (${[...new Set(parCarac.map(d => d.effet || d.objet || d.capacite))].join(", ")})` : ""}` : "";
     if (parLaCarac) sources.push(parLaCarac);
     // la couleur : or si un effet temporaire y est pour quelque chose, sinon bleu (objet), sinon vert
     const temp = directs.some(d => d.actif) || (reste && parCarac.some(d => d.actif));
     const objet = directs.some(d => d.objet) || (reste && parCarac.some(d => d.objet));
     const nom = nomCible(k, R());
-    const titre = b ? `${nom} ${affiche(base + b)} = ${affiche(base)} ${terme(b)}\n${sources.join(", ")}`
+    const titre = b ? `${nom} ${affiche(base + b)} = ${affiche(base)} ${termeSigne(b)}\n${sources.join(", ")}`
       : `${ligneSomme(nom, base, directs, d => d.effet || d.objet || d.capacite, affiche, parLaCarac ? [parLaCarac] : [])}\n${sources.join(", ")}`;
     return `<span class="fp-avec ${temp ? "fp-temp" : objet ? "fp-objet" : "fp-bonus"}" title="${esc(titre)}">${esc(affiche(base + b))}</span>`;
   }
@@ -72,7 +75,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
     const k = deriveeAttaque(a.type, R()), bt = a.bonus_temp || 0;
     // un effet sur l'arme, même s'il s'annule avec un autre, la met en or
     if (!bt && !tempsArme(a, "ATK")) return k ? avecBonus(k, a.bonus - bonusDe(k), signe) : esc(signe(a.bonus || 0));
-    return `<span class="fp-avec fp-temp" title="${esc(`ATK ${signe(a.bonus)} = ${signe(a.bonus - bt)}${bt ? ` ${terme(bt)}` : ""}\n${tempsArme(a, "ATK")}`)}">${esc(signe(a.bonus))}</span>`;
+    return `<span class="fp-avec fp-temp" title="${esc(`ATK ${signe(a.bonus)} = ${signe(a.bonus - bt)}${bt ? ` ${termeSigne(bt)}` : ""}\n${tempsArme(a, "ATK")}`)}">${esc(signe(a.bonus))}</span>`;
   }
   const AB = (k, total) => (touchee(bonusDe(k), E().detail.filter(touche(k))) ? avecBonus(k) : esc(total));
 
@@ -139,8 +142,8 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
 
   // grille de voies (lecture ou édition) : tete, sous et cellule donnent le contenu de l'en-tête,
   // de la ligne sous l'en-tête et d'une case (i : la voie, r : le rang, c : sa capacité)
-  function grilleVoies(voies, { tete, sous, cellule }) {
-    const k = blocAffiche = parBloc();
+  function grilleVoies(voies, { tete, sous, cellule }, k = parBloc()) {
+    blocAffiche = parBloc();
     const caps = voies.map(capacitesDe);
     let html = "";
     for (let d = 0; d < voies.length; d += k) {
@@ -157,14 +160,18 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
     return `<div class="fp-voies">${html}</div>`;
   }
   const typesParcours = () => R().parcours?.types || [];
+  // le mot du pack pour les voies : son premier type suivi rang par rang, s'il en donne le pluriel
+  const typeVoies = () => typesParcours().find(t => !t.champ_pj && t.pluriel);
+  const nomVoies = () => typeVoies()?.pluriel || "Voies";
   const rangMaxVoies = () => Math.max(0, ...typesParcours().filter(t => !t.champ_pj).map(t => t.rang_max || 0)) || 5;
   const nomOrigine = o => typesParcours().find(t => t.cle === o)?.nom || o;
   const origineRang = v => `${esc(nomOrigine(v.origine || ""))}${v.origine ? " · " : ""}rang ${v.rang}`;
-  const grilleLecture = () => grilleVoies(F.voies, {
-    tete: i => `<div class="fp-vtete">${esc(F.voies[i].nom)}</div>`,
-    sous: i => `<div class="fp-vsous">${origineRang(F.voies[i])}</div>`,
-    cellule: (i, r, c) => c?.nom ? `<div class="fp-vcase${r < F.voies[i].rang ? " acquise" : ""}" tabindex="0" data-v="${i}" data-r="${r}">${esc(nomCap(c))}</div>` : `<div class="fp-vcase vide"></div>`,
-  });
+  // voies : celles que montre ce bloc ; data-v reste leur place sur la feuille
+  const grilleLecture = (voies = F.voies, k = undefined) => grilleVoies(voies, {
+    tete: i => `<div class="fp-vtete">${esc(voies[i].nom)}</div>`,
+    sous: i => `<div class="fp-vsous">${origineRang(voies[i])}</div>`,
+    cellule: (i, r, c) => c?.nom ? `<div class="fp-vcase${r < voies[i].rang ? " acquise" : ""}" tabindex="0" data-v="${F.voies.indexOf(voies[i])}" data-r="${r}">${esc(nomCap(c))}</div>` : `<div class="fp-vcase vide"></div>`,
+  }, k);
   let redessiner = null; // ce qu'il faut repeindre quand la grille change de nombre de colonnes
 
   function detail(c, voie, r) {
@@ -203,61 +210,188 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
   new ResizeObserver(() => { if (redessiner && box.isConnected && blocAffiche && parBloc() !== blocAffiche) redessiner(); }).observe(box);
 
   // ---------------------------------------------------------------- lecture
+  // Les blocs de la feuille : un rendu par genre, "" quand il n'y a rien à montrer. Leur place vient de
+  // js/blocs.js : la disposition par défaut, ou celle du pack.
+  const boutons = () => peutEcrire && F.chiffree !== false;
+  const compteur = r => `<span class="fp-res" data-res="${esc(r.cle)}"><b>${esc(court(r))}</b> ${boutons() ? `<button class="ghost petit" data-d="-1" aria-label="${esc(court(r))} −1">−</button>` : ""}<span>${esc(actuelDe(r))}/${AB(`ressource.${r.cle}.max`, maxDe(r))}</span>${boutons() ? `<button class="ghost petit" data-d="1" aria-label="${esc(court(r))} +1">+</button>` : ""}</span>`;
+  const valeurHTML = d => `<span><b>${esc(court(d))}</b> ${AB("v." + d.cle, val("v." + d.cle))}</span>`;
+  const caracHTML = c => `<span><small>${esc(court(c))}</small>${AB("carac." + c.cle, val("carac." + c.cle) ?? propre(F.carac, c.cle) ?? 0)}${val("mod." + c.cle) === undefined ? "" : ` (${signe(val("mod." + c.cle))})`}</span>`;
+  // un champ court (nombre, dé) ; les autres genres se lisent dans l'identité
+  const enLigne = c => c.genre === "nombre" || c.genre === "de";
+  function champCourt(c) {
+    const v = c.genre === "nombre" ? val("champ." + c.cle) ?? effectif(c) : effectif(c);
+    return v || bonusDe("champ." + c.cle) ? `<span><b>${esc(court(c))}</b> ${c.genre === "nombre" ? AB("champ." + c.cle, v ?? 0) : esc(v)}</span>` : "";
+  }
+  const valeursVues = () => derivees().filter(d => !deAttaque(d) && val("v." + d.cle) !== undefined);
+  function champsVus() {
+    // les champs qui ne servent qu'à calculer un gain de niveau ne se montrent pas en jeu
+    const gains = (R().progression?.gains || []).map(g => g.formule || "").join(" ");
+    return champs().filter(c => !enLigne(c) || !new RegExp(`champ\\.${c.cle}(?![a-z0-9_])`).test(gains));
+  }
+  const autresRessources = () => ressources().filter(r => r !== laVie() && (maxDe(r) || actuelDe(r)));
+  const listeComps = () => R().competences || Object.keys(F.competences || {}).map(k => ({ cle: k, nom: k.toUpperCase() }));
+  const attaquesHTML = (l = F.attaques) => (l.length ? `<ul class="attaques">${l.map(a => `<li><b>${esc(a.nom)}</b>${a.objet ? ` <span class="hint" title="Arme portée, dans l'inventaire">🗡</span>` : ""} ${a.indisponible ? `<span title="Ce type d'attaque ne s'emploie pas">–</span>` : jetAttaque(a)}${a.dm_total || a.dm ? `, DM ${a.dm_temp || tempsArme(a, "DM") ? `<span class="fp-avec fp-temp" title="${esc(tempsArme(a, "DM"))}">${esc(a.dm_total)}</span>` : esc(a.dm_total || a.dm)}${a.dm_detail ? ` <span class="hint">(${esc(a.dm_detail)})</span>` : ""}` : ""}${a.portee ? ` · ${esc(a.portee)}` : ""}${a.notes ? ` <span class="hint">${esc(a.notes)}</span>` : ""}</li>`).join("")}</ul>` : "");
+  const competencesHTML = (comps, libres) => (comps.length || libres.length ? `<ul class="fp-comps">${comps.map(c => `<li>${propre(F.competences, c.cle)?.coche ? "✔ " : ""}${esc(c.nom)} <b>${AB("comp." + c.cle, val("comp." + c.cle) ?? propre(F.competences, c.cle)?.points ?? 0)}</b></li>`).join("")}${libres.map(c => `<li>${esc(c.nom)} <b>${esc(c.valeur)}</b></li>`).join("")}</ul>` : "");
+  const dmFixesHTML = () => (peutEcrire && dmFixes().length ? `<p class="hint fp-doublon">⚠ À vérifier : ${dmFixes().map(esc).join(", ")}. Les règles ajoutent déjà une caractéristique aux DM : un bonus écrit dans la formule compterait deux fois. Mettez les dés seuls dans « DM » et le reste dans le bonus de DM de l'arme.</p>` : "");
+  const doublonsHTML = () => (peutEcrire && doublons().length ? `<p class="hint fp-doublon">⚠ À vérifier : ${doublons().map(esc).join(", ")} s'ajoute${doublons().length > 1 ? "nt" : ""} aux bonus des capacités. Un bonus saisi à la main pour la même capacité compterait deux fois.</p>` : "");
+  const reposHTML = () => (peutEcrire && (R().repos?.length || comptees().length || effetsJour()) ? `<div class="ligne">${(F.existe && R().repos || []).map((r, i) => `<button class="petit" data-repos="${i}" title="${esc(r.aide || "")}">${esc(r.nom)}</button>`).join("")}
+          ${comptees().some(x => x.par === "jour") || effetsJour() ? `<button class="petit" id="fp-jour" title="Les capacités « par jour » redeviennent utilisables ; les effets « jusqu'au Nouveau jour » prennent fin">☀ Nouveau jour</button>` : ""}</div>` : "");
+  const voiesHTML = () => (F.voies.length ? `<h3 style="margin-top:12px">${esc(nomVoies())}</h3>${grilleLecture()}` : "");
+  const capacitesHTML = () => (F.capacites ? `<h3 style="margin-top:12px">Capacités</h3><div class="bst-texte">${esc(F.capacites)}</div>` : "");
+  const bourseTexte = () => ["po", "pa", "pc"].filter(k => F.bourse?.[k]).map(k => `${F.bourse[k]} ${k}`).join(", ");
+  function inventaireBloc() {
+    const bourse = bourseTexte();
+    return inventaire().length || bourse ? `<h3 style="margin-top:12px">Inventaire</h3>${inventaireHTML()}${bourse ? `<p class="hint">Bourse : ${esc(bourse)}</p>` : ""}` : "";
+  }
+  const champLong = c => { const v = effectif(c); return [c.nom, c.genre === "coche" ? (v ? "oui" : "") : c.genre === "carac" && v ? nomCible("carac." + v, R()) : v]; };
+  const etatCivil = () => [["Sexe", F.sexe], ["Âge", F.age], ["Taille", F.taille_physique], ["Poids", F.poids], ["Divinité", F.divinite], ["Langues", F.langues]];
+  function proprietesHTML(l) {
+    l = l.filter(x => x[1]);
+    return l.length ? `<dl class="proprietes" style="margin-top:12px">${l.map(([n, v]) => `<div><dt>${esc(n)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>` : "";
+  }
+  const identiteHTML = () => proprietesHTML([...champs().filter(c => ["texte", "choix", "coche"].includes(c.genre)).map(champLong), ...etatCivil()]);
+  const notesHTML = () => (!joueur && F.notes ? `<h3 style="margin-top:12px">Notes du MJ</h3><div class="bst-texte">${esc(F.notes)}</div>` : "");
+
+  // ---------------------------------------------------------------- mise en page du pack
+  const parCle = (l, cles) => cles.map(k => l.find(x => x.cle === k)).filter(Boolean);
+  // le type de parcours d'une voie : son origine si le pack en fait un type, sinon le premier type de voie
+  const typeDeVoie = v => (typesParcours().find(t => t.cle === v.origine && !t.champ_pj) || typesParcours().find(t => !t.champ_pj))?.cle || "";
+  const TITRES = { caracteristiques: "Caractéristiques", ressources: "Ressources", derivees: "Valeurs", attaques: "Attaques", competences: "Compétences",
+    champs: "Autres champs", repos: "Repos", effets: "Effets", utilisations: "Utilisations", niveaux: "Niveaux", capacites: "Capacités",
+    inventaire: "Inventaire", monnaies: "Bourse", identite: "Identité", notes: "Notes du MJ" };
+  // ce que cette feuille a à montrer, bloc par bloc (« * » : les compétences ajoutées à la main)
+  function presents() {
+    return {
+      ressources: [laVie(), ...autresRessources()].filter(Boolean).map(r => r.cle), derivees: valeursVues().map(d => d.cle),
+      champs: champsVus().filter(c => (enLigne(c) ? champCourt(c) : champLong(c)[1])).map(c => c.cle), caracteristiques: caracs().map(c => c.cle),
+      attaques: [...new Set(F.attaques.map(a => a.type))], competences: [...listeComps().map(c => c.cle), ...(F.competences_libres?.length ? ["*"] : [])],
+      repos: !!reposHTML(), effets: !!effetsHTML(), parcours: [...new Set(F.voies.map(typeDeVoie))], utilisations: comptees().length > 0,
+      niveaux: !!niveauxHTML(), capacites: !!F.capacites, inventaire: inventaire().length > 0, monnaies: !!bourseTexte(),
+      identite: etatCivil().some(x => x[1]), notes: !joueur && !!F.notes,
+    };
+  }
+  // ce que quelqu'un y a saisi : masqué par le pack, le MJ en est prévenu
+  function remplis() {
+    const cles = (t, plein) => Object.keys(t || {}).filter(k => plein(t[k]));
+    return { ...presents(), ressources: cles(F.ressources, x => x.max || x.actuel), derivees: cles(F.divers, Boolean), champs: cles(F.champs, Boolean),
+      caracteristiques: cles(F.carac, Boolean), competences: [...cles(F.competences, x => x.points || x.coche), ...(F.competences_libres?.length ? ["*"] : [])],
+      repos: false, effets: !!F.effets_actifs?.length };
+  }
+  const PREFIXE = { ressources: "ressource.", derivees: "v.", champs: "champ.", caracteristiques: "carac.", competences: "comp.", attaques: "attaque." };
+  function cachesHTML(caches) {
+    if (!mj || !caches.length) return "";
+    const nom = ({ bloc, cles }) => (!cles ? TITRES[bloc] : cles.map(k => (k === "*" ? "compétences ajoutées" : bloc === "parcours" ? nomOrigine(k) : nomCible(PREFIXE[bloc] + k, R()))).join(", "));
+    return `<p class="hint fp-doublon">⚠ Masqué par le pack système, mais rempli : ${caches.map(c => esc(nom(c))).join(", ")}. Ces données sont gardées.</p>`;
+  }
+  // l'élément que désigne un champ de la fiche (le métier, l'origine)
+  function elementPJ(t) {
+    const nom = t.champ_pj === "metier" ? fiche.data?.profil : fiche.data?.peuple;
+    if (!nom) return "";
+    const e = (t.champ_pj === "metier" ? REF.profils : REF.peuples).find(x => cle(x.nom) === cle(nom));
+    return `<p><b>${esc(nom)}</b></p>${e?.description ? `<div class="bst-texte">${esc(e.description)}</div>` : ""}${proprietesHTML((e?.infos || []).map(i => [i.nom, i.texte]))}`;
+  }
+  const RENDUS = {
+    // une jauge vide (un emplacement que ce PJ n'a pas) ne se montre pas ; la vie, toujours
+    ressources: b => { const l = parCle(ressources(), b.cles).filter(x => x.role === "vie" || maxDe(x) || actuelDe(x)); return l.length ? `<div class="ligne fp-chiffres">${l.map(compteur).join("")}</div>` : ""; },
+    derivees: b => { const l = parCle(derivees(), b.cles).filter(d => val("v." + d.cle) !== undefined); return l.length ? `<div class="ligne fp-chiffres">${l.map(valeurHTML).join("")}</div>` : ""; },
+    champs: b => { const l = parCle(champs(), b.cles), c = l.filter(enLigne).map(champCourt).join(""); return (c ? `<div class="ligne fp-chiffres">${c}</div>` : "") + proprietesHTML(l.filter(x => !enLigne(x)).map(champLong)); },
+    caracteristiques: b => `<div class="carac">${parCle(caracs(), b.cles).map(caracHTML).join("")}</div>`,
+    attaques: b => attaquesHTML(F.attaques.filter(a => b.cles.includes(a.type))),
+    competences: b => competencesHTML(parCle(listeComps(), b.cles), b.cles.includes("*") ? F.competences_libres || [] : []),
+    repos: reposHTML, effets: effetsHTML, utilisations: utilisationsHTML, niveaux: niveauxHTML, capacites: capacitesHTML, notes: notesHTML,
+    inventaire: () => (inventaire().length ? inventaireHTML() : ""),
+    monnaies: () => (bourseTexte() ? `<p>${esc(bourseTexte())}</p>` : ""),
+    identite: () => proprietesHTML(etatCivil()),
+    texte: b => { const c = champs().find(x => x.cle === b.champ), v = c && effectif(c); return v ? `<div class="bst-texte">${esc(v)}</div>` : ""; },
+    parcours: (b, seule) => {
+      const t = typesParcours().find(x => x.cle === b.type), voies = t?.champ_pj ? [] : F.voies.filter(v => typeDeVoie(v) === (b.type || ""));
+      return t?.champ_pj ? elementPJ(t) : voies.length ? grilleLecture(voies, seule ? undefined : 1) : "";
+    },
+  };
+  function blocHTML(b, seule) {
+    const html = Object.hasOwn(RENDUS, b.bloc) ? RENDUS[b.bloc](b, seule) : "";
+    if (!html || (Array.isArray(b.cles) && !b.cles.length)) return "";
+    const t = b.bloc === "parcours" ? typesParcours().find(x => x.cle === b.type) : null;
+    const defaut = b.bloc === "texte" ? champs().find(c => c.cle === b.champ)?.nom : b.bloc === "parcours" ? (t?.champ_pj ? t.nom : t?.pluriel || t?.nom || "Voies") : TITRES[b.bloc];
+    // un rendu qui a déjà son titre le garde, renommé si le pack le veut
+    const corps = html.startsWith("<h3") ? (b.titre ? html.replace(/^(<h3[^>]*>)[^<]*/, (_, h) => h + esc(b.titre)) : html) : `<h3>${esc(b.titre || defaut || "")}</h3>${html}`;
+    return `<section class="fp-bloc" data-bloc="${esc(b.bloc)}">${corps}</section>`;
+  }
+  // les pages du pack, en onglets s'il y en a plusieurs ; ce qu'il ne place pas vient à la fin
+  function pagesHTML(mise) {
+    const pages = mise.pages.map(p => {
+      const cols = p.colonnes.filter(c => c.length);
+      return { titre: p.titre, cols: cols.map(c => c.map(b => blocHTML(b, cols.length < 2)).join("")).filter(Boolean) };
+    }).filter(p => p.cols.length);
+    const reste = mise.reste.map(b => blocHTML(b, true)).join("");
+    const onglets = pages.length > 1;
+    if (onglets && reste) pages.push({ titre: "Autres", cols: [reste] });
+    const vue = Math.min(pagesVues.get(fiche.id) || 0, Math.max(0, pages.length - 1));
+    return `${onglets ? `<div class="fp-onglets" role="tablist">${pages.map((p, i) => `<button type="button" role="tab" class="petit" data-page="${i}" aria-selected="${i === vue}">${esc(p.titre || `Page ${i + 1}`)}</button>`).join("")}</div>` : ""}
+      <div class="fp-pages">${pages.map((p, i) => `<div class="fp-page" ${onglets ? `role="tabpanel" aria-label="${esc(p.titre || `Page ${i + 1}`)}"` : ""} data-cols="${Math.min(p.cols.length, 4)}"${onglets && i !== vue ? " hidden" : ""}>${p.cols.map(c => `<div class="fp-col">${c}</div>`).join("")}</div>`).join("")}</div>
+      ${onglets ? "" : reste}`;
+  }
+  function armerOnglets() {
+    const l = $$(".fp-onglets [data-page]", box);
+    l.forEach((b, n) => {
+      b.onclick = () => {
+        pagesVues.set(fiche.id, n);
+        l.forEach((x, i) => x.setAttribute("aria-selected", i === n));
+        $$(".fp-page", box).forEach((p, i) => { p.hidden = i !== n; });
+      };
+    });
+  }
+
+  // mode libre (pas de pack) : rien à dire, sauf si la feuille porte des chiffres d'un pack retiré
+  const sansPack = () => F.chiffree === false && [F.carac, F.ressources, F.champs, F.divers, F.competences, F.valeurs].some(t => Object.values(t || {})
+    .some(x => (x && typeof x === "object" ? Object.values(x).some(Boolean) : x)));
+
+  // le titre, les boutons de niveau et ce qui est à signaler : toujours en tête, hors mise en page
+  const teteHTML = () => `<h3 style="flex-wrap:wrap;row-gap:6px">Feuille de personnage <span class="sp"></span><span class="hint" style="text-transform:none;letter-spacing:0">${terme("niveau") ? esc(niveauEn(F.niveau)) : ""}</span>
+        ${accorde() && !joueur ? `<span class="badge" title="Le joueur fera ses choix depuis sa page">⏳ ${esc(niveauEn(F.niveau + 1))} accordé</span>${mj ? `<button class="ghost petit" id="fp-retirer-accord" title="Retirer l'accord" aria-label="${esc(`Retirer l'accord ${niveauEn(F.niveau + 1, "du ")}`)}">✕</button>` : ""}` : ""}
+        ${accorde() && joueur && !fige ? `<button class="petit primary" id="fp-prendre">⬆ Passer ${esc(niveauEn(F.niveau + 1, "au "))}</button>` : ""}
+        ${mj && F.existe && terme("niveau") && !["mort", "parti"].includes(fiche.data?.statut) && !(R().progression?.niveau_max && F.niveau >= R().progression.niveau_max) ? `<button class="petit" id="fp-niveau" title="Passer ${esc(niveauEn(F.niveau + 1, "au "))} : gains, rangs de voie">⬆ ${esc(niveauN(F.niveau + 1))}</button>` : ""}
+        ${peutEcrire ? `<button class="petit" id="fp-modifier">✎ Modifier</button>` : ""}</h3>
+      ${accorde() && joueur && !fige ? `<p class="alerte">Le MJ vous accorde ${esc(niveauEn(F.niveau + 1, "le "))} : lancez vos dés et choisissez vos rangs de voie.</p>` : ""}
+      ${manquent()}
+      ${F.existe ? "" : `<p class="vide">Feuille vierge${peutEcrire ? " : cliquez sur « Modifier » pour la remplir" : ""}.</p>`}
+      ${sansPack() ? `<p class="alerte">Pas de pack système : les chiffres rangés sont gardés, mais ne se calculent ni ne se saisissent sans lui.</p>` : ""}
+      ${signaler()}`;
+  // la disposition par défaut : les chiffres dans un cadre, puis chaque partie sous son titre
+  function defautHTML() {
+    const vie = laVie();
+    return `<div class="bloc-combat">
+        <div class="ligne" style="gap:6px 14px">
+          ${vie ? compteur(vie) : ""}
+          ${valeursVues().map(valeurHTML).join("")}${champsVus().filter(enLigne).map(champCourt).join("")}
+          ${autresRessources().map(compteur).join("")}
+        </div>
+        <div class="carac">${caracs().map(caracHTML).join("")}</div>
+        ${attaquesHTML()}
+        ${competencesHTML(listeComps(), F.competences_libres || [])}
+        ${dmFixesHTML()}
+        ${doublonsHTML()}
+        ${reposHTML()}
+      </div>
+      ${effetsHTML()}
+      ${voiesHTML()}
+      ${utilisationsHTML()}
+      ${niveauxHTML()}
+      ${capacitesHTML()}
+      ${inventaireBloc()}
+      ${identiteHTML()}
+      ${notesHTML()}`;
+  }
+
   function lire() {
     enLecture = true;
     redessiner = lire;
-    const compteur = r => `<span class="fp-res" data-res="${esc(r.cle)}"><b>${esc(court(r))}</b> ${boutons ? `<button class="ghost petit" data-d="-1" aria-label="${esc(court(r))} −1">−</button>` : ""}<span>${esc(actuelDe(r))}/${AB(`ressource.${r.cle}.max`, maxDe(r))}</span>${boutons ? `<button class="ghost petit" data-d="1" aria-label="${esc(court(r))} +1">+</button>` : ""}</span>`;
-    const boutons = peutEcrire && F.chiffree !== false, vie = laVie();
-    const valeurs = derivees().filter(d => !deAttaque(d) && val("v." + d.cle) !== undefined);
-    // les champs qui ne servent qu'à calculer un gain de niveau ne se montrent pas en jeu
-    const gains = (R().progression?.gains || []).map(g => g.formule || "").join(" ");
-    const enTete = champs().filter(c => (c.genre === "nombre" || c.genre === "de") && !new RegExp(`champ\\.${c.cle}(?![a-z0-9_])`).test(gains)).map(c => {
-      const v = c.genre === "nombre" ? val("champ." + c.cle) ?? effectif(c) : effectif(c);
-      return v || bonusDe("champ." + c.cle) ? `<span><b>${esc(court(c))}</b> ${c.genre === "nombre" ? AB("champ." + c.cle, v ?? 0) : esc(v)}</span>` : "";
-    }).join("");
-    const autres = ressources().filter(r => r !== vie && (maxDe(r) || actuelDe(r)));
-    const comps = R().competences || Object.keys(F.competences || {}).map(k => ({ cle: k, nom: k.toUpperCase() }));
-    const libres = F.competences_libres || [];
-    const divers = champs().filter(c => ["texte", "choix", "coche"].includes(c.genre)).map(c => {
-      const v = effectif(c);
-      return [c.nom, c.genre === "coche" ? (v ? "oui" : "") : v];
-    });
-    const identite = [...divers, ["Sexe", F.sexe], ["Âge", F.age], ["Taille", F.taille_physique], ["Poids", F.poids], ["Divinité", F.divinite], ["Langues", F.langues]].filter(x => x[1]);
-    const bourse = ["po", "pa", "pc"].filter(k => F.bourse?.[k]).map(k => `${F.bourse[k]} ${k}`).join(", ");
-    box.innerHTML = `<h3 style="flex-wrap:wrap;row-gap:6px">Feuille de personnage <span class="sp"></span><span class="hint" style="text-transform:none;letter-spacing:0">niveau ${esc(F.niveau)}</span>
-        ${accorde() && !joueur ? `<span class="badge" title="Le joueur fera ses choix depuis sa page">⏳ niveau ${F.niveau + 1} accordé</span>${mj ? `<button class="ghost petit" id="fp-retirer-accord" title="Retirer l'accord" aria-label="Retirer l'accord du niveau ${F.niveau + 1}">✕</button>` : ""}` : ""}
-        ${accorde() && joueur && !fige ? `<button class="petit primary" id="fp-prendre">⬆ Passer au niveau ${F.niveau + 1}</button>` : ""}
-        ${mj && F.existe && !["mort", "parti"].includes(fiche.data?.statut) && !(R().progression?.niveau_max && F.niveau >= R().progression.niveau_max) ? `<button class="petit" id="fp-niveau" title="Passer au niveau ${F.niveau + 1} : gains, rangs de voie">⬆ Niveau ${F.niveau + 1}</button>` : ""}
-        ${peutEcrire ? `<button class="petit" id="fp-modifier">✎ Modifier</button>` : ""}</h3>
-      ${accorde() && joueur && !fige ? `<p class="alerte">Le MJ vous accorde le niveau ${F.niveau + 1} : lancez vos dés et choisissez vos rangs de voie.</p>` : ""}
-      ${manquent()}
-      ${F.existe ? "" : `<p class="vide">Feuille vierge${peutEcrire ? " : cliquez sur « Modifier » pour la remplir" : ""}.</p>`}
-      ${F.chiffree === false ? `<p class="alerte">Pas de pack système : les chiffres rangés sont gardés, mais ne se calculent ni ne se saisissent sans lui.</p>` : ""}
-      ${signaler()}
-      <div class="bloc-combat">
-        <div class="ligne" style="gap:6px 14px">
-          ${vie ? compteur(vie) : ""}
-          ${valeurs.map(d => `<span><b>${esc(court(d))}</b> ${AB("v." + d.cle, val("v." + d.cle))}</span>`).join("")}${enTete}
-          ${autres.map(compteur).join("")}
-        </div>
-        <div class="carac">${caracs().map(c => `<span><small>${esc(court(c))}</small>${AB("carac." + c.cle, val("carac." + c.cle) ?? propre(F.carac, c.cle) ?? 0)}${val("mod." + c.cle) === undefined ? "" : ` (${signe(val("mod." + c.cle))})`}</span>`).join("")}</div>
-        ${F.attaques.length ? `<ul class="attaques">${F.attaques.map(a => `<li><b>${esc(a.nom)}</b>${a.objet ? ` <span class="hint" title="Arme portée, dans l'inventaire">🗡</span>` : ""} ${a.indisponible ? `<span title="Ce type d'attaque ne s'emploie pas">–</span>` : jetAttaque(a)}${a.dm_total || a.dm ? `, DM ${a.dm_temp || tempsArme(a, "DM") ? `<span class="fp-avec fp-temp" title="${esc(tempsArme(a, "DM"))}">${esc(a.dm_total)}</span>` : esc(a.dm_total || a.dm)}${a.dm_detail ? ` <span class="hint">(${esc(a.dm_detail)})</span>` : ""}` : ""}${a.portee ? ` · ${esc(a.portee)}` : ""}${a.notes ? ` <span class="hint">${esc(a.notes)}</span>` : ""}</li>`).join("")}</ul>` : ""}
-        ${comps.length || libres.length ? `<ul class="fp-comps">${comps.map(c => `<li>${propre(F.competences, c.cle)?.coche ? "✔ " : ""}${esc(c.nom)} <b>${AB("comp." + c.cle, val("comp." + c.cle) ?? propre(F.competences, c.cle)?.points ?? 0)}</b></li>`).join("")}${libres.map(c => `<li>${esc(c.nom)} <b>${esc(c.valeur)}</b></li>`).join("")}</ul>` : ""}
-        ${peutEcrire && dmFixes().length ? `<p class="hint fp-doublon">⚠ À vérifier : ${dmFixes().map(esc).join(", ")}. Les règles ajoutent déjà une caractéristique aux DM : un bonus écrit dans la formule compterait deux fois. Mettez les dés seuls dans « DM » et le reste dans le bonus de DM de l'arme.</p>` : ""}
-        ${peutEcrire && doublons().length ? `<p class="hint fp-doublon">⚠ À vérifier : ${doublons().map(esc).join(", ")} s'ajoute${doublons().length > 1 ? "nt" : ""} aux bonus des capacités. Un bonus saisi à la main pour la même capacité compterait deux fois.</p>` : ""}
-        ${peutEcrire && (R().repos?.length || comptees().length || effetsJour()) ? `<div class="ligne">${(F.existe && R().repos || []).map((r, i) => `<button class="petit" data-repos="${i}" title="${esc(r.aide || "")}">${esc(r.nom)}</button>`).join("")}
-          ${comptees().some(x => x.par === "jour") || effetsJour() ? `<button class="petit" id="fp-jour" title="Les capacités « par jour » redeviennent utilisables ; les effets « jusqu'au Nouveau jour » prennent fin">☀ Nouveau jour</button>` : ""}</div>` : ""}
-      </div>
-      ${effetsHTML()}
-      ${F.voies.length ? `<h3 style="margin-top:12px">Voies</h3>${grilleLecture()}` : ""}
-      ${utilisationsHTML()}
-      ${niveauxHTML()}
-      ${F.capacites ? `<h3 style="margin-top:12px">Capacités</h3><div class="bst-texte">${esc(F.capacites)}</div>` : ""}
-      ${inventaire().length || bourse ? `<h3 style="margin-top:12px">Inventaire</h3>${inventaireHTML()}${bourse ? `<p class="hint">Bourse : ${esc(bourse)}</p>` : ""}` : ""}
-      ${identite.length ? `<dl class="proprietes" style="margin-top:12px">${identite.map(([n, v]) => `<div><dt>${n}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>` : ""}
-      ${!joueur && F.notes ? `<h3 style="margin-top:12px">Notes du MJ</h3><div class="bst-texte">${esc(F.notes)}</div>` : ""}`;
+    const mise = disposer(R().feuille, presents(), remplis());
+    box.innerHTML = `${teteHTML()}
+      ${mise ? `${cachesHTML(mise.caches)}${dmFixesHTML()}${doublonsHTML()}${pagesHTML(mise)}` : defautHTML()}`;
     const chiffres = $(".bloc-combat", box);
-    chiffres.hidden = !chiffres.textContent.trim(); // sans pack ni chiffre rangé : pas de cadre vide
+    if (chiffres) chiffres.hidden = !chiffres.textContent.trim(); // sans pack ni chiffre rangé : pas de cadre vide
+    armerOnglets();
     armerBulles(F.voies);
     // montée de niveau et annulation : le niveau de la fiche change, toute la fiche se repeint
     const change = r => { F = r; if (apres) apres(); else lire(); };
@@ -271,7 +405,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
     const niv = $("#fp-niveau", box);
     if (niv) niv.onclick = () => monterNiveau(fiche.id, fiche.nom, change);
     const defaire = $("#fp-annuler-niveau", box);
-    if (defaire) armer(defaire, `Confirmer : retour au niveau ${F.niveau - 1}`, () => annulerMontee(fiche.id, F.modifie, change));
+    if (defaire) armer(defaire, `Confirmer : retour ${niveauEn(F.niveau - 1, "au ")}`, () => annulerMontee(fiche.id, F.modifie, change));
     // PV et ressources : un clic, enregistré aussitôt
     $$(".fp-res button", box).forEach(b => b.onclick = async () => {
       const x = ressources().find(r => r.cle === b.closest(".fp-res").dataset.res);
@@ -334,7 +468,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
   const effetsJour = () => (F.effets_actifs || []).filter(a => a.duree?.genre === "jour").length;
   function effetsHTML() {
     const l = F.effets_actifs || [];
-    return (l.length || (mj && F.existe) ? effetsActifsHTML(l) : "") + (mj && F.existe ? utiliserHTML() : "") + (joueur && proposer && F.existe ? proposerHTML() : "");
+    return (l.length || (mj && F.existe && F.chiffree !== false) ? effetsActifsHTML(l) : "") + (mj && F.existe ? utiliserHTML() : "") + (joueur && proposer && F.existe ? proposerHTML() : "");
   }
   // le joueur propose d'utiliser un objet ou une capacité ; il voit ce qui attend le MJ et ce que
   // le MJ a décidé
@@ -369,7 +503,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
         <button class="ghost petit" data-annuler-usage="${x.id}" title="Défaire : consommation, effet, ressources">Annuler</button></li>`).join("")}</ul></details>` : ""}`;
   }
   function effetsActifsHTML(l) {
-    return `<h3 style="margin-top:12px" class="fp-effets-titre">Effets actifs${mj && F.existe ? ` <span class="sp"></span><button class="petit" id="fp-effet-ajout" title="Poser à la main un bonus ou un malus temporaire">＋ Effet</button>` : ""}</h3>
+    return `<h3 style="margin-top:12px" class="fp-effets-titre">Effets actifs${mj && F.existe && F.chiffree !== false ? ` <span class="sp"></span><button class="petit" id="fp-effet-ajout" title="Poser à la main un bonus ou un malus temporaire">＋ Effet</button>` : ""}</h3>
       ${l.length ? `<ul class="fp-effets">${l.map(a => `<li><span class="fp-temp-pastille" aria-hidden="true"></span>${a.cache && !mj ? `<b>✦ effet</b>` : `<b>${esc(a.origine)}</b>${a.cache ? ` <span class="hint" title="Caché aux joueurs et à la table : ils n'en voient que « effet » et sa durée">🙈 caché</span>` : ""} <span>${esc(texteActif(a))}</span>`}
         <span class="hint">${esc(dureeActif(a))}</span>${mj ? `<button class="ghost petit" data-arreter="${a.id}" title="Arrêter cet effet maintenant">Arrêter</button>` : ""}</li>`).join("")}</ul>` : `<p class="hint">Aucun effet en cours.</p>`}`;
   }
@@ -564,14 +698,14 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
 
   // historique des montées de niveau, la plus récente d'abord ; le MJ peut annuler la dernière
   const mj = peutEcrire && !joueur;
-  const accorde = () => F.niveau_accorde === F.niveau + 1; // un niveau accordé par le MJ, que le joueur n'a pas pris
+  const accorde = () => !!terme("niveau") && F.niveau_accorde === F.niveau + 1; // un niveau accordé par le MJ, que le joueur n'a pas pris
   function niveauxHTML() {
     const l = F.niveaux || [];
-    if (!l.length) return "";
+    if (!l.length || !terme("niveau")) return "";
     const derniere = l.at(-1);
-    return `<h3 style="margin-top:12px">Niveaux${F.points_capacite ? ` <span class="sp"></span><span class="hint" style="text-transform:none;letter-spacing:0">${F.points_capacite} point${F.points_capacite > 1 ? "s" : ""} de capacité gardé${F.points_capacite > 1 ? "s" : ""}</span>` : ""}</h3>
-      <ul class="fp-niveaux">${l.slice().reverse().map(m => `<li><b>Niveau ${m.niveau}</b> <span class="hint">${esc(dateHeure(m.quand))}</span> · ${esc(texteMontee(m, R()))}</li>`).join("")}</ul>
-      ${mj && derniere.niveau === F.niveau ? `<div class="ligne"><button class="petit ghost" id="fp-annuler-niveau" title="Défait la montée au niveau ${derniere.niveau} : niveau, gains et rangs reviennent à ce qu'ils étaient">↶ Annuler la montée au niveau ${derniere.niveau}</button></div>` : ""}`;
+    return `<h3 style="margin-top:12px">${terme("niveau") === "Niveau" ? "Niveaux" : esc(terme("niveau"))}${F.points_capacite ? ` <span class="sp"></span><span class="hint" style="text-transform:none;letter-spacing:0">${F.points_capacite} point${F.points_capacite > 1 ? "s" : ""} de capacité gardé${F.points_capacite > 1 ? "s" : ""}</span>` : ""}</h3>
+      <ul class="fp-niveaux">${l.slice().reverse().map(m => `<li><b>${esc(niveauN(m.niveau))}</b> <span class="hint">${esc(dateHeure(m.quand))}</span> · ${esc(texteMontee(m, R()))}</li>`).join("")}</ul>
+      ${mj && derniere.niveau === F.niveau ? `<div class="ligne"><button class="petit ghost" id="fp-annuler-niveau" title="Défait la montée ${esc(niveauEn(derniere.niveau, "au "))} : niveau, gains et rangs reviennent à ce qu'ils étaient">↶ Annuler la montée ${esc(niveauEn(derniere.niveau, "au "))}</button></div>` : ""}`;
   }
 
   // capacités dont les utilisations se comptent (calculées par le serveur), et leur remise à zéro
@@ -655,7 +789,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
       return `<label class="champ"><span>${nom}</span><select ${attr}>${choix.map(([k, n]) => `<option value="${esc(k)}"${k === (v ?? "") ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></label>`;
     }
     const texte = (nom, chemin, plus = "") => `<label class="champ"><span>${nom}</span><input data-p="${chemin}" value="${esc(chemin.split(".").reduce((x, k) => x?.[k], f) ?? "")}" ${plus}></label>`;
-    const profil = REF.profils.find(p => cle(p.nom) === cle(fiche.data.profil));
+    const profil = terme("metier") && REF.profils.find(p => cle(p.nom) === cle(fiche.data.profil));
     const vie = laVie(), listeRes = chiffree ? [...(vie ? [vie] : []), ...ressources().filter(r => r !== vie)].filter(r => !r.max) : [];
     const resHTML = r => saisie(nomB(`${court(r)} max`, `ressource.${r.cle}.max`), "ressources", r.cle, propre(f.ressources, r.cle)?.max ?? 0, `type="number" min="${r.role === "vie" ? 1 : 0}"`);
     const listeChamps = chiffree ? champs() : [];
@@ -687,13 +821,13 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
           ? `<label class="t-coche"><input type="checkbox" data-comp="${esc(c.cle)}" data-s="coche"${propre(f.competences, c.cle)?.coche ? " checked" : ""}> ${esc(c.nom)}</label>`
           : `<label class="champ"><span>${nomB(c.nom, "comp." + c.cle)}</span><input type="number" data-comp="${esc(c.cle)}" data-s="points" value="${esc(propre(f.competences, c.cle)?.points ?? 0)}"></label>`).join("")}</div>
         ${R().competences_libres ? `<div class="colonne" style="gap:6px" id="fp-libres">${(f.competences_libres || []).map(libre).join("")}</div>
-        <div><button type="button" class="petit" id="fp-libre">＋ Compétence</button></div>` : ""}` : ""}` : `<p class="alerte">Pas de pack système : les chiffres rangés sont gardés, mais ne se saisissent pas sans lui.</p>`}
-        <h3>Voies</h3>
+        <div><button type="button" class="petit" id="fp-libre">＋ Compétence</button></div>` : ""}` : ""}` : sansPack() ? `<p class="alerte">Pas de pack système : les chiffres rangés sont gardés, mais ne se saisissent pas sans lui.</p>` : ""}
+        <h3>${esc(nomVoies())}</h3>
         <p class="hint">Une voie de la bibliothèque montre ses capacités : un clic sur une case fixe le rang. Une voie libre se remplit rang par rang.${joueur ? " Ajouter une voie de la bibliothèque reste au MJ." : ""}</p>
         <div id="fp-voies"></div>
-        <div class="ligne"><button type="button" class="petit" id="fp-voie">＋ Voie</button>
+        <div class="ligne"><button type="button" class="petit" id="fp-voie">＋ ${esc(typeVoies()?.nom || "Voie")}</button>
           ${REF.voies.length && !joueur ? `<select id="fp-voie-ref" aria-label="Voie de la bibliothèque"><option value="">＋ Voie de la bibliothèque…</option>${REF.voies.map((v, i) => `<option value="${i}">${esc(v.nom)}</option>`).join("")}</select>` : ""}
-          ${profil && !joueur ? `<button type="button" class="petit" id="fp-profil">Appliquer le profil « ${esc(profil.nom)} »</button>` : ""}</div>
+          ${profil && !joueur ? `<button type="button" class="petit" id="fp-profil">Appliquer ${terme("metier") === "Profil" ? "le profil " : ""}« ${esc(profil.nom)} »</button>` : ""}</div>
         <label class="champ"><span>Capacités <small>hors voies</small></span><textarea data-p="capacites" rows="3">${esc(f.capacites)}</textarea></label>
         <h3>Inventaire</h3>
         <p class="hint">Un objet porté occupe son emplacement (un seul casque, une seule armure…).${joueur ? " Ses chiffres (bonus, arme) sont ceux du MJ." : " Ses bonus et son arme ne comptent que s'il est porté."}</p>

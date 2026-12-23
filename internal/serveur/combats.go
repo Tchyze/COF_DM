@@ -289,8 +289,8 @@ func (s *Serveur) reporterSurFeuilles(st *combat.Etat, deja map[int64]string) {
 		changeRessources := false
 		rg := s.regles()
 		for k, n := range tenues {
-			if rg.Chiffree() && !rg.RessourceConnue(k) {
-				continue // le pack a changé en plein combat
+			if !rg.Chiffree() || !rg.RessourceConnue(k) {
+				continue // sans feuille chiffrée, rien ne s'y écrit ; ou le pack a changé en plein combat
 			}
 			x, _ := ressources[k].(map[string]any)
 			if a, ok := x["actuel"].(float64); ok && int(a) == n || x == nil && k != vie && n == 0 {

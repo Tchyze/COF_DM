@@ -127,10 +127,48 @@ func totalElements(p *pack.Pack) map[string]int {
 	return out
 }
 
+// termesPJ : les champs de la fiche PJ que le pack nomme ou masque.
+var termesPJ = []struct{ terme, champ string }{{"origine", "peuple"}, {"metier", "profil"}, {"niveau", "niveau"}}
+
+// termesDe : le nom de ces champs dans l'univers, par terme ; « » : masqué par le pack.
+func termesDe(p *pack.Pack) map[string]string {
+	pj, _ := modele.TypeDe("pj")
+	out := map[string]string{}
+	for _, t := range termesPJ {
+		if i := slices.IndexFunc(pj.Champs, func(c modele.Champ) bool { return c.Cle == t.champ }); i >= 0 {
+			out[t.terme] = pj.Champs[i].Nom
+		}
+		if p != nil {
+			if nom, ok := p.Termes[t.terme]; ok {
+				out[t.terme] = strings.TrimSpace(nom)
+			}
+		}
+	}
+	return out
+}
+
+// nommerPJ : le type PJ aux mots du pack ; un champ masqué quitte aussi les cartes.
+func nommerPJ(t *modele.Type, termes map[string]string) {
+	t.Carte = slices.Clone(t.Carte)
+	for _, x := range termesPJ {
+		i := slices.IndexFunc(t.Champs, func(c modele.Champ) bool { return c.Cle == x.champ })
+		if i < 0 {
+			continue
+		}
+		if nom := termes[x.terme]; nom != "" {
+			t.Champs[i].Nom = nom
+			continue
+		}
+		t.Champs[i].Masque = true
+		t.Carte = slices.DeleteFunc(t.Carte, func(k string) bool { return k == x.champ })
+	}
+}
+
 // typesDeLUnivers : les types de fiches, dont les champs « Liste » reçoivent les choix du pack de
 // l'univers.
 func (s *Serveur) typesDeLUnivers() []modele.Type {
-	l := listes(s.store.Pack().Pack)
+	p := s.store.Pack().Pack
+	l, termes := listes(p), termesDe(p)
 	out := make([]modele.Type, len(modele.Types))
 	for i, t := range modele.Types {
 		t.Champs = append([]modele.Champ(nil), t.Champs...)
@@ -138,6 +176,9 @@ func (s *Serveur) typesDeLUnivers() []modele.Type {
 			if c := &t.Champs[k]; c.Liste != "" {
 				c.Options = l[c.Liste]
 			}
+		}
+		if t.Cle == "pj" {
+			nommerPJ(&t, termes)
 		}
 		out[i] = t
 	}
@@ -172,7 +213,7 @@ func (s *Serveur) packLire(w http.ResponseWriter, r *http.Request) {
 // packJoueur : GET /api/pack pour un joueur (compte joueur, ou page des joueurs à la maison).
 func (s *Serveur) packJoueur(w http.ResponseWriter, r *http.Request) {
 	lu := s.store.Pack()
-	repondre(w, 200, map[string]any{"pack": packPourJoueurs(lu.Pack), "etats": s.etatsDesPJ(r)})
+	repondre(w, 200, map[string]any{"pack": s.filtre(lu.Pack).vue, "etats": s.etatsDesPJ(r)})
 }
 
 // fichierPack : le pack entier en un fichier, sans les identifiants de l'univers ; nil sans pack.
@@ -336,7 +377,7 @@ func (s *Serveur) parcoursDuPJ(e store.Entite) (map[string]any, error) {
 		}
 	}
 	if p != nil {
-		c := champsCaches(p)
+		c := s.cachesDe(p)
 		for i := range out {
 			out[i] = c.element(out[i])
 		}

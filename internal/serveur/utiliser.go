@@ -351,7 +351,7 @@ func (s *Serveur) faireUtiliser(w http.ResponseWriter, r *http.Request, e store.
 		}
 	}
 	usage.Texte = strings.Join(textes, " ; ")
-	usage.Reserve = champsCaches(s.store.Pack().Pack).nomme(usage.Texte) ||
+	usage.Reserve = s.cachesDe(s.store.Pack().Pack).nomme(usage.Texte) ||
 		(actif != nil && slices.ContainsFunc(actif.Bonus, func(b fiches.BonusActif) bool { return b.Reserve }))
 	usage = f.Noter(usage)
 	mention := ""

@@ -26,7 +26,7 @@ var champFiche = map[string]string{"origine": "peuple", "metier": "profil"}
 // que désigne la fiche du PJ.
 func (s *Serveur) apportsDe(e store.Entite, voies []fiches.Voie) fiches.Apports {
 	lu := s.store.Pack()
-	tus := champsCaches(lu.Pack)
+	tus := s.cachesDe(lu.Pack)
 	var a fiches.Apports
 	for _, v := range voies {
 		lib := voieLiee(lu.Voies, v)
@@ -291,6 +291,15 @@ func (c caches) joueur(m map[string]any, p *pack.Pack) {
 			taire(g, "jet")
 		})
 	})
+	// et ce que coûtent ou demandent les rangs : ni le chiffre, ni les points qui le laisseraient déduire
+	coutTu, permisTu := c.rangs(p)
+	if coutTu {
+		delete(m, "points_capacite")
+		lignes(m["niveaux"], func(n map[string]any) {
+			delete(n, "points")
+			delete(n, "reste")
+		})
+	}
 	if x, ok := m["montee_prevue"].(*fiches.MonteePrevue); ok && x != nil {
 		y := *x
 		y.Gains = nil
@@ -306,8 +315,33 @@ func (c caches) joueur(m map[string]any, p *pack.Pack) {
 		if y.Gains == nil {
 			y.Gains = []fiches.GainPrevu{}
 		}
+		if coutTu {
+			y.Points = p.Progression.Points
+		}
+		if coutTu || permisTu {
+			y.Rangs = make([][]fiches.RangPrevu, len(x.Rangs))
+			for i, l := range x.Rangs {
+				y.Rangs[i] = slices.Clone(l)
+				for k := range y.Rangs[i] {
+					if coutTu {
+						y.Rangs[i][k].Cout = nil
+					}
+					if permisTu {
+						y.Rangs[i][k].Permis, y.Rangs[i][k].Niveau = nil, 0
+					}
+				}
+			}
+		}
 		m["montee_prevue"] = &y
 	}
+}
+
+// rangs : le coût d'un rang, ou le niveau qu'il demande, dépend d'une valeur réservée.
+func (c caches) rangs(p *pack.Pack) (cout, permis bool) {
+	if p == nil || p.Progression == nil {
+		return false, false
+	}
+	return c.cite(p.Progression.CoutRang), c.cite(p.Progression.RangPermis)
 }
 
 // gains : les ressources dont un gain de niveau lit un champ réservé.
@@ -366,7 +400,7 @@ const msgReserve = "Ce n'est pas possible avec cette feuille : voyez avec le MJ.
 // refus chiffre dépend d'une valeur réservée.
 func (s *Serveur) erreurJoueur(w http.ResponseWriter, err error, tait bool) {
 	var ev fiches.ErrValidation
-	if c := champsCaches(s.store.Pack().Pack); errors.As(err, &ev) && (tait || c.nomme(ev.Error()) || c.cite(ev.Error())) {
+	if c := s.cachesDe(s.store.Pack().Pack); errors.As(err, &ev) && (tait || c.nomme(ev.Error()) || c.cite(ev.Error())) {
 		erreur(w, 422, msgReserve)
 		return
 	}
@@ -377,7 +411,7 @@ func (s *Serveur) erreurJoueur(w http.ResponseWriter, err error, tait bool) {
 // réservée au MJ sont marqués, pour que le joueur n'en voie pas le montant.
 func (s *Serveur) figerBonus(f *fiches.Feuille, l []modele.BonusEffet, niveau, rang int) ([]fiches.BonusActif, error) {
 	lu := s.store.Pack()
-	tus := champsCaches(lu.Pack)
+	tus := s.cachesDe(lu.Pack)
 	var out []fiches.BonusActif
 	for _, b := range l {
 		x, err := f.FigerBonus([]modele.BonusEffet{b}, niveau, rang, s.regles())

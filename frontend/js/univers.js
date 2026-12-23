@@ -28,9 +28,9 @@ async function ouvrir(chemin) {
   catch (e) { toast(e.message, true); }
 }
 
-async function creer(corps) {
+async function creer(corps, refus = m => toast(m, true)) {
   try { await api("POST", "/api/univers/nouveau", corps); recharger(); }
-  catch (e) { toast(e.message, true); }
+  catch (e) { refus(e.message); }
 }
 
 async function dialogueOuvrir(etat) {
@@ -50,14 +50,35 @@ function dialogueNouveau(etat) {
   const { voile, fermer } = dialogue("Nouvel univers", `
     <p class="hint">Un univers est un fichier : fiches, images et journal y sont rangés ensemble. L'univers ouvert en ce moment n'est pas modifié.</p>
     <label class="champ"><span>Nom de l'univers</span><input id="u-nom" autocomplete="off" maxlength="80"></label>
+    <fieldset class="u-systeme"><legend>Système de jeu</legend>
+      <label class="t-coche"><input type="radio" name="u-sys" value="libre" checked> <span><b>Mode libre</b> <small>le monde, les campagnes et les dés, sans feuille chiffrée</small></span></label>
+      <label class="t-coche"><input type="radio" name="u-sys" value="pack"> <span><b>Importer un pack</b> <small>les règles d'un jeu, dans un fichier JSON</small></span></label>
+      <input type="file" id="u-pack" accept="application/json,.json" aria-label="Fichier du pack" hidden>
+      <p class="hint">Un pack s'importe aussi plus tard, dans Paramètres → Bestiaire et règles.</p></fieldset>
+    <p class="alerte" id="u-err" role="alert" hidden></p>
     <p class="hint">Créé dans <code>${esc(etat.dossier)}</code>${etat.parcourir ? ", ou à l'emplacement de votre choix" : ""}.</p>
     <div class="ligne"><button class="primary" id="u-creer">Créer</button>${etat.parcourir ? `<button id="u-ou">Choisir l'emplacement…</button>` : ""}<button class="ghost" id="u-annuler">Annuler</button></div>`, { piege: true });
   const champ = $("#u-nom", voile);
   $("#u-annuler", voile).onclick = fermer;
-  $("#u-creer", voile).onclick = () => { if (champ.value.trim()) creer({ nom: champ.value.trim() }); else champ.focus(); };
+  const fichier = $("#u-pack", voile), erreur = $("#u-err", voile);
+  const dire = texte => { erreur.textContent = texte; erreur.hidden = !texte; };
+  voile.querySelectorAll("[name=u-sys]").forEach(x => { x.onchange = () => { fichier.hidden = x.value !== "pack"; dire(""); }; });
+  // le système choisi, joint à la création ; un pack refusé ne crée rien et sa raison reste à l'écran
+  const systeme = async () => {
+    if ($("[name=u-sys]:checked", voile).value === "libre") return { libre: true };
+    if (!fichier.files[0]) { dire("Choisissez le fichier du pack."); return null; }
+    try { return { pack: JSON.parse(await fichier.files[0].text()) }; }
+    catch { dire("Ce fichier n'est pas un JSON valide."); return null; }
+  };
+  const lancer = async corps => {
+    dire("");
+    const s = await systeme();
+    if (s) await creer({ ...corps, ...s }, dire);
+  };
+  $("#u-creer", voile).onclick = () => { if (champ.value.trim()) lancer({ nom: champ.value.trim() }); else champ.focus(); };
   champ.onkeydown = e => { if (e.key === "Enter") $("#u-creer", voile).click(); };
   const bouton = $("#u-ou", voile);
-  if (bouton) bouton.onclick = async () => { const c = await parcourir(true, champ.value.trim() || "Nouvel univers"); if (c) creer({ chemin: c }); };
+  if (bouton) bouton.onclick = async () => { const c = await parcourir(true, champ.value.trim() || "Nouvel univers"); if (c) lancer({ chemin: c }); };
   champ.focus();
 }
 

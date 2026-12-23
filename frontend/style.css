@@ -95,7 +95,7 @@ main{padding:22px 28px 60px;min-width:0;max-width:1480px;width:100%}
 .entete h1{font-size:1.75rem}
 .entete .sp{flex:1}
 .panneau{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}
-.panneau > h3,.panneau .titre{font:600 .78rem var(--f-body);text-transform:uppercase;letter-spacing:.1em;color:var(--gold);display:flex;align-items:center;gap:8px}
+.panneau > h3,.panneau .titre,.fp-bloc > h3{font:600 .78rem var(--f-body);text-transform:uppercase;letter-spacing:.1em;color:var(--gold);display:flex;align-items:center;gap:8px}
 .panneau .titre .sp{flex:1}
 .ligne{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .badge{display:inline-flex;align-items:center;gap:5px;font-size:.78rem;padding:1px 9px;border-radius:999px;background:var(--surface2);border:1px solid var(--line2);color:var(--muted);white-space:nowrap;text-decoration:none}
@@ -669,6 +669,25 @@ a.version-app[href]:hover{color:var(--muted)}
 .fp-atk [data-k=portee]{grid-area:portee}.fp-atk [data-k=notes]{grid-area:notes}.fp-atk [data-retirer]{grid-area:x;justify-self:end}
 .fp-mini{display:flex;align-items:center;gap:4px;min-width:0}.fp-mini small{color:var(--muted);white-space:nowrap}.fp-mini input{min-width:0;width:100%}
 .fp-inv-arme .fp-mini input{width:4.5em}
+/* le choix du système à la création d'un univers */
+.u-systeme{border:1px solid var(--line);border-radius:var(--r);padding:8px 12px;margin:0;display:flex;flex-direction:column;gap:8px;min-width:0}
+.u-systeme small{display:block;color:var(--muted)}
+.u-systeme .hint{margin:0}
+
+/* la mise en page du pack : onglets, puis des colonnes qui s'empilent quand la feuille est étroite */
+.fp-onglets{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.fp-onglets [aria-selected=true]{border-color:var(--accent);color:var(--accent);font-weight:600}
+.fp-pages{container-type:inline-size}
+.fp-page{display:grid;gap:0 18px;grid-template-columns:minmax(0,1fr);align-items:start}
+.fp-page[hidden]{display:none}
+.fp-bloc{margin-top:12px;min-width:0}
+.fp-bloc > h3{margin:0 0 6px !important}
+.fp-chiffres{gap:6px 14px}
+.fp-bloc .carac{grid-template-columns:repeat(auto-fit,minmax(56px,1fr))}
+.fp-bloc .proprietes{margin-top:0 !important}
+.fp-chiffres + .proprietes{margin-top:8px !important}
+@container (min-width:560px){.fp-page[data-cols="2"],.fp-page[data-cols="3"],.fp-page[data-cols="4"]{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container (min-width:840px){.fp-page[data-cols="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}.fp-page[data-cols="4"]{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .fp-voies{display:flex;flex-direction:column;gap:10px}
 .fp-bonus{color:var(--ok);font-weight:600;cursor:help}
 .fp-doublon{color:var(--warn)}

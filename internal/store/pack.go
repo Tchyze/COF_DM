@@ -100,7 +100,31 @@ func lirePackMeta(q execer) (*pack.Pack, error) {
 	if err != nil {
 		return nil, err
 	}
-	return pack.Lire([]byte(v))
+	return pack.LireRange([]byte(v))
+}
+
+// departager renomme (« Voie du gué (2) ») un élément nettoyé qui porterait le nom d'un autre : deux
+// éléments de même nom rendraient toute la bibliothèque illisible.
+func departager(l []pack.Element, nettoyes map[int]bool) {
+	if len(nettoyes) == 0 {
+		return
+	}
+	vus := map[string]bool{}
+	for i := range l {
+		if !nettoyes[i] {
+			vus[l[i].Ident()] = true
+		}
+	}
+	for i := range l {
+		if !nettoyes[i] {
+			continue
+		}
+		nom := l[i].Nom
+		for n := 2; l[i].Ref == "" && vus[l[i].Ident()]; n++ {
+			l[i].Nom = fmt.Sprintf("%s (%d)", nom, n)
+		}
+		vus[l[i].Ident()] = true
+	}
 }
 
 // lireElements : les éléments rangés, par nom, avec leur identifiant.
@@ -111,18 +135,27 @@ func lireElements(q execer) ([]pack.Element, error) {
 	}
 	defer rows.Close()
 	out := []pack.Element{}
+	nettoyes := map[int]bool{} // ceux dont des caractères invisibles ont été retirés
+	octets := 0
 	for rows.Next() {
 		var id int64
 		var data string
 		if err := rows.Scan(&id, &data); err != nil {
 			return nil, err
 		}
-		var e pack.Element
-		if json.Unmarshal([]byte(data), &e) == nil {
+		if octets += len(data); len(out) >= pack.ElementsMax || octets > 2*pack.TailleMax {
+			return nil, invalide("Bibliothèque trop grosse : %d éléments et %d Mo au plus.", pack.ElementsMax, pack.TailleMax>>20)
+		}
+		// relu avec les mêmes bornes qu'à la réception : un univers ouvert peut venir d'ailleurs
+		if e, err := pack.LireElementRange([]byte(data)); err == nil {
 			e.ID = id
-			out = append(out, e)
+			if _, err := pack.LireElement([]byte(data)); err != nil {
+				nettoyes[len(out)] = true
+			}
+			out = append(out, *e)
 		}
 	}
+	departager(out, nettoyes)
 	sort.SliceStable(out, func(i, j int) bool { return pack.Cle(out[i].Nom) < pack.Cle(out[j].Nom) })
 	return out, rows.Err()
 }
@@ -153,6 +186,9 @@ func verifierAssemble(p *pack.Pack) error {
 	}
 	return nil
 }
+
+// VerifierPack : ce qu'ImporterPack exigerait de ce pack dans un univers neuf, sans rien écrire.
+func VerifierPack(p *pack.Pack) error { return verifierAssemble(p) }
 
 // ecrireMetaPack range le pack sans ses éléments.
 func ecrireMetaPack(q execer, p *pack.Pack) error {

@@ -76,7 +76,7 @@ func (b bibliotheque) pack() *pack.Pack {
 	if !b.avecMeta {
 		return nil
 	}
-	p, err := pack.Lire([]byte(b.meta))
+	p, err := pack.LireRange([]byte(b.meta))
 	if err != nil {
 		return nil
 	}
@@ -194,7 +194,7 @@ func arbitrer(tx execer, avant bibliotheque, a arbitre, recus map[int64]bool, v 
 	// sur une copie, le pack changé ici cède aussi, s'il rend illisible ce que le serveur a
 	packLocal := a.copie && a.packServeur != "" && apres.avecMeta && canoniqueJSON(apres.meta) != canoniqueJSON(a.packServeur)
 	rendreServeur := func(raison string) error {
-		p, err := pack.Lire([]byte(a.packServeur))
+		p, err := pack.LireRange([]byte(a.packServeur))
 		if err != nil {
 			return nil
 		}
@@ -208,7 +208,7 @@ func arbitrer(tx execer, avant bibliotheque, a arbitre, recus map[int64]bool, v 
 		return err
 	}
 	if packLocal {
-		if p, err := pack.Lire([]byte(a.packServeur)); err == nil {
+		if p, err := pack.LireRange([]byte(a.packServeur)); err == nil {
 			ancien := nouvelleVerif(p)
 			for _, id := range slices.Sorted(maps.Keys(apres.docs)) {
 				data, connu := a.serveur[id]

@@ -20,6 +20,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/Tchyze/cof_dm/internal/comptes"
+	"github.com/Tchyze/cof_dm/internal/pack"
 	"github.com/Tchyze/cof_dm/internal/reglages"
 	"github.com/Tchyze/cof_dm/internal/store"
 )
@@ -743,10 +744,29 @@ func (a *Application) routeNouveau(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Nom    string `json:"nom"`
 		Chemin string `json:"chemin"`
+		// Le système : un pack importé d'emblée, ou le mode libre (aucun pack, les dés activés)
+		Pack  json.RawMessage `json:"pack"`
+		Libre bool            `json:"libre"`
 	}
-	if err := lireJSON(r, &in); err != nil {
+	if err := lireJSONMax(r, &in, pack.TailleMax+1<<20); err != nil {
 		erreurStore(w, err)
 		return
+	}
+	// le pack est lu avant de créer quoi que ce soit : refusé, il ne laisse pas d'univers vide
+	var p *pack.Pack
+	if len(in.Pack) > 0 && string(in.Pack) != "null" {
+		if in.Libre {
+			erreur(w, 422, "Mode libre ou pack système : choisissez l'un des deux.")
+			return
+		}
+		var err error
+		if p, err = pack.Lire(in.Pack); err == nil {
+			err = store.VerifierPack(p)
+		}
+		if err != nil {
+			erreur(w, 422, "Pack système refusé, aucun univers créé : "+strings.TrimSuffix(err.Error(), ".")+".")
+			return
+		}
 	}
 	chemin := strings.TrimSpace(in.Chemin)
 	if chemin == "" {
@@ -773,7 +793,33 @@ func (a *Application) routeNouveau(w http.ResponseWriter, r *http.Request) {
 	}
 	a.choisi()
 	o.st.Noter("univers", "univers créé", auteurDe(r))
+	if err := choisirSysteme(o.st, p, in.Libre, auteurDe(r)); err != nil {
+		erreurStore(w, err)
+		return
+	}
 	a.etat(w, r)
+}
+
+// choisirSysteme : ce que le MJ a choisi à la création. Mode libre : pas de pack, donc rien à ranger ;
+// les dés sont activés. Avec un pack : il est importé, et les feuilles activées s'il en décrit une.
+func choisirSysteme(st *store.Store, p *pack.Pack, libre bool, auteur string) error {
+	choix := map[string]bool{}
+	if libre {
+		choix["des"] = true
+	}
+	if p != nil {
+		if _, err := st.ImporterPack(p, false, auteur); err != nil {
+			return err
+		}
+		if p.AUneFeuille() {
+			choix["feuilles"] = true
+		}
+	}
+	if len(choix) == 0 {
+		return nil
+	}
+	_, err := st.ReglerFonctionnalites(choix, auteur)
+	return err
 }
 
 // tailleMaxUnivers : un univers porte ses images ; au-delà, mieux vaut copier le fichier à la main.

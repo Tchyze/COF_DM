@@ -39,25 +39,33 @@ var (
 	citeValeur = regexp.MustCompile(`\b(v|comp)\s*(?:\.\s*([A-Za-z0-9_]+)|\[\s*["']([^"']*)["']\s*\])`)
 )
 
+// citations : les valeurs que lit une formule (« champ.x », « v.x », « comp.x »). « champ. » : un champ
+// dont la clé n'est pas écrite en toutes lettres.
+func citations(formules ...string) (l []string) {
+	for _, f := range formules {
+		for _, m := range citeChamp.FindAllStringSubmatch(f, -1) {
+			l = append(l, "champ."+m[1]+m[2])
+		}
+		for _, m := range citeValeur.FindAllStringSubmatch(f, -1) {
+			l = append(l, m[1]+"."+m[2]+m[3])
+		}
+	}
+	return l
+}
+
 // cite : la formule lit un champ réservé, ou une valeur qui en dépend. Un accès à un champ dont la
 // clé n'est pas écrite en toutes lettres compte pour réservé.
 func (c caches) cite(formules ...string) bool {
-	if !c.joueurs {
-		return false
-	}
-	for _, f := range formules {
-		for _, m := range citeChamp.FindAllStringSubmatch(f, -1) {
-			if k := m[1] + m[2]; (k == "" && (len(c.champs) > 0 || len(c.montrees) == 0)) || (k != "" && c.tue("champ."+k)) {
-				return true
-			}
+	return c.joueurs && c.reserve(citations(formules...))
+}
+
+func (c caches) reserve(lues []string) bool {
+	return slices.ContainsFunc(lues, func(x string) bool {
+		if x == "champ." {
+			return len(c.champs) > 0 || len(c.montrees) == 0
 		}
-		for _, m := range citeValeur.FindAllStringSubmatch(f, -1) {
-			if c.tue(m[1] + "." + m[2] + m[3]) {
-				return true
-			}
-		}
-	}
-	return false
+		return c.tue(x)
+	})
 }
 
 // tue : cette valeur (« champ.x », « v.x », « comp.x », « groupe.x ») n'est pas montrée aux joueurs.
@@ -113,16 +121,24 @@ func champsCaches(p *pack.Pack) caches {
 	for _, x := range p.Groupes {
 		c.montrees["groupe."+x.Cle] = true
 	}
+	// ce que lit chaque formule, relevé une fois : le tour se refait tant qu'il trouve du nouveau
+	lues, basees := make([][]string, len(p.Derivees)), make([][]string, len(p.Competences))
+	for i, d := range p.Derivees {
+		lues[i] = citations(d.Formule, d.Si)
+	}
+	for i, x := range p.Competences {
+		basees[i] = citations(x.Base)
+	}
 	for encore := true; encore; {
 		encore = false
-		for _, d := range p.Derivees {
-			if !c.derivees[d.Cle] && c.cite(d.Formule, d.Si) {
+		for i, d := range p.Derivees {
+			if !c.derivees[d.Cle] && c.reserve(lues[i]) {
 				c.derivees[d.Cle], encore = true, true
 				reserve(d.Nom, d.Abrege, "v."+d.Cle)
 			}
 		}
-		for _, x := range p.Competences {
-			if !c.competences[x.Cle] && c.cite(x.Base) {
+		for i, x := range p.Competences {
+			if !c.competences[x.Cle] && c.reserve(basees[i]) {
 				c.competences[x.Cle], encore = true, true
 				reserve(x.Nom, "comp."+x.Cle)
 			}
@@ -137,11 +153,33 @@ func champsCaches(p *pack.Pack) caches {
 	return c
 }
 
-func packPourJoueurs(p *pack.Pack) *pack.Pack {
+// filtrePack : ce qui se tait d'un pack et ce que les joueurs en reçoivent, calculés une fois.
+type filtrePack struct {
+	pack   *pack.Pack
+	caches caches
+	vue    *pack.Pack
+}
+
+// filtre : le filtre de ce pack. Le store donne un nouveau *pack.Pack après chaque import, changement,
+// retrait ou synchronisation, et ne modifie jamais celui qu'il a donné : le filtre gardé vaut pour ce
+// pack-là, reconnu à son adresse, et ne sert jamais à un autre. Personne ne modifie ce qu'il rend.
+func (s *Serveur) filtre(p *pack.Pack) *filtrePack {
+	s.filtreMu.Lock()
+	defer s.filtreMu.Unlock()
+	if s.filtreLu == nil || s.filtreLu.pack != p {
+		c := champsCaches(p)
+		s.filtreLu = &filtrePack{pack: p, caches: c, vue: packPourJoueurs(p, c)}
+	}
+	return s.filtreLu
+}
+
+// cachesDe : ce qui, de ce pack, ne se montre pas aux joueurs.
+func (s *Serveur) cachesDe(p *pack.Pack) caches { return s.filtre(p).caches }
+
+func packPourJoueurs(p *pack.Pack, c caches) *pack.Pack {
 	if p == nil {
 		return nil
 	}
-	c := champsCaches(p)
 	out := &pack.Pack{Format: p.Format, Version: p.Version, Cle: p.Cle, Titre: p.Titre, Termes: p.Termes,
 		Caracteristiques: p.Caracteristiques, CompetencesLibres: p.CompetencesLibres,
 		Emplacements: p.Emplacements, Monnaies: p.Monnaies, Textes: p.Textes}
@@ -223,29 +261,52 @@ func (c caches) formules(t map[string]string) map[string]string {
 	return out
 }
 
-// feuille : la mise en page sans les blocs ni les clés réservés.
+// feuille : la mise en page sans les blocs, les clés ni les titres réservés.
 func (c caches) feuille(f *pack.Feuille) *pack.Feuille {
 	if f == nil || len(c.champs) == 0 {
 		return f
 	}
-	out := &pack.Feuille{}
-	for _, page := range f.Pages {
-		n := pack.Page{Titre: page.Titre, Colonnes: [][]pack.Bloc{}}
-		for _, col := range page.Colonnes {
-			blocs := []pack.Bloc{}
-			for _, b := range col {
-				if c.champs[b.Champ] {
+	reserve := func(bloc, k string) bool {
+		switch bloc {
+		case "champs":
+			return c.champs[k]
+		case "derivees":
+			return c.derivees[k]
+		case "competences":
+			return c.competences[k]
+		case "ressources", "caracteristiques", "attaques":
+			return false
+		}
+		return c.champs[k] || c.derivees[k] || c.competences[k]
+	}
+	titre := func(t string) string {
+		if c.nomme(t) {
+			return ""
+		}
+		return t
+	}
+	filtrer := func(l []pack.Bloc) []pack.Bloc {
+		blocs := []pack.Bloc{}
+		for _, b := range l {
+			if c.champs[b.Champ] {
+				continue
+			}
+			if len(b.Cles) > 0 {
+				b.Cles = slices.DeleteFunc(slices.Clone(b.Cles), func(k string) bool { return reserve(b.Bloc, k) })
+				if len(b.Cles) == 0 {
 					continue
 				}
-				if len(b.Cles) > 0 {
-					b.Cles = slices.DeleteFunc(slices.Clone(b.Cles), func(k string) bool { return c.champs[k] || c.derivees[k] || c.competences[k] })
-					if len(b.Cles) == 0 {
-						continue
-					}
-				}
-				blocs = append(blocs, b)
 			}
-			n.Colonnes = append(n.Colonnes, blocs)
+			b.Titre = titre(b.Titre)
+			blocs = append(blocs, b)
+		}
+		return blocs
+	}
+	out := &pack.Feuille{Masques: filtrer(f.Masques)}
+	for _, page := range f.Pages {
+		n := pack.Page{Titre: titre(page.Titre), Colonnes: [][]pack.Bloc{}}
+		for _, col := range page.Colonnes {
+			n.Colonnes = append(n.Colonnes, filtrer(col))
 		}
 		out.Pages = append(out.Pages, n)
 	}
@@ -292,9 +353,9 @@ func (s *Serveur) vueFeuilleJoueur(e store.Entite, f fiches.Feuille, modifie flo
 	m := s.vueFeuille(e, f, modifie, existe)
 	p := s.store.Pack().Pack
 	if p != nil {
-		m["regles"] = packPourJoueurs(p)
+		m["regles"] = s.filtre(p).vue
 	}
-	c := champsCaches(p)
+	c := s.cachesDe(p)
 	c.joueur(m, p)
 	m["utilisables"] = s.utilisables(&f, c)
 	return m

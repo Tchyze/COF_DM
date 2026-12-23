@@ -3,6 +3,7 @@ package pack
 import (
 	"maps"
 	"math"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -66,6 +67,7 @@ func (p *Pack) Compiler() (*Programmes, error) {
 	v := &validation{p: p, prog: map[string]*formules.Formule{}, sans: map[string]*formules.Formule{},
 		autre: map[string][]*formules.Formule{}}
 	v.entete()
+	v.textes()
 	v.cles()
 	if v.err != nil {
 		return nil, v.err
@@ -87,6 +89,44 @@ func (p *Pack) Compiler() (*Programmes, error) {
 	return &Programmes{formules: v.prog, Ordre: ordre}, nil
 }
 
+// textes borne le poids des textes : les règles partent avec chaque feuille lue, et le pack entier avec
+// chaque synchronisation.
+func (v *validation) textes() {
+	elements := poids(reflect.ValueOf(v.p.Elements()))
+	total := poids(reflect.ValueOf(v.p).Elem())
+	if n := total - elements; n > TextesRegles {
+		v.echec("pack", "trop de texte hors des éléments de parcours : %d Ko, %d au plus", n>>10, TextesRegles>>10)
+	}
+	if total > TextesMax {
+		v.echec("pack", "trop de texte : %d Ko en tout, %d au plus", total>>10, TextesMax>>10)
+	}
+}
+
+// poids : les octets de tous les textes de x, clés des tables comprises.
+func poids(x reflect.Value) (n int) {
+	switch x.Kind() {
+	case reflect.String:
+		return x.Len()
+	case reflect.Pointer, reflect.Interface:
+		if !x.IsNil() {
+			return poids(x.Elem())
+		}
+	case reflect.Slice:
+		for i := range x.Len() {
+			n += poids(x.Index(i))
+		}
+	case reflect.Map:
+		for i := x.MapRange(); i.Next(); {
+			n += poids(i.Key()) + poids(i.Value())
+		}
+	case reflect.Struct:
+		for i := range x.NumField() {
+			n += poids(x.Field(i))
+		}
+	}
+	return n
+}
+
 func (v *validation) entete() {
 	p := v.p
 	if p.Format != Format {
@@ -95,8 +135,8 @@ func (v *validation) entete() {
 	if p.Version != Version {
 		v.echec("version", "version %d attendue", Version)
 	}
-	if !reCle.MatchString(p.Cle) {
-		v.echec("cle", "clé attendue (minuscules, chiffres et « _ », 40 au plus, commençant par une lettre)")
+	if !cleValide(p.Cle) {
+		v.echec("cle", "clé attendue (minuscules, chiffres et « _ », 40 au plus, commençant par une lettre ; ni « constructor » ni « prototype »)")
 	}
 	v.nom("titre", &p.Titre)
 	v.court("revision", p.Revision)
@@ -146,8 +186,8 @@ func (v *validation) section(chemin string, n int, cle func(int) string) map[str
 	for i := range min(n, ClesMax) {
 		k := cle(i)
 		ou := joindre(joindre(chemin, i), "cle")
-		if !reCle.MatchString(k) {
-			v.echec(ou, "clé attendue (minuscules, chiffres et « _ », 40 au plus, commençant par une lettre)")
+		if !cleValide(k) {
+			v.echec(ou, "clé attendue (minuscules, chiffres et « _ », 40 au plus, commençant par une lettre ; ni « constructor » ni « prototype »)")
 		}
 		if _, vu := out[k]; vu {
 			v.echec(ou, "clé « %.40s » en double", k)
@@ -631,6 +671,9 @@ func (v *validation) progression() {
 		if x.NiveauMax < 0 || x.Points < 0 {
 			v.echec("progression", "niveau_max et points positifs attendus")
 		}
+		if x.NiveauMax > NiveauMax {
+			v.echec("progression.niveau_max", "%d au plus", NiveauMax)
+		}
 		v.taille("progression.gains", len(x.Gains), ClesMax)
 		for i, g := range x.Gains {
 			ou := joindre("progression.gains", i)
@@ -691,6 +734,7 @@ func (v *validation) feuille() {
 		return
 	}
 	v.taille("feuille.pages", len(p.Feuille.Pages), 20)
+	places := map[string]bool{} // les blocs sans clés ne se placent qu'une fois
 	for i, page := range p.Feuille.Pages {
 		ou := joindre("feuille.pages", i)
 		v.court(ou+".titre", page.Titre)
@@ -700,10 +744,27 @@ func (v *validation) feuille() {
 			v.taille(c, len(colonne), 50)
 			for k, b := range colonne {
 				v.bloc(joindre(c, k), b)
+				if blocsSansCle[b.Bloc] {
+					if places[b.Bloc] {
+						v.echec(joindre(c, k)+".bloc", "bloc « %s » déjà placé", b.Bloc)
+					}
+					places[b.Bloc] = true
+				}
 			}
 		}
 	}
+	v.taille("feuille.masques", len(p.Feuille.Masques), 50)
+	if len(p.Feuille.Masques) > 0 && len(p.Feuille.Pages) == 0 {
+		v.echec("feuille.masques", "demande une mise en page (« pages »)")
+	}
+	for i, b := range p.Feuille.Masques {
+		v.bloc(joindre("feuille.masques", i), b)
+	}
 }
+
+// blocsSansCle : les blocs que le code remplit seul.
+var blocsSansCle = map[string]bool{"inventaire": true, "monnaies": true, "identite": true, "capacites": true, "effets": true,
+	"utilisations": true, "niveaux": true, "repos": true, "notes": true}
 
 func (v *validation) bloc(ou string, b Bloc) {
 	v.court(ou+".titre", b.Titre)
@@ -718,7 +779,7 @@ func (v *validation) bloc(ou string, b Bloc) {
 		for i, k := range b.Cles {
 			v.connu(joindre(ou+".cles", i), k, table, "clé")
 		}
-	case b.Bloc != "parcours" && b.Bloc != "inventaire" && b.Bloc != "monnaies" && b.Bloc != "texte":
+	case b.Bloc != "parcours" && b.Bloc != "texte" && !blocsSansCle[b.Bloc]:
 		v.echec(ou+".bloc", "bloc « %.40s » inconnu", b.Bloc)
 	case len(b.Cles) > 0:
 		v.echec(ou+".cles", "ce bloc n'a pas de clés")

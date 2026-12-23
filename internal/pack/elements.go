@@ -335,7 +335,7 @@ func normaliserElement(data []byte, verifier func(*Element) error) ([]byte, erro
 	if len(data) > TailleElem {
 		return nil, fmt.Errorf("élément trop gros (%d Ko au plus)", TailleElem>>10)
 	}
-	brut, err := generique(data)
+	brut, data, err := generique(data, false)
 	if err != nil {
 		return nil, err
 	}
@@ -370,11 +370,16 @@ func (p *Pack) verificateur() func(*Element) error {
 
 // LireElement lit strictement un élément seul, sans pack : ce qu'un échange ou une restauration
 // vérifie avant que le pack assemblé le soit.
-func LireElement(data []byte) (*Element, error) {
+func LireElement(data []byte) (*Element, error) { return lireElement(data, false) }
+
+// LireElementRange : comme LireElement, pour un élément déjà rangé (voir LireRange).
+func LireElementRange(data []byte) (*Element, error) { return lireElement(data, true) }
+
+func lireElement(data []byte, nettoyer bool) (*Element, error) {
 	if len(data) > TailleElem {
 		return nil, fmt.Errorf("élément trop gros (%d Ko au plus)", TailleElem>>10)
 	}
-	brut, err := generique(data)
+	brut, data, err := generique(data, nettoyer)
 	if err != nil {
 		return nil, err
 	}

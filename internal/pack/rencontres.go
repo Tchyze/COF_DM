@@ -74,7 +74,7 @@ func (x *Rencontres) normaliser() error {
 	for i := range x.Conditions {
 		c := &x.Conditions[i]
 		c.Cle, c.Libelle = strings.TrimSpace(c.Cle), strings.TrimSpace(c.Libelle)
-		if !reCle.MatchString(c.Cle) || vues[c.Cle] {
+		if !cleValide(c.Cle) || vues[c.Cle] {
 			return erreur(joindre("rencontre.conditions", i)+".cle", "clé absente, mal formée ou en double")
 		}
 		vues[c.Cle] = true
@@ -84,7 +84,7 @@ func (x *Rencontres) normaliser() error {
 	}
 	for i := range x.Verdicts {
 		v := &x.Verdicts[i]
-		if v.Cle = strings.TrimSpace(v.Cle); !reCle.MatchString(v.Cle) {
+		if v.Cle = strings.TrimSpace(v.Cle); !cleValide(v.Cle) {
 			return erreur(joindre("rencontre.verdicts", i)+".cle", "clé absente ou mal formée")
 		}
 		if v.Ton != "" && v.Ton != "ok" && v.Ton != "warn" && v.Ton != "danger" {

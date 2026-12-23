@@ -102,7 +102,9 @@ type Serveur struct {
 	potMu     sync.Mutex     // les écritures du pot commun, l'une après l'autre (butin.go)
 	sondageMu sync.Mutex     // les écritures des sondages de dates, l'une après l'autre (sondages.go)
 	envoi     sync.Mutex     // un seul fichier reçu à la fois dans cet univers (limites sur un serveur)
-	pushMu    sync.Mutex     // une seule relève des notifications à envoyer aux appareils à la fois
+	filtreMu  sync.Mutex     // ce que les joueurs reçoivent du pack en cours (pack_joueurs.go)
+	filtreLu  *filtrePack
+	pushMu    sync.Mutex // une seule relève des notifications à envoyer aux appareils à la fois
 
 	intervalleDroits atomic.Int64 // écrans en direct : tous les combien leurs droits sont revus (suivi.go)
 }
@@ -343,7 +345,9 @@ func servirInterface(frontend fs.FS, surServeur bool, w http.ResponseWriter, r *
 		w.Header().Set("Content-Type", "application/manifest+json")
 	}
 	w.Header().Set("Cache-Control", "no-cache")
-	w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"+socketsDeLaPage(r))
+	// aucune balise <style> : seulement les feuilles de l'interface et les attributs style="…" (style-src
+	// reste pour un moteur trop vieux pour connaître les deux autres)
+	w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; style-src-elem 'self'; style-src-attr 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"+socketsDeLaPage(r))
 	http.FileServer(http.FS(frontend)).ServeHTTP(w, r)
 }
 
@@ -398,13 +402,15 @@ func erreurStore(w http.ResponseWriter, err error) {
 // tailleMaxJSON : une fiche, même longue, pèse quelques dizaines de kilo-octets.
 const tailleMaxJSON = 4 << 20
 
-func lireJSON(r *http.Request, v any) error {
-	b, err := io.ReadAll(io.LimitReader(r.Body, tailleMaxJSON+1))
+func lireJSON(r *http.Request, v any) error { return lireJSONMax(r, v, tailleMaxJSON) }
+
+func lireJSONMax(r *http.Request, v any, haut int) error {
+	b, err := io.ReadAll(io.LimitReader(r.Body, int64(haut)+1))
 	if err != nil {
 		return err
 	}
-	if len(b) > tailleMaxJSON {
-		return store.ErrValidation{Msg: "Requête trop lourde (4 Mo au plus)."}
+	if len(b) > haut {
+		return store.ErrValidation{Msg: fmt.Sprintf("Requête trop lourde (%d Mo au plus).", haut>>20)}
 	}
 	d := json.NewDecoder(strings.NewReader(string(b)))
 	d.DisallowUnknownFields()
@@ -433,7 +439,7 @@ func (s *Serveur) schema(w http.ResponseWriter, r *http.Request) {
 	etat := s.store.Fonctionnalites()
 	repondre(w, 200, map[string]any{
 		"types": typesActifs(etat, s.typesDeLUnivers()), "relations": modele.Relations, "calendrier": s.store.Calendrier(),
-		"fonctionnalites": etat,
+		"fonctionnalites": etat, "termes": termesDe(s.store.Pack().Pack),
 		"genres": map[string]string{
 			modele.Texte: "chaîne d'une ligne", modele.Long: "Markdown ; [[Nom]] crée un lien vers la fiche de ce nom",
 			modele.Choix: "une des options", modele.Nombre: "nombre", modele.Booleen: "true / false",

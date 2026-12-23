@@ -32,7 +32,9 @@ func normaliserDoc(coll string, data []byte) ([]byte, error) {
 		}
 		return data, nil
 	case CollParcours: // vérifié contre le pack par l'appelant
-		e, err := pack.LireElement(data)
+		// déjà rangé chez l'autre, peut-être par une version qui prenait les caractères invisibles : ils
+		// partent, plutôt que de bloquer une synchronisation ou une ancienne sauvegarde
+		e, err := pack.LireElementRange(data)
 		if err != nil {
 			return nil, err
 		}
@@ -511,7 +513,7 @@ func (s *Store) restaurer(x Export, auteur string) error {
 		}
 	}
 	if len(x.Pack) > 0 {
-		p, err := pack.Lire(x.Pack)
+		p, err := pack.LireRange(x.Pack)
 		if err != nil {
 			return invalide("Pack de l'export : %v", err)
 		}

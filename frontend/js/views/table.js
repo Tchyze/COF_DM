@@ -9,6 +9,7 @@ import { lireMonstre, blocMonstre } from "../monstres.js";
 import { COURTS, RESUMES } from "./fiche.js";
 import { aideEditionJoueurs } from "./comptes.js";
 import { monterNiveau } from "../niveau.js";
+import { terme, niveauN, niveauEn } from "../regles.js";
 import { textePieces } from "../composants.js";
 import { encartProchaine } from "./agenda.js";
 import { panneauTemps } from "../temps.js";
@@ -43,7 +44,7 @@ const phrase = f => RESUMES.filter(k => champDe(f.type, k)?.genre !== "long").ma
 function corps(f, sauf = []) {
   const t = typeDe(f.type), res = resolveur(f.mentions), refs = f.refs || {};
   const rempli = c => f.data[c.cle] != null && f.data[c.cle] !== "" && !sauf.includes(c.cle);
-  const courts = t.champs.filter(c => COURTS.has(c.genre) && !RESUMES.includes(c.cle) && rempli(c));
+  const courts = t.champs.filter(c => COURTS.has(c.genre) && !c.masque && !RESUMES.includes(c.cle) && rempli(c));
   const etapes = t.champs.find(c => c.genre === "etapes" && f.data[c.cle]?.length);
   const longs = t.champs.filter(c => c.genre === "long" && rempli(c));
   if (!courts.length && !etapes && !longs.length) return `<p class="vide">Rien d'autre sur cette fiche.</p>`;
@@ -127,7 +128,7 @@ export async function mount(el, arg) {
 
   function cartePJ(p) {
     const carte = p.fiche.carte || {};
-    const sous = [carte.joueur, [carte.profil, carte.niveau ? "niv. " + carte.niveau : ""].filter(Boolean).join(" ")].filter(Boolean).join(" · ");
+    const sous = [carte.joueur, [terme("metier") && carte.profil, terme("niveau") && carte.niveau ? (terme("niveau") === "Niveau" ? "niv. " + carte.niveau : niveauN(carte.niveau)) : ""].filter(Boolean).join(" ")].filter(Boolean).join(" · ");
     const e = trk?.pj?.[p.fiche.id] || p.vie;
     let vie = "";
     if (e) {
@@ -141,7 +142,7 @@ export async function mount(el, arg) {
       vie += `<span class="t-stats">${(e.valeurs || []).map(x => `<span>${esc(x.nom)} <b>${esc(x.valeur)}</b></span>`).join("")}${(e.ressources || []).filter(r => r !== v && (r.max || r.actuel)).map(r => `<span>${esc(r.nom)} <b>${esc(r.actuel)}</b>/${esc(r.max)}</span>`).join("")}</span>`;
     } else if (fonctionActive("feuilles")) vie = `<span class="t-stats">pas encore de feuille de personnage</span>`;
     const niv = +(carte.niveau || 1) + 1;
-    const monter = e && !lecture && fonctionActive("feuilles") ? `<button type="button" class="petit t-niveau" data-niveau="${p.fiche.id}" title="Passer au niveau ${niv} : gains, rangs de voie" aria-label="${esc(p.fiche.nom)} : passer au niveau ${niv}">⬆</button>` : "";
+    const monter = e && !lecture && terme("niveau") && fonctionActive("feuilles") ? `<button type="button" class="petit t-niveau" data-niveau="${p.fiche.id}" title="${esc(`Passer ${niveauEn(niv, "au ")}`)} : gains, rangs de voie" aria-label="${esc(`${p.fiche.nom} : passer ${niveauEn(niv, "au ")}`)}">⬆</button>` : "";
     return `<div class="t-pj-l"><a class="t-pj${p.statut === "absent" ? " absent" : ""}" href="#/f/${p.fiche.id}" data-type="pj">
       ${vignette(p.fiche, 36)}
       <span class="c"><span class="n"><b>${esc(p.fiche.nom)}</b>${sous ? `<small>${esc(sous)}</small>` : ""}${p.statut === "absent" ? `<span class="badge">absent</span>` : ""}</span>

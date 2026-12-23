@@ -19,11 +19,14 @@ const (
 	ClesMax      = 200     // entrées d'une section, d'une liste ou d'une table
 	ElementsMax  = 5000    // éléments de parcours
 	RangsMax     = 30      // rangs d'un élément
+	NiveauMax    = 100     // niveau_max d'une progression
 	TailleElem   = 256 << 10
-	valeursMax   = 400_000 // valeurs JSON d'un fichier : borne la mémoire du décodage
-	profondeur   = 32      // imbrication JSON
-	texteMax     = 20_000  // caractères d'une chaîne
-	nomMax       = 100     // caractères d'un nom
+	TextesMax    = 4 << 20   // octets de tous les textes d'un pack, éléments compris
+	TextesRegles = 512 << 10 // … et sans ses éléments : ce qui part avec chaque feuille
+	valeursMax   = 400_000   // valeurs JSON d'un fichier : borne la mémoire du décodage
+	profondeur   = 32        // imbrication JSON
+	texteMax     = 20_000    // caractères d'une chaîne
+	nomMax       = 100       // caractères d'un nom
 	nombreAbsMax = 1_000_000
 )
 
@@ -298,9 +301,11 @@ type Repos struct {
 	NouveauJour bool              `json:"nouveau_jour,omitempty"`
 }
 
-// Feuille : sa mise en page.
+// Feuille : sa mise en page, pour la lecture. Ce qu'elle ne place pas s'affiche à la fin, sauf ce que
+// Masques nomme (le MJ est prévenu si la feuille le porte). Sans pages : la disposition par défaut.
 type Feuille struct {
-	Pages []Page `json:"pages,omitempty"`
+	Pages   []Page `json:"pages,omitempty"`
+	Masques []Bloc `json:"masques,omitempty"`
 }
 
 // Page de la feuille : des colonnes de blocs.

@@ -42,6 +42,9 @@ type Champ struct {
 	Fonction string `json:"fonction,omitempty"`
 	// Auto : rempli par l'application (butin versé…), absent des formulaires ; l'API l'accepte.
 	Auto bool `json:"auto,omitempty"`
+	// Masque : le pack de l'univers n'a pas ce mot (« termes ») : le champ ne se montre ni ne se
+	// saisit ; sa valeur reste rangée et sert encore aux calculs.
+	Masque bool `json:"masque,omitempty"`
 	// Si : le champ ne s'affiche (formulaire, fiche) que lorsqu'un autre champ de la fiche a l'une de
 	// ces valeurs ; sa valeur reste rangée quand la condition ne tient plus.
 	Si *Condition `json:"si,omitempty"`

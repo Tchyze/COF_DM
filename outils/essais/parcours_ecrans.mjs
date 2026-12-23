@@ -1,0 +1,574 @@
+#!/usr/bin/env node
+// Parcours d'écrans de COF DM, rejoués dans un vrai navigateur (Chrome sans fenêtre, par CDP), à 1300 px
+// puis 390 px. Node >= 22, aucune dépendance. Univers et règles sont inventés (exemples/lanternes.json) ;
+// rien n'est lu ni écrit hors d'un dossier temporaire.
+//
+//   node outils/essais/parcours_ecrans.mjs [--binaire <cof-dm nogui>] [--chrome <chemin>] [--sortie <dossier>]
+//                                          [--seul <parcours>] [--garder]
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { Page, lancerChrome, pause, trouverChrome } from "./cdp.mjs";
+
+const RACINE = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const LARGEURS = [1300, 390];
+
+// ---------------------------------------------------------------- arguments
+function lireArgs(argv) {
+  const o = { garder: false };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "--garder") o.garder = true;
+    else if (["--binaire", "--chrome", "--sortie", "--seul"].includes(a)) o[a.slice(2)] = argv[++i];
+    else if (a === "-h" || a === "--help") { console.log("Usage : node outils/essais/parcours_ecrans.mjs [--binaire <cof-dm>] [--chrome <chemin>] [--sortie <dossier>] [--seul <parcours>] [--garder]"); process.exit(0); }
+    else { console.error("Option inconnue : " + a); process.exit(2); }
+  }
+  return o;
+}
+
+// ---------------------------------------------------------------- l'application
+const enCours = new Set();
+const arreter = proc => { try { proc.kill("SIGTERM"); } catch { /* déjà arrêté */ } };
+process.on("exit", () => enCours.forEach(arreter));
+const aEffacer = new Set(); // dossiers de travail à retirer sur Ctrl-C (sans --garder)
+for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => {
+  enCours.forEach(arreter);
+  aEffacer.forEach(d => { try { rmSync(d, { recursive: true, force: true }); } catch { /* tant pis */ } });
+  process.exit(130); // le navigateur est arrêté par cdp.mjs à la sortie
+});
+
+function portLibre() {
+  return new Promise((ok, ko) => {
+    const s = createServer();
+    s.on("error", ko);
+    s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => ok(p)); });
+  });
+}
+
+async function demarrerApp(binaire, travail) {
+  const donnees = join(travail, "donnees");
+  mkdirSync(donnees, { recursive: true });
+  const port = await portLibre();
+  const journal = join(travail, "appli.log");
+  const proc = spawn(binaire, ["-headless", "-data", donnees, "-port", String(port)], { stdio: ["ignore", "pipe", "pipe"] });
+  enCours.add(proc);
+  let sortie = "", fini = false;
+  proc.stdout.on("data", d => { sortie += d; });
+  proc.stderr.on("data", d => { sortie += d; });
+  proc.on("exit", () => { fini = true; enCours.delete(proc); writeFileSync(journal, sortie); });
+  const base = `http://127.0.0.1:${port}`;
+  const fin = Date.now() + 25000;
+  while (Date.now() < fin) {
+    if (fini) throw new Error("L'application s'est arrêtée au démarrage :\n" + sortie.slice(-800));
+    try { if ((await fetch(base + "/api/sante")).ok) break; } catch { /* pas encore prête */ }
+    await pause(150);
+  }
+  if (Date.now() >= fin) { arreter(proc); throw new Error("L'application ne répond pas sur /api/sante."); }
+  const app = {
+    base, donnees, journal,
+    /** Appel de l'API (écriture : en-tête X-COF-DM). Un statut autre que `attendu` lève une erreur. */
+    async api(methode, url, corps, attendu) {
+      const r = await fetch(base + url, { method: methode, headers: { "X-COF-DM": "1", "Content-Type": "application/json" }, body: corps === undefined ? undefined : JSON.stringify(corps) });
+      let d = null;
+      try { d = await r.json(); } catch { /* pas de corps */ }
+      const bon = attendu ? r.status === attendu : r.status < 300;
+      if (!bon) throw new Error(`${methode} ${url} : ${r.status} ${JSON.stringify(d)?.slice(0, 300)}`);
+      return d;
+    },
+    async arreter() {
+      arreter(proc);
+      for (let i = 0; i < 40 && !fini; i++) await pause(100);
+      if (!fini) proc.kill("SIGKILL");
+    },
+  };
+  return app;
+}
+
+// ---------------------------------------------------------------- le contexte d'un parcours à une largeur
+class Contexte {
+  constructor(app, parcours, largeur, sortie) {
+    Object.assign(this, { app, parcours, largeur, sortie, erreurs: [], attendus: [], captures: [], etapes: [], corps: null, n: 0 });
+    this.requetes = new Map();
+  }
+  erreur(texte) { if (!this.erreurs.includes(texte)) this.erreurs.push(texte); }
+  /** Une réponse en échec que le parcours attend (url : expression régulière, statut : code). */
+  attend(url, statut) { this.attendus.push({ url, statut }); }
+  attendu(url, statut) { return this.attendus.some(a => a.url.test(url) && (!a.statut || a.statut === statut)); }
+  /** Garde le corps des réponses de l'API (pour y chercher ce qui ne doit pas y être). */
+  collecter() { this.corps = []; }
+
+  async ouvrir(port) {
+    const p = this.page = await Page.ouvrir(port);
+    await p.taille(this.largeur, this.largeur > 500 ? 900 : 844);
+    await p.send("Network.setCacheDisabled", { cacheDisabled: true });
+    p.ecouter((m, x) => this.evenement(m, x));
+    return p;
+  }
+  evenement(m, x) {
+    if (m === "Runtime.exceptionThrown") {
+      const d = x.exceptionDetails;
+      this.erreur(`exception : ${d.exception?.description?.split("\n")[0] || d.text} (${d.url || ""}:${d.lineNumber ?? ""})`);
+    } else if (m === "Runtime.consoleAPICalled" && (x.type === "error" || x.type === "warning")) {
+      this.erreur(`console.${x.type === "warning" ? "warn" : "error"} : ${x.args.map(a => a.value ?? a.description ?? "").join(" ").slice(0, 300)}`);
+    } else if (m === "Log.entryAdded") {
+      // les échecs réseau sont relevés plus bas, avec leur adresse
+      const e = x.entry;
+      if ((e.level === "error" || e.level === "warning") && e.source !== "network") this.erreur(`journal ${e.source} : ${e.text.slice(0, 300)} ${e.url || ""}`);
+    } else if (m === "Network.requestWillBeSent") {
+      this.requetes.set(x.requestId, x.request.url);
+    } else if (m === "Network.responseReceived") {
+      const u = x.response.url;
+      if (x.response.status >= 400 && !this.attendu(u, x.response.status)) this.erreur(`requête ${x.response.status} : ${x.response.url.replace(this.app.base, "")}`);
+    } else if (m === "Network.loadingFailed") {
+      const u = this.requetes.get(x.requestId) || "";
+      if (!x.canceled && x.errorText !== "net::ERR_ABORTED" && !this.attendu(u, 0)) this.erreur(`requête en échec : ${x.errorText} ${u.replace(this.app.base, "")}`);
+    } else if (m === "Network.loadingFinished" && this.corps) {
+      const u = this.requetes.get(x.requestId) || "";
+      if (u.includes("/api/")) {
+        this.page.send("Network.getResponseBody", { requestId: x.requestId })
+          .then(r => this.corps.push({ url: u.replace(this.app.base, ""), texte: r.body }), () => {});
+      }
+    }
+  }
+  /** Une étape clé : capture, et à 390 px, contrôle du débordement horizontal. */
+  async etape(nom) {
+    const p = this.page;
+    await pause(250);
+    const fichier = join(this.sortie, `${this.parcours}-${this.largeur}-${String(++this.n).padStart(2, "0")}-${nom}.png`);
+    try { await p.capture(fichier); this.captures.push(fichier); } catch (e) { this.erreur(`capture impossible (${nom}) : ${e.message}`); }
+    this.etapes.push(nom);
+    if (this.largeur <= 500) {
+      const { sw, iw } = await p.debordement();
+      if (iw !== this.largeur) this.erreur(`étape « ${nom} » : largeur effective ${iw} px au lieu de ${this.largeur}`);
+      if (sw > iw) this.erreur(`étape « ${nom} » : débordement horizontal à ${this.largeur} px (scrollWidth ${sw} > ${iw})`);
+    }
+  }
+  verifier(condition, message) { if (!condition) this.erreur(message); }
+  /** Ouvre le menu latéral s'il est replié (petite largeur). */
+  async menu() {
+    const p = this.page;
+    if (await p.eval(`${p.vu("#burger")}&&!document.querySelector("#app").classList.contains("menu-ouvert")`).catch(() => false)) await p.eval(`document.querySelector("#burger").click()`);
+  }
+  async aller(chemin) { await this.page.aller(this.app.base + chemin); }
+}
+
+// ---------------------------------------------------------------- données inventées
+const PACK = JSON.parse(readFileSync(join(RACINE, "exemples", "lanternes.json"), "utf8"));
+const MARQUEURS = { secret: "MARQSECRETMJ", note: "MARQNOTEMJ", monstre: "MARQMONSTRE", cache: "MARQCACHE" };
+
+/** Un univers avec le pack d'exemple, un PJ à feuille enregistrée et un monstre ; rend leurs identifiants. */
+async function univers(ctx, nom, { marqueurs = false } = {}) {
+  const { app } = ctx;
+  await app.api("POST", "/api/univers/nouveau", { nom, pack: PACK });
+  const peuple = PACK.parcours.elements.find(e => e.type === "rivage")?.nom, profil = PACK.parcours.elements.find(e => e.type === "classe")?.nom;
+  const pj = await app.api("POST", "/api/entites", { type: "pj", nom: "Aldric", data: { statut: "actif", niveau: 2, peuple, profil, apparence: "Un air tranquille.", ...(marqueurs ? { secrets: MARQUEURS.secret } : {}) } }, 201);
+  const f = await app.api("GET", `/api/entites/${pj.id}/feuille`);
+  if (marqueurs) f.notes = MARQUEURS.note;
+  await app.api("PUT", `/api/entites/${pj.id}/feuille`, f);
+  const monstre = await app.api("POST", "/api/bestiaire", {
+    nom: "Brume-rôdeur" + (marqueurs ? " " + MARQUEURS.monstre : ""), nc: 1, pv: marqueurs ? 137 : 12,
+    valeurs: { "v.defense": 11, "v.att_melee": 3 }, attaques: [{ nom: "Griffe", type: "melee", bonus: 3, dm: "1d6" }],
+  }, 201);
+  return { pj: pj.id, monstre: monstre.id };
+}
+
+// ---------------------------------------------------------------- 1. mode libre
+async function libre(ctx) {
+  const { app } = ctx, p = ctx.page;
+  await app.api("POST", "/api/univers/nouveau", { nom: "Libre " + ctx.largeur, libre: true });
+  await app.api("PUT", "/api/fonctionnalites", { feuilles: true });
+  await ctx.aller("/#/nouveau/pj");
+  await p.attendreSel("#nom");
+  await ctx.etape("nouveau-pj");
+  await p.saisir("#nom", "Aldric");
+  await p.saisir('[data-champ="niveau"] input', "3");
+  await p.cliquerTexte("#vue button.primary", "Créer");
+  await p.attendre(`/^#\\/f\\/\\d+/.test(location.hash)&&document.querySelector("#vue h1")?.textContent.includes("Aldric")`, 8000, "fiche du PJ créé");
+  await ctx.etape("fiche-pj");
+  const fiche = await p.eval("location.hash");
+  ctx.verifier((await p.texte()).includes("FEUILLE DE PERSONNAGE") || /feuille de personnage/i.test(await p.texte()), "la fiche d'un PJ en mode libre ne montre pas sa feuille");
+
+  // feuille : textes et notes modifiables, sans pack
+  await p.cliquer("#fp-modifier");
+  await p.attendreSel("#fp-form");
+  await p.saisir(await p.parLibelle("Capacités"), "Sait nager et lire les marées.");
+  await p.saisir(await p.parLibelle("Langues"), "commun, patois des digues");
+  await p.saisir(await p.parLibelle("Notes du MJ"), "À suivre à la prochaine séance.");
+  await ctx.etape("feuille-edition");
+  await p.eval(`document.querySelector("#fp-form button[type=submit]").click()`);
+  await p.attendre(`!document.querySelector("#fp-form")&&document.body.innerText.includes("Sait nager et lire les marées.")`, 8000, "feuille enregistrée et relue");
+  await ctx.etape("feuille-lue");
+  const f = await app.api("GET", `/api/entites/${fiche.split("/").pop()}/feuille`);
+  ctx.verifier(f.chiffree === false && f.capacites === "Sait nager et lire les marées." && f.notes === "À suivre à la prochaine séance.", "la feuille enregistrée ne garde pas ses textes : " + JSON.stringify({ chiffree: f.chiffree, capacites: f.capacites, notes: f.notes }));
+
+  // une séance
+  await ctx.aller("/#/nouveau/seance");
+  await p.attendreSel("#nom");
+  await p.saisir("#nom", "Séance d'essai");
+  await p.cliquerTexte("#vue button.primary", "Créer");
+  await p.attendre(`/^#\\/f\\/\\d+/.test(location.hash)&&document.querySelector("#vue h1")?.textContent.includes("Séance d'essai")`, 8000, "fiche de la séance créée");
+  await ctx.etape("seance");
+
+  // dés
+  await p.cliquer("#des-bouton");
+  await p.attendreSel(".des-form input[name=formule]");
+  await p.saisir(".des-form input[name=formule]", "2d6+1");
+  await ctx.etape("des-saisie");
+  await p.cliquer(".des-form button[type=submit]");
+  const total = await p.attendre(`document.querySelector(".des-liste li.jet .jet-total")?.textContent.trim()`, 8000, "un jet de dés affiché");
+  ctx.verifier(+total >= 3 && +total <= 13, `jet 2d6+1 hors bornes : ${total}`);
+  await ctx.etape("des-jet");
+
+  // une feuille aux chiffres rangés, sans pack : l'écran le dit (pack retiré après coup)
+  await app.api("POST", "/api/univers/nouveau", { nom: "Sans pack " + ctx.largeur, pack: PACK });
+  const pj = await app.api("POST", "/api/entites", { type: "pj", nom: "Orpheline", data: { statut: "actif", niveau: 1 } }, 201);
+  const g = await app.api("GET", `/api/entites/${pj.id}/feuille`);
+  await app.api("PUT", `/api/entites/${pj.id}/feuille`, g);
+  await app.api("DELETE", "/api/pack?confirmer=1");
+  await ctx.aller(`/#/f/${pj.id}`);
+  await p.eval("location.reload()");
+  await p.attendre(`document.querySelector("#vue h1")?.textContent.includes("Orpheline")&&document.body.innerText.includes("Pas de pack système")`, 8000, "l'écran dit qu'il n'y a pas de pack");
+  await ctx.etape("sans-pack");
+}
+
+// ---------------------------------------------------------------- 2. pack d'exemple : feuille, montée, repos, bestiaire, combat
+async function lanternes(ctx) {
+  const { app } = ctx, p = ctx.page;
+  ctx.attend(/\/api\/bestiaire\/tables$/, 404); // sonde du créateur de monstres : le pack d'exemple n'en a pas
+  const ids = await univers(ctx, "Lanternes " + ctx.largeur);
+  await ctx.aller(`/#/f/${ids.pj}`);
+  await p.attendreSel("#fp-modifier");
+  await ctx.etape("fiche-pj");
+
+  // onglets de la mise en page du pack
+  const pages = PACK.feuille.pages.map(x => x.titre);
+  for (const [i, titre] of pages.entries()) {
+    await p.attendre(`[...document.querySelectorAll("#vue button.petit")].some(b=>b.textContent.trim()===${JSON.stringify(titre)})`, 8000, "onglet " + titre);
+    await p.eval(`[...document.querySelectorAll("#vue button.petit")].find(b=>b.textContent.trim()===${JSON.stringify(titre)}).click()`);
+    await ctx.etape("onglet-" + (i + 1));
+  }
+
+  // modifier la feuille : une voie de la bibliothèque, puis enregistrer
+  await p.cliquer("#fp-modifier");
+  await p.attendreSel("#fp-voie-ref");
+  await p.attendre(`document.querySelector("#fp-voie-ref").options.length>1`, 8000, "voies de la bibliothèque proposées");
+  await p.eval(`(()=>{const s=document.querySelector("#fp-voie-ref");s.selectedIndex=1;s.dispatchEvent(new Event("change",{bubbles:true}))})()`);
+  await ctx.etape("feuille-edition");
+  await p.eval(`document.querySelector("#fp-form button[type=submit]").click()`);
+  await p.attendreSel("#fp-niveau");
+
+  // montée de niveau : on suit l'assistant jusqu'à la validation
+  await p.cliquer("#fp-niveau");
+  await p.attendreSel("#mn");
+  await ctx.etape("montee-debut");
+  for (let k = 0; k < 10 && await p.eval(`!!document.querySelector("#mn")`); k++) {
+    await p.eval(`(()=>{for(const x of document.querySelectorAll("#mn [data-dv]")){x.value=x.max||"4";x.dispatchEvent(new Event("input",{bubbles:true}))}
+      for(const x of document.querySelectorAll("#mn [data-etape]")){x.value="Un tour appris";x.dispatchEvent(new Event("input",{bubbles:true}))}
+      const v=document.querySelector("#mn #mn-pv");if(v&&!v.value){v.value="4";v.dispatchEvent(new Event("input",{bubbles:true}))}})()`);
+    if (k === 1) await ctx.etape("montee-etape");
+    const erreur = await p.eval(`(()=>{const e=document.querySelector("#mn-err");return e&&!e.hidden?e.textContent:""})()`);
+    if (erreur) ctx.erreur("montée de niveau refusée par l'écran : " + erreur);
+    await p.eval(`document.querySelector("#mn-oui").click()`);
+    await pause(500);
+  }
+  await p.attendre(`!document.querySelector("#mn")`, 8000, "assistant de montée fermé");
+  await p.attendre(`document.querySelector("#vue").innerText.includes("NIVEAU\\n3")||document.querySelector("#vue").innerText.includes("niveau 3")`, 8000, "niveau 3 affiché");
+  const apres = await app.api("GET", `/api/entites/${ids.pj}/feuille`);
+  ctx.verifier(apres.niveau === 3, "le niveau de la feuille est " + apres.niveau + " après la montée");
+  await ctx.etape("montee-faite");
+
+  // repos : le premier du pack
+  const repos = PACK.repos[0].nom;
+  await p.eval(`[...document.querySelectorAll("#vue button.petit")].find(b=>b.textContent.trim()===${JSON.stringify(pages[0])})?.click()`);
+  await p.cliquerTexte("#vue button.petit", repos);
+  await pause(600);
+  // un repos peut demander un dé : on le donne, puis on valide
+  await p.eval(`(()=>{const d=document.querySelector("dialog[open], .voile");if(!d)return;for(const x of d.querySelectorAll("input[type=number]")){x.value=x.max||"3";x.dispatchEvent(new Event("input",{bubbles:true}))}
+    const b=[...d.querySelectorAll("button.primary")][0];if(b)b.click()})()`);
+  await pause(800);
+  await ctx.etape("repos");
+
+  // bestiaire
+  await ctx.aller("/#/bestiaire");
+  await p.attendre(`document.querySelector("#vue").innerText.includes("Brume-rôdeur")`, 8000, "monstre dans le bestiaire");
+  await ctx.etape("bestiaire");
+  await p.cliquerTexte("#vue a, #vue .carte, #vue li, #vue tr, #vue button", "Brume-rôdeur");
+  await pause(700);
+  await ctx.etape("bestiaire-detail");
+
+  // combat PJ contre monstre, jusqu'au bilan
+  const lance = await app.api("POST", "/api/combats", { nom: "Rixe d'essai", pj: [ids.pj] }, 201);
+  const cid = lance.combat.id;
+  ctx.verifier((lance.absents || []).length === 0, "des combattants n'ont pas pu entrer : " + JSON.stringify(lance.absents));
+  await ctx.aller("/#/combats");
+  await p.attendre(`document.querySelector("#vue").innerText.includes("Rixe d'essai")`, 8000, "liste des combats");
+  await ctx.etape("combats");
+  await ctx.aller(`/#/combat/${cid}`);
+  await p.attendreSel("#bNext");
+  // le monstre entre par l'écran : « Ajouter » → Monstre
+  await p.cliquer("#vue [data-ouvre=fMenu]");
+  await p.cliquer("#vue .menu-combat [data-ouvre=fAjout]");
+  await p.attendre(`document.querySelector("[data-addm='${ids.monstre}']")`, 8000, "le monstre du bestiaire proposé à l'ajout");
+  await pause(300);
+  await ctx.etape("combat-ajouter");
+  await p.eval(`(()=>{const b=document.querySelector("[data-addm='${ids.monstre}']");if(b)b.click()})()`);
+  let etat = (await app.api("GET", `/api/combats/${cid}`)).etat;
+  if (!Object.values(etat.cbts).some(c => c.camp !== "pj")) {
+    // l'écran n'a pas posé le monstre : on le pose par la même route d'action, et on le note
+    ctx.erreur("combat : « Ajouter » ne propose pas directement le monstre du bestiaire (ajout fait par l'API)");
+    await app.api("POST", `/api/combats/${cid}/actions`, { type: "ajouter", kind: "monstre", ref_id: ids.monstre, qte: 1, camp: "ennemi" });
+    etat = (await app.api("GET", `/api/combats/${cid}`)).etat;
+  }
+  await p.eval(`document.querySelectorAll(".fen:not([hidden]) .fen-tete [data-fermer]").forEach(b=>b.click())`);
+  await p.attendre(`!document.querySelector(".fen:not([hidden])")`, 5000, "fenêtres du combat fermées");
+  await p.attendre(`document.querySelector("#vue").textContent.includes("Brume-rôdeur")`, 8000, "le monstre est dans l'ordre d'initiative");
+  await ctx.etape("combat-en-cours");
+
+  // une attaque jouée par l'écran (dés réels), puis le tour passe
+  const pjC = Object.values(etat.cbts).find(c => c.camp === "pj"), mC = Object.values(etat.cbts).find(c => c.camp !== "pj");
+  if (await p.eval(p.vu("#paneSeg"))) await p.eval(`document.querySelector("#paneSeg [data-pane=action]").click()`);
+  await p.attendreSel("#aAtt");
+  await p.saisir("#aAtt", pjC.id);
+  await p.saisir("#aTgt", mC.id);
+  if (await p.eval(`!document.querySelector("#natWrap").hidden`)) await p.saisir("#aNat", "17");
+  await p.saisir("#aDm", "3");
+  await p.cliquer("#bAtk");
+  await p.attendre(`document.querySelector("#vue").innerText.match(/Aldric.*(touche|rate|manque|DM)/i)||true`, 3000).catch(() => {});
+  await ctx.etape("combat-attaque");
+  await p.cliquer("#bNext");
+  await pause(500);
+
+  // les dégâts viennent par la même route d'action ; l'écran, qui suit en direct, propose la fin
+  await app.api("POST", `/api/combats/${cid}/actions`, { type: "pv", id: mC.id, sens: "degats", valeur: 99 });
+  await p.attendre(`document.querySelector("#dlgFin")?.open`, 8000, "le combat propose de se terminer");
+  await ctx.etape("combat-fin");
+  await p.cliquer("#dlgFin [data-a=finTerminer]");
+  await p.attendre(`document.querySelector("#dlgFin")?.open&&/Victoire/.test(document.querySelector("#dlgFin").innerText)`, 8000, "le bilan de victoire");
+  await ctx.etape("combat-bilan");
+  const fin = (await app.api("GET", `/api/combats/${cid}`)).etat;
+  ctx.verifier(fin.termine === true && fin.recap, "le combat n'est pas terminé avec son récapitulatif");
+}
+
+// ---------------------------------------------------------------- 3. un pack faux
+async function packFaux(ctx) {
+  const { app } = ctx, p = ctx.page;
+  await app.api("POST", "/api/univers/nouveau", { nom: "Garde " + ctx.largeur, libre: true });
+  const avant = (await app.api("GET", "/api/univers/gestion")).univers.map(u => u.nom).sort();
+  const dossier = mkdtempSync(join(tmpdir(), "cofdm-faux-"));
+  try {
+    const faux = join(dossier, "faux.json"), brise = join(dossier, "brise.json");
+    writeFileSync(faux, JSON.stringify({ format: "cof-dm-pack", version: 1, cle: "faux", titre: "Faux", derivees: [{ cle: "a", nom: "A", formule: "nul" }] }));
+    writeFileSync(brise, "{ ceci n'est pas du JSON");
+    ctx.attend(/\/api\/univers\/nouveau$/, 422);
+    await ctx.aller("/");
+    await p.attendreSel("#fichier");
+    await ctx.menu();
+    await p.cliquer("#fichier");
+    await p.cliquerTexte("button", "Nouvel univers");
+    await p.attendreSel("#u-nom");
+    await ctx.etape("nouvel-univers");
+    await p.saisir("#u-nom", "Refusé");
+    await p.eval(`(()=>{const r=document.querySelector("[name=u-sys][value=pack]");r.checked=true;r.dispatchEvent(new Event("change",{bubbles:true}))})()`);
+    await p.joindre("#u-pack", faux);
+    await p.cliquer("#u-creer");
+    const raison = await p.attendre(`(()=>{const e=document.querySelector("#u-err");return e&&!e.hidden&&e.textContent.trim()})()`, 8000, "la raison du refus");
+    ctx.verifier(/derivees\.0\.formule/.test(raison), "la raison du refus ne cite pas la formule fautive : " + raison);
+    await ctx.etape("pack-refuse");
+    // un fichier qui n'est pas du JSON : refusé par l'écran lui-même
+    await p.joindre("#u-pack", brise);
+    await p.cliquer("#u-creer");
+    const r2 = await p.attendre(`(()=>{const e=document.querySelector("#u-err");return e&&!e.hidden&&/JSON/.test(e.textContent)&&e.textContent.trim()})()`, 8000, "refus d'un fichier qui n'est pas du JSON");
+    ctx.verifier(!!r2, "pas de message pour un fichier illisible");
+    await ctx.etape("json-brise");
+    const apres = (await app.api("GET", "/api/univers/gestion")).univers.map(u => u.nom).sort();
+    ctx.verifier(JSON.stringify(avant) === JSON.stringify(apres), `un univers a été créé malgré le refus : ${avant} -> ${apres}`);
+    ctx.verifier((await app.api("GET", "/api/univers")).courant.nom === "Garde " + ctx.largeur, "l'univers ouvert a changé après un pack refusé");
+    ctx.verifier(!readdirSync(join(app.donnees, "univers")).some(f => f.startsWith("Refusé")), "un fichier d'univers « Refusé » est resté sur le disque");
+  } finally { rmSync(dossier, { recursive: true, force: true }); }
+}
+
+// ---------------------------------------------------------------- 4. page des joueurs
+async function joueurs(ctx) {
+  const { app } = ctx, p = ctx.page;
+  const ids = await univers(ctx, "Joueurs " + ctx.largeur, { marqueurs: true });
+  await app.api("PUT", "/api/fonctionnalites", { page_joueurs: true });
+  await app.api("POST", "/api/acces/joueurs", { active: true });
+  await app.api("PUT", "/api/joueurs/edition", { active: false });
+  ctx.collecter();
+  const sansMarqueurs = async quand => {
+    const html = await p.eval("document.documentElement.outerHTML");
+    for (const [nom, m] of Object.entries(MARQUEURS)) ctx.verifier(!html.includes(m), `${quand} : le marqueur « ${nom} » (${m}) est dans la page des joueurs`);
+    for (const c of ctx.corps.filter(c => c.url.startsWith("/api/joueur/"))) for (const [nom, m] of Object.entries(MARQUEURS)) ctx.verifier(!c.texte.includes(m), `${quand} : le marqueur « ${nom} » est dans la réponse ${c.url}`);
+  };
+  await ctx.aller("/joueur.html");
+  await p.attendre(`${p.vu(".carte-pj")}||${p.vu("#pj-changer")}`, 8000, "le choix du personnage");
+  if (await p.eval(p.vu(".carte-pj"))) { await ctx.etape("choix-pj"); await p.cliquer(".carte-pj"); }
+  await p.attendre(`document.body.innerText.includes("verrouillée")`, 8000, "la feuille verrouillée");
+  ctx.verifier(await p.eval(`!document.querySelector("#fp-modifier")`), "la feuille verrouillée propose « Modifier »");
+  await ctx.etape("feuille-verrouillee");
+  await pause(500);
+  await sansMarqueurs("feuille verrouillée");
+
+  await app.api("PUT", "/api/joueurs/edition", { active: true });
+  await p.attendreSel("#fp-modifier", 10000);
+  await ctx.etape("feuille-deverrouillee");
+  await p.cliquer("#fp-modifier");
+  await p.attendreSel("#fp-form");
+  await p.saisir(await p.parLibelle("Langues"), "patois des digues");
+  await ctx.etape("feuille-edition-joueur");
+  await p.eval(`document.querySelector("#fp-form button[type=submit]").click()`);
+  await p.attendre(`!document.querySelector("#fp-form")&&document.querySelector("#fp-modifier")`, 8000, "feuille enregistrée par le joueur");
+  await ctx.etape("feuille-enregistree");
+  await sansMarqueurs("feuille déverrouillée");
+  const f = await app.api("GET", `/api/entites/${ids.pj}/feuille`);
+  ctx.verifier(f.notes === MARQUEURS.note, "la feuille écrite par le joueur a perdu la note du MJ");
+  ctx.verifier(f.langues === "patois des digues", "la saisie du joueur n'est pas enregistrée");
+}
+
+// ---------------------------------------------------------------- 5. afficheur de table pendant un combat
+async function afficheur(ctx) {
+  const { app } = ctx, p = ctx.page;
+  const ids = await univers(ctx, "Afficheur " + ctx.largeur, { marqueurs: true });
+  const lance = await app.api("POST", "/api/combats", { nom: "Rixe d'afficheur", pj: [ids.pj] }, 201);
+  const cid = lance.combat.id;
+  const act = corps => app.api("POST", `/api/combats/${cid}/actions`, corps);
+  const m = await act({ type: "ajouter", kind: "monstre", ref_id: ids.monstre, qte: 1, camp: "ennemi", alias: "Silhouette" });
+  await act({ type: "ajouter", kind: "monstre", ref_id: ids.monstre, qte: 1, camp: "ennemi", cache: true, alias: MARQUEURS.cache });
+  ctx.collecter();
+  const secrets = async quand => {
+    const texte = await p.eval("document.documentElement.outerHTML");
+    for (const x of [MARQUEURS.monstre, MARQUEURS.cache, MARQUEURS.note, MARQUEURS.secret]) ctx.verifier(!texte.includes(x), `${quand} : « ${x} » est dans l'afficheur`);
+    const t = await p.texte();
+    ctx.verifier(!/\b(137|97)\b/.test(t), `${quand} : les PV d'un adversaire sont affichés (${t.match(/.{0,20}\b(137|97)\b.{0,20}/)?.[0]?.replace(/\s+/g, " ")})`);
+  };
+  await ctx.aller("/afficheur.html");
+  await p.attendre(`document.body.innerText.includes("Silhouette")`, 10000, "l'adversaire (sous son alias) dans l'afficheur");
+  await ctx.etape("afficheur");
+  await secrets("au début");
+  const adv = Object.values(m.etat.cbts).find(c => c.alias === "Silhouette");
+  await act({ type: "pv", id: adv.id, sens: "degats", valeur: 40 });
+  await act({ type: "suivant" });
+  await p.attendre(`document.body.innerText.includes("Silhouette")`, 5000);
+  await pause(1200);
+  await ctx.etape("afficheur-apres-degats");
+  await secrets("après des dégâts");
+  ctx.verifier(!/\b97\b/.test(await p.texte()), "les PV restants d'un adversaire sont affichés");
+  // le même combat sur l'écran du MJ montre bien les vrais PV : le contrôle porte sur le bon combat
+  const etat = (await app.api("GET", `/api/combats/${cid}`)).etat;
+  ctx.verifier(Object.values(etat.cbts).some(c => c.pv === 97), "le contrôle ne portait pas sur les PV attendus (97)");
+}
+
+// ---------------------------------------------------------------- 6. Mes univers
+async function fichier(ctx) {
+  const { app } = ctx, p = ctx.page;
+  const a = "Alpha" + ctx.largeur, b = "Beta" + ctx.largeur;
+  await app.api("POST", "/api/univers/nouveau", { nom: a, libre: true });
+  await app.api("POST", "/api/univers/nouveau", { nom: b, libre: true });
+  await ctx.aller("/");
+  await p.attendreSel("#fichier");
+  await ctx.menu();
+  await p.cliquer("#fichier");
+  await p.attendre(`document.querySelector(".boite-univers, dialog[open]")?.innerText.includes(${JSON.stringify(a)})`, 8000, "la liste des univers");
+  const liste = await p.eval(`document.querySelector(".boite-univers, dialog[open]").innerText`);
+  ctx.verifier(liste.includes(b) && liste.includes("ouvert"), "la liste ne montre pas l'univers ouvert");
+  await ctx.etape("mes-univers");
+
+  // action sur une ligne : sur petite largeur, elle se déplie d'abord
+  const action = async (nom, act) => {
+    const ligne = `[...document.querySelectorAll(".uv-ligne")].find(l=>l.querySelector(".uv-nom b")?.textContent===${JSON.stringify(nom)})`;
+    await p.attendre(`!!${ligne}`, 8000, "ligne de " + nom);
+    await p.eval(`(()=>{const l=${ligne};const plus=l.querySelector(".uv-plus");if(plus&&plus.offsetWidth&&!l.classList.contains("deplie"))plus.click()})()`);
+    await p.attendre(`(()=>{const b=${ligne}.querySelector("[data-a=${act}]");return b&&b.offsetWidth})()`, 5000, `bouton ${act} de ${nom}`);
+    await p.eval(`${ligne}.querySelector("[data-a=${act}]").click()`);
+  };
+  await action(a, "renommer");
+  await p.attendreSel("#u-nom");
+  await ctx.etape("renommer-dialogue");
+  await p.saisir("#u-nom", a + " renommé");
+  await p.cliquer("#u-ok");
+  await p.attendre(`document.querySelector(".boite-univers, dialog[open]")?.innerText.includes(${JSON.stringify(a + " renommé")})`, 8000, "la liste repeinte avec le nouveau nom");
+  await ctx.etape("renomme");
+  const noms = readdirSync(join(app.donnees, "univers"));
+  ctx.verifier(noms.includes(a + " renommé.cofdm") && !noms.includes(a + ".cofdm"), "le fichier n'a pas changé de nom : " + noms.join(", "));
+  const g = (await app.api("GET", "/api/univers/gestion")).univers;
+  ctx.verifier(g.some(u => u.nom === a + " renommé") && !g.some(u => u.nom === a), "la gestion ne connaît pas le nouveau nom");
+
+  // l'univers ouvert : l'application se recharge sous son nouveau nom
+  await action(b, "renommer");
+  await p.attendreSel("#u-nom");
+  await p.saisir("#u-nom", b + " renommé");
+  await p.cliquer("#u-ok");
+  await p.attendre(`document.querySelector("#fichier")?.innerText.includes(${JSON.stringify(b + " renommé")})`, 10000, "l'univers ouvert renommé dans la barre latérale");
+  await ctx.etape("ouvert-renomme");
+  ctx.verifier((await app.api("GET", "/api/univers")).courant.nom === b + " renommé", "l'univers ouvert n'a pas été renommé");
+}
+
+const PARCOURS = { libre, lanternes, "pack-faux": packFaux, joueurs, afficheur, fichier };
+
+// ---------------------------------------------------------------- exécution
+async function main() {
+  const args = lireArgs(process.argv.slice(2));
+  const noms = args.seul ? [args.seul] : Object.keys(PARCOURS);
+  if (args.seul && !PARCOURS[args.seul]) { console.error(`Parcours inconnu : ${args.seul} (${Object.keys(PARCOURS).join(", ")})`); process.exit(2); }
+  const travail = mkdtempSync(join(tmpdir(), "cofdm-essai-"));
+  if (!args.garder) aEffacer.add(travail);
+  const sortie = args.sortie ? resolve(args.sortie) : mkdtempSync(join(tmpdir(), "cofdm-captures-"));
+  mkdirSync(sortie, { recursive: true });
+  const debut = Date.now();
+  let app = null, chrome = null;
+  const resultats = [];
+  try {
+    let binaire = args.binaire && resolve(args.binaire);
+    if (!binaire) {
+      binaire = join(travail, "cof-dm");
+      console.log("Compilation de l'application (tags sqlite_fts5 nogui)…");
+      const r = spawnSync("go", ["build", "-tags", "sqlite_fts5 nogui", "-o", binaire, "."], { cwd: RACINE, stdio: "inherit" });
+      if (r.status !== 0) throw new Error("go build a échoué.");
+    }
+    if (!existsSync(binaire)) throw new Error("Binaire introuvable : " + binaire);
+    const exe = trouverChrome(args.chrome);
+    app = await demarrerApp(binaire, travail);
+    chrome = await lancerChrome(exe);
+    console.log(`Application : ${app.base}\nNavigateur : ${exe}\nCaptures : ${sortie}\n`);
+    for (const nom of noms) {
+      for (const largeur of LARGEURS) {
+        const ctx = new Contexte(app, nom, largeur, sortie);
+        const t0 = Date.now();
+        try {
+          await ctx.ouvrir(chrome.port);
+          await Promise.race([PARCOURS[nom](ctx), pause(120000).then(() => { throw new Error("parcours trop long (120 s)"); })]);
+          await pause(300);
+        } catch (e) {
+          ctx.erreur(`ÉCHEC du parcours : ${e.message}`);
+          try { await ctx.etape("echec"); } catch { /* page perdue */ }
+        }
+        await ctx.page?.fermer();
+        const ok = ctx.erreurs.length === 0;
+        resultats.push({ parcours: nom, largeur, ok, erreurs: ctx.erreurs, captures: ctx.captures, etapes: ctx.etapes, duree_ms: Date.now() - t0 });
+        console.log(`${ok ? "OK    " : "ÉCHEC"}  ${nom.padEnd(10)} ${String(largeur).padStart(4)} px  ${String(ctx.erreurs.length).padStart(2)} erreur(s)  ${ctx.captures.length} capture(s) ${join(sortie, `${nom}-${largeur}-*.png`)}  (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+      }
+    }
+  } catch (e) {
+    console.error("Essai interrompu : " + e.message);
+    resultats.push({ parcours: "(préparation)", largeur: 0, ok: false, erreurs: [e.message], captures: [], etapes: [], duree_ms: 0 });
+  } finally {
+    if (chrome) await chrome.fermer();
+    if (app) await app.arreter();
+    if (args.garder) console.log("\nDossier de travail gardé : " + travail);
+    else rmSync(travail, { recursive: true, force: true });
+  }
+  const echecs = resultats.filter(r => !r.ok);
+  if (echecs.length) {
+    console.log("\nDétail des erreurs :");
+    for (const r of echecs) { console.log(`\n${r.parcours} @ ${r.largeur} px`); for (const e of r.erreurs) console.log("  - " + e); }
+  }
+  const duree = Date.now() - debut;
+  writeFileSync(join(sortie, "rapport.json"), JSON.stringify({ date: new Date().toISOString(), duree_ms: duree, ok: echecs.length === 0, resultats }, null, 2));
+  console.log(`\n${resultats.length - echecs.length}/${resultats.length} OK en ${(duree / 1000).toFixed(1)} s. Rapport : ${join(sortie, "rapport.json")}`);
+  process.exit(echecs.length ? 1 : 0);
+}
+
+main();
