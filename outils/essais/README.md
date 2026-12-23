@@ -1,0 +1,31 @@
+# Essais de bout en bout
+
+Deux outils, sans dépendance à installer (Node et Python 3 seuls). Ils travaillent sur des univers et des règles inventés, dans des dossiers temporaires, et ne touchent à aucun univers du MJ.
+
+## `parcours_ecrans.mjs` : les écrans dans un vrai navigateur
+
+Node 22 ou plus (`WebSocket` et `fetch` sont intégrés), Chrome ou Chromium. L'outil compile l'application (`go build -tags "sqlite_fts5 nogui"`), la lance sur `127.0.0.1` avec un dossier de données jetable, pilote Chrome sans fenêtre par le protocole de débogage (`cdp.mjs`), puis arrête tout, même en cas d'erreur.
+
+```
+node outils/essais/parcours_ecrans.mjs [--binaire <cof-dm nogui>] [--chrome <chemin>] [--sortie <dossier>] [--seul <parcours>] [--garder]
+```
+
+- `--binaire` : un binaire déjà compilé (sinon compilation depuis la racine du dépôt).
+- `--chrome` : le navigateur (sinon `/usr/bin/google-chrome`, puis Chromium).
+- `--sortie` : dossier des captures PNG et de `rapport.json` (sinon un dossier temporaire, affiché et gardé).
+- `--seul` : un seul parcours parmi `libre`, `lanternes`, `pack-faux`, `joueurs`, `afficheur`, `fichier`.
+- `--garder` : garde le dossier de travail (données, journal de l'application).
+
+Chaque parcours tourne à 1300 px puis à 390 px. Sont relevés comme défauts : exceptions JavaScript, `console.error` et `console.warn`, requêtes en échec ou en 4xx/5xx (sauf celles qu'un parcours attend), débordement horizontal à 390 px. Une ligne `OK` ou `ÉCHEC` par parcours et par largeur, le détail à la fin, code de sortie 1 s'il y a un échec. Un passage complet dure environ une minute.
+
+Les parcours : mode libre (PJ, feuille de textes, séance, dés), pack d'exemple `exemples/lanternes.json` (onglets de la feuille, montée de niveau, repos, bestiaire, combat jusqu'au bilan), pack faux refusé, page des joueurs (feuille verrouillée puis déverrouillée, sans fuite de notes du MJ ni de secret), afficheur de table (aucun PV d'adversaire, aucun combattant caché), fenêtre « Mes univers » (liste, renommer).
+
+Limite : l'application n'écoute que sur `127.0.0.1`, donc le navigateur est « l'ordinateur du MJ » et la page des joueurs reçoit les routes du MJ. Le parcours `joueurs` vérifie ce que l'écran affiche ; ce que le serveur renvoie à un vrai joueur du réseau relève des tests Go (`TestPageJoueursLibre`, `TestFeuilleChampMJSansFuite`).
+
+## `comparer_univers.py` : chiffres avant et après conversion
+
+```
+python3 -I outils/essais/comparer_univers.py <dossier> [--regles r.json] [--profils p.json]
+```
+
+Compare les chiffres des univers au format 1.7.1 avec ceux de la version de la branche après leur conversion en pack système (voir l'en-tête du fichier pour toutes les options). Il travaille sur des copies. Code de sortie 1 s'il y a un défaut.
