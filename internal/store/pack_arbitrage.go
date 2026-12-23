@@ -76,7 +76,7 @@ func (b bibliotheque) pack() *pack.Pack {
 	if !b.avecMeta {
 		return nil
 	}
-	p, err := pack.Lire([]byte(b.meta))
+	p, err := pack.LireRange([]byte(b.meta))
 	if err != nil {
 		return nil
 	}

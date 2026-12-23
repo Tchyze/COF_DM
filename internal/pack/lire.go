@@ -42,13 +42,19 @@ func joindre(chemin string, partie any) string {
 	return chemin + "." + s
 }
 
-// Lire décode strictement un pack et le valide. Le pack rendu est sous sa forme canonique.
-func Lire(data []byte) (*Pack, error) {
+// Lire décode strictement un pack reçu et le valide. Le pack rendu est sous sa forme canonique.
+func Lire(data []byte) (*Pack, error) { return lire(data, false) }
+
+// LireRange lit un pack déjà rangé dans l'univers : comme Lire, mais les caractères invisibles, qu'une
+// version plus ancienne acceptait, sont retirés au lieu de rendre l'univers illisible.
+func LireRange(data []byte) (*Pack, error) { return lire(data, true) }
+
+func lire(data []byte, nettoyer bool) (*Pack, error) {
 	if len(data) > TailleMax {
 		return nil, fmt.Errorf("pack trop gros (%d Mo au plus)", TailleMax>>20)
 	}
 	data = bytes.TrimPrefix(data, []byte("\ufeff"))
-	brut, err := generique(data)
+	brut, data, err := generique(data, nettoyer)
 	if err != nil {
 		return nil, err
 	}
@@ -108,11 +114,13 @@ func (p *Pack) Exporter() ([]byte, error) {
 
 // generique contrôle le texte avant tout décodage en structures : nombre de valeurs, imbrication,
 // longueur des chaînes, noms des champs (minuscules, sans doublon : encoding/json les confondrait),
-// puis le décode en valeurs génériques.
-func generique(data []byte) (any, error) {
+// puis le décode en valeurs génériques. Un caractère invisible est refusé ; avec nettoyer, il est retiré,
+// et le texte rendu est celui, propre, qui reste à décoder.
+func generique(data []byte, nettoyer bool) (any, []byte, error) {
 	if !utf8.Valid(data) {
-		return nil, errors.New("fichier mal encodé (UTF-8 attendu)")
+		return nil, nil, errors.New("fichier mal encodé (UTF-8 attendu)")
 	}
+	retires := false
 	d := json.NewDecoder(bytes.NewReader(data))
 	d.UseNumber()
 	n := 0
@@ -127,6 +135,13 @@ func generique(data []byte) (any, error) {
 		}
 		if s, ok := t.(string); ok && utf8.RuneCountInString(s) > texteMax {
 			return nil, erreur(chemin, "texte trop long (%d caractères au plus)", texteMax)
+		} else if ok {
+			if r, vu := invisible(s); vu && !nettoyer {
+				return nil, erreur(chemin, "caractère invisible U+%04X : à retirer du texte", r)
+			} else if vu {
+				retires = true
+				return sansInvisibles(s), nil
+			}
 		}
 		delim, ok := t.(json.Delim)
 		if !ok {
@@ -178,12 +193,17 @@ func generique(data []byte) (any, error) {
 	}
 	v, err := lire("", 0)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if _, err := d.Token(); err != io.EOF {
-		return nil, errors.New("JSON illisible : du texte suit la fin du fichier")
+		return nil, nil, errors.New("JSON illisible : du texte suit la fin du fichier")
 	}
-	return v, nil
+	if retires {
+		if data, err = json.Marshal(v); err != nil {
+			return nil, nil, err
+		}
+	}
+	return v, data, nil
 }
 
 func nomDeChamp(s string) bool {

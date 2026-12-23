@@ -501,7 +501,13 @@ func (s *Store) restaurer(x Export, auteur string) error {
 			return err
 		}
 		for _, d := range x.Documents {
-			data, err := normaliserDoc(d.Coll, d.Data)
+			data := []byte(d.Data)
+			if d.Coll == CollParcours { // une ancienne sauvegarde reste lisible : ses caractères invisibles partent
+				if e, err := pack.LireElementRange(data); err == nil {
+					data, _ = json.Marshal(e)
+				}
+			}
+			data, err := normaliserDoc(d.Coll, data)
 			if err != nil {
 				return invalide("Document n°%d (%s) : %v", d.ID, d.Coll, err)
 			}
@@ -511,7 +517,7 @@ func (s *Store) restaurer(x Export, auteur string) error {
 		}
 	}
 	if len(x.Pack) > 0 {
-		p, err := pack.Lire(x.Pack)
+		p, err := pack.LireRange(x.Pack)
 		if err != nil {
 			return invalide("Pack de l'export : %v", err)
 		}

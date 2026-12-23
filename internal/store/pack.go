@@ -100,7 +100,7 @@ func lirePackMeta(q execer) (*pack.Pack, error) {
 	if err != nil {
 		return nil, err
 	}
-	return pack.Lire([]byte(v))
+	return pack.LireRange([]byte(v))
 }
 
 // lireElements : les éléments rangés, par nom, avec leur identifiant.
@@ -117,10 +117,10 @@ func lireElements(q execer) ([]pack.Element, error) {
 		if err := rows.Scan(&id, &data); err != nil {
 			return nil, err
 		}
-		var e pack.Element
-		if json.Unmarshal([]byte(data), &e) == nil {
+		// relu avec les mêmes bornes qu'à la réception : un univers ouvert peut venir d'ailleurs
+		if e, err := pack.LireElementRange([]byte(data)); err == nil {
 			e.ID = id
-			out = append(out, e)
+			out = append(out, *e)
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return pack.Cle(out[i].Nom) < pack.Cle(out[j].Nom) })
