@@ -288,8 +288,8 @@ func (p *parcoursPack) parcours(libre bool) {
 	}
 	f = p.ok(200, "GET", url, nil)
 	if libre {
-		// DÉFAUT SIGNALÉ : sans pack, la feuille n'a aucune ressource ; le combat minimal y écrit pourtant
-		// la vie du PJ (reporterSurFeuilles, combats.go : la garde Chiffree() ne protège que le cas chiffré)
+		// sans pack, la feuille n'a aucune ressource, et la fin du combat minimal n'y en écrit pas
+		// (reporterSurFeuilles, combats.go)
 		t.Run("libre_le_combat_n_ecrit_pas_de_ressource_sur_la_feuille", func(t *testing.T) {
 			if len(f["ressources"].(map[string]any)) != 0 {
 				t.Errorf("la feuille d'un univers libre a reçu des ressources du combat : %v", f["ressources"])

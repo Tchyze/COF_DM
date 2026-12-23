@@ -14,16 +14,31 @@ export function trouverChrome(demande) {
   return c;
 }
 
+// Navigateurs encore en vie : arrêtés et profils effacés à la sortie, même sur Ctrl-C (process.exit).
+const vivants = new Map();
+// Chrome a son propre groupe de processus (detached) : le tuer, c'est tuer aussi ses sous-processus.
+const tuer = (proc, sig) => { try { process.kill(-proc.pid, sig); } catch { try { proc.kill(sig); } catch { /* déjà arrêté */ } } };
+process.on("exit", () => vivants.forEach((profil, proc) => {
+  tuer(proc, "SIGKILL");
+  // le navigateur tué écrit encore un instant : réessayer, une seconde au plus (attente synchrone)
+  for (let i = 0; i < 20 && existsSync(profil); i++) {
+    try { rmSync(profil, { recursive: true, force: true }); } catch { /* encore occupé */ }
+    if (existsSync(profil)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+  }
+}));
+
 /** Lance un navigateur sans fenêtre, profil jetable ; rend { port, fermer }. */
 export async function lancerChrome(chemin) {
   const profil = mkdtempSync(join(tmpdir(), "cofdm-chrome-"));
   const proc = spawn(chemin, ["--headless=new", `--user-data-dir=${profil}`, "--remote-debugging-port=0", "--no-first-run",
-    "--no-default-browser-check", "--disable-extensions", "--disable-gpu", "--no-sandbox", "about:blank"], { stdio: "ignore" });
+    "--no-default-browser-check", "--disable-extensions", "--disable-gpu", "--no-sandbox", "about:blank"], { stdio: "ignore", detached: true });
   let sorti = false;
+  vivants.set(proc, profil);
   proc.on("exit", () => { sorti = true; });
   const fermer = async () => {
-    if (!sorti) { proc.kill("SIGTERM"); for (let i = 0; i < 30 && !sorti; i++) await pause(100); if (!sorti) proc.kill("SIGKILL"); }
+    if (!sorti) { tuer(proc, "SIGTERM"); for (let i = 0; i < 30 && !sorti; i++) await pause(100); if (!sorti) tuer(proc, "SIGKILL"); }
     for (let i = 0; i < 5; i++) { try { rmSync(profil, { recursive: true, force: true }); break; } catch { await pause(200); } }
+    vivants.delete(proc);
   };
   try {
     const fichier = join(profil, "DevToolsActivePort");

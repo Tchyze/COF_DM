@@ -162,7 +162,9 @@ class Usage(unittest.TestCase):
 
 # ---------------------------------------------------------------- bout en bout
 
-OUTILLE = bool(shutil.which("go") and shutil.which("git"))
+OUTILLE = bool(shutil.which("go") and shutil.which("git")) and subprocess.run(
+    ["git", "-C", str(Path(__file__).resolve().parents[2]), "rev-parse", "-q", "--verify", "v1.7.1^{commit}"],
+    capture_output=True).returncode == 0
 REGLES = copy.deepcopy(tc.UNIVERS_REGLES)
 REGLES["personnage"]["emplacements"] = [{"cle": "main", "nom": "Main"}]
 IDA = copy.deepcopy(tc.FEUILLE)
@@ -173,12 +175,12 @@ BOB = {"pv": 14, "pv_actuel": 10, "pm_max": 0, "valeurs": {"FOR": 16, "DEX": 8, 
        "pc": 1, "pc_max": 2, "pr": 2, "pr_max": 4, "att_divers": {"C": 1, "D": 0, "M": 0},
        "attaques": [{"nom": "Masse", "type": "C", "dm": "1d8"}, {"nom": "Étincelle", "type": "M", "dm": "1d4"}],
        "equipement": "- 3 torches", "armure": {"nom": "", "bonus": 2}, "bouclier": {"nom": "", "bonus": 1}}
-GOBELIN = {"nom": "Gobelin", "pv": 4, "attaques": [{"nom": "Lame", "type": "C", "bonus": 2, "dm": "1d4"}]}
+GOBELIN = {"nom": "Rôdeur des tourbes", "pv": 4, "attaques": [{"nom": "Lame", "type": "C", "bonus": 2, "dm": "1d4"}]}
 FICHIER_REGLES = copy.deepcopy(REGLES)
 FICHIER_REGLES["personnage"]["defense_base"] = 12  # la DEF de base de l'univers est 9
 
 
-@unittest.skipUnless(OUTILLE, "go et git requis")
+@unittest.skipUnless(OUTILLE, "go, git et le tag v1.7.1 requis")
 class BoutEnBout(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

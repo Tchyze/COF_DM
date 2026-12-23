@@ -33,7 +33,12 @@ function lireArgs(argv) {
 const enCours = new Set();
 const arreter = proc => { try { proc.kill("SIGTERM"); } catch { /* déjà arrêté */ } };
 process.on("exit", () => enCours.forEach(arreter));
-for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => { enCours.forEach(arreter); process.exit(130); });
+const aEffacer = new Set(); // dossiers de travail à retirer sur Ctrl-C (sans --garder)
+for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => {
+  enCours.forEach(arreter);
+  aEffacer.forEach(d => { try { rmSync(d, { recursive: true, force: true }); } catch { /* tant pis */ } });
+  process.exit(130); // le navigateur est arrêté par cdp.mjs à la sortie
+});
 
 function portLibre() {
   return new Promise((ok, ko) => {
@@ -509,6 +514,7 @@ async function main() {
   const noms = args.seul ? [args.seul] : Object.keys(PARCOURS);
   if (args.seul && !PARCOURS[args.seul]) { console.error(`Parcours inconnu : ${args.seul} (${Object.keys(PARCOURS).join(", ")})`); process.exit(2); }
   const travail = mkdtempSync(join(tmpdir(), "cofdm-essai-"));
+  if (!args.garder) aEffacer.add(travail);
   const sortie = args.sortie ? resolve(args.sortie) : mkdtempSync(join(tmpdir(), "cofdm-captures-"));
   mkdirSync(sortie, { recursive: true });
   const debut = Date.now();
