@@ -1,0 +1,220 @@
+package store
+
+import (
+	"encoding/json"
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/Tchyze/cof_dm/internal/pack"
+)
+
+// Un pack n'arrive pas que par l'import : la synchronisation, un export JSON et un fichier d'univers
+// écrit à la main passent par les mêmes limites.
+
+// fautifs : ce qu'aucun chemin ne doit laisser entrer, dans le pack ou dans un élément.
+func fautifs() map[string]func(p map[string]any) {
+	return map[string]func(p map[string]any){
+		"niveau_max": func(p map[string]any) { p["progression"] = map[string]any{"niveau_max": 1000000} },
+		"clé":        func(p map[string]any) { p["champs"].([]any)[0].(map[string]any)["cle"] = "constructor" },
+		"textes":     func(p map[string]any) { p["textes"] = grosTextes(pack.TextesRegles + 1000) },
+		"champ":      func(p map[string]any) { p["inconnu"] = 1 },
+		"formule": func(p map[string]any) {
+			p["derivees"].([]any)[0].(map[string]any)["formule"] = "v.initiative + v.defense"
+		},
+		"trop lourd":  func(p map[string]any) { p["titre"] = strings.Repeat("a", pack.TailleMax) },
+		"profondeur":  func(p map[string]any) { p["textes"] = map[string]any{"a": profond(200)} },
+		"énumération": func(p map[string]any) { p["ressources"] = grandeListe(5000) },
+	}
+}
+
+func grosTextes(octets int) map[string]any {
+	m := map[string]any{}
+	for i := 0; octets > 0; i++ {
+		n := min(octets, 15000)
+		m[fmt.Sprintf("t%d", i)] = strings.Repeat("a", n)
+		octets -= n
+	}
+	return m
+}
+
+func profond(n int) any {
+	var v any = "x"
+	for range n {
+		v = []any{v}
+	}
+	return v
+}
+
+func grandeListe(n int) []any {
+	l := make([]any, n)
+	for i := range l {
+		l[i] = map[string]any{"cle": fmt.Sprintf("r%d", i), "nom": "R", "max_saisi": true}
+	}
+	return l
+}
+
+func packFautif(t *testing.T, changer func(map[string]any)) string {
+	t.Helper()
+	var p map[string]any
+	if err := json.Unmarshal([]byte(avecEtats("")), &p); err != nil {
+		t.Fatal(err)
+	}
+	changer(p)
+	b, _ := json.Marshal(p)
+	return string(b)
+}
+
+// glisser range un pack ou un élément sans passer par le store, comme dans un fichier trafiqué.
+func glisser(t *testing.T, s *Store, meta string, elements ...string) {
+	t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	defer s.oublierPack()
+	if meta != "" {
+		if _, err := s.db.Exec(`INSERT OR REPLACE INTO meta (cle, valeur) VALUES (?, ?)`, MetaPack, meta); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, e := range elements {
+		id, err := prochainID(s.db, "documents")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.db.Exec(`INSERT INTO documents (id, coll, data, cree, modifie) VALUES (?,?,?,1,1)`, id, CollParcours, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func brutPack(t *testing.T, s *Store) string {
+	t.Helper()
+	v, _ := s.Meta(MetaPack)
+	return v
+}
+
+func TestPackFautifParSynchro(t *testing.T) {
+	for nom, changer := range fautifs() {
+		t.Run(nom, func(t *testing.T) {
+			l := liaisonPack(t, avecEtats(""))
+			avant := brutPack(t, l.serveur)
+			glisser(t, l.copie, packFautif(t, changer))
+			if _, chs, err := l.copie.Preparer(); err != nil || !slices.ContainsFunc(chs, func(c Changement) bool { return c.Objet == ObjReglage && c.Cle == MetaPack }) {
+				t.Fatalf("le pack fautif ne part pas : l'essai ne prouve rien (%v)", err)
+			}
+			l.echanger()
+			if brutPack(t, l.serveur) != avant || l.serveur.Pack().Err != nil {
+				t.Fatalf("pack fautif rangé au serveur : %v", l.serveur.Pack().Err)
+			}
+			if lu := l.copie.Pack(); lu.Regles != nil && lu.Err == nil && brutPack(t, l.copie) != avant {
+				t.Fatal("la copie calcule avec un pack fautif")
+			}
+		})
+	}
+	// des éléments qui passent un par un, mais dont le total dépasse
+	l := liaisonPack(t, avecEtats(""))
+	gros := []string{}
+	for i := range 440 {
+		gros = append(gros, fmt.Sprintf(`{"type":"voie","nom":"Voie %d","description":%q}`, i, strings.Repeat("a", 10_000)))
+	}
+	glisser(t, l.copie, "", gros...)
+	l.echanger()
+	if lu := l.serveur.Pack(); lu.Err != nil || len(lu.Pack.Elements()) != 0 {
+		t.Fatalf("total dépassé par la synchronisation : %v, %d éléments", lu.Err, len(lu.Pack.Elements()))
+	}
+}
+
+func TestPackFautifParUnivers(t *testing.T) {
+	for nom, changer := range fautifs() {
+		t.Run(nom, func(t *testing.T) {
+			p := packFautif(t, changer)
+			// fichier .cofdm ouvert tel quel : il s'ouvre, sans rien calculer de ce pack
+			chemin := filepath.Join(t.TempDir(), "piege.cofdm")
+			s, err := Ouvrir(chemin)
+			if err != nil {
+				t.Fatal(err)
+			}
+			glisser(t, s, p)
+			s.Fermer()
+			if s, err = Ouvrir(chemin); err != nil {
+				t.Fatal(err)
+			}
+			defer s.Fermer()
+			if lu := s.Pack(); lu.Err == nil || lu.Regles != nil || lu.Pack != nil {
+				t.Errorf("pack fautif lu dans un fichier ouvert : %v", lu.Err)
+			}
+			// restauré dans un autre univers, depuis ce fichier ou depuis un export JSON
+			autre := ouvrir(t)
+			if _, _, err := autre.RestaurerDepuis(s, "test"); err == nil && brutPack(t, autre) != "" {
+				t.Error("pack fautif restauré depuis un fichier")
+			}
+			x, err := autre.Exporter()
+			if err != nil {
+				t.Fatal(err)
+			}
+			x.Pack = json.RawMessage(p)
+			if err := autre.Restaurer(x, "test"); err == nil || brutPack(t, autre) != "" {
+				t.Errorf("pack fautif restauré depuis un export : %v", err)
+			}
+		})
+	}
+}
+
+// Un élément trafiqué dans un fichier : clé réservée, champ inconnu, poids. Les autres restent.
+func TestElementFautifDansUnUnivers(t *testing.T) {
+	s := ouvrir(t)
+	if _, err := s.ImporterPack(lirePack(t, avecEtats("")), false, "test"); err != nil {
+		t.Fatal(err)
+	}
+	glisser(t, s, "",
+		`{"type":"voie","nom":"Voie saine"}`,
+		`{"type":"voie","nom":"Voie A","champs":{"constructor":1}}`,
+		`{"type":"voie","nom":"Voie B","inconnu":1}`,
+		`{"type":"voie","nom":"Voie C","description":"`+strings.Repeat("a", pack.TailleElem)+`"}`)
+	lu := s.Pack()
+	if lu.Err != nil || len(lu.Pack.Elements()) != 1 || lu.Pack.Elements()[0].Nom != "Voie saine" {
+		t.Fatalf("éléments relus : %v %v", lu.Err, lu.Pack.Elements())
+	}
+	trop := []string{}
+	for i := range pack.ElementsMax + 1 {
+		trop = append(trop, fmt.Sprintf(`{"type":"voie","nom":"V%d"}`, i))
+	}
+	glisser(t, s, "", trop...)
+	if lu := s.Pack(); lu.Err == nil || lu.Regles != nil {
+		t.Fatal("plus d'éléments que le plafond")
+	}
+}
+
+// Des caractères invisibles rangés par une version plus ancienne partent à l'échange, et les deux côtés
+// finissent pareils ; à la restauration aussi.
+func TestInvisiblesNettoyes(t *testing.T) {
+	l := liaisonPack(t, avecEtats(""))
+	glisser(t, l.copie, strings.Replace(brutPack(t, l.copie), `"titre":"Essai"`, `"titre":"Es\u202esai"`, 1), `{"type":"voie","nom":"Voie\u200b du gué"}`)
+	if p := l.copie.Pack(); p.Err != nil || p.Pack.Titre != "Essai" {
+		t.Fatalf("relecture : %v", p.Err)
+	}
+	rep := l.echanger()
+	if len(rep.Conflits) > 0 {
+		t.Fatalf("échange refusé : %+v", rep.Conflits)
+	}
+	l.echanger()
+	l.memes()
+	if x, err := l.copie.Exporter(); err != nil {
+		t.Fatal(err)
+	} else if err := l.serveur.Restaurer(x, "test"); err != nil {
+		t.Fatal(err)
+	}
+	for nom, s := range map[string]*Store{"serveur": l.serveur} {
+		v := brutPack(t, s) + toJSONElements(s)
+		if strings.ContainsAny(v, "\u202e\u200b") || strings.Contains(v, `\u20`) || !strings.Contains(v, "Voie du gué") {
+			t.Errorf("%s : %.200s", nom, v)
+		}
+	}
+}
+
+func toJSONElements(s *Store) string {
+	b, _ := json.Marshal(s.Pack().Pack.Elements())
+	return string(b)
+}

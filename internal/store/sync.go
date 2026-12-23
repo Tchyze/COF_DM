@@ -540,7 +540,7 @@ func appliquer(tx execer, chs []Changement, contenus map[string][]byte, arb arbi
 		if !arb.copie || arb.packServeur == "" {
 			return nil
 		}
-		p, err := pack.Lire([]byte(arb.packServeur))
+		p, err := pack.LireRange([]byte(arb.packServeur))
 		if err != nil {
 			return nil
 		}
@@ -696,7 +696,7 @@ func appliquerReglage(tx execer, o *objetRecu) error {
 		texte = canonique(cal)
 	case o.cle == MetaPack:
 		var brut []byte = c.Valeur
-		p, err := pack.Lire(brut)
+		p, err := pack.LireRange(brut) // voir normaliserDoc
 		if err != nil {
 			return invalide("pack : %v", err)
 		}

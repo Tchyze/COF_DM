@@ -111,11 +111,15 @@ func lireElements(q execer) ([]pack.Element, error) {
 	}
 	defer rows.Close()
 	out := []pack.Element{}
+	octets := 0
 	for rows.Next() {
 		var id int64
 		var data string
 		if err := rows.Scan(&id, &data); err != nil {
 			return nil, err
+		}
+		if octets += len(data); len(out) >= pack.ElementsMax || octets > 2*pack.TailleMax {
+			return nil, invalide("Bibliothèque trop grosse : %d éléments et %d Mo au plus.", pack.ElementsMax, pack.TailleMax>>20)
 		}
 		// relu avec les mêmes bornes qu'à la réception : un univers ouvert peut venir d'ailleurs
 		if e, err := pack.LireElementRange([]byte(data)); err == nil {

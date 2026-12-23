@@ -32,7 +32,9 @@ func normaliserDoc(coll string, data []byte) ([]byte, error) {
 		}
 		return data, nil
 	case CollParcours: // vérifié contre le pack par l'appelant
-		e, err := pack.LireElement(data)
+		// déjà rangé chez l'autre, peut-être par une version qui prenait les caractères invisibles : ils
+		// partent, plutôt que de bloquer une synchronisation ou une ancienne sauvegarde
+		e, err := pack.LireElementRange(data)
 		if err != nil {
 			return nil, err
 		}
@@ -501,13 +503,7 @@ func (s *Store) restaurer(x Export, auteur string) error {
 			return err
 		}
 		for _, d := range x.Documents {
-			data := []byte(d.Data)
-			if d.Coll == CollParcours { // une ancienne sauvegarde reste lisible : ses caractères invisibles partent
-				if e, err := pack.LireElementRange(data); err == nil {
-					data, _ = json.Marshal(e)
-				}
-			}
-			data, err := normaliserDoc(d.Coll, data)
+			data, err := normaliserDoc(d.Coll, d.Data)
 			if err != nil {
 				return invalide("Document n°%d (%s) : %v", d.ID, d.Coll, err)
 			}
