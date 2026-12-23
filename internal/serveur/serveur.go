@@ -398,13 +398,15 @@ func erreurStore(w http.ResponseWriter, err error) {
 // tailleMaxJSON : une fiche, même longue, pèse quelques dizaines de kilo-octets.
 const tailleMaxJSON = 4 << 20
 
-func lireJSON(r *http.Request, v any) error {
-	b, err := io.ReadAll(io.LimitReader(r.Body, tailleMaxJSON+1))
+func lireJSON(r *http.Request, v any) error { return lireJSONMax(r, v, tailleMaxJSON) }
+
+func lireJSONMax(r *http.Request, v any, haut int) error {
+	b, err := io.ReadAll(io.LimitReader(r.Body, int64(haut)+1))
 	if err != nil {
 		return err
 	}
-	if len(b) > tailleMaxJSON {
-		return store.ErrValidation{Msg: "Requête trop lourde (4 Mo au plus)."}
+	if len(b) > haut {
+		return store.ErrValidation{Msg: fmt.Sprintf("Requête trop lourde (%d Mo au plus).", haut>>20)}
 	}
 	d := json.NewDecoder(strings.NewReader(string(b)))
 	d.DisallowUnknownFields()

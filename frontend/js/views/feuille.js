@@ -338,6 +338,10 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
     });
   }
 
+  // mode libre (pas de pack) : rien à dire, sauf si la feuille porte des chiffres d'un pack retiré
+  const sansPack = () => F.chiffree === false && [F.carac, F.ressources, F.champs, F.divers, F.competences, F.valeurs].some(t => Object.values(t || {})
+    .some(x => (x && typeof x === "object" ? Object.values(x).some(Boolean) : x)));
+
   // le titre, les boutons de niveau et ce qui est à signaler : toujours en tête, hors mise en page
   const teteHTML = () => `<h3 style="flex-wrap:wrap;row-gap:6px">Feuille de personnage <span class="sp"></span><span class="hint" style="text-transform:none;letter-spacing:0">${terme("niveau") ? esc(niveauEn(F.niveau)) : ""}</span>
         ${accorde() && !joueur ? `<span class="badge" title="Le joueur fera ses choix depuis sa page">⏳ ${esc(niveauEn(F.niveau + 1))} accordé</span>${mj ? `<button class="ghost petit" id="fp-retirer-accord" title="Retirer l'accord" aria-label="${esc(`Retirer l'accord ${niveauEn(F.niveau + 1, "du ")}`)}">✕</button>` : ""}` : ""}
@@ -347,7 +351,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
       ${accorde() && joueur && !fige ? `<p class="alerte">Le MJ vous accorde ${esc(niveauEn(F.niveau + 1, "le "))} : lancez vos dés et choisissez vos rangs de voie.</p>` : ""}
       ${manquent()}
       ${F.existe ? "" : `<p class="vide">Feuille vierge${peutEcrire ? " : cliquez sur « Modifier » pour la remplir" : ""}.</p>`}
-      ${F.chiffree === false ? `<p class="alerte">Pas de pack système : les chiffres rangés sont gardés, mais ne se calculent ni ne se saisissent sans lui.</p>` : ""}
+      ${sansPack() ? `<p class="alerte">Pas de pack système : les chiffres rangés sont gardés, mais ne se calculent ni ne se saisissent sans lui.</p>` : ""}
       ${signaler()}`;
   // la disposition par défaut : les chiffres dans un cadre, puis chaque partie sous son titre
   function defautHTML() {
@@ -460,7 +464,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
   const effetsJour = () => (F.effets_actifs || []).filter(a => a.duree?.genre === "jour").length;
   function effetsHTML() {
     const l = F.effets_actifs || [];
-    return (l.length || (mj && F.existe) ? effetsActifsHTML(l) : "") + (mj && F.existe ? utiliserHTML() : "") + (joueur && proposer && F.existe ? proposerHTML() : "");
+    return (l.length || (mj && F.existe && F.chiffree !== false) ? effetsActifsHTML(l) : "") + (mj && F.existe ? utiliserHTML() : "") + (joueur && proposer && F.existe ? proposerHTML() : "");
   }
   // le joueur propose d'utiliser un objet ou une capacité ; il voit ce qui attend le MJ et ce que
   // le MJ a décidé
@@ -495,7 +499,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
         <button class="ghost petit" data-annuler-usage="${x.id}" title="Défaire : consommation, effet, ressources">Annuler</button></li>`).join("")}</ul></details>` : ""}`;
   }
   function effetsActifsHTML(l) {
-    return `<h3 style="margin-top:12px" class="fp-effets-titre">Effets actifs${mj && F.existe ? ` <span class="sp"></span><button class="petit" id="fp-effet-ajout" title="Poser à la main un bonus ou un malus temporaire">＋ Effet</button>` : ""}</h3>
+    return `<h3 style="margin-top:12px" class="fp-effets-titre">Effets actifs${mj && F.existe && F.chiffree !== false ? ` <span class="sp"></span><button class="petit" id="fp-effet-ajout" title="Poser à la main un bonus ou un malus temporaire">＋ Effet</button>` : ""}</h3>
       ${l.length ? `<ul class="fp-effets">${l.map(a => `<li><span class="fp-temp-pastille" aria-hidden="true"></span>${a.cache && !mj ? `<b>✦ effet</b>` : `<b>${esc(a.origine)}</b>${a.cache ? ` <span class="hint" title="Caché aux joueurs et à la table : ils n'en voient que « effet » et sa durée">🙈 caché</span>` : ""} <span>${esc(texteActif(a))}</span>`}
         <span class="hint">${esc(dureeActif(a))}</span>${mj ? `<button class="ghost petit" data-arreter="${a.id}" title="Arrêter cet effet maintenant">Arrêter</button>` : ""}</li>`).join("")}</ul>` : `<p class="hint">Aucun effet en cours.</p>`}`;
   }
@@ -813,7 +817,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
           ? `<label class="t-coche"><input type="checkbox" data-comp="${esc(c.cle)}" data-s="coche"${propre(f.competences, c.cle)?.coche ? " checked" : ""}> ${esc(c.nom)}</label>`
           : `<label class="champ"><span>${nomB(c.nom, "comp." + c.cle)}</span><input type="number" data-comp="${esc(c.cle)}" data-s="points" value="${esc(propre(f.competences, c.cle)?.points ?? 0)}"></label>`).join("")}</div>
         ${R().competences_libres ? `<div class="colonne" style="gap:6px" id="fp-libres">${(f.competences_libres || []).map(libre).join("")}</div>
-        <div><button type="button" class="petit" id="fp-libre">＋ Compétence</button></div>` : ""}` : ""}` : `<p class="alerte">Pas de pack système : les chiffres rangés sont gardés, mais ne se saisissent pas sans lui.</p>`}
+        <div><button type="button" class="petit" id="fp-libre">＋ Compétence</button></div>` : ""}` : ""}` : sansPack() ? `<p class="alerte">Pas de pack système : les chiffres rangés sont gardés, mais ne se saisissent pas sans lui.</p>` : ""}
         <h3>Voies</h3>
         <p class="hint">Une voie de la bibliothèque montre ses capacités : un clic sur une case fixe le rang. Une voie libre se remplit rang par rang.${joueur ? " Ajouter une voie de la bibliothèque reste au MJ." : ""}</p>
         <div id="fp-voies"></div>

@@ -73,7 +73,7 @@ export async function panneauBibliotheque(box, { peutReprendre }) {
     <p class="hint">Rangés dans cet univers : <b>${monstres.length}</b> monstre${monstres.length > 1 ? "s" : ""} (<a href="#/bestiaire">bestiaire</a>)${elements ? ` ; ${elements}` : ""}.
       Le contenu des livres n'est pas fourni avec l'application : il s'importe depuis vos fichiers.</p>
     <p class="hint"><b>Pack système</b> : ${pack ? `« ${esc(pack.titre || pack.cle)} » (système « ${esc(pack.cle)} »). Il règle le fonctionnement de l'application :`
-      : "aucun. Sans lui, peuples, profils, tailles et catégories se saisissent librement, le créateur de monstre et la difficulté des rencontres ne sont pas proposés, et le combat est minimal."}</p>
+      : "aucun, l'univers est en <b>mode libre</b>. Le monde, les campagnes, les séances et les dés marchent. Les feuilles n'ont ni chiffre ni calcul ; peuples, profils, tailles et catégories se saisissent librement ; le combat est minimal ; le créateur de monstre et la difficulté des rencontres ne sont pas proposés."}</p>
     ${P.erreur ? `<div class="alerte">${esc(P.erreur)}</div>` : ""}
     ${pack ? parties : ""}
     ${manques(P.manque)}

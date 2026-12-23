@@ -116,7 +116,7 @@ Branche `feat/mode-libre`, partie de `feat/moteur-jets` ; PR empilée (base `fea
 | 1 | Feuille découpée en blocs, aspect identique | **faite** : HTML identique octet pour octet (MJ, page des joueurs, feuille verrouillée et déverrouillée, vierge, sans pack ; 1300 et 390 px) |
 | 2 | Rendu de `feuille.pages` (`js/blocs.js` place, `views/feuille.js` dessine), blocs non placés à la fin, `masques`, `VersionModele` 19 | **faite** (`TestBlocsJS`, `TestMasquePackMJ`) |
 | 3 | Noms du pack (`termes`) sur la fiche PJ, champs masqués | **faite** (`TestTermesDuPack`) |
-| 4 | Mode libre : messages, choix à la création d'un univers | à faire |
+| 4 | Mode libre : messages, choix à la création d'un univers (`POST /api/univers/nouveau`, `libre` ou `pack`) | **faite** (`TestSystemeALaCreation`, `TestModeLibre`) ; un pack choisi active aussi les feuilles |
 | 5 | Pack d'exemple et README dans `exemples/` | à faire |
 | 6 | Suite complète, écrans, docs, relecture, PR (sans fusion) | à faire |
 
