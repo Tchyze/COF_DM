@@ -574,16 +574,16 @@ def combat(c, rapport, pack):
                 {"cle": "echec", "si": "true", "reussite": False, "rang": 0}]
     jet = {"cle": "attaque", "nom": "Attaque", "des": [{"nombre": "1", "faces": str(faces)}],
            "modificateur": "bonus + divers", "seuil": "defense", "sens": "au_moins", "paliers": paliers}
-    # Le test de caractéristique : même dé, mais critique au seul maximum, et une chance qui ne se
-    # dépense que sur un test raté.
+    # Le test de caractéristique : même dé, mais critique au seul maximum. La chance ne se dépense que
+    # sur un échec, attaque comprise.
     test = {"cle": "test", "nom": "Test", "des": jet["des"], "modificateur": "bonus + divers", "seuil": "difficulte",
             "sens": "au_moins", "paliers": [{**p, "si": f"faces == {faces} && nat == {faces}"} if p["cle"] == "critique" else p
                                             for p in ({k: v for k, v in p.items() if k != "degats"} for p in paliers)],
             "variantes": [{"cle": "superieure", "nom": "Caractéristique supérieure",
                            "des": [{"nombre": "2", "faces": str(faces), "garder": {"quoi": "haut", "nombre": "1"}}]}]}
     if c.get("chance"):
-        d = {"cle": "chance", "nom": "Point de chance", "ressource": "pc", "genre": "ajouter", "valeur": str(c["chance"])}
-        jet["depenses"], test["depenses"] = [d], [{**d, "si": "!reussi"}]
+        d = {"cle": "chance", "nom": "Point de chance", "ressource": "pc", "genre": "ajouter", "valeur": str(c["chance"]), "si": "!reussi"}
+        jet["depenses"], test["depenses"] = [d], [dict(d)]
     pack["jets"] = [jet, test]
     for a in pack["attaques"]:
         a["jet"], a["contre"] = "attaque", "cible.v.defense"

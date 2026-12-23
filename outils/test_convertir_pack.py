@@ -266,7 +266,7 @@ class Conversion(unittest.TestCase):
         champs = {c["cle"]: c for c in pack["champs"]}
         self.assertNotIn("defaut", champs["dv"])  # chaîne vide du fichier : une valeur
         self.assertNotIn("defaut", next(r for r in pack["ressources"] if r["cle"] == "pc"))  # 0 aussi
-        self.assertEqual("8", pack["jets"][0]["depenses"][0]["valeur"])
+        self.assertEqual(("8", "!reussi"), tuple(pack["jets"][0]["depenses"][0][k] for k in ("valeur", "si")))
         test = pack["jets"][1]
         self.assertEqual(("test", "8", "!reussi"), (test["cle"], test["depenses"][0]["valeur"], test["depenses"][0]["si"]))
         self.assertEqual(["nat == 1", "faces == 20 && nat == 20", "reussi", "true"], [p["si"] for p in test["paliers"]])

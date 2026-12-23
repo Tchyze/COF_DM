@@ -214,7 +214,8 @@
      "cle": "chance",
      "ressource": "pc",
      "genre": "ajouter",
-     "valeur": "6"
+     "valeur": "6",
+     "si": "!reussi"
     }
    ]
   },

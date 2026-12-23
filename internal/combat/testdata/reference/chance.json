@@ -114,22 +114,14 @@
   "pas": "02 deja_touche"
  },
  {
-  "change": {
-   "c.Aldo.pc": 8,
-   "evt.000": "r1 atk Aldo>Brute hit nat=12/d20 dm=0 perte=0 pv=0 pc=true",
-   "res.brut": 10,
-   "res.chance": true,
-   "res.final": 8,
-   "res.total": 22
-  },
-  "des": "d8=7",
-  "pas": "03 chance_sur_une_touche"
+  "change": {},
+  "pas": "03 chance_sur_une_touche",
+  "refus": true
  },
  {
   "change": {
    "evt.001": "r1 atk Aldo>Brute crit nat=20/d20 dm=0 perte=0 pv=0 pc=false",
    "res.brut": 15,
-   "res.chance": false,
    "res.final": 13,
    "res.nat": 20,
    "res.total": 24,
@@ -139,22 +131,14 @@
   "pas": "04 critique"
  },
  {
-  "change": {
-   "c.Aldo.pc": 7,
-   "evt.001": "r1 atk Aldo>Brute crit nat=20/d20 dm=0 perte=0 pv=0 pc=true",
-   "res.brut": 24,
-   "res.chance": true,
-   "res.final": 22,
-   "res.total": 30
-  },
-  "des": "d8=5",
-  "pas": "05 chance_sur_un_critique"
+  "change": {},
+  "pas": "05 chance_sur_un_critique",
+  "refus": true
  },
  {
   "change": {
    "evt.002": "r1 atk Aldo>Brute hit nat=19/d20 dm=0 perte=0 pv=0 pc=false",
    "res.brut": 5,
-   "res.chance": false,
    "res.final": 3,
    "res.nat": 19,
    "res.total": 23,
@@ -164,23 +148,13 @@
   "pas": "06 dix_neuf"
  },
  {
-  "change": {
-   "c.Aldo.pc": 6,
-   "evt.002": "r1 atk Aldo>Brute hit nat=19/d20 dm=0 perte=0 pv=0 pc=true",
-   "res.brut": 6,
-   "res.chance": true,
-   "res.final": 4,
-   "res.total": 29
-  },
-  "des": "d8=3",
-  "pas": "07 chance_ne_fait_pas_un_critique"
+  "change": {},
+  "pas": "07 chance_ne_fait_pas_un_critique",
+  "refus": true
  },
  {
   "change": {
    "evt.003": "r1 atk Aldo>Brute hit nat=12/d20 dm=0 perte=0 pv=0 pc=false",
-   "res.brut": 5,
-   "res.chance": false,
-   "res.final": 3,
    "res.nat": 12,
    "res.total": 16
   },
@@ -221,16 +195,9 @@
   "pas": "12 critique_d_office_sur_un"
  },
  {
-  "change": {
-   "c.Aldo.pc": 5,
-   "evt.004": "r1 atk Aldo>Brute crit nat=1/d20 dm=0 perte=0 pv=0 pc=true",
-   "res.brut": 27,
-   "res.chance": true,
-   "res.final": 25,
-   "res.total": 11
-  },
-  "des": "d8=6",
-  "pas": "13 chance_sur_critique_d_office"
+  "change": {},
+  "pas": "13 chance_sur_critique_d_office",
+  "refus": true
  },
  {
   "change": {
@@ -249,7 +216,6 @@
    "evt.005": "r1 atk Aldo>Brute miss nat=4/d12 dm=0 perte=0 pv=0 pc=false",
    "res.auto_crit": false,
    "res.brut": null,
-   "res.chance": false,
    "res.de": 12,
    "res.final": null,
    "res.nat": 4,
@@ -260,7 +226,7 @@
  },
  {
   "change": {
-   "c.Aldo.pc": 4,
+   "c.Aldo.pc": 8,
    "evt.005": "r1 atk Aldo>Brute hit nat=4/d12 dm=0 perte=0 pv=0 pc=true",
    "res.brut": 4,
    "res.chance": true,
@@ -299,13 +265,9 @@
   "pas": "20 reel_touche"
  },
  {
-  "change": {
-   "c.Aldo.pc": 3,
-   "evt.007": "r1 atk Aldo>Brute hit nat=11/d12 dm=0 perte=0 pv=0 pc=true",
-   "res.chance": true,
-   "res.total": 21
-  },
-  "pas": "21 reel_chance"
+  "change": {},
+  "pas": "21 reel_chance",
+  "refus": true
  },
  {
   "change": {
