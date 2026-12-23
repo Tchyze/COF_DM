@@ -34,10 +34,10 @@ func projeterEtat(t chiffres, st *combat.Etat) {
 	t["ordre"], t["round"], t["tour"], t["termine"], t["fin"] = strings.Join(ordre, ", "), st.Round, st.Tour, st.Termine, st.Fin
 	for _, c := range st.Cbts {
 		p := "c." + c.Nom + "."
-		t[p+"def"], t[p+"init"], t[p+"rd"], t[p+"crit"] = c.Defense, c.Init, c.Rd, c.Crit
-		t[p+"pv"], t[p+"pc"], t[p+"pm"] = fmt.Sprintf("%d/%d", c.Pv, c.PvMax), c.Pc, fmt.Sprintf("%d/%d", c.Pm, c.PmMax)
+		t[p+"def"], t[p+"init"], t[p+"rd"], t[p+"crit"] = c.Valeurs["v.defense"], c.Valeurs["v.initiative"], c.Valeurs["champ.rd"], c.Crit
+		t[p+"pv"], t[p+"pc"], t[p+"pm"] = fmt.Sprintf("%d/%d", c.Pv, c.PvMax), c.Ressources["pc"].Actuel, fmt.Sprintf("%d/%d", c.Ressources["pm"].Actuel, c.Ressources["pm"].Max)
 		for i, a := range c.Attaques {
-			t[fmt.Sprintf("%satt.%d.%s", p, i, a.Nom)] = fmt.Sprintf("%s %+d %s", a.Type, a.Bonus, a.Dm)
+			t[fmt.Sprintf("%satt.%d.%s", p, i, a.Nom)] = fmt.Sprintf("%s %+d %s", lettres[a.Type], a.Bonus, a.Dm)
 		}
 		for _, a := range c.Actives {
 			t[p+"restantes."+a.Nom] = c.Restantes(a)
@@ -142,7 +142,7 @@ func (p *partie) agir(nom string, action map[string]any) {
 	_, v := p.b.local("GET", p.url, nil)
 	l := cbts(v)
 	m := map[string]any{}
-	for k, x := range action {
+	for k, x := range actionAvant(action) {
 		if s, ok := x.(string); ok && (k == "att" || k == "cible" || k == "id" || k == "opposant") && l[s] != nil {
 			x = l[s]["id"]
 		}
@@ -206,7 +206,7 @@ func TestReferenceCombatComplet(t *testing.T) {
 		t.Fatalf("pack : %d %v", c, v)
 	}
 	monstre := func(m map[string]any) float64 {
-		c, v := b.local("POST", "/api/bestiaire", m)
+		c, v := b.local("POST", "/api/bestiaire", monstreAvant(m))
 		if c != 201 {
 			t.Fatalf("monstre : %d %v", c, v)
 		}
@@ -310,8 +310,8 @@ func TestReferenceCombatComplet(t *testing.T) {
 func TestReferenceCombatSansPack(t *testing.T) {
 	b := nouveau(t)
 	desFixes(t)
-	c, v := b.local("POST", "/api/bestiaire", map[string]any{"nom": "Loup d'essai", "pv": 11, "defense": 13, "init": 12, "rd": 1, "crit": 18,
-		"attaques": []any{map[string]any{"nom": "Croc", "type": "C", "bonus": 3, "dm": "1d6+1"}, map[string]any{"nom": "Hurlement", "type": "M", "bonus": 1, "dm": "1d4"}}})
+	c, v := b.local("POST", "/api/bestiaire", monstreAvant(map[string]any{"nom": "Loup d'essai", "pv": 11, "defense": 13, "init": 12, "rd": 1, "crit": 18,
+		"attaques": []any{map[string]any{"nom": "Croc", "type": "C", "bonus": 3, "dm": "1d6+1"}, map[string]any{"nom": "Hurlement", "type": "M", "bonus": 1, "dm": "1d4"}}}))
 	if c != 201 {
 		t.Fatalf("monstre : %d %v", c, v)
 	}

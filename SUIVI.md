@@ -107,8 +107,8 @@ Points connus du lot 2 :
 | 2 | `internal/jets` : les quatre familles, cas de l'ADR, dés partagés avec `internal/des` | **faite** (le combat ne s'en sert pas encore) |
 | 3 | Format du pack : `combat.test`, `attaques[].contre`, ressources suivies et montrées, mini-pack (`internal/pack/minimal.json`), script de conversion | **faite** (écrit et validé ; le combat lit encore la passerelle) |
 | 4 | Moteur de combat par clés du pack | **faite** (`internal/combat` seul : références inchangées ; `internal/serveur` ne compile pas encore, commit « WIP ») |
-| 5 | Serveur et monstres par clés, versions, suppression de la passerelle | **la prochaine** |
-| 6 | Écrans : combat, afficheur, bestiaire, créateur ; les deux restes connus | à faire |
+| 5 | Serveur et monstres par clés, versions (modèle 18, données 10), script (monstres, combats, `--bestiaire`), suppression de la passerelle | **faite** (références inchangées ; les écrans lisent encore l'ancienne forme) |
+| 6 | Écrans : combat, afficheur, bestiaire, créateur ; les deux restes connus | **la prochaine** |
 | 7 | Pack inventé hors famille COF : combat complet, non-fuite | à faire |
 | 8 | Clôture : `rg`, suite complète, écrans, docs, relecture, PR (sans fusion) | à faire |
 
@@ -124,6 +124,13 @@ Depuis l'étape 1, `git diff` sur `internal/*/testdata/reference` doit rester **
 6. **Jets en combat** : ceux à seuil où l'on garde un seul dé. Réserve et 2d6 : dans le moteur, avec leurs tests, mais leur combat attend le lot 5. Une attaque non gérée est refusée seule, le combat s'ouvre.
 7. **Univers sans pack** : combat minimal gardé, mêmes chiffres, par un mini-pack neutre : un **fichier JSON embarqué**, lu par le même validateur que les autres, sans clé écrite en Go.
 8. **Combats en cours à la conversion** : le script les liste **tous** d'un coup et s'arrête avant d'écrire quoi que ce soit, l'original intact. Les combats terminés sont convertis avec leur bilan.
+
+Précisions prises à l'étape 5 :
+
+- `GET /api/pack` donne aux écrans `combat` (`internal/combat/vue.go`) : attaques, ressources, valeurs, caractéristiques, états, sous leurs clés et leurs noms.
+- Un pack qui a une feuille mais pas de section `combat` prend celui du mini-pack si ses formules s'y prêtent (initiative et réduction comme avant).
+- Le pack change en plein combat : le combat garde la clé de vie du lancement (`vie`) ; rien d'étranger ne s'écrit sur une feuille.
+- Un monstre sans `valeurs` est rejeté à l'import (ancien fichier) ; la bibliothèque passe en version 3. Un univers converti pendant l'essai du lot 2 (données 9) ne s'ouvre plus : reconvertir depuis l'original.
 
 Méthode : la capacité magique qui prépare une attaque de contact se corrige dans un commit à part (si un chiffre change, montrer l'avant / après et attendre l'accord du MJ) ; aux étapes 4 et 5, un commit « WIP » qui ne compile pas peut être poussé sur la branche ; la PR ne s'ouvre qu'au vert ; finir et pousser une étape avant la suivante.
 

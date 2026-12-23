@@ -41,9 +41,9 @@ func (b *banc) scene() scene {
 	}
 	var s scene
 	poserPack(b.t, b)
-	s.gluon = monstre(map[string]any{"nom": "Gluon", "nc": 1, "pv": 9, "defense": 12, "init": 8, "rd": 1,
-		"attaques": []any{map[string]any{"nom": "Dard", "type": "C", "bonus": 3, "dm": "1d6"}}})
-	s.meneur = monstre(map[string]any{"nom": "Meneur gluon", "nc": 2, "pv": 20, "defense": 14, "init": 13})
+	s.gluon = monstre(map[string]any{"nom": "Gluon", "nc": 1, "pv": 9, "valeurs": map[string]any{"v.defense": 12, "v.initiative": 8, "champ.rd": 1},
+		"attaques": []any{map[string]any{"nom": "Dard", "type": "contact", "bonus": 3, "dm": "1d6"}}})
+	s.meneur = monstre(map[string]any{"nom": "Meneur gluon", "nc": 2, "pv": 20, "valeurs": map[string]any{"v.defense": 14, "v.initiative": 13}})
 	s.camp = b.fiche("campagne", "Les Marches", map[string]any{"statut": "en cours"})
 	s.seance = b.fiche("seance", "Séance 4", map[string]any{"campagne": s.camp, "numero": 4, "statut": "prévue"})
 	s.aldric = b.fiche("pj", "Aldric", map[string]any{"campagne": s.camp, "statut": "actif", "niveau": 3})
@@ -91,7 +91,7 @@ func TestCombat(t *testing.T) {
 	agir := func(a map[string]any) (int, map[string]any) { t.Helper(); return b.local("POST", u+"/actions", a) }
 	c, v = b.local("GET", u, nil)
 	l := cbts(v)
-	if c != 200 || len(l) != 4 || l["Gluon 1"] == nil || l["Gluon 2"] == nil || l["Baron Hugues"]["pvMax"] != float64(20) || l["Aldric"]["pv"] != float64(21) || l["Aldric"]["pc"] != float64(2) {
+	if c != 200 || len(l) != 4 || l["Gluon 1"] == nil || l["Gluon 2"] == nil || l["Baron Hugues"]["pvMax"] != float64(20) || l["Aldric"]["pv"] != float64(21) || res(l["Aldric"], "pc", "actuel") != float64(2) {
 		t.Fatalf("combattants : %d %v", c, l)
 	}
 	if r := l["Baron Hugues"]["ref"].(map[string]any); r["kind"] != "pnj" || r["id"] != s.baron {
@@ -106,7 +106,7 @@ func TestCombat(t *testing.T) {
 	if c, v := agir(map[string]any{"type": "attaque", "att": aldric, "cible": gluon, "attaque": -1, "mode": "manuel", "nat": 20, "dm": dm}); c != 200 || v["etat"].(map[string]any)["resultat"].(map[string]any)["verdict"] != "hit" {
 		t.Fatalf("attaque sans règles : %d %v", c, v)
 	}
-	if c, v := agir(map[string]any{"type": "chance"}); c != 422 || !strings.Contains(fmt.Sprint(v["detail"]), "point de chance") {
+	if c, v := agir(map[string]any{"type": "depense"}); c != 422 || !strings.Contains(fmt.Sprint(v["detail"]), "rien à dépenser") {
 		t.Fatalf("point de chance sans règles : %d %v", c, v)
 	}
 	// avec des règles : les états ont leurs effets dès l'action suivante
@@ -117,7 +117,7 @@ func TestCombat(t *testing.T) {
 		t.Fatalf("état des règles : %d", c)
 	}
 	_, v = agir(map[string]any{"type": "attaque", "att": aldric, "cible": gluon, "attaque": -1, "mode": "manuel", "nat": 10, "dm": dm, "act": "G"})
-	if r := v["etat"].(map[string]any)["resultat"].(map[string]any); r["defense"] != float64(12-3) || r["verdict"] != "hit" {
+	if r := v["etat"].(map[string]any)["resultat"].(map[string]any); r["seuil"] != float64(12-3) || r["verdict"] != "hit" {
 		t.Fatalf("DEF d'une cible éblouie : %v", r)
 	}
 	// les PV et les points de chance du PJ vont sur sa feuille, annulation comprise
@@ -129,7 +129,7 @@ func TestCombat(t *testing.T) {
 		t.Fatalf("PV reportés : %d %v", c, res(feuille(), "pv", "actuel"))
 	}
 	agir(map[string]any{"type": "attaque", "att": aldric, "cible": gluon, "attaque": -1, "mode": "manuel", "nat": 2, "dm": dm, "act": "G", "divers": -9})
-	if c, v := agir(map[string]any{"type": "chance"}); c != 200 || res(feuille(), "pc", "actuel") != float64(1) {
+	if c, v := agir(map[string]any{"type": "depense"}); c != 200 || res(feuille(), "pc", "actuel") != float64(1) {
 		t.Fatalf("point de chance reporté : %d %v %v", c, v, res(feuille(), "pc", "actuel"))
 	}
 	if c, v := agir(map[string]any{"type": "annuler"}); c != 200 || res(feuille(), "pc", "actuel") != float64(2) || v["annulable"] == float64(0) {
@@ -145,7 +145,7 @@ func TestCombat(t *testing.T) {
 	if c, v := agir(map[string]any{"type": "ajouter", "kind": "monstre", "ref_id": 999}); c != 422 {
 		t.Fatalf("monstre inconnu : %d %v", c, v)
 	}
-	if c, v := agir(map[string]any{"type": "ajouter", "camp": "allie", "fiche": map[string]any{"nom": "Chien errant", "pv": 4, "defense": 10, "init": 12}}); c != 200 || cbts(v)["Chien errant"]["camp"] != "allie" {
+	if c, v := agir(map[string]any{"type": "ajouter", "camp": "allie", "fiche": map[string]any{"nom": "Chien errant", "pv": 4, "valeurs": map[string]any{"v.defense": 10, "v.initiative": 12}}}); c != 200 || cbts(v)["Chien errant"]["camp"] != "allie" {
 		t.Fatalf("saisie libre : %d %v", c, v)
 	}
 	if c, _ := agir(map[string]any{"type": "danse"}); c != 422 {
@@ -305,18 +305,18 @@ func TestCombatMana(t *testing.T) {
 	}
 	id := v["combat"].(map[string]any)["id"]
 	cu := fmt.Sprintf("/api/combats/%v", id)
-	b.local("POST", cu+"/actions", map[string]any{"type": "ajouter", "fiche": map[string]any{"nom": "Gobelin", "pv": 5, "defense": 10}, "camp": "ennemi"})
+	b.local("POST", cu+"/actions", map[string]any{"type": "ajouter", "fiche": map[string]any{"nom": "Gobelin", "pv": 5, "valeurs": map[string]any{"v.defense": 10}}, "camp": "ennemi"})
 	_, v = b.local("GET", cu, nil)
 	moi, lui := cbts(v)["Ilse"], cbts(v)["Gobelin"]
-	if moi["pm"] != float64(5) || moi["pmMax"] != float64(8) || fmt.Sprint(moi["voies"]) != "[Trait Mur de flammes]" {
+	if res(moi, "pm", "actuel") != float64(5) || res(moi, "pm", "max") != float64(8) || fmt.Sprint(moi["voies"]) != "[Trait Mur de flammes]" {
 		t.Fatalf("Ilse en combat : %v", moi)
 	}
 	pmFeuille := func() any { _, f := b.local("GET", u, nil); return res(f, "pm", "actuel") }
 	agir := func(a map[string]any) (int, map[string]any) { return b.local("POST", cu+"/actions", a) }
-	if c, v := agir(map[string]any{"type": "attaque", "att": moi["id"], "cible": lui["id"], "attaque": 0, "mode": "manuel", "nat": 12, "act": "G", "cout_pm": 9}); c != 422 {
+	if c, v := agir(map[string]any{"type": "attaque", "att": moi["id"], "cible": lui["id"], "attaque": 0, "mode": "manuel", "nat": 12, "act": "G", "cout": map[string]any{"pm": 9}}); c != 422 {
 		t.Fatalf("sort trop cher : %d %v", c, v)
 	}
-	if c, v := agir(map[string]any{"type": "attaque", "att": moi["id"], "cible": lui["id"], "attaque": 0, "mode": "manuel", "nat": 12, "act": "G", "cout_pm": 3}); c != 200 || pmFeuille() != float64(2) {
+	if c, v := agir(map[string]any{"type": "attaque", "att": moi["id"], "cible": lui["id"], "attaque": 0, "mode": "manuel", "nat": 12, "act": "G", "cout": map[string]any{"pm": 3}}); c != 200 || pmFeuille() != float64(2) {
 		t.Fatalf("sort : %d %v, feuille %v", c, v["detail"], pmFeuille())
 	}
 	agir(map[string]any{"type": "usage", "id": moi["id"], "cle": "Mur de flammes", "valeur": true})

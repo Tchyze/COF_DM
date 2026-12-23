@@ -327,8 +327,8 @@ func (s *Serveur) joueurDirect(w http.ResponseWriter, r *http.Request) {
 func (s *Serveur) joueurEtat(w http.ResponseWriter, r *http.Request) {
 	pj, restreint := s.pjDuCompte(r)
 	de := 20
-	if c := s.reglesCombat(); c != nil && c.De > 0 {
-		de = c.De
+	if n := s.reglesCombat().De(); n > 0 {
+		de = n
 	}
 	repondre(w, 200, map[string]any{"serveur": s.acces.comptes != nil, "pj": pj, "edition": s.editionJoueurs(),
 		"combat": s.combatJoueurs(pj, restreint), "univers": nomUnivers(s.store.Chemin()), "de": de,

@@ -6,15 +6,15 @@ import (
 )
 
 func TestNormaliserMonstre(t *testing.T) {
-	m, err := NormaliserMonstre([]byte(`{"nom":"  Bête d'essai ","pv":4,"superieures":["dex","dex"],"attaques":[{"nom":"","bonus":2}]}`))
+	m, err := NormaliserMonstre([]byte(`{"nom":"  Bête d'essai ","pv":4,"superieures":["dex","dex"],"valeurs":{"v.garde":3},"attaques":[{"nom":"","type":"lame","bonus":2}]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m.Nom != "Bête d'essai" || m.Source != "maison" || m.Crit != 20 || m.Defense != 10 || len(m.Superieures) != 1 || m.Attaques[0].Type != "C" || m.Attaques[0].Nom != "Attaque" || m.Verrouillee() {
+	if m.Nom != "Bête d'essai" || m.Source != "maison" || m.Crit != 0 || m.Valeurs["v.garde"] != 3 || len(m.Superieures) != 1 || m.Attaques[0].Type != "lame" || m.Attaques[0].Nom != "Attaque" || m.Verrouillee() {
 		t.Fatalf("valeurs par défaut : %+v", m)
 	}
-	for _, mauvais := range []string{`{`, `{"nom":""}`, `{"nom":"x","pv":0}`, `{"nom":"x","rd":-1}`, `{"nom":"x","crit":1}`, `{"nom":"x","nc":-1}`,
-		`{"nom":"x","source":"autre"}`, `{"nom":"x","attaques":[{"type":"Z"}]}`, `{"nom":"x","pv":"beaucoup"}`, `{"nom":"x","carac":{"Force d'essai":2}}`} {
+	for _, mauvais := range []string{`{`, `{"nom":""}`, `{"nom":"x","pv":0}`, `{"nom":"x","valeurs":{"garde":1}}`, `{"nom":"x","crit":1}`, `{"nom":"x","nc":-1}`,
+		`{"nom":"x","source":"autre"}`, `{"nom":"x","attaques":[{"type":"Z"}]}`, `{"nom":"x","pv":"beaucoup"}`, `{"nom":"x","valeurs":{"mod.Force d'essai":2}}`, `{"nom":"x","attaques":[{"nom":"Croc"}]}`} {
 		var ev ErrValidation
 		if _, err := NormaliserMonstre([]byte(mauvais)); !errors.As(err, &ev) {
 			t.Fatalf("monstre accepté : %s (%v)", mauvais, err)

@@ -28,6 +28,8 @@ type Regles struct {
 	valeurs []string
 	// libre : les règles ne disent pas quelles caractéristiques existent ; toutes les clés sont permises
 	libre bool
+	// minimal : le pack ne dit rien du combat, qui prend celui du pack minimal
+	minimal bool
 }
 
 var minimales = sync.OnceValue(func() *Regles {
@@ -35,7 +37,7 @@ var minimales = sync.OnceValue(func() *Regles {
 	if err != nil {
 		panic("pack minimal : " + err.Error()) // fichier embarqué, essayé par les tests
 	}
-	rg.libre = true
+	rg.libre, rg.minimal = true, true
 	return rg
 })
 
@@ -45,7 +47,43 @@ func NouvellesRegles(p *pack.Pack) (*Regles, error) {
 	if p == nil || (p.Combat == nil && !p.AUneFeuille()) {
 		return minimales(), nil
 	}
+	if p.Combat == nil {
+		if rg := completer(p); rg != nil {
+			return rg, nil
+		}
+	}
 	return compiler(p)
+}
+
+// completer : un pack qui a une feuille mais rien sur le combat prend le combat du pack minimal, si sa
+// feuille a de quoi le jouer (nil : elle ne l'a pas).
+func completer(p *pack.Pack) *Regles {
+	m := pack.Minimal()
+	c := *m.Combat
+	connue := func(k string) bool {
+		return slices.ContainsFunc(p.Ressources, func(r pack.Ressource) bool { return r.Cle == k })
+	}
+	garder := func(l []string) []string {
+		return slices.DeleteFunc(slices.Clone(l), func(k string) bool { return !connue(k) })
+	}
+	c.Ressources, c.Afficheur = garder(c.Ressources), garder(c.Afficheur)
+	q := *p
+	q.Jets = slices.Clone(p.Jets)
+	for _, j := range m.Jets {
+		if !slices.ContainsFunc(q.Jets, func(x pack.Jet) bool { return x.Cle == j.Cle }) {
+			q.Jets = append(q.Jets, j)
+		}
+	}
+	for _, reduction := range []string{c.Reduction, ""} {
+		essai := c
+		essai.Reduction = reduction
+		q.Combat = &essai
+		if rg, err := compiler(&q); err == nil {
+			rg.minimal = true
+			return rg
+		}
+	}
+	return nil
 }
 
 func compiler(p *pack.Pack) (*Regles, error) {
@@ -131,6 +169,18 @@ func (rg *Regles) Valeurs() []string { return rg.valeurs }
 // Ressources : celles que le combat suit, sans la vie.
 func (rg *Regles) Ressources() []string { return rg.suivi }
 
+// De : le nombre de faces du dé que lance une attaque (0 : le pack ne le dit pas d'avance).
+func (rg *Regles) De() int {
+	for _, a := range rg.Pack.Attaques {
+		if j := rg.jets[a.Jet]; j != nil {
+			if n, err := j.Faces(jets.Demande{Valeurs: map[string]any{}}); err == nil {
+				return n
+			}
+		}
+	}
+	return 0
+}
+
 // Vie : la clé de la ressource de vie (vide : aucune).
 func (rg *Regles) Vie() string { return rg.vie }
 
@@ -140,6 +190,24 @@ func (rg *Regles) Attaque(cle string) *pack.Attaque {
 		return &rg.Pack.Attaques[i]
 	}
 	return nil
+}
+
+// NonGerees : les types d'attaque que le combat refuse, et pourquoi.
+func (rg *Regles) NonGerees() []string {
+	var out []string
+	for i, a := range rg.Pack.Attaques {
+		p := "aucun jet"
+		if j := rg.jets[a.Jet]; j != nil {
+			p = j.EnCombat()
+			if p == "" && rg.prog.Formule(fmt.Sprintf("attaques.%d.contre", i)) == nil && slices.Contains(rg.nomsDuJet(a.Jet), "defense") {
+				p = "le pack ne dit pas ce qu'elle vise"
+			}
+		}
+		if p != "" {
+			out = append(out, a.Nom+" ("+p+")")
+		}
+	}
+	return out
 }
 
 func court(abrege, nom, cle string) string {

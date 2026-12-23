@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/Tchyze/cof_dm/internal/fiches"
-	"github.com/Tchyze/cof_dm/internal/pack/ancien"
+	"github.com/Tchyze/cof_dm/internal/pack"
 	"github.com/Tchyze/cof_dm/internal/store"
 )
 
@@ -45,7 +45,7 @@ func (s *Serveur) verifierChiffres(data, avant map[string]any) error {
 		return nil
 	}
 	l := s.store.Pack().Pack.LesEmplacements()
-	if cle := ancien.CleEmplacement(l, e); cle != "" {
+	if cle := pack.CleEmplacement(l, e); cle != "" {
 		c["emplacement"] = cle
 		return nil
 	}

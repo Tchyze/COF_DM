@@ -342,13 +342,13 @@ func TestCapacitesEnCombat(t *testing.T) {
 		t.Fatalf("combat : %d %v", c, v)
 	}
 	u := fmt.Sprintf("/api/combats/%v/actions", v["combat"].(map[string]any)["id"])
-	_, v = b.local("POST", u, map[string]any{"type": "ajouter", "fiche": map[string]any{"nom": "Gobelin", "pv": 30, "defense": 5}, "camp": "ennemi"})
+	_, v = b.local("POST", u, map[string]any{"type": "ajouter", "fiche": map[string]any{"nom": "Gobelin", "pv": 30, "valeurs": map[string]any{"v.defense": 5}}, "camp": "ennemi"})
 	l := cbts(v)
 	aldric, gob := l["Aldric"]["id"], l["Gobelin"]["id"]
 	if a := l["Aldric"]["actives"].([]any); len(a) != 3 || a[0].(map[string]any)["cle"] != "voie du gue#1" {
 		t.Fatalf("capacités actives : %v", a)
 	}
-	attaque := map[string]any{"type": "attaque", "att": aldric, "cible": gob, "attaque": -1, "mode": "manuel", "nat": 15, "dm": "1", "act": "G", "cout_pm": 1, "capacite": "voie du gue#1"}
+	attaque := map[string]any{"type": "attaque", "att": aldric, "cible": gob, "attaque": -1, "mode": "manuel", "nat": 15, "dm": "1", "act": "G", "cout": map[string]any{"pm": 1}, "capacite": "voie du gue#1"}
 	for i := range 2 {
 		if c, v := b.local("POST", u, attaque); c != 200 {
 			t.Fatalf("attaque de capacité n° %d : %d %v", i+1, c, v)
@@ -376,11 +376,11 @@ func TestCapacitesEnCombat(t *testing.T) {
 	}
 	b.local("POST", u, map[string]any{"type": "capacite", "id": aldric, "cible": aldric, "capacite": "voie du gue#2", "soin": "3"})
 	// état, PM dépensés ; PM manquants et formule refusée : rien n'est dépensé
-	_, v = b.local("POST", u, map[string]any{"type": "capacite", "id": aldric, "cible": gob, "capacite": "voie du gue#3", "cout_pm": 2, "etat": "Embrumé", "duree": 2})
-	if l := cbts(v); l["Gobelin"]["etats"].(map[string]any)["Embrumé"] == nil || l["Aldric"]["pm"] != float64(1) {
-		t.Fatalf("état : %v, PM %v", l["Gobelin"]["etats"], l["Aldric"]["pm"])
+	_, v = b.local("POST", u, map[string]any{"type": "capacite", "id": aldric, "cible": gob, "capacite": "voie du gue#3", "cout": map[string]any{"pm": 2}, "etat": "Embrumé", "duree": 2})
+	if l := cbts(v); l["Gobelin"]["etats"].(map[string]any)["Embrumé"] == nil || res(l["Aldric"], "pm", "actuel") != float64(1) {
+		t.Fatalf("état : %v, PM %v", l["Gobelin"]["etats"], res(l["Aldric"], "pm", "actuel"))
 	}
-	if c, _ := b.local("POST", u, map[string]any{"type": "capacite", "id": aldric, "cible": gob, "capacite": "voie du gue#3", "cout_pm": 2, "etat": "Embrumé"}); c != 422 {
+	if c, _ := b.local("POST", u, map[string]any{"type": "capacite", "id": aldric, "cible": gob, "capacite": "voie du gue#3", "cout": map[string]any{"pm": 2}, "etat": "Embrumé"}); c != 422 {
 		t.Fatalf("PM manquants : %d", c)
 	}
 	if c, _ := b.local("POST", u, map[string]any{"type": "capacite", "id": aldric, "cible": gob, "capacite": "voie du gue#3", "dm": "beaucoup"}); c != 422 {

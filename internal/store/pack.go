@@ -9,9 +9,9 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/Tchyze/cof_dm/internal/combat"
 	"github.com/Tchyze/cof_dm/internal/fiches"
 	"github.com/Tchyze/cof_dm/internal/pack"
-	"github.com/Tchyze/cof_dm/internal/pack/ancien"
 )
 
 // Le pack système de l'univers : sans ses éléments de parcours dans le réglage « pack » ; les
@@ -27,9 +27,10 @@ const CollParcours = "parcours"
 // PackLu : le pack de l'univers, assemblé, et ce qu'en lisent la feuille, le combat et le serveur.
 // Il est partagé entre les lecteurs : personne ne le modifie.
 type PackLu struct {
-	Pack *pack.Pack // avec ses éléments, chacun avec son identifiant ; nil : pas de pack
-	pack.Traduction
+	Pack   *pack.Pack // avec ses éléments, chacun avec son identifiant ; nil : pas de pack
+	Voies  []pack.Voie
 	Regles *fiches.Regles // le pack compilé, tel que la feuille le lit ; nil : pas de pack
+	Combat *combat.Regles // et tel que le combat le lit ; jamais nil : sans pack, le pack minimal
 	// Err : le pack rangé ne se lit pas ou ne se traduit pas (jamais après une écriture vérifiée).
 	// Rien n'en est alors lu, plutôt que des chiffres faux.
 	Err error
@@ -67,15 +68,21 @@ func (s *Store) Pack() PackLu {
 	p, err := assembler(s.db)
 	if err == nil && p != nil {
 		lu.Pack = p
-		if lu.Traduction, err = p.Traduire(); err == nil {
+		if lu.Voies, err = p.Voies(); err == nil {
 			lu.Regles, err = fiches.NouvellesRegles(p)
+		}
+		if err == nil {
+			lu.Combat, err = combat.NouvellesRegles(p)
 		}
 	}
 	if err != nil {
-		lu.Traduction, lu.Regles, lu.Err = pack.Traduction{}, nil, err
+		lu.Voies, lu.Regles, lu.Combat, lu.Err = nil, nil, nil, err
 	}
 	if lu.Voies == nil {
-		lu.Voies = []ancien.Voie{}
+		lu.Voies = []pack.Voie{}
+	}
+	if lu.Combat == nil {
+		lu.Combat, _ = combat.NouvellesRegles(nil)
 	}
 	s.packLu = &lu
 	return lu
@@ -132,28 +139,14 @@ func assembler(q execer) (*pack.Pack, error) {
 	return p.AvecElements(elements), nil
 }
 
-// traduisible : le combat et le serveur savent lire ce pack. Un pack dont l'application ne sait pas
-// mener les combats est accepté (sa feuille marche) ; mais un élément n'en prive pas un pack qui, sans
-// lui, en a.
-func traduisible(p *pack.Pack) error {
-	x, err := p.Traduire()
-	if err != nil || x.CombatRefuse == nil {
-		return err
-	}
-	if sans, err := p.AvecElements(nil).Traduire(); err == nil && sans.CombatRefuse == nil {
-		return x.CombatRefuse
-	}
-	return nil
-}
-
-// verifierAssemble : le pack entier se compile, tient dans un fichier et se traduit sans perte.
+// verifierAssemble : le pack entier se compile, tient dans un fichier, et ses voies se lisent.
 func verifierAssemble(p *pack.Pack) error {
 	_, err := p.Compiler()
 	if err == nil {
 		_, err = p.Exporter()
 	}
 	if err == nil {
-		err = traduisible(p)
+		_, err = p.Voies()
 	}
 	if err != nil {
 		return invalide("%s", majusculeInitiale(err.Error()))

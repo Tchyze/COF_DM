@@ -12,12 +12,12 @@ import (
 // Ce que les joueurs voient d'un combat (page des joueurs) : jamais un combattant caché, le nom
 // d'affichage plutôt que le vrai nom, et le tour d'un combattant caché ne désigne personne.
 func TestReduireCacheAlias(t *testing.T) {
-	heros := combat.DepuisFiche(combat.FicheCombat{Nom: "Héros", Init: 10, Pv: 12}, "pj", "", "")
-	cache := combat.DepuisFiche(combat.FicheCombat{Nom: "Assassin", Init: 20, Pv: 9}, "ennemi", "", "")
+	heros := combat.DepuisFiche(combat.FicheCombat{Nom: "Héros", Valeurs: map[string]int{"v.initiative": 10}, Pv: 12}, "pj", "", "")
+	cache := combat.DepuisFiche(combat.FicheCombat{Nom: "Assassin", Valeurs: map[string]int{"v.initiative": 20}, Pv: 9}, "ennemi", "", "")
 	cache.Cache = true
-	masque := combat.DepuisFiche(combat.FicheCombat{Nom: "Nécrophage", Init: 15, Pv: 9}, "ennemi", "", "")
+	masque := combat.DepuisFiche(combat.FicheCombat{Nom: "Nécrophage", Valeurs: map[string]int{"v.initiative": 15}, Pv: 9}, "ennemi", "", "")
 	masque.Alias = "Silhouette"
-	sbire := combat.DepuisFiche(combat.FicheCombat{Nom: "Os", Init: 5, Pv: 3, Sbire: true}, "ennemi", "", "")
+	sbire := combat.DepuisFiche(combat.FicheCombat{Nom: "Os", Valeurs: map[string]int{"v.initiative": 5}, Pv: 3, Sbire: true}, "ennemi", "", "")
 	sbire.Pv = 0
 	st := combat.Nouveau("Essai", []*combat.Combattant{heros, cache, masque, sbire}, nil)
 	if st.Courant().ID != cache.ID {

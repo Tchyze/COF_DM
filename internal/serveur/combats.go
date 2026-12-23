@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -159,9 +160,10 @@ func (h *salles) fermer() {
 	}
 }
 
-func restaurer(instantane []byte) *combat.Etat {
+func (h *salles) restaurer(instantane []byte) *combat.Etat {
 	var st combat.Etat
 	_ = json.Unmarshal(instantane, &st)
+	st.Regler(h.s.reglesCombat())
 	st.Normaliser()
 	return &st
 }
@@ -174,6 +176,7 @@ func (h *salles) agir(id int64, a combat.Action, auteur string) (sa *salle, err 
 	}
 	sa.mu.Lock()
 	defer sa.mu.Unlock()
+	sa.etat.Regler(h.s.reglesCombat())
 	avant, _ := json.Marshal(sa.etat)
 	var fini *combat.Combattant
 	// ecarts : ce que l'action change aux effets des feuilles, que « Annuler » défera
@@ -182,7 +185,7 @@ func (h *salles) agir(id int64, a combat.Action, auteur string) (sa *salle, err 
 	defer func() {
 		if e := recover(); e != nil {
 			log.Printf("panique sur l'action %q du combat %d : %v\n%s", a.Type, id, e, debug.Stack())
-			sa.etat = restaurer(avant)
+			sa.etat = h.restaurer(avant)
 			err = errors.New("erreur interne")
 		}
 	}()
@@ -191,12 +194,12 @@ func (h *salles) agir(id int64, a combat.Action, auteur string) (sa *salle, err 
 			return nil, combat.ErrAction("Rien à annuler.")
 		}
 		instantane, ecarts := sa.depiler()
-		sa.etat = restaurer(instantane)
+		sa.etat = h.restaurer(instantane)
 		h.s.feuillesAnnuler(sa.etat, ecarts, sa.reporte, auteur)
 	} else if c := sa.etat.Cbts[a.ID]; (a.Type == "effet" || a.Type == "arreter_effet") && c != nil && c.PorteParFeuille() {
 		// sur un PJ, l'effet se pose ou s'arrête sur sa feuille ; le combat suit
 		if err := h.s.effetSurFeuille(sa.etat, c, a, auteur, ecarts, sa.reporte); err != nil {
-			sa.etat = restaurer(avant)
+			sa.etat = h.restaurer(avant)
 			return nil, err
 		}
 		empiler = true
@@ -204,14 +207,13 @@ func (h *salles) agir(id int64, a combat.Action, auteur string) (sa *salle, err 
 		if err := h.s.preparerAction(&a); err != nil {
 			return nil, err
 		}
-		sa.etat.Regler(h.s.reglesCombat())
 		sa.etat.SaisirDes(!h.s.store.Active("des")) // dés virtuels coupés : les jets des effets récurrents se saisissent
 		if c := sa.etat.Courant(); a.Type == "suivant" && c != nil {
 			copie := *c
 			fini = &copie // son tour s'achève : la feuille d'un PJ décompte ses effets en rounds
 		}
 		if err := sa.etat.Appliquer(a); err != nil {
-			sa.etat = restaurer(avant)
+			sa.etat = h.restaurer(avant)
 			return nil, err
 		}
 		empiler = true
@@ -240,7 +242,7 @@ func (h *salles) agir(id int64, a combat.Action, auteur string) (sa *salle, err 
 	return sa, nil
 }
 
-// reporterSurFeuilles recopie les PV, les points de chance, les points de mana et les utilisations
+// reporterSurFeuilles recopie les ressources que le combat suit et les utilisations
 // des capacités (hors « par combat ») des PJ du combat sur leur feuille de personnage (annulation
 // comprise). deja : dernières valeurs écrites, pour ne réécrire que les feuilles qui changent.
 func (s *Serveur) reporterSurFeuilles(st *combat.Etat, deja map[int64]string) {
@@ -255,7 +257,19 @@ func (s *Serveur) reporterSurFeuilles(st *combat.Etat, deja map[int64]string) {
 			}
 		}
 		u, _ := json.Marshal(usages)
-		valeurs := fmt.Sprintf("%d %d %d %s", c.Pv, c.Pc, c.Pm, u)
+		// la vie, et chaque ressource qu'il a (sans maximum, sa feuille reste telle quelle)
+		tenues := map[string]int{}
+		vie := st.Vie
+		if vie != "" {
+			tenues[vie] = c.Pv
+		}
+		for k, x := range c.Ressources {
+			if x.Max > 0 {
+				tenues[k] = x.Actuel
+			}
+		}
+		t, _ := json.Marshal(tenues)
+		valeurs := fmt.Sprintf("%s %s", t, u)
 		if v, ok := deja[c.Ref.ID]; ok && v == valeurs {
 			continue
 		}
@@ -268,11 +282,6 @@ func (s *Serveur) reporterSurFeuilles(st *combat.Etat, deja map[int64]string) {
 			continue
 		}
 		deja[c.Ref.ID] = valeurs
-		// PROVISOIRE (lot 3 de l'ADR 0001) : le combat ne connaît que ces trois ressources
-		tenues := map[string]int{"pv": c.Pv, "pc": c.Pc}
-		if c.PmMax > 0 { // un PJ sans mana garde sa feuille telle quelle
-			tenues["pm"] = c.Pm
-		}
 		ressources, _ := m["ressources"].(map[string]any)
 		if ressources == nil {
 			ressources = map[string]any{}
@@ -284,7 +293,7 @@ func (s *Serveur) reporterSurFeuilles(st *combat.Etat, deja map[int64]string) {
 				continue // le pack a changé en plein combat
 			}
 			x, _ := ressources[k].(map[string]any)
-			if a, ok := x["actuel"].(float64); ok && int(a) == n || x == nil && k != "pv" && n == 0 {
+			if a, ok := x["actuel"].(float64); ok && int(a) == n || x == nil && k != vie && n == 0 {
 				continue
 			}
 			if x == nil {
@@ -346,7 +355,7 @@ func (h *salles) recaler(pj int64, utils map[string]fiches.Utilisation) {
 		sa.mu.Lock()
 		if recalerEtat(sa.etat, pj, utils) {
 			for i, avant := range sa.hist {
-				if ancien := restaurer(avant); recalerEtat(ancien, pj, utils) {
+				if ancien := h.restaurer(avant); recalerEtat(ancien, pj, utils) {
 					sa.hist[i], _ = json.Marshal(ancien)
 				}
 			}
@@ -396,8 +405,8 @@ func recalerEtat(st *combat.Etat, pj int64, utils map[string]fiches.Utilisation)
 // ---------------------------------------------------------------- fiches de combat
 
 func ficheDeMonstre(id int64, m *fiches.Monstre) combat.FicheCombat {
-	return combat.FicheCombat{ID: id, Nom: m.Nom, Init: m.Init, Defense: m.Defense, Pv: m.Pv, Rd: m.Rd, Crit: m.Crit,
-		Attaques: m.Attaques, Capacites: m.Capacites, Carac: m.Carac, Superieures: m.Superieures, Sbire: m.Sbire}
+	return combat.FicheCombat{ID: id, Nom: m.Nom, Pv: m.Pv, Valeurs: m.Valeurs, Crit: m.Crit,
+		Attaques: m.Attaques, Capacites: m.Capacites, Superieures: m.Superieures, Sbire: m.Sbire}
 }
 
 // attaquesCombat : les attaques d'un PJ en combat, avec leurs DM entiers (la caractéristique que
@@ -406,11 +415,9 @@ func ficheDeMonstre(id int64, m *fiches.Monstre) combat.FicheCombat {
 func attaquesCombat(fe *fiches.Feuille) []fiches.Attaque {
 	out := []fiches.Attaque{}
 	for _, a := range fe.Attaques {
-		typ, ok := combat.TypesAttaque[a.Type]
-		if !ok || a.Indisponible {
+		if a.Indisponible {
 			continue
 		}
-		a.Type = typ
 		if a.DmTotal != "" {
 			a.Dm = a.DmTotal
 		}
@@ -460,19 +467,32 @@ func (s *Serveur) ficheCombat(kind string, id int64) (*combat.FicheCombat, error
 }
 
 // ficheDePJ : ce qu'il faut pour combattre d'après la feuille fe du PJ e, avec les bonus des
-// capacités atteintes et des effets actifs. PROVISOIRE (lot 3 de l'ADR 0001) : le combat ne lit que
-// les valeurs de la famille COF, prises ici sous leurs clés du pack.
+// capacités atteintes et des effets actifs : les valeurs et les ressources que lisent les règles du
+// combat, et de quoi faire un test de chaque caractéristique.
 func (s *Serveur) ficheDePJ(e store.Entite, fe *fiches.Feuille) combat.FicheCombat {
-	carac := fiches.Carac{}
+	lu := s.store.Pack()
+	rg := lu.Combat
+	valeurs, textes := map[string]int{"niveau": niveauDe(e)}, map[string]any{}
 	for k, v := range fe.Valeurs {
-		if c, ok := strings.CutPrefix(k, "mod."); ok {
-			carac[c] = v
+		if strings.HasPrefix(k, "mod.") || strings.HasPrefix(k, "carac.") || slices.Contains(rg.Lues(), k) {
+			valeurs[k] = v
 		}
 	}
-	return combat.FicheCombat{ID: e.ID, Nom: e.Nom, Init: fe.Valeurs["v.initiative"], Defense: fe.Valeurs["v.defense"],
-		Pv: fe.MaxDe("pv"), PvActuel: fe.Ressources["pv"].Actuel, Rd: fe.Valeurs["champ.rd"], Crit: fe.Crit, Pc: fe.ActuelDe("pc"),
-		Pm: fe.ActuelDe("pm"), PmMax: fe.MaxDe("pm"), Attaques: attaquesCombat(fe), Capacites: fe.Capacites, Voies: capacitesAcquises(fe.Voies),
-		Carac: carac, Sag: fe.Valeurs["carac.sag"], Actives: s.capacitesActives(fe), Effets: fe.EffetsActifs}
+	for _, n := range rg.Lues() {
+		if k, ok := strings.CutPrefix(n, "champ."); ok {
+			switch v := fe.Champ(lu.Regles, k).(type) {
+			case string, bool:
+				textes[n] = v
+			}
+		}
+	}
+	ressources := map[string]combat.Compteur{}
+	for _, k := range rg.Ressources() {
+		ressources[k] = combat.Compteur{Actuel: fe.ActuelDe(k), Max: fe.MaxDe(k)}
+	}
+	return combat.FicheCombat{ID: e.ID, Nom: e.Nom, Pv: fe.MaxDe(rg.Vie()), PvActuel: fe.Ressources[rg.Vie()].Actuel, Crit: fe.Crit,
+		Valeurs: valeurs, Textes: textes, Ressources: ressources, Attaques: attaquesCombat(fe), Capacites: fe.Capacites,
+		Voies: capacitesAcquises(fe.Voies), Actives: s.capacitesActives(fe), Effets: fe.EffetsActifs}
 }
 
 // capacitesAcquises : les capacités des voies d'un PJ jusqu'à son rang dans chacune.
@@ -501,9 +521,6 @@ func (s *Serveur) preparerAction(a *combat.Action) error {
 	}
 	if a.Type != "ajouter" {
 		return nil
-	}
-	if lu := s.store.Pack(); lu.CombatRefuse != nil && lu.Regles.Chiffree() { // le pack a changé en plein combat
-		return combat.ErrAction(msgCombatRefuse + lu.CombatRefuse.Error() + ".")
 	}
 	switch a.Kind {
 	case "monstre", "pnj", "pj":
@@ -571,9 +588,6 @@ func (s *Serveur) listeCombats(r *http.Request) ([]resumeCombat, error) {
 	return out, nil
 }
 
-// msgCombatRefuse : suivi de ce que le pack n'a pas (provisoire : lot 3 de l'ADR 0001).
-const msgCombatRefuse = "COF DM ne sait pas encore mener les combats de ce système : "
-
 // combatCreer lance un combat. Avec « rencontre » : ses créatures, ses PNJ présents qui ont un
 // profil de combat, et les PJ en jeu de sa campagne (ou ceux de « pj »). Sans rencontre : les PJ
 // de « pj », ou un combat vide à remplir. Il est rattaché à la séance de la campagne que montre
@@ -587,11 +601,6 @@ func (s *Serveur) combatCreer(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := lireJSON(r, &in); err != nil {
 		erreurStore(w, err)
-		return
-	}
-	// un système qui a sa feuille, mais dont l'application ne sait pas mener les combats
-	if lu := s.store.Pack(); lu.CombatRefuse != nil && lu.Regles.Chiffree() {
-		erreur(w, 422, msgCombatRefuse+lu.CombatRefuse.Error()+".")
 		return
 	}
 	nom := strings.TrimSpace(in.Nom)

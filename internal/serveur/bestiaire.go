@@ -21,7 +21,7 @@ const (
 	collMonstres  = "monstres"
 	tailleImport  = 32 << 20
 	formatBiblio  = "cof-dm-bibliotheque"
-	versionBiblio = 2
+	versionBiblio = 3
 )
 
 func (s *Serveur) routesBestiaire() {
@@ -252,13 +252,17 @@ func (s *Serveur) importerMonstres(liste []json.RawMessage) (bilanMonstres, erro
 		}
 	}
 	for i, raw := range liste {
+		var lu struct {
+			Nom     string          `json:"nom"`
+			Valeurs json.RawMessage `json:"valeurs"`
+		}
+		_ = json.Unmarshal(raw, &lu)
 		m, err := fiches.NormaliserMonstre(raw)
+		if err == nil && lu.Valeurs == nil { // une fiche d'avant le pack système perdrait ses chiffres en silence
+			err = errors.New("ce monstre n'a pas de « valeurs » : convertissez d'abord le fichier (outils/convertir_pack.py --bestiaire)")
+		}
 		if err != nil {
-			var nom struct {
-				Nom string `json:"nom"`
-			}
-			_ = json.Unmarshal(raw, &nom)
-			res.Rejets = append(res.Rejets, rejetImport{i + 1, nom.Nom, err.Error()})
+			res.Rejets = append(res.Rejets, rejetImport{i + 1, lu.Nom, err.Error()})
 			continue
 		}
 		if sbires[m.Ref] {

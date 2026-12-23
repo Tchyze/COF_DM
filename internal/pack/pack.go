@@ -6,8 +6,6 @@
 // compilée par internal/formules.
 package pack
 
-import "github.com/Tchyze/cof_dm/internal/pack/ancien"
-
 // Format et version du fichier.
 const (
 	Format  = "cof-dm-pack"
@@ -385,6 +383,12 @@ func Vide() *Pack {
 	return &Pack{Format: Format, Version: Version, Cle: "vide", Titre: "Pack vide"}
 }
 
+// AUneFeuille : le pack décrit une feuille chiffrée ; sans cela, la feuille n'a que ses textes, son
+// inventaire et sa bourse.
+func (p *Pack) AUneFeuille() bool {
+	return p != nil && len(p.Caracteristiques)+len(p.Ressources)+len(p.Competences)+len(p.Champs)+len(p.Derivees)+len(p.Attaques) > 0
+}
+
 // RessourcesCombat : les ressources que le combat suit, sans celle de la vie.
 func (p *Pack) RessourcesCombat() []string {
 	if p.Combat != nil && p.Combat.Ressources != nil {
@@ -398,7 +402,3 @@ func (p *Pack) RessourcesCombat() []string {
 	}
 	return out
 }
-
-// Emplacement : où se porte un objet. Nombre : combien à la fois (0 : un). Occupe : les
-// emplacements que prend en fait un objet porté là ; vide : lui-même.
-type Emplacement = ancien.Emplacement

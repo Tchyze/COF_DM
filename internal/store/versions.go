@@ -82,9 +82,15 @@ import "strconv"
 // « competences », « divers »), chacune voyageant seule ; les bonus, les effets, les armes et les
 // monstres désignent les valeurs par ces clés ; le pack a des groupes de cibles et des bornes de
 // champ. versionDonnees 9, et rien d'antérieur ne s'ouvre plus.
+//
+// Modèle 18 : le combat vient du pack. Un monstre range ses chiffres dans « valeurs », sous leur nom
+// dans une formule (« v.x », « champ.x », « mod.x »), et ses attaques portent la clé de leur type ; un
+// combattant aussi, avec ses « ressources » ; le pack dit ce que vise une attaque (« contre »), le jet
+// d'un test, les ressources du combat et celles de l'afficheur. versionDonnees 10, et rien d'antérieur
+// ne s'ouvre plus.
 const (
 	VersionProtocole = 1
-	VersionModele    = 17
+	VersionModele    = 18
 )
 
 // MetaModele : le modèle le plus récent qui a ouvert cet univers. Une application plus ancienne

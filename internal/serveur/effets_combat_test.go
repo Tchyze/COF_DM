@@ -31,8 +31,8 @@ func (b *banc) combatAuGue() (pj any, fu string, agir func(map[string]any) (int,
 	agir = func(a map[string]any) (int, map[string]any) { t.Helper(); return b.local("POST", u+"/actions", a) }
 	etat = func() map[string]map[string]any { t.Helper(); _, v := b.local("GET", u, nil); return cbts(v) }
 	agir(map[string]any{"type": "ajouter", "kind": "pj", "ref_id": pj})
-	agir(map[string]any{"type": "ajouter", "fiche": map[string]any{"nom": "Loup", "init": 1, "defense": 12, "pv": 20,
-		"attaques": []any{map[string]any{"nom": "Morsure", "type": "C", "bonus": 3, "dm": "1d6"}}}})
+	agir(map[string]any{"type": "ajouter", "fiche": map[string]any{"nom": "Loup", "valeurs": map[string]any{"v.initiative": 1, "v.defense": 12}, "pv": 20,
+		"attaques": []any{map[string]any{"nom": "Morsure", "type": "contact", "bonus": 3, "dm": "1d6"}}}})
 	_, v = b.local("GET", u, nil)
 	if st := v["etat"].(map[string]any); st["ordre"].([]any)[int(st["tour"].(float64))] != cbts(v)["Aldric"]["id"] {
 		t.Fatalf("Aldric (DEX 30) doit jouer le premier : %v", st["ordre"])
@@ -57,7 +57,7 @@ func TestEffetsCombatServeur(t *testing.T) {
 	b := nouveau(t)
 	pj, fu, agir, etat := b.combatAuGue()
 	aldric, loup := etat()["Aldric"], etat()["Loup"]
-	def0 := aldric["defense"].(float64)
+	def0 := val(aldric, "v.defense").(float64)
 
 	// un effet en rounds posé sur la feuille : le combat le reçoit aussitôt
 	poser := func(origine string, effet map[string]any) {
@@ -67,7 +67,7 @@ func TestEffetsCombatServeur(t *testing.T) {
 		}
 	}
 	poser("Givre", map[string]any{"bonus": []any{map[string]any{"cible": "v.defense", "valeur": -2}}, "recurrent": map[string]any{"cible": "pv", "formule": "2", "perte": true}, "duree": map[string]any{"genre": "rounds", "rounds": 2}})
-	if a := etat()["Aldric"]; a["defense"] != def0-2 || len(a["effets"].([]any)) != 1 {
+	if a := etat()["Aldric"]; val(a, "v.defense") != def0-2 || len(a["effets"].([]any)) != 1 {
 		t.Fatalf("effet de la feuille en combat : %v", a)
 	}
 	// la fin du tour d'Aldric : 2 PV en moins (combat et feuille), un round de moins sur la feuille
@@ -79,7 +79,7 @@ func TestEffetsCombatServeur(t *testing.T) {
 	agir(map[string]any{"type": "suivant"}) // le loup
 	agir(map[string]any{"type": "suivant"}) // Aldric : l'effet prend fin
 	_, f = b.local("GET", fu, nil)
-	if a := etat()["Aldric"]; res(f, "pv", "actuel") != float64(11) || f["effets_actifs"] != nil || a["defense"] != def0 || a["effets"] != nil {
+	if a := etat()["Aldric"]; res(f, "pv", "actuel") != float64(11) || f["effets_actifs"] != nil || val(a, "v.defense") != def0 || a["effets"] != nil {
 		t.Fatalf("expiré : feuille %v %v, combat %v", res(f, "pv", "actuel"), f["effets_actifs"], a)
 	}
 	// « Annuler » défait toute la fin de tour : PV, et l'effet rendu sur la feuille et au combat
@@ -87,7 +87,7 @@ func TestEffetsCombatServeur(t *testing.T) {
 		t.Fatalf("annuler : %d %v", c, v)
 	}
 	_, f = b.local("GET", fu, nil)
-	if a := etat()["Aldric"]; res(f, "pv", "actuel") != float64(13) || fmt.Sprint(resumeEffets(f)) != "[Givre:1]" || a["defense"] != def0-2 || len(a["effets"].([]any)) != 1 {
+	if a := etat()["Aldric"]; res(f, "pv", "actuel") != float64(13) || fmt.Sprint(resumeEffets(f)) != "[Givre:1]" || val(a, "v.defense") != def0-2 || len(a["effets"].([]any)) != 1 {
 		t.Fatalf("fin de tour annulée : feuille %v %v, combat %v", res(f, "pv", "actuel"), resumeEffets(f), a)
 	}
 	agir(map[string]any{"type": "suivant"}) // de nouveau : Givre prend fin
@@ -106,27 +106,27 @@ func TestEffetsCombatServeur(t *testing.T) {
 	}
 
 	// la DEF que le MJ a changée en combat reste, à l'annulation comme à la pose d'un effet
-	agir(map[string]any{"type": "modifier", "id": aldric["id"], "champs": map[string]any{"defense": 25}})
+	agir(map[string]any{"type": "modifier", "id": aldric["id"], "champs": map[string]any{"valeurs": map[string]any{"v.defense": 25}}})
 	agir(map[string]any{"type": "pv", "id": loup["id"], "sens": "degats", "valeur": 1})
 	agir(map[string]any{"type": "annuler"})
-	if d := etat()["Aldric"]["defense"]; d != float64(25) {
+	if d := val(etat()["Aldric"], "v.defense"); d != float64(25) {
 		t.Fatalf("modification du MJ perdue à l'annulation : %v", d)
 	}
 	// un effet posé depuis le combat sur Aldric : sur sa feuille ; « Annuler » le retire
-	if c, v := agir(map[string]any{"type": "effet", "id": aldric["id"], "origine": "Poix", "effet": map[string]any{"bonus": []any{map[string]any{"cible": "v.defense", "valeur": -3}}, "duree": map[string]any{"genre": "jour"}}}); c != 200 || cbts(v)["Aldric"]["defense"] != float64(22) {
+	if c, v := agir(map[string]any{"type": "effet", "id": aldric["id"], "origine": "Poix", "effet": map[string]any{"bonus": []any{map[string]any{"cible": "v.defense", "valeur": -3}}, "duree": map[string]any{"genre": "jour"}}}); c != 200 || val(cbts(v)["Aldric"], "v.defense") != float64(22) {
 		t.Fatalf("effet du combat sur un PJ : %d %v", c, cbts(v)["Aldric"])
 	}
 	if _, f = b.local("GET", fu, nil); fmt.Sprint(resumeEffets(f)) != "[Poix:<nil>]" {
 		t.Fatalf("Poix sur la feuille : %v", resumeEffets(f))
 	}
 	agir(map[string]any{"type": "annuler"})
-	if _, f = b.local("GET", fu, nil); f["effets_actifs"] != nil || etat()["Aldric"]["defense"] != float64(25) {
-		t.Fatalf("pose annulée : %v, DEF %v", resumeEffets(f), etat()["Aldric"]["defense"])
+	if _, f = b.local("GET", fu, nil); f["effets_actifs"] != nil || val(etat()["Aldric"], "v.defense") != float64(25) {
+		t.Fatalf("pose annulée : %v, DEF %v", resumeEffets(f), val(etat()["Aldric"], "v.defense"))
 	}
 
 	// un effet porté par le combat, sur le loup
 	effet := map[string]any{"bonus": []any{map[string]any{"cible": "v.defense", "valeur": -3}}, "duree": map[string]any{"genre": "combat"}}
-	if c, v := agir(map[string]any{"type": "effet", "id": loup["id"], "origine": "Poix", "effet": effet}); c != 200 || cbts(v)["Loup"]["defense"] != float64(9) {
+	if c, v := agir(map[string]any{"type": "effet", "id": loup["id"], "origine": "Poix", "effet": effet}); c != 200 || val(cbts(v)["Loup"], "v.defense") != float64(9) {
 		t.Fatalf("effet sur le loup : %d %v", c, cbts(v)["Loup"])
 	}
 	if c, v := agir(map[string]any{"type": "effet", "id": loup["id"], "origine": "Rang", "effet": map[string]any{"bonus": []any{map[string]any{"cible": "v.defense", "valeur": 1, "niveau": true}}, "duree": map[string]any{"genre": "combat"}}}); c != 422 {
@@ -172,7 +172,7 @@ func TestEffetsCombatJoueurEcrit(t *testing.T) {
 		t.Fatalf("écriture du joueur : %d %s", c, corps)
 	}
 	apres := etat()["Aldric"]
-	for _, k := range []string{"pv", "pvMax", "defense", "init", "effets"} {
+	for _, k := range []string{"pv", "pvMax", "valeurs", "ressources", "effets"} {
 		if fmt.Sprint(apres[k]) != fmt.Sprint(avant[k]) {
 			t.Fatalf("le joueur a changé %s dans le combat : %v → %v", k, avant[k], apres[k])
 		}

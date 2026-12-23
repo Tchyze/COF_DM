@@ -280,8 +280,8 @@ func (s *Serveur) feuillesAnnuler(st *combat.Etat, ecarts map[int64]ecartEffets,
 
 // recalerFeuille : le MJ vient de changer la feuille du PJ pj hors du combat (effet posé, arrêté
 // ou terminé, objet utilisé, repos, Nouveau jour) ; les combats en cours où il se bat en prennent
-// l'écart des effets, et avecPv ses PV, PM et PC. L'historique des annulations suit : écart des
-// effets, PV et PM décalés d'autant (un « Annuler » ne défait pas ce qui s'est passé hors du
+// l'écart des effets, et avecPv ses ressources. L'historique des annulations suit : écart des
+// effets, ressources décalées d'autant (un « Annuler » ne défait pas ce qui s'est passé hors du
 // combat). Jamais pour une écriture d'un joueur : il n'agit pas sur un combat.
 func (h *salles) recalerFeuille(pj int64, avecPv bool) {
 	docs, err := h.s.store.ListerDocs(collCombats)
@@ -317,15 +317,19 @@ func (h *salles) recalerSalle(sa *salle, id, pj int64, avecPv bool) {
 		return
 	}
 	apres := h.s.ficheDePJ(e, fe)
-	pv, pm, ok := sa.etat.PvPJ(pj)
+	sa.etat.Regler(h.s.reglesCombat())
+	avant, ok := sa.etat.RessourcesPJ(pj)
 	if !ok || !h.s.rafraichir(sa.etat, e, fe, apres, avecPv) {
 		return
 	}
-	npv, npm, _ := sa.etat.PvPJ(pj)
+	ecarts, _ := sa.etat.RessourcesPJ(pj)
+	for k := range ecarts {
+		ecarts[k] -= avant[k]
+	}
 	for i, instantane := range sa.hist {
-		ancien := restaurer(instantane)
+		ancien := h.restaurer(instantane)
 		h.s.rafraichir(ancien, e, fe, apres, false)
-		ancien.DecalerPJ(pj, npv-pv, npm-pm)
+		ancien.DecalerPJ(pj, ecarts)
 		sa.hist[i], _ = json.Marshal(ancien)
 	}
 	delete(sa.reporte, pj)

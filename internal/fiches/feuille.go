@@ -64,7 +64,7 @@ type Feuille struct {
 	Langues        string `json:"langues"`
 	// Carac, Ressources, Champs, Competences, Divers : ce qui se saisit, par clé du pack. Divers :
 	// ce que le MJ ajoute à une valeur dérivée.
-	Carac             Carac                 `json:"carac"`
+	Carac             Table                 `json:"carac"`
 	Ressources        map[string]Ressource  `json:"ressources"`
 	Champs            map[string]any        `json:"champs"`
 	Competences       map[string]Competence `json:"competences,omitempty"`
@@ -201,7 +201,7 @@ func dans(liste []string, v string) bool {
 // FeuilleNeuve : une feuille vierge, avec les valeurs de départ que donne le pack. Une ressource part
 // pleine.
 func FeuilleNeuve(rg *Regles) *Feuille {
-	f := &Feuille{Crit: 20, Carac: Carac{}, Ressources: map[string]Ressource{}, Champs: map[string]any{},
+	f := &Feuille{Crit: 20, Carac: Table{}, Ressources: map[string]Ressource{}, Champs: map[string]any{},
 		Attaques: []Attaque{}, Voies: []Voie{}, Inventaire: []Objet{}}
 	if rg == nil {
 		return f
@@ -284,7 +284,7 @@ func lireFeuille(raw []byte, rg *Regles) (*Feuille, error) {
 		return nil, err
 	}
 	if f.Carac == nil {
-		f.Carac = Carac{}
+		f.Carac = Table{}
 	}
 	if f.Ressources == nil {
 		f.Ressources = map[string]Ressource{}

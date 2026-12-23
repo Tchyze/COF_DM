@@ -9,10 +9,10 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Tchyze/cof_dm/internal/combat"
 	"github.com/Tchyze/cof_dm/internal/fiches"
 	"github.com/Tchyze/cof_dm/internal/modele"
 	"github.com/Tchyze/cof_dm/internal/pack"
-	"github.com/Tchyze/cof_dm/internal/pack/ancien"
 	"github.com/Tchyze/cof_dm/internal/store"
 )
 
@@ -37,23 +37,29 @@ func (s *Serveur) routesPack() {
 // regles : le pack, tel que la feuille le lit (nil : pas de pack).
 func (s *Serveur) regles() *fiches.Regles { return s.store.Pack().Regles }
 
-// reglesCombat : ce que le pack dit du combat (nil : combat minimal).
-func (s *Serveur) reglesCombat() *ancien.Combat { return s.store.Pack().Combat }
+// reglesCombat : le pack, tel que le combat le lit (sans pack : le pack minimal).
+func (s *Serveur) reglesCombat() *combat.Regles { return s.store.Pack().Combat }
+
+// manqueDuPack : ce que l'application ne sait pas lire dans le pack, et ce qu'elle fait sans.
+type manqueDuPack struct {
+	Cle   string `json:"cle"`
+	Texte string `json:"texte"`
+}
 
 // manquesFeuille : ce que l'application ne tire pas du pack, et ce qu'elle fait sans. Rien sans pack.
-func manquesFeuille(lu store.PackLu) []ancien.Manque {
+func manquesFeuille(lu store.PackLu) []manqueDuPack {
 	switch {
 	case lu.Err != nil:
-		return []ancien.Manque{{Cle: "pack", Texte: "pack système illisible, les chiffres de la feuille restent ceux qui sont rangés : " + lu.Err.Error()}}
+		return []manqueDuPack{{Cle: "pack", Texte: "pack système illisible, les chiffres de la feuille restent ceux qui sont rangés : " + lu.Err.Error()}}
 	case lu.Pack == nil:
 		return nil
 	}
-	var l []ancien.Manque
+	var l []manqueDuPack
 	if !lu.Regles.Chiffree() {
-		l = append(l, ancien.Manque{Cle: "feuille", Texte: "le pack ne décrit pas de feuille : ses chiffres restent ceux qui sont rangés"})
+		l = append(l, manqueDuPack{Cle: "feuille", Texte: "le pack ne décrit pas de feuille : ses chiffres restent ceux qui sont rangés"})
 	}
-	if lu.CombatRefuse != nil {
-		l = append(l, ancien.Manque{Cle: "combat", Texte: msgCombatRefuse + lu.CombatRefuse.Error()})
+	if x := lu.Combat.NonGerees(); len(x) > 0 && lu.Pack.Combat != nil {
+		l = append(l, manqueDuPack{Cle: "combat", Texte: "attaques que le combat ne sait pas encore jouer : " + strings.Join(x, ", ")})
 	}
 	return l
 }
@@ -144,9 +150,9 @@ func (s *Serveur) packLire(w http.ResponseWriter, r *http.Request) {
 	}
 	manque := manquesFeuille(lu)
 	if manque == nil {
-		manque = []ancien.Manque{}
+		manque = []manqueDuPack{}
 	}
-	out := map[string]any{"pack": p, "combat": lu.Combat, "listes": listes(lu.Pack),
+	out := map[string]any{"pack": p, "combat": lu.Combat.Vue(), "listes": listes(lu.Pack),
 		"manque": manque, "total": totalElements(lu.Pack)}
 	if lu.Err != nil {
 		out["erreur"] = lu.Err.Error()
@@ -237,7 +243,7 @@ func (s *Serveur) packImporter(w http.ResponseWriter, r *http.Request) {
 	lu := s.store.Pack()
 	manque := manquesFeuille(lu)
 	if manque == nil {
-		manque = []ancien.Manque{}
+		manque = []manqueDuPack{}
 	}
 	repondre(w, 200, map[string]any{"bilan": bilan, "cle": n.Cle, "titre": n.Titre, "total": totalElements(lu.Pack), "manque": manque})
 }
@@ -467,7 +473,7 @@ type avertissementDivers struct {
 
 // avertissementsDivers : pour chaque PJ qui a atteint le rang d'une capacité dont un bonus change une
 // valeur dérivée, et dont le « divers » de cette valeur n'est pas nul.
-func avertissementsDivers(rg *fiches.Regles, v ancien.Voie, par []store.Utilisation) []avertissementDivers {
+func avertissementsDivers(rg *fiches.Regles, v pack.Voie, par []store.Utilisation) []avertissementDivers {
 	out := []avertissementDivers{}
 	for _, u := range par {
 		vus := map[string]bool{}

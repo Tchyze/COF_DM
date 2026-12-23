@@ -13,7 +13,7 @@ import (
 
 // Fiches et règles d'essai, inventées pour les tests : aucune valeur ne vient d'un livre.
 const gobelin = `{"nom":"Rampant des dunes","source":"officiel","ref":"essai-rampant","livre":"Livre d'essai","page":12,"nc":0.5,"categorie":"de chair","taille":"nain",
-	"defense":13,"pv":5,"init":14,"carac":{"for":-1,"dex":2},"attaques":[{"nom":"Dard","type":"C","bonus":1,"dm":"1d6"}]}`
+	"pv":5,"valeurs":{"v.defense":13,"v.initiative":14,"mod.for":-1,"mod.dex":2},"attaques":[{"nom":"Dard","type":"contact","bonus":1,"dm":"1d6"}]}`
 
 var reglesEssai = packEssai(`{"titre":"Pack d'essai","listes":{"peuples_pnj":["Spectre"]},
  "parcours":{` + typesEssai + `,"elements":[{"type":"gens","nom":"Sélénite"},{"type":"gens","nom":"Marcheur"},
@@ -31,8 +31,8 @@ var reglesEssai = packEssai(`{"titre":"Pack d'essai","listes":{"peuples_pnj":["S
 func TestBestiaire(t *testing.T) {
 	b := nouveau(t)
 	// création d'un monstre maison, validée
-	c, v := b.local("POST", "/api/bestiaire", map[string]any{"nom": "Loup des brumes", "nc": 1, "pv": 12, "defense": 14})
-	if c != 201 || v["source"] != "maison" || v["id"] == nil || v["crit"] != float64(20) {
+	c, v := b.local("POST", "/api/bestiaire", map[string]any{"nom": "Loup des brumes", "nc": 1, "pv": 12, "valeurs": map[string]any{"v.defense": 14}})
+	if c != 201 || v["source"] != "maison" || v["id"] == nil || v["crit"] != float64(0) {
 		t.Fatalf("création : %d %v", c, v)
 	}
 	loup := "/api/bestiaire/" + strconv.Itoa(int(v["id"].(float64)))
@@ -215,7 +215,7 @@ func TestBestiaireRoles(t *testing.T) {
 // Le bestiaire et le pack d'un univers se reprennent dans un autre, sans doublon.
 func TestBibliothequeEntreUnivers(t *testing.T) {
 	b := nouvelleAppli(t, t.TempDir())
-	b.appel(false, "POST", "/api/bestiaire/import", json.RawMessage(`[`+gobelin+`,{"nom":"Loup des brumes"}]`))
+	b.appel(false, "POST", "/api/bestiaire/import", json.RawMessage(`[`+gobelin+`,{"nom":"Loup des brumes","valeurs":{}}]`))
 	b.appel(false, "POST", "/api/pack/import", json.RawMessage(reglesEssai))
 	premier := b.a.st.Chemin()
 	if c, v := b.appel(false, "POST", "/api/univers/nouveau", map[string]any{"nom": "Second"}); c != 200 {
@@ -244,5 +244,14 @@ func TestBibliothequeEntreUnivers(t *testing.T) {
 	}
 	if c, _ := b.appel(true, "POST", "/api/univers/bibliotheque", map[string]any{"source": premier}); c != 403 {
 		t.Fatalf("reprise depuis le réseau : %d", c)
+	}
+}
+
+// Un fichier de monstres d'avant le pack système perdrait ses chiffres en silence : il est rejeté.
+func TestBestiaireImportAncien(t *testing.T) {
+	b := nouveau(t)
+	c, v := b.local("POST", "/api/bestiaire/import", `[{"nom":"Vieille bête","defense":15,"pv":9}]`)
+	if c != 200 || v["crees"] != float64(0) || !strings.Contains(toJSON(v["rejets"]), "convertir_pack") {
+		t.Fatalf("import d'un ancien fichier : %d %v", c, v)
 	}
 }

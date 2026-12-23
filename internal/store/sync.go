@@ -700,7 +700,7 @@ func appliquerReglage(tx execer, o *objetRecu) error {
 		if err != nil {
 			return invalide("pack : %v", err)
 		}
-		if _, err := p.Traduire(); err != nil {
+		if _, err := p.Voies(); err != nil {
 			return invalide("pack : %v", err)
 		}
 		texte = canonique(p.SansElements())

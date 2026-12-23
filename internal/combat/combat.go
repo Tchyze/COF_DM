@@ -184,6 +184,7 @@ type Etat struct {
 	Courbe      []PointPv              `json:"courbe"`           // PV des PJ au début de chaque round
 	Jets        []JetAttendu           `json:"jets,omitempty"`   // jets des effets récurrents à saisir (dés virtuels coupés)
 	JetsN       int                    `json:"jets_n,omitempty"` // dernier numéro de jet donné (jamais repris)
+	Vie         string                 `json:"vie,omitempty"`    // la ressource dont Pv est le compte, au lancement (le pack peut changer en plein combat)
 	source      string                 // auteur des dégâts en cours d'application
 	rg          *Regles                // règles de l'univers
 	saisie      bool                   // les jets des effets récurrents se saisissent (voir SaisirDes)
@@ -414,6 +415,7 @@ func InstancierGroupe(f FicheCombat, qte int, camp, kind string, deja map[string
 func Nouveau(nom string, cbts []*Combattant, rg *Regles) *Etat {
 	st := &Etat{Nom: nom, Round: 1, Ordre: []string{}, Cbts: map[string]*Combattant{}, Log: []LigneLog{}, Evts: []Evenement{}, Debut: time.Now().Unix()}
 	st.Regler(rg)
+	st.Vie = st.rg.Vie()
 	for _, c := range cbts {
 		st.Cbts[c.ID] = c
 		st.Ordre = append(st.Ordre, c.ID)

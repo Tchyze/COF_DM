@@ -74,3 +74,15 @@ func TestEtatSurUnJet(t *testing.T) {
 		t.Fatalf("test : %+v", j)
 	}
 }
+
+// Vue : ce que les écrans montrent vient du pack ; sans pack, du pack minimal, qui le dit.
+func TestVue(t *testing.T) {
+	sans, _ := NouvellesRegles(nil)
+	if v := sans.Vue(); v.Regles || v.De != 20 || len(v.Attaques) != 3 || len(v.Caracs) != 0 || len(v.NonGerees) != 0 || v.Initiative == "" {
+		t.Fatalf("sans pack : %+v", v)
+	}
+	v := reglesDuPack(nil).Vue()
+	if !v.Regles || v.Vie.Cle == "" || len(v.Etats) == 0 || len(v.Caracs) == 0 || v.Attaques[0].Valeur == "" || len(v.Afficheur) == 0 {
+		t.Fatalf("pack : %+v", v)
+	}
+}

@@ -15,6 +15,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -24,7 +25,6 @@ import (
 	"github.com/Tchyze/cof_dm/internal/combat"
 	"github.com/Tchyze/cof_dm/internal/des"
 	"github.com/Tchyze/cof_dm/internal/fiches"
-	"github.com/Tchyze/cof_dm/internal/pack/ancien"
 	"github.com/Tchyze/cof_dm/internal/store"
 )
 
@@ -36,6 +36,72 @@ type chiffres = map[string]any
 var nomsAvant = map[string]string{"v.defense": "def", "v.initiative": "init", "v.att_contact": "att_C", "v.att_distance": "att_D", "v.att_magie": "att_M",
 	"ressource.pv.max": "pv", "ressource.pm.max": "pm", "champ.rd": "rd", "degats": "dm", "degats.contact": "dm_c", "degats.distance": "dm_d", "degats.magie": "dm_m",
 	"arme.attaque": "arme_att", "arme.degats": "arme_dm", "carac.for": "FOR", "carac.dex": "DEX", "carac.con": "CON", "carac.int": "INT", "carac.sag": "SAG", "carac.cha": "CHA"}
+
+// lettres : ce que les références appellent les attaques du pack d'essai.
+var lettres = map[string]string{"contact": "C", "distance": "D", "magie": "M"}
+
+// monstreAvant, actionAvant : une fiche de monstre ou une action, écrites comme au temps des
+// références, sous la forme qu'elles ont maintenant.
+func monstreAvant(m map[string]any) map[string]any {
+	n, v := map[string]any{"crit": 20}, map[string]any{"v.defense": 10, "v.initiative": 10}
+	for k, x := range m {
+		switch k {
+		case "defense":
+			v["v.defense"] = x
+		case "init":
+			v["v.initiative"] = x
+		case "rd":
+			v["champ.rd"] = x
+		case "carac":
+			for c, y := range x.(map[string]any) {
+				v["mod."+c] = y
+			}
+		case "attaques":
+			var l []any
+			for _, a := range x.([]any) {
+				b := maps.Clone(a.(map[string]any))
+				for cle, lettre := range lettres {
+					if b["type"] == lettre {
+						b["type"] = cle
+					}
+				}
+				l = append(l, b)
+			}
+			n[k] = l
+		default:
+			n[k] = x
+		}
+	}
+	n["valeurs"] = v
+	return n
+}
+
+func actionAvant(m map[string]any) map[string]any {
+	m = maps.Clone(m)
+	switch m["type"] {
+	case "chance":
+		m["type"], m["sur"] = "depense", m["cle"]
+		delete(m, "cle")
+	case "pm":
+		m["type"], m["cle"] = "ressource", "pm"
+	}
+	if x, ok := m["cout_pm"]; ok {
+		m["cout"] = map[string]any{"pm": x}
+		delete(m, "cout_pm")
+	}
+	if f, ok := m["fiche"].(map[string]any); ok {
+		n := monstreAvant(f)
+		if f["crit"] == nil {
+			delete(n, "crit")
+		}
+		n["ressources"] = map[string]any{"pc": map[string]any{"actuel": n["pc"], "max": n["pc"]}, "pm": map[string]any{"actuel": n["pm"], "max": n["pm_max"]}}
+		for _, k := range []string{"pc", "pm", "pm_max"} {
+			delete(n, k)
+		}
+		m["fiche"] = n
+	}
+	return m
+}
 
 // projeter : la seule fonction qui lit les structures du jeu.
 func projeter(t chiffres, p string, v any) {
@@ -62,23 +128,23 @@ func projeter(t chiffres, p string, v any) {
 			}
 		}
 	case combat.FicheCombat:
-		t[p+"def"], t[p+"init"], t[p+"rd"], t[p+"crit"] = x.Defense, x.Init, x.Rd, x.Crit
-		t[p+"pv"], t[p+"pc"], t[p+"pm"], t[p+"pm_max"] = x.Pv, x.Pc, x.Pm, x.PmMax
+		t[p+"def"], t[p+"init"], t[p+"rd"], t[p+"crit"] = x.Valeurs["v.defense"], x.Valeurs["v.initiative"], x.Valeurs["champ.rd"], x.Crit
+		t[p+"pv"], t[p+"pc"], t[p+"pm"], t[p+"pm_max"] = x.Pv, x.Ressources["pc"].Actuel, x.Ressources["pm"].Actuel, x.Ressources["pm"].Max
 		if x.PvActuel != nil {
 			t[p+"pv_actuel"] = *x.PvActuel
 		}
 		if !strings.HasPrefix(p, "monstre.") {
-			t[p+"depart_init"] = x.Sag
+			t[p+"depart_init"] = x.Valeurs["carac.sag"]
 		}
 		for _, k := range []string{"FOR", "DEX", "CON", "INT", "SAG", "CHA"} {
-			t[p+"mod."+k] = x.Carac[strings.ToLower(k)]
+			t[p+"mod."+k] = x.Valeurs["mod."+strings.ToLower(k)]
 		}
 		t[p+"superieures"] = strings.ToUpper(strings.Join(x.Superieures, ","))
 		for i, a := range x.Attaques {
-			t[fmt.Sprintf("%satt.%d.%s", p, i, a.Nom)] = fmt.Sprintf("%s %+d %s", a.Type, a.Bonus, a.Dm)
+			t[fmt.Sprintf("%satt.%d.%s", p, i, a.Nom)] = fmt.Sprintf("%s %+d %s", lettres[a.Type], a.Bonus, a.Dm)
 		}
 	case *combat.Resultat:
-		t[p+"verdict"], t[p+"total"], t[p+"def"], t[p+"rd"] = x.Verdict, x.Total, x.Defense, x.Rd
+		t[p+"verdict"], t[p+"total"], t[p+"def"], t[p+"rd"] = x.Verdict, x.Total, x.Seuil, x.Jet.Lus["cible.champ.rd"]
 		if x.Brut != nil {
 			t[p+"brut"], t[p+"final"] = *x.Brut, *x.Final
 		}
@@ -161,8 +227,9 @@ func TestReferenceFichesDeCombat(t *testing.T) {
 		}
 		projeter(sortie, nom+".", s.ficheDePJ(store.Entite{ID: 1, Nom: "Aldo"}, fe))
 	}
-	m, err := fiches.NormaliserMonstre([]byte(`{"nom":"Bête d'essai","defense":13,"pv":21,"init":12,"rd":2,"crit":19,"carac":{"for":3,"dex":-1,"con":2,"int":-3,"sag":0,"cha":-2},
-		"superieures":["for"],"attaques":[{"nom":"Croc","type":"C","bonus":5,"dm":"1d8+3"}]}`))
+	m, err := fiches.NormaliserMonstre([]byte(`{"nom":"Bête d'essai","pv":21,"crit":19,
+		"valeurs":{"v.defense":13,"v.initiative":12,"champ.rd":2,"mod.for":3,"mod.dex":-1,"mod.con":2,"mod.int":-3,"mod.sag":0,"mod.cha":-2},
+		"superieures":["for"],"attaques":[{"nom":"Croc","type":"contact","bonus":5,"dm":"1d8+3"}]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -244,7 +311,7 @@ func chiffresUnivers(t *testing.T, s *Serveur, reference string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var rg *ancien.Combat = s.reglesCombat()
+	rg := s.reglesCombat()
 	for _, x := range pjs {
 		e, err := s.store.Lire(x.ID)
 		if err != nil {
@@ -272,7 +339,7 @@ func chiffresUnivers(t *testing.T, s *Serveur, reference string) {
 			a, c *combat.Combattant
 		}{{"porte", pj, adv}, {"recu", adv, pj}} {
 			for i := range duel.a.Attaques {
-				for _, nat := range []int{1, rg.DeNormal()/2 + 1, rg.DeNormal()} {
+				for _, nat := range []int{1, rg.De()/2 + 1, rg.De()} {
 					p := fmt.Sprintf("duel.%s.%s.%d.%d.", n, duel.sens, i, nat)
 					if err := st.Appliquer(combat.Action{Type: "attaque", Att: duel.a.ID, Cible: duel.c.ID, Attaque: i, Mode: "manuel", Nat: &nat, Act: "G"}); err != nil {
 						sortie[p+"refus"] = true

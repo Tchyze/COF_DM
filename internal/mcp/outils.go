@@ -319,7 +319,7 @@ func outils() []outil {
 		},
 		{
 			Nom: "monstre", Titre: "Lire un monstre", Lecture: true,
-			Description: "Un monstre du bestiaire en entier : caractéristiques, DEF, PV, attaques, capacités, description.",
+			Description: "Un monstre du bestiaire en entier : PV, « valeurs » (sous leurs noms dans le pack système : v.…, champ.…, mod.…), attaques, capacités, description.",
 			Proprietes:  map[string]any{"id": entier("Identifiant du monstre")},
 			Requis:      []string{"id"},
 			Faire: func(c *Client, a arguments) (any, error) {
@@ -1046,7 +1046,7 @@ func bestiaire(c *Client, a arguments) (any, error) {
 			}
 		}
 		r := map[string]any{}
-		for _, k := range []string{"id", "nom", "nc", "categorie", "taille", "defense", "pv", "source"} {
+		for _, k := range []string{"id", "nom", "nc", "categorie", "taille", "valeurs", "pv", "source"} {
 			if v, ok := m[k]; ok {
 				r[k] = v
 			}

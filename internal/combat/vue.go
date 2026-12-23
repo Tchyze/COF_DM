@@ -1,0 +1,99 @@
+package combat
+
+import (
+	"slices"
+	"strings"
+
+	"github.com/Tchyze/cof_dm/internal/pack"
+)
+
+// Nomme : une clé du pack et son nom court.
+type Nomme struct {
+	Cle string `json:"cle"`
+	Nom string `json:"nom"`
+}
+
+// VueAttaque : un type d'attaque, tel qu'un écran le propose.
+type VueAttaque struct {
+	Nomme
+	Jet    string `json:"jet"`
+	Contre string `json:"contre,omitempty"` // nom de ce qu'elle vise (« DEF »)
+	Valeur string `json:"valeur,omitempty"` // et sa clé, sur la cible (« v.x »), quand c'est une valeur seule
+}
+
+// Vue : ce qu'un écran montre des règles du combat. Rien n'y est à calculer : le serveur fait foi.
+type Vue struct {
+	// Regles : le pack parle du combat ; sinon le combat est minimal
+	Regles    bool         `json:"regles"`
+	Vie       Nomme        `json:"vie"`
+	De        int          `json:"de"` // faces du dé d'une attaque (0 : le pack ne le dit pas d'avance)
+	Attaques  []VueAttaque `json:"attaques"`
+	NonGerees []string     `json:"non_gerees"`
+	// Ressources : celles que le combat suit, sans la vie ; Afficheur : celles que voit la table
+	Ressources []Nomme `json:"ressources"`
+	Afficheur  []Nomme `json:"afficheur"`
+	// Valeurs : celles d'un combattant sans feuille, à montrer et à saisir ; Caracs : celles qui se
+	// testent, sous le nom de la valeur que lit le test (« mod.x » ou « carac.x »)
+	Valeurs     []Nomme     `json:"valeurs"`
+	Caracs      []Nomme     `json:"caracs"`
+	Test        string      `json:"test"` // jet du test de caractéristique (vide : aucun)
+	Superieures bool        `json:"superieures"`
+	Initiative  string      `json:"initiative"` // la valeur qui sert d'initiative (vide : une formule)
+	Budget      [][]string  `json:"budget"`     // vide : libre
+	Etats       []pack.Etat `json:"etats"`
+	Jets        []pack.Jet  `json:"jets"`
+	Cibles      []Nomme     `json:"cibles"` // ce qu'un effet peut viser en combat
+}
+
+// Vue des règles, pour les écrans du MJ.
+func (rg *Regles) Vue() Vue {
+	p := rg.Pack
+	v := Vue{Regles: !rg.minimal, Vie: Nomme{rg.vie, rg.nomRessource(rg.vie)}, De: rg.De(), Attaques: []VueAttaque{}, NonGerees: rg.NonGerees(),
+		Ressources: []Nomme{}, Afficheur: []Nomme{}, Valeurs: []Nomme{}, Caracs: []Nomme{}, Budget: rg.budget(), Etats: []pack.Etat{}, Jets: p.Jets, Cibles: []Nomme{}}
+	if v.NonGerees == nil {
+		v.NonGerees = []string{}
+	}
+	if v.Budget == nil {
+		v.Budget = [][]string{}
+	}
+	for i := range p.Attaques {
+		a := &p.Attaques[i]
+		x := VueAttaque{Nomme: Nomme{a.Cle, a.Nom}, Jet: a.Jet, Contre: rg.nomContre(a)}
+		if n, ok := strings.CutPrefix(strings.TrimSpace(a.Contre), "cible."); ok && slices.Contains(rg.valeurs, n) {
+			x.Valeur = n
+		}
+		v.Attaques = append(v.Attaques, x)
+	}
+	for _, k := range rg.suivi {
+		v.Ressources = append(v.Ressources, Nomme{k, rg.nomRessource(k)})
+	}
+	for _, n := range rg.valeurs {
+		v.Valeurs = append(v.Valeurs, Nomme{n, rg.Nom(n)})
+	}
+	for _, c := range p.Caracteristiques {
+		if rg.libre {
+			break // celle du pack minimal ne sert qu'à départager
+		}
+		k := "carac." + c.Cle
+		if c.Mod != "" {
+			k = "mod." + c.Cle
+		}
+		v.Caracs = append(v.Caracs, Nomme{k, rg.Nom(k)})
+	}
+	for _, c := range rg.Cibles() {
+		v.Cibles = append(v.Cibles, Nomme{c, p.NomCible(c)})
+	}
+	if c := p.Combat; c != nil {
+		for _, k := range c.Afficheur {
+			v.Afficheur = append(v.Afficheur, Nomme{k, rg.nomRessource(k)})
+		}
+		if n := strings.TrimSpace(c.Initiative); slices.Contains(rg.valeurs, n) {
+			v.Initiative = n
+		}
+		v.Etats = append(v.Etats, c.Etats...)
+		if c.Test != nil {
+			v.Test, v.Superieures = c.Test.Jet, c.Test.Superieure != ""
+		}
+	}
+	return v
+}
