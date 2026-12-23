@@ -72,8 +72,8 @@ Cible : D&D 5e, L'Appel de Cthulhu, Warhammer Fantasy, en gardant le nom COF DM.
 | 1 | `feat/pack-systeme` | format, validation, import, suppression des anciens formats, `outils/convertir_pack.py` | fusionné (PR 94, 22 décembre 2026) |
 | 2 | `feat/caracs-dynamiques` | `Carac` en table clé → valeur, valeurs dérivées par formules | fusionné (PR 95, 23 décembre 2026) |
 | 3 | `feat/moteur-jets` | `internal/jets`, combat générique ; critère de fin : une feuille et un combat COF donnent exactement les mêmes chiffres qu'avant | **en cours** (voir « Lot 3 : avancement ») |
-| 4 | `feat/mode-libre` | mode libre (cœur et dés, sans feuille chiffrée), puis un pack d'exemple | à faire |
-| 5 | `feat/moteur-d100` | jet sous la valeur à degrés, opposition | à faire |
+| 4 | `feat/mode-libre` | mode libre (cœur et dés, sans feuille chiffrée), mise en page `feuille.pages`, pack d'exemple | **en cours**, empilé sur `feat/moteur-jets` (voir « Lot 4 : avancement ») |
+| 5 | `feat/moteur-d100` | jet sous la valeur à degrés, opposition, sauvegardes en combat | à faire |
 
 Lot 1, ce qui existe : `internal/formules` (évaluateur), `internal/pack` (format, éléments de parcours, créatures, rencontres), `internal/store/pack.go`, `internal/serveur/pack.go` (routes `/api/pack…`, voir `docs/API.md`). `internal/regles` et `internal/reference` sont supprimés.
 
@@ -105,6 +105,32 @@ Depuis l'étape 1, `git diff` sur `internal/*/testdata/reference` doit rester **
 **Capacité qui prépare une attaque** (corrigé avec l'accord du MJ, 23 décembre 2026) : elle choisit la première attaque du type qu'elle dit ; si le PJ n'en a aucune, rien n'est choisi, l'écran le dit et l'attaque ne part pas.
 
 Corrigé en passant : entre 1181 et 1280 px, le journal passait sous le combat et laissait une colonne vide ; « Poser un effet » ne reconnaissait plus les cibles « arme choisie » depuis le lot 2.
+
+### Lot 4 : avancement
+
+Branche `feat/mode-libre`, partie de `feat/moteur-jets` ; PR empilée (base `feat/moteur-jets`). La branche du lot 3 ne se modifie pas d'ici.
+
+| Étape | Contenu | État |
+|---|---|---|
+| 0 | Réponses du MJ, ADR corrigé | **faite** |
+| 1 | Feuille découpée en blocs (`js/blocs.js`), aspect identique : vue du MJ, page des joueurs, feuille verrouillée, à 1300 et 390 px | à faire |
+| 2 | Rendu de `feuille.pages`, blocs non placés à la fin, blocs masqués, `VersionModele` 19 | à faire |
+| 3 | Noms du pack (`termes`) sur la fiche PJ, champs masqués | à faire |
+| 4 | Mode libre : messages, choix à la création d'un univers | à faire |
+| 5 | Pack d'exemple et README dans `exemples/` | à faire |
+| 6 | Suite complète, écrans, docs, relecture, PR (sans fusion) | à faire |
+
+### Décisions du MJ (lot 4, 23 décembre 2026)
+
+1. **Pas de renommage** des données, définitivement : `peuple`, `profil` et `voies` gardent leur clé. Le pack renomme ou masque à l'écran `peuple`, `profil` **et** `niveau` (`termes`). Masqué, un champ garde sa donnée et ne bloque aucun calcul ni écran.
+2. **Mode libre = absence de pack**, sans réglage rangé. Le combat minimal du lot 3 (décision 7) y reste.
+3. **Mise en page** : un bloc que `feuille.pages` ne place pas s'affiche à la fin, sauf si le pack le masque explicitement (`feuille.masques`). Un bloc masqué qui contient des données est signalé au MJ. Les filtres des joueurs restent dans le code, quoi que dise le pack.
+4. La mise en page ne vaut que pour la **lecture** ; le formulaire « Modifier » garde son ordre.
+5. **Création d'un univers** : sur le bureau, « Mode libre » (défaut, dés activés) ou « Importer un pack ». Sur un serveur, l'administrateur crée un univers vide et le MJ importe le pack dans Paramètres.
+6. **Monnaies du pack** : pas dans ce lot ; l'ADR dit comment les ajouter sans conversion.
+7. **Sauvegardes en combat** : au **lot 5**. Le test du combat ne lit que les caractéristiques ; d'ici là, la maîtrise s'ajoute dans « divers ».
+
+**Règle pour le lot 5 et la suite** : toute évolution du format rangé se fait **seule, à l'ouverture de l'univers, après une sauvegarde automatique**, sans repasser par le script de conversion. Vaut d'abord pour le « critique sur » d'une feuille (« Reste pour le lot 5 », ci-dessous). Le MJ ne convertit ses univers qu'une fois.
 
 ### Décisions du MJ (lot 3, 23 décembre 2026)
 

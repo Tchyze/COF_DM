@@ -25,7 +25,7 @@ Les données de COF sont déjà hors du code (`cof-dm-regles`, `cof-dm-reference
 2. **Les formules sont du texte** dans le pack, dans un sous-langage restreint d'`expr-lang/expr`. La bibliothèque ne sert qu'à l'**analyse** ; le calcul est en Go (`internal/formules`), car sa machine virtuelle laisse déborder les entiers en silence et n'arrête pas une division par zéro intermédiaire (décision du MJ, 22 décembre 2026).
 3. **Un seul moteur de jet**, paramétré par le pack (dés, explosion, dés gardés, valeur d'un dé, sens de comparaison, paliers). Ni moteur par jeu, ni moteur par famille : « d20 + mod » et « d100 sous la valeur » sont deux réglages du même pipeline.
 4. **Les valeurs sont des tables clé → nombre** (caractéristiques, ressources, compétences, valeurs dérivées), plus des champs Go.
-5. **Mode libre = pas de pack.** Le cœur et les dés marchent ; ni feuille chiffrée, ni combat chiffré.
+5. **Mode libre = pas de pack**, sans réglage rangé. Le cœur et les dés marchent, sans feuille chiffrée ; le combat reste possible, minimal, par le mini-pack embarqué (décisions du MJ, lots 3 et 4).
 
 ## Le pack
 
@@ -38,7 +38,8 @@ Toutes les sections sont facultatives, sauf `format`, `version`, `cle` et `titre
   "titre": "Brumes (exemple inventé)",
   "revision": "3",
 
-  // Mots du jeu : noms des champs de la fiche PJ. "" masque le champ.
+  // Mots du jeu : noms des champs de la fiche PJ (peuple, profil, niveau). "" masque le champ, dont
+  // la donnée reste.
   "termes": {"origine": "Lignée", "metier": "Voie d'arme", "niveau": "Palier"},
 
   "caracteristiques": [
@@ -117,7 +118,7 @@ Toutes les sections sont facultatives, sauf `format`, `version`, `cle` et `titre
     [{"bloc": "caracteristiques"}, {"bloc": "ressources", "cles": ["vie", "veine"]}],
     [{"bloc": "derivees"}, {"bloc": "attaques"}, {"bloc": "competences"}],
     [{"bloc": "parcours", "type": "voie"}, {"bloc": "inventaire"}, {"bloc": "texte", "champ": "langues"}]
-  ]}]},
+  ]}], "masques": ["niveaux"]},             // ni placé ni masqué : affiché à la fin
   "emplacements": [], "monnaies": [{"cle": "ecu", "nom": "Écu", "vaut": 1}],
   "textes": {},                             // textes d'aide de la feuille
   "listes": {"profils_pnj": []},            // choix en plus sur les fiches : peuples_pnj, profils_pnj
@@ -162,6 +163,9 @@ Précisions de schéma : un champ de genre `carac` restreint ses choix par `opti
 - **Groupes** : `cibles` ne prend que des valeurs dérivées (`v.x`) ou des compétences (`comp.x`), 40 au plus, sans doublon. Un bonus sur `groupe.<clé>` s'ajoute à chacune, avec une seule ligne de détail.
 - **Compétence `saisie`** : `points` (défaut : les points saisis s'ajoutent), `coche` (la `base` lit `saisie`, 1 si la case est cochée), `aucune`.
 - **Champ `min` / `max`** : bornes de la saisie et du `defaut` d'un champ `nombre`.
+
+- **Mise en page** (`feuille`) : elle ne vaut que pour la lecture. Un bloc ni placé ni nommé dans `masques` s'affiche à la fin. Un bloc masqué qui contient des données est signalé au MJ. Ce qui est réservé au MJ reste filtré par le code, quoi que dise le pack.
+- **Monnaies** : `monnaies` est validé mais pas encore lu ; la bourse et le pot commun ne connaissent que `po`, `pa`, `pc`. Pour les ouvrir **sans conversion** : la bourse rangée est déjà un objet JSON clé → nombre ; il suffit de remplacer les trois champs Go par une table, en gardant ces trois clés par défaut sans pack. Un pack qui veut reprendre les bourses existantes déclare `po`, `pa`, `pc` ; une clé qu'il ne déclare pas est gardée et signalée, comme toute clé inconnue. `VersionModele` augmente, pas `versionDonnees`.
 
 ### Les créatures
 
@@ -367,7 +371,7 @@ Pas de `seuil`, donc ni `marge` ni `reussi` : un palier qui les emploie est refu
 
 **Rangement.** Le pack sans `parcours.elements` va dans `meta` (`pack`). Les éléments restent des documents un par un (collection `parcours`, champ `type`), donc modifiables et synchronisés un par un. Exporter réassemble un fichier complet. Réimporter met à jour par `ref` et garde les éléments maison. Changer de système (`cle` différente) est refusé tant qu'il existe des feuilles, des monstres ou un combat en cours, sauf confirmation explicite.
 
-**Feuille rangée** : `carac`, `ressources` (`{"actuel", "max"}`), `competences`, `champs`, `divers` : des tables ; `parcours` : `[{"type", "ref", "nom", "rang"}]` (au lot 2, la feuille garde encore `voies` : pas renommé). Une clé inconnue du pack est gardée et signalée, jamais effacée. Les cibles de bonus sont des clés (`v.defense`, `carac.vigueur`) vérifiées contre le pack par la couche `serveur` ; `modele` n'en vérifie que la forme, car il ne connaît pas l'univers.
+**Feuille rangée** : `carac`, `ressources` (`{"actuel", "max"}`), `competences`, `champs`, `divers` : des tables ; `voies` : les parcours suivis (nom gardé, décision du MJ). Une clé inconnue du pack est gardée et signalée, jamais effacée. Les cibles de bonus sont des clés (`v.defense`, `carac.vigueur`) vérifiées contre le pack par la couche `serveur` ; `modele` n'en vérifie que la forme, car il ne connaît pas l'univers.
 
 ## Lots et fichiers touchés
 
@@ -401,6 +405,8 @@ Un univers et le fichier de règles dont il vient peuvent avoir divergé, chacun
 
 Le format bouge aux lots 1, 2 et 3. Le script suit chaque lot, mais la conversion pour de bon ne se fait **qu'une fois, après le lot 3**, depuis les originaux. D'ici là, le MJ reste en 1.7.1.
 
+**Après cette conversion**, toute évolution du format rangé se fait seule à l'ouverture de l'univers, après une sauvegarde automatique, sans repasser par le script (décision du MJ, 23 décembre 2026).
+
 ## Conséquences
 
 - **Gagné** : un jeu de plus est un fichier. Les listes de caractéristiques recopiées disparaissent, les sept du frontend comprises.
@@ -418,7 +424,7 @@ Le format bouge aux lots 1, 2 et 3. Le script suit chaque lot, mais la conversio
 ## Décisions du MJ (22 décembre 2026)
 
 1. **Conversion et gel** : le MJ reste en 1.7.1 jusqu'à la fin du lot 3, puis convertit une fois ses univers (bureau et serveur ensemble, liaison refaite).
-2. **Champs du PJ** : `peuple` et `profil` deviennent `origine` et `metier` ; `niveau` reste. Le pack donne leur nom ou les masque, le schéma reste dans `internal/modele`.
+2. **Champs du PJ** : le pack donne leur nom ou les masque (`niveau` compris), le schéma reste dans `internal/modele`. Le renommage des clés `peuple` et `profil` en `origine` et `metier`, d'abord prévu, est **abandonné** (23 décembre 2026) : `termes.origine` nomme `peuple`, `termes.metier` nomme `profil`. De même, `voies` ne devient pas `parcours`.
 3. **Pack D&D 5e du lot 4** : hors du dépôt, avec les fichiers du MJ. Le dépôt reçoit un pack inventé de même mécanique.
 4. **Lot 5** : jets, degrés, opposition et pertes de ressource. La localisation est seulement affichée ; ni armure par localisation, ni table de blessures critiques.
 5. **Tests de référence** : au début du lot 1.
