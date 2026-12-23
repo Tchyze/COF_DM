@@ -1,7 +1,9 @@
 package combat
 
 import (
+	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/Tchyze/cof_dm/internal/pack"
@@ -19,6 +21,15 @@ type VueAttaque struct {
 	Jet    string `json:"jet"`
 	Contre string `json:"contre,omitempty"` // nom de ce qu'elle vise (« DEF »)
 	Valeur string `json:"valeur,omitempty"` // et sa clé, sur la cible (« v.x »), quand c'est une valeur seule
+	// Lit : les valeurs de l'attaquant que comprend son bonus ; Critique : le jet lit le « critique sur »
+	Lit      []string `json:"lit"`
+	Critique bool     `json:"critique"`
+}
+
+// VueEtat : un état du pack ; Modifs : ce qu'il ajoute à chaque valeur, quand c'est un nombre.
+type VueEtat struct {
+	pack.Etat
+	Modifs map[string]int `json:"modifs,omitempty"`
 }
 
 // Vue : ce qu'un écran montre des règles du combat. Rien n'y est à calculer : le serveur fait foi.
@@ -34,22 +45,24 @@ type Vue struct {
 	Afficheur  []Nomme `json:"afficheur"`
 	// Valeurs : celles d'un combattant sans feuille, à montrer et à saisir ; Caracs : celles qui se
 	// testent, sous le nom de la valeur que lit le test (« mod.x » ou « carac.x »)
-	Valeurs     []Nomme     `json:"valeurs"`
-	Caracs      []Nomme     `json:"caracs"`
-	Test        string      `json:"test"` // jet du test de caractéristique (vide : aucun)
-	Superieures bool        `json:"superieures"`
-	Initiative  string      `json:"initiative"` // la valeur qui sert d'initiative (vide : une formule)
-	Budget      [][]string  `json:"budget"`     // vide : libre
-	Etats       []pack.Etat `json:"etats"`
-	Jets        []pack.Jet  `json:"jets"`
-	Cibles      []Nomme     `json:"cibles"` // ce qu'un effet peut viser en combat
+	Valeurs     []Nomme    `json:"valeurs"`
+	Caracs      []Nomme    `json:"caracs"`
+	Test        string     `json:"test"` // jet du test de caractéristique (vide : aucun)
+	Superieures bool       `json:"superieures"`
+	Initiative  string     `json:"initiative"` // la valeur qui sert d'initiative (vide : une formule)
+	Egalite     []string   `json:"egalite"`    // comment elle se départage, en clair
+	Budget      [][]string `json:"budget"`     // vide : libre
+	Reduction   string     `json:"reduction"`  // la valeur que lit la réduction des dégâts (« RD »), si elle est seule
+	Etats       []VueEtat  `json:"etats"`
+	Jets        []pack.Jet `json:"jets"`
+	Cibles      []Nomme    `json:"cibles"` // ce qu'un effet peut viser en combat
 }
 
 // Vue des règles, pour les écrans du MJ.
 func (rg *Regles) Vue() Vue {
 	p := rg.Pack
 	v := Vue{Regles: !rg.minimal, Vie: Nomme{rg.vie, rg.nomRessource(rg.vie)}, De: rg.De(), Attaques: []VueAttaque{}, NonGerees: rg.NonGerees(),
-		Ressources: []Nomme{}, Afficheur: []Nomme{}, Valeurs: []Nomme{}, Caracs: []Nomme{}, Budget: rg.budget(), Etats: []pack.Etat{}, Jets: p.Jets, Cibles: []Nomme{}}
+		Ressources: []Nomme{}, Afficheur: []Nomme{}, Valeurs: []Nomme{}, Caracs: []Nomme{}, Egalite: []string{}, Budget: rg.budget(), Etats: []VueEtat{}, Jets: p.Jets, Cibles: []Nomme{}}
 	if v.NonGerees == nil {
 		v.NonGerees = []string{}
 	}
@@ -62,6 +75,13 @@ func (rg *Regles) Vue() Vue {
 		if n, ok := strings.CutPrefix(strings.TrimSpace(a.Contre), "cible."); ok && slices.Contains(rg.valeurs, n) {
 			x.Valeur = n
 		}
+		x.Lit = []string{}
+		for _, d := range p.Derivees {
+			if rg.viseAttaque(a.Cle, "v."+d.Cle) {
+				x.Lit = append(x.Lit, "v."+d.Cle)
+			}
+		}
+		x.Critique = slices.Contains(rg.nomsDuJet(a.Jet), "crit")
 		v.Attaques = append(v.Attaques, x)
 	}
 	for _, k := range rg.suivi {
@@ -90,7 +110,31 @@ func (rg *Regles) Vue() Vue {
 		if n := strings.TrimSpace(c.Initiative); slices.Contains(rg.valeurs, n) {
 			v.Initiative = n
 		}
-		v.Etats = append(v.Etats, c.Etats...)
+		for i, x := range c.Egalite {
+			if x == "camp" {
+				v.Egalite = append(v.Egalite, "les PJ agissent avant les autres")
+				continue
+			}
+			nom := x
+			if l := deFiche(rg.prog.Noms(fmt.Sprintf("combat.egalite.%d", i))); len(l) == 1 {
+				nom = rg.Nom(l[0])
+			}
+			v.Egalite = append(v.Egalite, "entre deux PJ, la plus haute valeur de "+nom)
+		}
+		if l := deFiche(rg.prog.Noms("combat.reduction")); len(l) == 1 {
+			v.Reduction = rg.Nom(l[0])
+		}
+		for _, e := range c.Etats {
+			x := VueEtat{Etat: e, Modifs: map[string]int{}}
+			for _, b := range e.Bonus {
+				if n, err := strconv.Atoi(strings.TrimSpace(b.Valeur)); err == nil {
+					for _, k := range rg.cibles(b.Cible) {
+						x.Modifs[k] += n
+					}
+				}
+			}
+			v.Etats = append(v.Etats, x)
+		}
 		if c.Test != nil {
 			v.Test, v.Superieures = c.Test.Jet, c.Test.Superieure != ""
 		}

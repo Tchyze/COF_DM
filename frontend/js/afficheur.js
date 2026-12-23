@@ -28,6 +28,12 @@ const effetsDe = c => (c.effets || []).map(e => {
   return `✦ ${nom}${e.duree?.genre === "rounds" && e.restant > 0 ? ` (${e.restant} r.)` : ""}`;
 });
 
+let visibles = [];
+/** Les ressources que la table voit (combat.afficheur de GET /api/pack). */
+async function lireVisibles() {
+  try { visibles = (await api("GET", "/api/pack")).combat?.afficheur || []; } catch { /* la vie seule */ }
+}
+
 /** La place d'un combattant, réduite à ce qui s'affiche : jamais les PV d'un adversaire ou d'un allié. */
 export function vueCombattant(c, i, st) {
   const pj = c.camp === "pj", alias = (c.alias || "").trim();
@@ -41,7 +47,8 @@ export function vueCombattant(c, i, st) {
     etats: etatsDe(c),
     effets: effetsDe(c),
     pv: pj ? { n: Math.max(0, c.pv), max: c.pvMax } : null,
-    pm: pj && c.pmMax > 0 ? { n: Math.max(0, c.pm || 0), max: c.pmMax } : null,
+    // les ressources que le pack met sur l'afficheur, et elles seules
+    ressources: pj ? visibles.map(r => c.ressources?.[r.cle]).filter(r => r?.max > 0).map(r => ({ n: Math.max(0, r.actuel || 0), max: r.max })) : [],
   };
 }
 
@@ -84,7 +91,7 @@ function ligne(p) {
       <span class="aff-nom">${esc(p.nom)}</span>
       <span class="aff-etiquettes"><span class="tag ${p.camp}">${CAMPS[p.camp] || ""}</span>${tag ? `<span class="tag aff-tombe">${tag}</span>` : ""}${p.etats.map(e => `<span class="chip">${esc(e)}</span>`).join("")}${p.effets.map(e => `<span class="chip effet">${esc(e)}</span>`).join("")}</span>
     </span>
-    ${p.pv ? `<span class="aff-chiffres">${jauge(p.pv, "pv")}${p.pm ? jauge(p.pm, "pm") : ""}</span>` : ""}
+    ${p.pv ? `<span class="aff-chiffres">${jauge(p.pv, "pv")}${p.ressources.map(r => jauge(r, "pm")).join("")}</span>` : ""}
   </li>`;
 }
 
@@ -184,6 +191,7 @@ async function choisirCombat() {
 function suivre(id) {
   if (id === cid && ws && ws.readyState <= 1) return;
   cid = id; st = null;
+  lireVisibles().then(() => { if (st) rendre(); });
   try { ws?.close(); } catch { /* rien */ }
   ws = null; retry = 0;
   api("GET", `/api/combats/${cid}`).then(m => { if (m.etat && id === cid) { st = m.etat; rendre(); } }).catch(() => {});

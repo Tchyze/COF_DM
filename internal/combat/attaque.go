@@ -248,6 +248,22 @@ func (r *Resultat) echecDuDe() bool {
 	return r.Verdict == "miss" && r.Jet != nil && r.Jet.Verdict.DuDe
 }
 
+// retire : ce que la réduction enlève à tous dégâts, si c'est un nombre fixe (0 : rien, ou autre chose).
+func (st *Etat) retire(r *Resultat) int {
+	const grand = 10000
+	n, err := st.reduire(r, grand)
+	d := grand - n
+	if err != nil || d <= 0 || d >= grand {
+		return 0
+	}
+	juste, err1 := st.reduire(r, d)
+	apres, err2 := st.reduire(r, d+1)
+	if err1 != nil || err2 != nil || juste != 0 || apres != 1 {
+		return 0
+	}
+	return d
+}
+
 // reduire : les dégâts que la cible reçoit vraiment, réduits comme le dit le pack.
 func (st *Etat) reduire(r *Resultat, brut int) (int, error) {
 	f := st.rg.prog.Formule("combat.reduction")
@@ -279,7 +295,7 @@ func (st *Etat) resoudre(r *Resultat) error {
 		r.Seuil = *r.Jet.Seuil
 	}
 	r.Verdict, r.Palier = st.classe(r.Jet.Jet, v), v.Nom
-	r.DmDetail, r.Brut, r.Final = nil, nil, nil
+	r.DmDetail, r.Brut, r.Final, r.Retire = nil, nil, nil, st.retire(r)
 	if v.Reussite && !r.DmReel && strings.TrimSpace(r.DmExpr) != "" {
 		facteur, sur := 1, ""
 		if v.Degats != nil {

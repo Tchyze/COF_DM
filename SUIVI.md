@@ -108,11 +108,15 @@ Points connus du lot 2 :
 | 3 | Format du pack : `combat.test`, `attaques[].contre`, ressources suivies et montrées, mini-pack (`internal/pack/minimal.json`), script de conversion | **faite** (écrit et validé ; le combat lit encore la passerelle) |
 | 4 | Moteur de combat par clés du pack | **faite** (`internal/combat` seul : références inchangées ; `internal/serveur` ne compile pas encore, commit « WIP ») |
 | 5 | Serveur et monstres par clés, versions (modèle 18, données 10), script (monstres, combats, `--bestiaire`), suppression de la passerelle | **faite** (références inchangées ; les écrans lisent encore l'ancienne forme) |
-| 6 | Écrans : combat, afficheur, bestiaire, créateur ; les deux restes connus | **la prochaine** |
-| 7 | Pack inventé hors famille COF : combat complet, non-fuite | à faire |
+| 6 | Écrans : combat, afficheur, bestiaire, créateur, rencontre ; bouton des dés à 390 px | **faite** (vérifiée au Brave isolé à 1300 et 390 px, avec un pack façon COF, un pack étranger et sans pack). Reste, à part : la capacité qui prépare la mauvaise attaque (un chiffre change : attend l'accord du MJ, voir plus bas) |
+| 7 | Pack inventé hors famille COF : combat complet, non-fuite | **la prochaine** |
 | 8 | Clôture : `rg`, suite complète, écrans, docs, relecture, PR (sans fusion) | à faire |
 
 Depuis l'étape 1, `git diff` sur `internal/*/testdata/reference` doit rester **vide** : la projection des tests se réécrit, jamais leurs JSON. `-maj` n'est plus permis.
+
+**Capacité qui prépare une attaque (attend l'accord du MJ)** : toucher une capacité à jet d'attaque choisit toujours la **première** attaque du PJ, quel que soit le type que dit la capacité (`ouvrirCapa`, `frontend/js/views/combat.js` : `ui.atk = 0`). Correction proposée : prendre la première attaque du bon type. Le bonus du jet change alors. Exemple d'essai, capacité de contact d'un PJ qui a « Trait (Magie +6) » puis « Dague (Contact +2) » : avant, d20 +6 ; après, d20 +2. Coût et dégâts ne bougent pas.
+
+Corrigé en passant : entre 1181 et 1280 px, le journal passait sous le combat et laissait une colonne vide ; « Poser un effet » ne reconnaissait plus les cibles « arme choisie » depuis le lot 2.
 
 ### Décisions du MJ (lot 3, 23 décembre 2026)
 

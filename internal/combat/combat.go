@@ -133,8 +133,10 @@ type Resultat struct {
 	Att      string           `json:"att"`
 	Applique *int             `json:"applique"`
 	SansDm   bool             `json:"sans_dm"`
-	DmReel   bool             `json:"dm_reel"` // dés réels : les dégâts sont lancés à la table, puis saisis
-	Jet      *JetEnCours      `json:"jet,omitempty"`
+	// Retire : ce que la cible retire à tous dégâts (« RD 2 »), quand la réduction est un nombre fixe
+	Retire int         `json:"retire,omitempty"`
+	DmReel bool        `json:"dm_reel"` // dés réels : les dégâts sont lancés à la table, puis saisis
+	Jet    *JetEnCours `json:"jet,omitempty"`
 }
 
 // JetEnCours : un jet du pack, et ce que lisaient ses formules quand il a été lancé : une dépense, ou

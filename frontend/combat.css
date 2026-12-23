@@ -182,7 +182,7 @@
 .combat .panes{position:static;flex:0 0 auto;margin-bottom:8px;padding:0}
 .combat .cgrid{flex:1;min-height:0;align-items:stretch;gap:12px;grid-template-columns:minmax(300px,1fr) minmax(340px,1.1fr) minmax(220px,.7fr)}
 .combat .col{min-height:0;gap:10px}
-.combat .c-log{grid-column:auto}
+.combat .col.c-log{grid-column:auto}
 .combat .panel{padding:10px 12px;gap:8px}
 .combat .p-ordre,.combat .p-log{flex:1;min-height:0}
 .combat .p-ordre > ol.order{flex:1;min-height:0;overflow:hidden}
@@ -251,9 +251,10 @@
 .combat #atkForm .row.trois input[type=number]{width:4.6rem}
 .combat #atkForm select,.combat #atkForm .row.trois label:last-child input{width:100%}
 .combat #atkForm .vs{font-size:.95rem;gap:6px}
-.combat #atkForm .vs > div{display:flex;justify-content:center;align-items:baseline;gap:6px;white-space:nowrap;min-width:0}
+.combat #atkForm .vs > div{display:flex;justify-content:center;align-items:baseline;gap:0 6px;flex-wrap:wrap;min-width:0}
 .combat #atkForm .vs .who{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.combat #atkForm .vs .hint{flex:0 0 auto}
+.combat #atkForm .vs .hint{min-width:0;overflow-wrap:anywhere}
+.combat #aCouts{display:contents}
 .combat .act .court{display:none}
 .combat .ligne1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .combat #modeInfo{font-size:.8rem;min-height:28px}
@@ -263,6 +264,10 @@
 .combat .result .dmrow.des .calcul-dm{flex:1 1 100%}
 .combat .raccourcis{display:flex;flex-wrap:wrap;gap:6px}
 .combat .raccourcis button{flex:1 1 auto}
+/* le bouton des dés, posé dans le coin, ne couvre pas le dernier raccourci */
+@container hote (max-width:700px){
+  body:has(#des-bouton) .combat .raccourcis{padding-right:56px}
+}
 @container hote (max-height:760px){
   .combat .ctop{margin-bottom:6px;padding-bottom:6px}
   .combat .ctop h1{font-size:1.15rem}
