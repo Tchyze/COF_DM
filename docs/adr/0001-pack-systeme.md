@@ -438,6 +438,16 @@ En combat et **hors combat, depuis la feuille, par le MJ seul** (`POST /api/feui
 
 **Sauvegarde avant reprise.** À l'ouverture d'un univers plus ancien que `versionDonnees`, bureau et serveur en font d'abord une copie complète ; si elle échoue, l'univers ne s'ouvre pas, n'est pas modifié, et le message le dit. Rangée comme une sauvegarde d'avant opération : jamais effacée ni refusée pour le quota. Le test reprend un univers 10 et le restaure depuis cette copie.
 
+**Tel que codé (étapes A et B, 23 décembre 2026)** — précisions tranchées en codant, qui font foi :
+
+- Dizaines : 10 au plus (0 ou moins : aucune) ; seulement sur un dé de 100 faces exactement. Au lancer, une dizaine est un d10 lu modulo 10 (la face 10 donne 0) ; en saisie `chaque`, le chiffre 0 à 9 (les cas de l'ADR donnent 0 comme face 10). `dizaine` et `unite` se lisent sur `nat`.
+- Localisation : 50 zones au plus, bornes à ±100 000, sans trou ni chevauchement ; recalculée après une dépense « palier » ; `Resultat.Localisation`, vide sur un échec.
+- `Jet.Opposer(attaquant, defenseur) (Issue{Gagnant, Ecart}, error)` : compare selon `opposition`, avec le `sens` du jet de l'attaquant pour `total` ; ne juge pas la réussite de chacun (au combat de le faire) ; refuse un jet sans `opposition`.
+- `Jet.Resoudre(choisies) (appliquees, annulees, err)` : retire les paires qui s'annulent, clés dans l'ordre du pack, clé inconnue refusée. `Lancer` ne l'appelle pas : le combat le fait avant.
+- `degats_jet` exige que l'attaque ait un `jet` ; `rang_jet` et `ecart` n'existent que dans sa portée. Une sauvegarde exige un jet à seuil ; sauvegarde et perte refusent un jet qui lit `defense`.
+- « Critique sur » d'une feuille : 0, ou de 2 au **maximum du dé des jets du pack qui lisent `crit`** (variantes comprises ; si aucun ne le lit, tous les jets ; sans jet, ou faces en formule : 1 000). Décision du MJ : 21 reste refusé sur un pack en d20, 100 permis en d100. La somme des bonus `crit` est dans `valeurs["bonus.crit"]` (`fiches.CleBonusCrit`) et arrive au combat par `bonus_crit` ; le combat calcule `min(faces, max(2, base + bonus))`, la base 0 valant le maximum du dé lancé. L'écran sait si le champ se montre par `combat.attaques[].critique` de `GET /api/pack`.
+- Copie avant reprise : `store.Ouvrir(chemin, OptionsOuverture{Sauvegardes, SansSauvegarde})`, `VACUUM INTO` depuis le fichier ouvert en lecture seule, vers `<dossier des sauvegardes de l'univers>/<date>_reprise.cofdm` (0600), avant toute écriture ; motif `reprise` épargné par `Limites.ranger`.
+
 ### Projet 21 : types de dégâts, résistances et vulnérabilités
 
 **Types et modes**, dans `combat` : `types_degats` (clé, nom) et `modes_degats` (clé, nom, formule de `degats` et `valeur`). La clé `aucun` est réservée. L'ordre de `modes_degats` est l'ordre d'application ; chaque résultat est ramené à 0 au moins, l'arrondi est celui de la formule (`div`, `ceil`).
@@ -456,7 +466,7 @@ En combat et **hors combat, depuis la feuille, par le MJ seul** (`POST /api/feui
 {"nom": "Lame couvante", "type": "contact", "dm": "1d8", "type_degats": "taille", "parts": [{"dm": "1d6", "type_degats": "braise"}]}
 ```
 
-**Résistances d'un combattant** : `resistances`, une liste `{type, mode, valeur}` (valeur 0 si le mode ne la lit pas). Monstre : rangées sur la créature. PJ : saisies sur la feuille, et données par un objet, un effet ou une capacité (cible de bonus `resiste.<type>.<mode>`, la formule donnant `valeur`). **Exception au cumul des bonus** : quand plusieurs sources (saisie comprise) donnent le même mode au même type, il ne compte qu'une fois, avec la plus grande valeur ; des modes différents s'appliquent dans l'ordre du pack. Une valeur qui lit un champ réservé ne se montre au joueur qu'en total.
+**Résistances d'un combattant** : `resistances`, une liste `{type, mode, valeur}` (valeur 0 si le mode ne la lit pas). Monstre : rangées sur la créature. PJ : saisies sur la feuille, et données par un objet, un effet ou une capacité (cible de bonus `resiste.<type>.<mode>`, la formule donnant `valeur`). **Exception au cumul des bonus** (décision du MJ) : quand plusieurs sources (saisie comprise) donnent le même mode au même type, il ne compte qu'une fois, avec la plus grande valeur ; des modes différents s'appliquent dans l'ordre du pack. Une valeur qui lit un champ réservé ne se montre au joueur qu'en total.
 
 **Calcul** : facteur du palier ; puis, part par part, les modes de son type ; puis la somme ; puis `combat.reduction` (ou `reduction_sans_jet`) une seule fois sur le total. Le journal du MJ donne le détail. Les résistances d'un adversaire ne partent jamais chez les joueurs ni sur l'afficheur (ni le mot, ni le mode) ; un joueur voit celles de son PJ sur sa feuille, avec les noms de types et de modes.
 
