@@ -213,7 +213,7 @@ func (s *Serveur) packLire(w http.ResponseWriter, r *http.Request) {
 // packJoueur : GET /api/pack pour un joueur (compte joueur, ou page des joueurs à la maison).
 func (s *Serveur) packJoueur(w http.ResponseWriter, r *http.Request) {
 	lu := s.store.Pack()
-	repondre(w, 200, map[string]any{"pack": packPourJoueurs(lu.Pack), "etats": s.etatsDesPJ(r)})
+	repondre(w, 200, map[string]any{"pack": s.filtre(lu.Pack).vue, "etats": s.etatsDesPJ(r)})
 }
 
 // fichierPack : le pack entier en un fichier, sans les identifiants de l'univers ; nil sans pack.
@@ -377,7 +377,7 @@ func (s *Serveur) parcoursDuPJ(e store.Entite) (map[string]any, error) {
 		}
 	}
 	if p != nil {
-		c := champsCaches(p)
+		c := s.cachesDe(p)
 		for i := range out {
 			out[i] = c.element(out[i])
 		}

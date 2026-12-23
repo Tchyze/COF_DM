@@ -98,11 +98,11 @@ func TestMasquePackMJ(t *testing.T) {
 			{Bloc: "valeurs", Cles: []string{"a", "c"}}, {Bloc: "valeurs", Cles: []string{"secret"}}}}}},
 			Masques: []pack.Bloc{{Bloc: "champs", Cles: []string{"secret"}}, {Bloc: "derivees", Cles: []string{"a"}}, {Bloc: "ressources", Cles: []string{"pv"}}}},
 	}
-	out, err := json.Marshal(packPourJoueurs(p))
+	out, err := json.Marshal(packPourJoueurs(p, champsCaches(p)))
 	if err != nil || strings.Contains(string(out), "secret") || strings.Contains(string(out), `"cle":"b"`) || !strings.Contains(string(out), `"cles":["c"]`) {
 		t.Fatalf("%s %v", out, err)
 	}
-	if f := packPourJoueurs(p).Feuille; len(f.Masques) != 1 || f.Masques[0].Bloc != "ressources" || len(p.Feuille.Masques) != 3 {
+	if f := packPourJoueurs(p, champsCaches(p)).Feuille; len(f.Masques) != 1 || f.Masques[0].Bloc != "ressources" || len(p.Feuille.Masques) != 3 {
 		t.Fatalf("masques : %+v", f.Masques)
 	}
 	e := pack.Element{Nom: "V", Champs: map[string]any{"secret": 1.0, "libre": 2.0}, Rangs: []pack.Rang{{

@@ -318,7 +318,7 @@ func (s *Serveur) enregistrerFeuille(w http.ResponseWriter, r *http.Request, e s
 	if garderNotes {
 		refus = func(err error) { s.erreurJoueur(w, err, false) }
 		if lu.Regles.Chiffree() {
-			c := champsCaches(lu.Pack)
+			c := s.cachesDe(lu.Pack)
 			garder = func(f *fiches.Feuille) { c.garderReserves(f, ancienne) }
 		}
 	}
@@ -542,7 +542,7 @@ func (s *Serveur) monter(w http.ResponseWriter, r *http.Request, e store.Entite,
 		return
 	}
 	p := s.store.Pack().Pack
-	secrets := champsCaches(p).gains(p)
+	secrets := s.cachesDe(p).gains(p)
 	for i := range ligne.Gains {
 		ligne.Gains[i].Reserve = ligne.Gains[i].Jet != "" && secrets[ligne.Gains[i].Ressource]
 	}

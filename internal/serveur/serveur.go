@@ -102,7 +102,9 @@ type Serveur struct {
 	potMu     sync.Mutex     // les écritures du pot commun, l'une après l'autre (butin.go)
 	sondageMu sync.Mutex     // les écritures des sondages de dates, l'une après l'autre (sondages.go)
 	envoi     sync.Mutex     // un seul fichier reçu à la fois dans cet univers (limites sur un serveur)
-	pushMu    sync.Mutex     // une seule relève des notifications à envoyer aux appareils à la fois
+	filtreMu  sync.Mutex     // ce que les joueurs reçoivent du pack en cours (pack_joueurs.go)
+	filtreLu  *filtrePack
+	pushMu    sync.Mutex // une seule relève des notifications à envoyer aux appareils à la fois
 
 	intervalleDroits atomic.Int64 // écrans en direct : tous les combien leurs droits sont revus (suivi.go)
 }

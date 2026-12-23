@@ -88,7 +88,7 @@ func (s *Serveur) proposerUtilisation(pj func(http.ResponseWriter, *http.Request
 			erreur(w, 404, "Ce personnage n'a pas encore de feuille.")
 			return
 		}
-		l := s.utilisables(f, champsCaches(s.store.Pack().Pack))
+		l := s.utilisables(f, s.cachesDe(s.store.Pack().Pack))
 		i := slices.IndexFunc(l, func(u utilisable) bool { return u.Source == in.Source })
 		if i < 0 {
 			erreur(w, 404, "Rien à utiliser sous ce nom sur cette feuille.")
