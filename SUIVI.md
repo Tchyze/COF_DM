@@ -2,11 +2,11 @@
 
 Fichier de passation : où en est le projet, comment on y travaille, les décisions prises et ce qu'il reste à faire. À lire avant de reprendre le travail, et à tenir à jour à la fin de chaque lot. Ce fichier est public : rien sur l'installation du MJ (machine, chemins, fichiers, sauvegardes), qui va dans `LOCAL.md`, hors dépôt.
 
-Dernière mise à jour : 23 décembre 2026 (chantier « ouvrir à d'autres jeux » : lot 2 fusionné, PR 95). Précédente : 12 décembre 2026 (**1.7.1 publiée** : déroulé de séance, PR 89, et mini-fiches au survol des liens, PR 90 ; modèle 15. Avant elle, 1.7.0 publiée : objets et capacités utilisables, modèle 14).
+Dernière mise à jour : 23 décembre 2026 au soir (bêta 2 : format des quatre lots dans l'ADR, lot 5 étapes A et B poussées sur `feat/moteur-d100` ; reprise sur un autre poste, voir « Lot 5 : état et reprise »). Précédente : 12 décembre 2026 (1.7.1 publiée).
 
 ## Où on en est
 
-- **Chantier en cours (22 décembre 2026) : ouvrir COF DM à d'autres jeux.** Lots 1 (PR 94), 2 (PR 95), 3 (PR 97) et 4 (PR 98) fusionnés dans `main` le 23 décembre 2026, après les essais du MJ sur la bêta 1 (`1.8.0-test.75`, « Mes essais de la bêta 1 sont bons sur mes trois univers convertis »), CI verte et références COF inchangées. Programme de la 1.8.0 arrêté par le MJ (23 décembre 2026, détail dans `PROJETS.md`) : **bêta 2** = lot 5 (`feat/moteur-d100`), puis types de dégâts (21), effets de zone (20), monnaies du pack ; bêta 3 et 1.9 seulement notées. Questions de fond de la bêta 2 posées au MJ, rien de codé.
+- **Chantier en cours (22 décembre 2026) : ouvrir COF DM à d'autres jeux.** Lots 1 (PR 94), 2 (PR 95), 3 (PR 97) et 4 (PR 98) fusionnés dans `main` le 23 décembre 2026, après les essais du MJ sur la bêta 1 (`1.8.0-test.75`, « Mes essais de la bêta 1 sont bons sur mes trois univers convertis »), CI verte et références COF inchangées. Programme de la 1.8.0 arrêté par le MJ (23 décembre 2026, détail dans `PROJETS.md`) : **bêta 2** = lot 5 (`feat/moteur-d100`), puis types de dégâts (21), effets de zone (20), monnaies du pack ; bêta 3 et 1.9 seulement notées. Format des quatre lots arrêté (ADR, « Format de la bêta 2 ») ; **lot 5 en cours** sur `feat/moteur-d100` (étapes A et B faites, tests verts) : voir « Lot 5 : état et reprise » ci-dessous.
 - **Version stable : 1.7.2** (23 décembre 2026), version de sécurité publiée à la demande du MJ : tag `v1.7.2` sur `fix/1.7.2` (1e27801, branche partie de `v1.7.1`, non fusionnée : ses changements sont dans `main` par le lot 4), approuvée par le MJ sur GitHub. Go 1.26.12 (image et binaires), `golang.org/x/net` 0.64.0 ; rien d'autre. Signature de `SHA256SUMS` vérifiée avec la clé publique de `internal/majour`, empreintes des trois fichiers bonnes ; image `tchyze/cof-dm` `1.7.2` = `latest`, démarre et annonce 1.7.2. Modèle 15, `versionDonnees` 7 : bureau et serveur 1.7.1 / 1.7.2 se synchronisent.
 - Tout est dans « Chantier : ouvrir à d'autres jeux », ci-dessous. Aujourd'hui : `VersionModele` 18, `versionDonnees` 10, univers et exports antérieurs refusés sans être modifiés. **`main` n'est pas publiable avant la fusion du lot 3.** Le MJ reste en 1.7.1 ; un correctif urgent part du tag `v1.7.1`. Ce qui suit dans cette section décrit les versions publiées, d'avant ce chantier.
 - **Version stable : 1.7.1** (12 décembre 2026), publiée à la demande du MJ (« fusionne et sort la version 1.7.1 ») : PR 90 (mini-fiches au survol des liens) fusionnée, tag `v1.7.1` sur `main`, approuvée par le MJ sur GitHub, run Release 49035471325 tout vert : binaires Windows et Linux (pas de Mac), image envoyée sur Docker Hub (`1.7.1` et `latest`) ; notes « Nouveautés » ajoutées en tête de la Release. Contenu : **déroulé de séance** en vue « livre » (PR 89) et **mini-fiches au survol des liens** (PR 90). **Modèle 15** : bureau et serveurs se mettent à jour ensemble. Sans version Mac.
@@ -136,7 +136,7 @@ Branche `feat/mode-libre`, partie de `feat/moteur-jets` ; PR empilée (base `fea
 
 Format des quatre lots arrêté dans l'ADR (« Format de la bêta 2 »), avant tout code. Réponses du MJ aux questions de fond, toutes les recommandations validées :
 
-1. « Critique sur » : 0 = maximum du dé, défaut 0, sans borne à 20 ; un bonus sur `crit` part du maximum quand la valeur est 0 ; champ masqué si aucun jet ne lit `crit`. Reprise 10 → 11 (20 → 0).
+1. « Critique sur » : 0 = maximum du dé, défaut 0 ; un bonus sur `crit` part du maximum quand la valeur est 0 ; champ masqué si aucun jet ne lit `crit`. Reprise 10 → 11 (20 → 0). **Bornes** (MJ, 23 décembre au soir) : la borne haute est le maximum du dé du pack, pris sur les jets qui lisent `crit` (100 en d100) ; 21 reste refusé en d20, et cette référence ne change pas. Références des feuilles : `crit` 20 → 0 autorisé, dans un commit à part (f6969ee).
 2. Sans seuil, le palier décide du toucher ; `degats_jet` lit `rang`, `marge`, `ecart`.
 3. Opposition d'une attaque : défense choisie par le MJ (première par défaut, « aucune » possible). Une riposte qui blesse l'attaquant reste au MJ, hors de ce lot.
 4. Variantes : cases cumulables, précochées par les états ; `annule` entre deux variantes, montré à l'écran, le MJ garde le dernier mot.
@@ -144,12 +144,40 @@ Format des quatre lots arrêté dans l'ADR (« Format de la bêta 2 »), avant t
 6. Pertes de ressource : en combat **et** hors combat depuis la feuille, par le MJ ; le joueur voit la perte sur sa feuille, jamais le montant prévu.
 7. `combat.reduction_sans_jet` ; absente pour COF tant que le MJ n'a pas vérifié la règle.
 8. Localisation affichée ; sa formule lit `dizaine` et `unite`.
-9. Résistances : modes déclarés ; un même mode d'un même type ne compte qu'une fois, modes différents dans l'ordre du pack ; jamais moins de 0 ; arrondi de la formule. *Ajout de l'orchestrateur, à confirmer par le MJ* : quand deux sources donnent le même mode avec des valeurs différentes, la plus grande l'emporte (exception au cumul des bonus).
+9. Résistances : modes déclarés ; un même mode d'un même type ne compte qu'une fois, modes différents dans l'ordre du pack ; jamais moins de 0 ; arrondi de la formule. **Confirmé par le MJ** : quand deux sources donnent le même mode avec des valeurs différentes, la plus grande l'emporte (exception au cumul des bonus).
 10. Plusieurs parts de dégâts dès le projet 21 : modes part par part, puis la réduction une fois sur le total ; vrais dés part par part.
 11. Zones : nombre de cibles plafonné ; une dépense sur un jet commun est recalculée pour toutes les cibles.
 12. Monnaies : entiers seulement (un pack en dollars déclare dollar = 100 et cent = 1) ; le reste d'un partage reste au pot.
 - **Sauvegarde avant reprise** : si elle échoue, l'univers ne s'ouvre pas et n'est pas modifié (message clair) ; bureau et serveur ; jamais effacée par les quotas ; son test restaure l'univers d'avant. Vérifier ensuite que `CLAUDE.md` dit vrai.
 - **Branches** : PR empilées (`feat/moteur-d100` → `feat/types-degats` → `feat/effets-zone` → `feat/monnaies-pack`) ; la bêta 2 part de la dernière, avec l'accord du MJ. Arrêt et bilan court à la fin de chaque lot.
+
+### Lot 5 : état et reprise (23 décembre 2026 au soir)
+
+Branche `feat/moteur-d100`, partie de `main` (f300aed), poussée ; **pas encore de PR**. Format qui fait foi : ADR, « Format de la bêta 2 », et son paragraphe « Tel que codé ». `gofmt`, `go vet`, `go test ./...` (tags `sqlite_fts5 nogui`) et `python3 -m unittest test_convertir_pack` (dans `outils/`) **verts**, aucun test en échec ; références COF du combat inchangées, références des feuilles changées seulement pour `crit` 20 → 0.
+
+Commits : 7061dfc (programme, format), 3d00b19 (WIP, étape A), 32e2332 (étape B), f6969ee (références `crit`), puis la documentation de reprise.
+
+**Fait et testé**
+
+- Étape A, moteur et pack (`internal/jets/jets.go`, `internal/pack/{pack,jets,valider}.go`, `pack/lot5_test.go`) : dizaines lancées, `dizaine` et `unite` au contexte ; localisation (`Resultat.Localisation`) ; `Jet.Opposer` (`Issue{Gagnant, Ecart}`) ; `Jet.Resoudre` (variantes qui s'annulent, `annule`) ; validation de `degats_jet`, `defenses`, `combat.sauvegardes`, `combat.pertes`, `combat.reduction_sans_jet` ; chemins fautifs ajoutés à `TestPackFautifParSynchro` / `ParUnivers`. Formules compilées sous `attaques.i.degats_jet`, `attaques.i.defenses.k.valeur`, `combat.sauvegardes.i.bonus`, `combat.pertes.i.valeur`, `combat.reduction_sans_jet`, `jets.i.localisation.formule`.
+- Étape B : « critique sur » (`fiches/feuille.go`, `fiches/derivees.go` `critMax`, cible de bonus `crit` dans `modele/effets.go` et `pack/valider.go`, `bonus_crit` du combattant dans `combat/{combat,attaque}.go` et `serveur/combats.go`) ; `versionDonnees` 11, `VersionModele` 20 (`store/{reparer,versions}.go`) ; copie obligatoire avant reprise (`store/reprise.go`, `OptionsOuverture`, `Application.ouvrirStore` / `ouvrirJetable` dans `serveur/univers.go`, motif `reprise` épargné par `Limites.ranger`) ; script de conversion au format 11. Tests : `store/reprise_test.go`, `serveur/reprise_test.go`, `combat/crit_test.go`, `fiches/crit_test.go`, `pack/crit_test.go`, `serveur/limites_test.go`.
+- `CLAUDE.md` (copie obligatoire avant reprise) et `docs/API.md` (`bonus_crit`, `crit`, copie avant reprise) à jour.
+
+**Commencé, pas fini** : rien dans le code n'est à moitié fait ; mais deux trous connus, à boucher **en premier** :
+
+1. **Non-fuite** : `packPourJoueurs` (`internal/serveur/pack_joueurs.go:207-216`) ne vide pas encore `attaques[].defenses` ni `degats_jet` (seulement `contre`). Aucun pack existant ne les a, mais à corriger avant tout écran, avec un marqueur par champ dans `TestFeuilleChampMJSansFuite`.
+2. **À relire** : `sauvegarderAvantReprise` (`internal/store/reprise.go`) rend `nil` si `filepath.Abs` ou l'ouverture en lecture seule échouent ; vérifier qu'`Ouvrir` ne peut alors rien reprendre sans copie (sinon refuser).
+
+**Reste au lot 5, dans l'ordre**
+
+1. Les deux trous ci-dessus.
+2. **Combat** (`internal/combat`) : retirer les refus de `jetDe` (`attaque.go:75-85`) et `NonGerees` (`regles.go:198-212`) ; dans `attaquer` (`attaque.go:104-230`), lire `variantes` de l'action et appeler `Jet.Resoudre` avant le lancer (absente : états et fiche, comme aujourd'hui) ; défense opposée (`defenses`, `Jet.Opposer`, choix « aucune ») ; `degats_jet` après le facteur dans `resoudre` (`attaque.go:283-352`) ; localisation dans le résultat ; `trancherTest` (`epreuve.go:167`) par `Jet.Opposer` quand le jet du test a une `opposition`, règle actuelle sinon ; actions `sauvegarde` (`cibles[]`, `difficulte`) et `perte` (ressource, montants `reussite` / `echec` / palier, plancher 0, report sur la feuille comme les PV) ; `reduction_sans_jet` dans `capacite` (`combat.go:1182-1243`) ; `pertes` d'un monstre (`fiches/fiches.go` `Monstre`, validation) ; `vue.go` : sauvegardes, pertes, variantes et défenses pour l'écran. Références COF identiques à chaque commit.
+3. **Serveur** : `POST /api/feuilles/{id}/pertes` (MJ seul, hors page des joueurs, refusée aux auditeurs), `reduire` (`pagejoueurs.go:168`) pour les nouveaux champs du résultat, tests de non-fuite, `docs/API.md`.
+4. **Écrans** : `views/combat.js` (cases de variantes avec `annule`, défense, sauvegardes, pertes ; `crit` + `bonus_crit` aux l. ~733 et ~866 ; champ masqué sans `combat.attaques[].critique`), `views/feuille.js` (crit masqué, perte par le MJ), `afficheur.js` (vérifier qu'il ne montre rien de neuf), libellé du motif `reprise` dans l'écran des sauvegardes. Chrome à 1300 et 390 px.
+5. **Deux packs d'exemple d100 inventés** dans `exemples/` (« enquête » : degrés par fraction, dés bonus, perte, opposition ; « mercenaires » : degrés par dizaines, attaque contre parade, marge aux dégâts, localisation) et `exemples/README.md` ; `TestExemples`, `TestPackExemple`, `TestCombatHorsCOF`, `TestParcoursCompletPacks` sur eux.
+6. `outils/essais/parcours_ecrans.mjs` complété (packs d100), tests de bout en bout, relecteur, `SUIVI.md`, PR vers `main` (première de la pile), CI verte. Puis bilan court au MJ et arrêt.
+
+**Prochaine étape précise** : trou 1 (`packPourJoueurs`), trou 2 (`reprise.go`), puis l'étape combat (point 2), confiée à un codeur Go avec l'ADR pour spécification.
 
 ### Décisions du MJ (lot 4, 23 décembre 2026)
 

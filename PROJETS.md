@@ -73,7 +73,7 @@ Les numéros des projets ne changent pas (`SUIVI.md` et les PR y renvoient) ; le
 Bêtas sur le canal Test (`canal=test`, base 1.8.0), chacune avec l'accord du MJ. Une branche et une PR par lot.
 
 - **Bêta 1** : lots 1 à 4 du projet 46, fusionnés ; essais du MJ bons.
-- **Bêta 2**, dans cet ordre :
+- **Bêta 2**, dans cet ordre, en PR empilées (`feat/moteur-d100` → `feat/types-degats` → `feat/effets-zone` → `feat/monnaies-pack`), la bêta partant de la dernière ; format des quatre lots dans l'ADR (« Format de la bêta 2 »), état au jour dans `SUIVI.md` :
   1. Lot 5 du projet 46 (`feat/moteur-d100`) : jet sous la valeur en d20 et d100, degrés, dizaines, opposition, pertes de ressource, réserve et 2d6 en combat, sauvegardes, choix de l'avantage, « critique sur » sans borne à 20 ; deux packs d'exemple inventés en d100 ; réduction d'une capacité sans jet déclarée par le pack (COF inchangé).
   2. Projet 21 : types de dégâts déclarés par le pack, résistances et vulnérabilités.
   3. Projet 20 : effets de zone, plusieurs cibles, un jet commun ou un par cible selon le pack.
@@ -159,7 +159,7 @@ D&D 5e, L'Appel de Cthulhu, Warhammer Fantasy, en gardant le nom COF DM. Un « p
 | 2 | `feat/caracs-dynamiques` | Caractéristiques en table, valeurs dérivées par formules | fait |
 | 3 | `feat/moteur-jets` | Moteur de jet et combat générique ; chiffres COF identiques | fait |
 | 4 | `feat/mode-libre` | Mode libre, puis un pack d'exemple | fait |
-| 5 | `feat/moteur-d100` | Jet sous la valeur à degrés, opposition | bêta 2 |
+| 5 | `feat/moteur-d100` | Jet sous la valeur à degrés, opposition | en cours (bêta 2) : moteur, pack, « critique sur », reprise faits ; combat, écrans, packs d100 à faire |
 
 ---
 
