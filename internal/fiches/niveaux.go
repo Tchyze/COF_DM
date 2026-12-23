@@ -89,11 +89,12 @@ type GainPrevu struct {
 }
 
 // RangPrevu : ce que coûte un rang, et le niveau qu'il demande (0 : aucun niveau ne le permet).
+// Cout et Permis à nil : la vue d'un joueur, quand le pack les calcule avec une valeur réservée au MJ.
 type RangPrevu struct {
-	Rang   int  `json:"rang"`
-	Cout   int  `json:"cout"`
-	Permis bool `json:"permis"`
-	Niveau int  `json:"niveau,omitempty"`
+	Rang   int   `json:"rang"`
+	Cout   *int  `json:"cout,omitempty"`
+	Permis *bool `json:"permis,omitempty"`
+	Niveau int   `json:"niveau,omitempty"`
 }
 
 // MonteePrevue : ce que l'écran de montée montre avant le choix. Rangs : ceux de chaque voie de la
@@ -186,8 +187,9 @@ func (f *Feuille) Prevoir(niveau int, rg *Regles) *MonteePrevue {
 		haut, _ := rg.rangMax(v.Origine)
 		for r := v.Rang + 1; r <= haut; r++ {
 			cout, permis, err := rg.coutRang(c, niveau, v.Origine, r)
-			x := RangPrevu{Rang: r, Cout: cout, Permis: permis && err == nil, Niveau: niveau}
-			if !x.Permis && err == nil {
+			permis = permis && err == nil
+			x := RangPrevu{Rang: r, Cout: &cout, Permis: &permis, Niveau: niveau}
+			if !permis && err == nil {
 				x.Niveau = rg.niveauPour(c, niveau, v.Origine, r)
 			}
 			l = append(l, x)
@@ -302,12 +304,12 @@ func (f *Feuille) Monter(niveau int, c ChoixMontee, rg *Regles, quand float64) (
 			prix, permis, err := rg.coutRang(ctx, niveau, v.Origine, r)
 			switch {
 			case err != nil:
-				return nil, invalide("%s, rang %d : %v.", v.Nom, r, err)
+				return nil, rangRefuse("%s, rang %d : %v.", v.Nom, r, err)
 			case !permis:
 				if n := rg.niveauPour(ctx, niveau, v.Origine, r); n > 0 {
-					return nil, invalide("%s : le rang %d demande le niveau %d.", v.Nom, r, n)
+					return nil, rangRefuse("%s : le rang %d demande le niveau %d.", v.Nom, r, n)
 				}
-				return nil, invalide("%s : le rang %d n'est pas permis.", v.Nom, r)
+				return nil, rangRefuse("%s : le rang %d n'est pas permis.", v.Nom, r)
 			}
 			cout += prix
 			if r <= len(v.Capacites) && strings.TrimSpace(v.Capacites[r-1]) != "" {
@@ -319,7 +321,7 @@ func (f *Feuille) Monter(niveau int, c ChoixMontee, rg *Regles, quand float64) (
 	if p.Points > 0 {
 		dispo := p.Points + f.PointsCapacite
 		if cout > dispo {
-			return nil, invalide("Rangs : %d point%s de capacité, il y en a %d.", cout, pluriel(cout), dispo)
+			return nil, rangRefuse("Rangs : %d point%s de capacité, il y en a %d.", cout, pluriel(cout), dispo)
 		}
 		ligne.Points = cout
 		f.PointsCapacite = 0

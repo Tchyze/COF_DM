@@ -19,6 +19,16 @@ type ErrValidation struct{ Msg string }
 
 func (e ErrValidation) Error() string { return "Fiche invalide. " + e.Msg }
 
+// ErrRang : un refus qui dit ce que coûte ou demande un rang. Pour un joueur, le serveur le tait si le
+// pack le calcule avec une valeur réservée au MJ.
+type ErrRang struct{ ErrValidation }
+
+func (e ErrRang) Unwrap() error { return e.ErrValidation }
+
+func rangRefuse(format string, a ...any) error {
+	return ErrRang{ErrValidation{fmt.Sprintf(format, a...)}}
+}
+
 func invalide(format string, a ...any) error { return ErrValidation{fmt.Sprintf(format, a...)} }
 
 // ---------------------------------------------------------------- types communs

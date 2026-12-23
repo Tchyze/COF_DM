@@ -55,6 +55,8 @@ export async function monterNiveau(id, nom, apres, { joueur = false, plusTard } 
     return prevus(j).length ? Math.min(haut, v.rang + prevus(j).length) : haut;
   };
   const prevu = (j, rang) => prevus(j).find(x => x.rang === rang);
+  // le pack calcule le coût des rangs avec une valeur du MJ : le joueur ne le reçoit pas, le serveur vérifie
+  const coutTu = (MP.rangs || []).flat().some(x => x.cout === undefined);
   const coutRang = (j, rang) => prevu(j, rang)?.cout ?? 1;
   const bloque = (j, rang) => prevu(j, rang)?.permis === false;
   const demande = (j, rang) => (prevu(j, rang)?.niveau ? `demande ${niveauEn(prevu(j, rang).niveau, "le ")}` : "n'est pas permis");
@@ -130,7 +132,7 @@ export async function monterNiveau(id, nom, apres, { joueur = false, plusTard } 
     },
     rangs() {
       if (!F.voies.length) return `<p class="vide">Aucune voie sur la feuille${joueur ? " : demandez au MJ d'en ajouter." : " : ajoutez-en d'abord en la modifiant."}</p>`;
-      return `${parPoints ? `<p>${M.points} point${pluriel(M.points)} de capacité à ce niveau${F.points_capacite ? `, plus ${F.points_capacite} gardé${pluriel(F.points_capacite)}` : ""}${M.report ? " ; ce qui n'est pas dépensé se garde." : "."} <b id="mn-points"></b></p>` : `<p class="hint">Les règles ne comptent pas de points : prenez les rangs librement.</p>`}
+      return `${parPoints ? `<p>${M.points} point${pluriel(M.points)} de capacité à ce niveau${F.points_capacite ? `, plus ${F.points_capacite} gardé${pluriel(F.points_capacite)}` : ""}${M.report ? " ; ce qui n'est pas dépensé se garde." : "."} <b id="mn-points"></b></p>${coutTu ? `<p class="hint">Le MJ connaît le coût de ces rangs : la montée est refusée si les points ne suffisent pas.</p>` : ""}` : `<p class="hint">Les règles ne comptent pas de points : prenez les rangs librement.</p>`}
         <p class="hint">Touchez une case pour prendre la capacité (et celles d'avant dans la voie) ; touchez-la de nouveau pour y renoncer.</p>
         <div id="mn-grille"></div><p class="hint" id="mn-detail"></p>`;
     },
@@ -145,7 +147,7 @@ export async function monterNiveau(id, nom, apres, { joueur = false, plusTard } 
       const lignes = [`<b>${esc(niveauN(F.niveau))} → ${niveau}</b>`, ...lignesGain()];
       for (const g of fixes) lignes.push(`${signe(g.valeur)} ${esc(g.nom)} max`);
       F.voies.forEach((v, j) => { if (choix.vise[j] > v.rang) lignes.push(`${esc(v.nom)} : rang ${v.rang} → ${choix.vise[j]}${nouvelles(j).length ? ` <span class="hint">(${nouvelles(j).map(x => esc(x.c.nom || `rang ${x.r}`)).join(", ")})</span>` : ""}`); });
-      if (parPoints) { const reste = dispo - depense(); lignes.push(`${depense()} point${pluriel(depense())} de capacité dépensé${pluriel(depense())}${M.report && reste ? `, ${reste} gardé${pluriel(reste)}` : !M.report && reste ? ` <span class="fp-epuise">(${reste} perdu${pluriel(reste)})</span>` : ""}`); }
+      if (parPoints && !coutTu) { const reste = dispo - depense(); lignes.push(`${depense()} point${pluriel(depense())} de capacité dépensé${pluriel(depense())}${M.report && reste ? `, ${reste} gardé${pluriel(reste)}` : !M.report && reste ? ` <span class="fp-epuise">(${reste} perdu${pluriel(reste)})</span>` : ""}`); }
       for (const e of extra) lignes.push(`${esc(e.nom)} : ${esc(choix.etapes[e.cle])}`);
       return `<ul class="mn-recap">${lignes.map(l => `<li>${l}</li>`).join("")}</ul>`;
     },
@@ -178,7 +180,7 @@ export async function monterNiveau(id, nom, apres, { joueur = false, plusTard } 
         if (v === "" || !Number.isInteger(+v) || +v < 1 || +v > faces(g)) return `Entrez le résultat (${nomDe(g)}) : de 1 à ${faces(g)}.`;
       }
     }
-    if (e.cle === "rangs" && parPoints && depense() > dispo) return `Trop de rangs : ${depense()} points pour ${dispo}.`;
+    if (e.cle === "rangs" && parPoints && !coutTu && depense() > dispo) return `Trop de rangs : ${depense()} points pour ${dispo}.`;
     if (e.cle === "etape" && !choix.etapes[e.etape.cle].trim()) return `${e.etape.nom} : à remplir.`;
     return "";
   }
@@ -200,7 +202,7 @@ export async function monterNiveau(id, nom, apres, { joueur = false, plusTard } 
         const v = F.voies[j], c = caps[j][r] || {}, rang = r + 1;
         if (rang > rangMax(v, j)) return `<div class="fp-vcase vide"></div>`;
         const etat = rang <= v.rang ? "acquise" : rang <= choix.vise[j] ? "choisie" : bloque(j, rang) ? "bloquee" : "";
-        const aide = [c.nom || `Rang ${rang}`, c.texte, etat === "bloquee" ? `Ce rang ${demande(j, rang)}.` : parPoints && etat !== "acquise" ? `${coutRang(j, rang)} point${pluriel(coutRang(j, rang))}` : ""].filter(Boolean).join("\n");
+        const aide = [c.nom || `Rang ${rang}`, c.texte, etat === "bloquee" ? `Ce rang ${demande(j, rang)}.` : parPoints && !coutTu && etat !== "acquise" ? `${coutRang(j, rang)} point${pluriel(coutRang(j, rang))}` : ""].filter(Boolean).join("\n");
         return `<button type="button" class="fp-vcase ${etat}" data-v="${j}" data-r="${r}" title="${esc(aide)}"${etat === "acquise" || etat === "bloquee" ? ` aria-disabled="true"` : ""}>${esc(c.nom || "")}</button>`;
       };
       html += `<div class="fp-vbloc" style="grid-template-columns:1.8em repeat(${idx.length},minmax(0,1fr))">
@@ -215,7 +217,7 @@ export async function monterNiveau(id, nom, apres, { joueur = false, plusTard } 
     const g = $("#mn-grille", voile);
     if (g) g.innerHTML = grille();
     const p = $("#mn-points", voile);
-    if (p) { p.textContent = `${depense()} / ${dispo} point${pluriel(dispo)}`; p.classList.toggle("fp-epuise", depense() > dispo); }
+    if (p && !coutTu) { p.textContent = `${depense()} / ${dispo} point${pluriel(dispo)}`; p.classList.toggle("fp-epuise", depense() > dispo); }
   }
   // une case touchée : on prend ce rang (et ceux d'avant), ou on y renonce s'il était choisi
   function toucher(j, r) {

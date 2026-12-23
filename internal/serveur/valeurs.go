@@ -291,6 +291,15 @@ func (c caches) joueur(m map[string]any, p *pack.Pack) {
 			taire(g, "jet")
 		})
 	})
+	// et ce que coûtent ou demandent les rangs : ni le chiffre, ni les points qui le laisseraient déduire
+	coutTu, permisTu := c.rangs(p)
+	if coutTu {
+		delete(m, "points_capacite")
+		lignes(m["niveaux"], func(n map[string]any) {
+			delete(n, "points")
+			delete(n, "reste")
+		})
+	}
 	if x, ok := m["montee_prevue"].(*fiches.MonteePrevue); ok && x != nil {
 		y := *x
 		y.Gains = nil
@@ -306,8 +315,33 @@ func (c caches) joueur(m map[string]any, p *pack.Pack) {
 		if y.Gains == nil {
 			y.Gains = []fiches.GainPrevu{}
 		}
+		if coutTu {
+			y.Points = p.Progression.Points
+		}
+		if coutTu || permisTu {
+			y.Rangs = make([][]fiches.RangPrevu, len(x.Rangs))
+			for i, l := range x.Rangs {
+				y.Rangs[i] = slices.Clone(l)
+				for k := range y.Rangs[i] {
+					if coutTu {
+						y.Rangs[i][k].Cout = nil
+					}
+					if permisTu {
+						y.Rangs[i][k].Permis, y.Rangs[i][k].Niveau = nil, 0
+					}
+				}
+			}
+		}
 		m["montee_prevue"] = &y
 	}
+}
+
+// rangs : le coût d'un rang, ou le niveau qu'il demande, dépend d'une valeur réservée.
+func (c caches) rangs(p *pack.Pack) (cout, permis bool) {
+	if p == nil || p.Progression == nil {
+		return false, false
+	}
+	return c.cite(p.Progression.CoutRang), c.cite(p.Progression.RangPermis)
 }
 
 // gains : les ressources dont un gain de niveau lit un champ réservé.

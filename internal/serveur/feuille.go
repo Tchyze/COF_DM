@@ -535,7 +535,9 @@ func (s *Serveur) monter(w http.ResponseWriter, r *http.Request, e store.Entite,
 	ligne, err := f.Monter(niveau, in.ChoixMontee, rg, float64(time.Now().UnixMilli())/1000)
 	if err != nil {
 		if joueur {
-			s.erreurJoueur(w, err, false)
+			var rang fiches.ErrRang
+			cout, permis := s.cachesDe(rg.Pack).rangs(rg.Pack)
+			s.erreurJoueur(w, err, errors.As(err, &rang) && (cout || permis))
 		} else {
 			erreurFiche(w, err)
 		}
@@ -585,6 +587,9 @@ func (s *Serveur) monter(w http.ResponseWriter, r *http.Request, e store.Entite,
 			if vu.Gains[i].Reserve {
 				vu.Gains[i].Jet, vu.Gains[i].Reserve = "", false
 			}
+		}
+		if cout, _ := s.cachesDe(p).rangs(p); cout {
+			vu.Points, vu.Reste = 0, 0
 		}
 		ligne = &vu
 	}
