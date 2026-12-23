@@ -288,6 +288,10 @@ func (s *Serveur) enregistrerFeuille(w http.ResponseWriter, r *http.Request, e s
 	_ = json.Unmarshal(corps, &attendu)
 	ancienne, _, _, errAncienne := s.feuilleDe(e)
 	if errAncienne != nil {
+		if garderNotes { // illisible : l'écrire effacerait ce que le joueur ne voit pas
+			erreur(w, 422, "Cette feuille ne se relit pas : voyez avec le MJ.")
+			return
+		}
 		ancienne = nil
 	}
 	if corps, err = effetsGardes(corps, ancienne); err != nil {

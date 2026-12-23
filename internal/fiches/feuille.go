@@ -153,8 +153,17 @@ type EffetVoie struct {
 	Objet    string // ou : l'objet porté qui donne ce bonus (inventaire.go)
 	Actif    int    // ou : l'effet actif (temporaire) qui le donne, et son origine
 	Effet    string
+	Reserve  bool // sa formule lit une valeur réservée au MJ : le joueur n'en voit pas le montant
 
 	formule *formules.Formule
+}
+
+// Formule : le texte de la formule du bonus (vide : une valeur fixe).
+func (e EffetVoie) Formule() string {
+	if e.formule == nil {
+		return ""
+	}
+	return e.formule.Texte()
 }
 
 // Effets : pour chaque valeur calculée, ce qu'elle vaut sans les bonus (Base), ce qu'ils ajoutent
@@ -172,9 +181,10 @@ type EffetDetail struct {
 	Capacite string `json:"capacite"`
 	Voie     string `json:"voie"`
 	Rang     int    `json:"rang"`
-	Objet    string `json:"objet,omitempty"` // bonus d'un objet porté, et non d'une capacité
-	Actif    int    `json:"actif,omitempty"` // bonus d'un effet actif (temporaire) : son identifiant
-	Effet    string `json:"effet,omitempty"` // … et son origine
+	Objet    string `json:"objet,omitempty"`   // bonus d'un objet porté, et non d'une capacité
+	Actif    int    `json:"actif,omitempty"`   // bonus d'un effet actif (temporaire) : son identifiant
+	Effet    string `json:"effet,omitempty"`   // … et son origine
+	Reserve  bool   `json:"reserve,omitempty"` // le montant vient d'une valeur réservée au MJ
 }
 
 var reDe = regexp.MustCompile(`^d\d{1,3}$`)

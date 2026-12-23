@@ -130,7 +130,7 @@ Une seule série d'essais, à la fin du lot 3, avant de convertir les univers (d
 - **Combat** et attaques C, D, M : au **lot 3**.
 - **Essais du MJ** : en une fois, à la fin du lot 3, avant la conversion (liste ci-dessus, complétée à chaque lot). **Aucune version ni image Docker publiée avant ces essais.** Les écrans restent vérifiés à chaque lot dans un navigateur isolé, sur des univers inventés.
 - **Fusion de la PR du lot 2** sans essai du MJ, si la CI est verte, les références inchangées, les écrans vérifiés et la relecture sans point bloquant.
-- Un champ réservé au MJ ne peut pas servir de dé au joueur ; le total d'une ressource ou d'une attaque qui en dépend se montre, sans sa formule (choix fait au code, à confirmer par le MJ).
+- Un champ réservé au MJ ne peut pas servir de dé au joueur ; le total d'une ressource ou d'une attaque qui en dépend, ou d'une valeur visible qui en reçoit un bonus, se montre, sans formule ni montant (choix fait au code, à confirmer par le MJ).
 - Un univers converti au lot 1 est **refusé** et se reconvertit depuis l'original (`VersionModele` 17, `versionDonnees` 9).
 
 ### Passerelle provisoire

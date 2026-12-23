@@ -466,7 +466,7 @@ func (f *Feuille) resoudre(niveau int, rg *Regles) (Table, []EffetDetail) {
 	for _, tete := range []bool{true, false} {
 		for i, e := range tous {
 			if (passe(e) == 0) == tete {
-				detail = append(detail, EffetDetail{Cible: e.Cible, Valeur: valeurs[i], Capacite: e.Capacite, Voie: e.Voie, Rang: e.RangCapa, Objet: e.Objet, Actif: e.Actif, Effet: e.Effet})
+				detail = append(detail, EffetDetail{Cible: e.Cible, Valeur: valeurs[i], Capacite: e.Capacite, Voie: e.Voie, Rang: e.RangCapa, Objet: e.Objet, Actif: e.Actif, Effet: e.Effet, Reserve: e.Reserve})
 			}
 		}
 	}

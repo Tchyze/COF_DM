@@ -42,6 +42,8 @@ type BonusActif struct {
 	// quand c'est un groupe du pack
 	Nom  string   `json:"nom,omitempty"`
 	Vise []string `json:"vise,omitempty"`
+	// Reserve : le montant vient d'une valeur réservée au MJ
+	Reserve bool `json:"reserve,omitempty"`
 }
 
 // EnClair : le nom de la cible.
@@ -350,7 +352,7 @@ func (f *Feuille) effetsTemporaires() []EffetVoie {
 	for _, e := range f.EffetsActifs {
 		for _, b := range e.Bonus {
 			if modele.CibleBonus(b.Cible) {
-				out = append(out, EffetVoie{Cible: b.Cible, Valeur: b.Valeur, Actif: e.ID, Effet: e.Origine})
+				out = append(out, EffetVoie{Cible: b.Cible, Valeur: b.Valeur, Actif: e.ID, Effet: e.Origine, Reserve: b.Reserve})
 			}
 		}
 	}

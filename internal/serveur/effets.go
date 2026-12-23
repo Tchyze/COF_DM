@@ -95,7 +95,7 @@ func (s *Serveur) poserSurFeuille(e store.Entite, f *fiches.Feuille, origine str
 	actifs := f.EffetsActifs
 	f.EffetsActifs = nil
 	s.deriver(e, f)
-	actif.Bonus, err = f.FigerBonus(eff.Bonus, niveauDe(e), rang, s.regles())
+	actif.Bonus, err = s.figerBonus(f, eff.Bonus, niveauDe(e), rang)
 	f.EffetsActifs = actifs
 	if err != nil {
 		return fiches.EffetActif{}, err

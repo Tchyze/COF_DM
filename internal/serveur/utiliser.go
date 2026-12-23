@@ -183,7 +183,6 @@ func (s *Serveur) preparer(r *http.Request, e store.Entite, f *fiches.Feuille, u
 	if eff == nil || (len(eff.Bonus) == 0 && eff.Recurrent == nil) || eff.Duree == nil {
 		return nil, nil, false, nil
 	}
-	rg := s.regles()
 	a := fiches.EffetActif{Origine: u.Nom, Source: u.Source, Recurrent: eff.Recurrent, Duree: *eff.Duree, Par: auteurDe(r), Le: float64(time.Now().UnixMilli()) / 1000}
 	if u.fiche != 0 {
 		a.Source = "objet:" + strconv.FormatInt(u.fiche, 10)
@@ -198,7 +197,7 @@ func (s *Serveur) preparer(r *http.Request, e store.Entite, f *fiches.Feuille, u
 	actifs := f.EffetsActifs
 	f.EffetsActifs = nil
 	s.deriver(e, f)
-	a.Bonus, err = f.FigerBonus(eff.Bonus, niveauDe(e), u.rang, rg)
+	a.Bonus, err = s.figerBonus(f, eff.Bonus, niveauDe(e), u.rang)
 	f.EffetsActifs = actifs
 	s.deriver(e, f)
 	if err != nil {
@@ -352,7 +351,8 @@ func (s *Serveur) faireUtiliser(w http.ResponseWriter, r *http.Request, e store.
 		}
 	}
 	usage.Texte = strings.Join(textes, " ; ")
-	usage.Reserve = champsCaches(s.store.Pack().Pack).nomme(usage.Texte)
+	usage.Reserve = champsCaches(s.store.Pack().Pack).nomme(usage.Texte) ||
+		(actif != nil && slices.ContainsFunc(actif.Bonus, func(b fiches.BonusActif) bool { return b.Reserve }))
 	usage = f.Noter(usage)
 	mention := ""
 	if avant != nil {

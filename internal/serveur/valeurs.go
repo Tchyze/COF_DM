@@ -26,6 +26,7 @@ var champFiche = map[string]string{"origine": "peuple", "metier": "profil"}
 // que désigne la fiche du PJ.
 func (s *Serveur) apportsDe(e store.Entite, voies []fiches.Voie) fiches.Apports {
 	lu := s.store.Pack()
+	tus := champsCaches(lu.Pack)
 	var a fiches.Apports
 	for _, v := range voies {
 		lib := voieLiee(lu.Voies, v)
@@ -35,6 +36,7 @@ func (s *Serveur) apportsDe(e store.Entite, voies []fiches.Voie) fiches.Apports 
 		for r := 0; r < v.Rang && r < len(lib.Rangs); r++ {
 			for _, b := range lu.Regles.BonusDuRang(lib.Element, r) {
 				b.Rang, b.Capacite, b.Voie, b.RangCapa = v.Rang, lib.Rangs[r].Nom, lib.Nom, r+1
+				b.Reserve = tus.cite(b.Formule())
 				a.Effets = append(a.Effets, b)
 			}
 		}
@@ -187,7 +189,7 @@ func (c caches) joueur(m map[string]any, p *pack.Pack) {
 			b, _ := x.(map[string]any)
 			s, _ := b["cible"].(string)
 			t, _ := b["formule"].(string)
-			if c.tue(s) || c.cite(t) {
+			if r, _ := b["reserve"].(bool); r || c.tue(s) || c.cite(t) {
 				return true
 			}
 			if l, _ := b["vise"].([]any); l != nil {
@@ -205,7 +207,31 @@ func (c caches) joueur(m map[string]any, p *pack.Pack) {
 		u, _ := x["utilisation"].(map[string]any)
 		bonus(u["effet"])
 	}
+	// un montant tiré d'une valeur réservée se lirait aussi dans l'écart entre une valeur et sa base
+	reserve := func(v any) (oui, arme bool) {
+		l, _ := v.([]any)
+		for _, x := range l {
+			b, _ := x.(map[string]any)
+			if r, _ := b["reserve"].(bool); r {
+				s, _ := b["cible"].(string)
+				oui, arme = true, arme || strings.HasPrefix(s, "arme.") || strings.HasPrefix(s, "degats")
+			}
+		}
+		return oui, arme
+	}
+	armeReservee := false
+	if l, _ := m["effets_actifs"].([]any); l != nil {
+		for _, x := range l {
+			a, _ := x.(map[string]any)
+			_, arme := reserve(a["bonus"])
+			armeReservee = armeReservee || arme
+		}
+	}
 	if e, _ := m["effets"].(map[string]any); e != nil {
+		if oui, _ := reserve(e["detail"]); oui {
+			e["base"], e["bonus"], e["detail"] = map[string]any{}, map[string]any{}, []any{} // les totaux seuls
+			delete(e, "sources")
+		}
 		table(e["base"], "")
 		table(e["bonus"], "")
 		table(e["sources"], "")
@@ -246,8 +272,13 @@ func (c caches) joueur(m map[string]any, p *pack.Pack) {
 		}
 	}
 	lignes(m["attaques"], func(a map[string]any) {
-		if t, _ := a["type"].(string); !parlants[t] {
+		if t, _ := a["type"].(string); !parlants[t] || armeReservee {
 			delete(a, "dm_detail")
+		}
+		if armeReservee {
+			delete(a, "temp")
+			delete(a, "bonus_temp")
+			delete(a, "dm_temp")
 		}
 	})
 	// de même, le détail des gains d'une montée
@@ -340,4 +371,23 @@ func (s *Serveur) erreurJoueur(w http.ResponseWriter, err error, tait bool) {
 		return
 	}
 	erreurFiche(w, err)
+}
+
+// figerBonus : les bonus de l'effet, chiffrés pour ce PJ ; ceux dont la formule lit une valeur
+// réservée au MJ sont marqués, pour que le joueur n'en voie pas le montant.
+func (s *Serveur) figerBonus(f *fiches.Feuille, l []modele.BonusEffet, niveau, rang int) ([]fiches.BonusActif, error) {
+	lu := s.store.Pack()
+	tus := champsCaches(lu.Pack)
+	var out []fiches.BonusActif
+	for _, b := range l {
+		x, err := f.FigerBonus([]modele.BonusEffet{b}, niveau, rang, s.regles())
+		if err != nil {
+			return nil, err
+		}
+		for i := range x {
+			x[i].Reserve = tus.cite(b.Formule)
+		}
+		out = append(out, x...)
+	}
+	return out, nil
 }
