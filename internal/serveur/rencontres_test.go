@@ -22,7 +22,7 @@ var reglesRencontre = packEssai(`{"rencontre":{
 func TestRencontreDifficulte(t *testing.T) {
 	b := nouveau(t)
 	monstre := func(nom string, nc float64) float64 {
-		c, v := b.local("POST", "/api/bestiaire", map[string]any{"nom": nom, "nc": nc, "pv": 9, "defense": 12})
+		c, v := b.local("POST", "/api/bestiaire", map[string]any{"nom": nom, "nc": nc, "pv": 9, "valeurs": map[string]any{"v.defense": 12}})
 		if c != 201 {
 			t.Fatalf("monstre %s : %d %v", nom, c, v)
 		}

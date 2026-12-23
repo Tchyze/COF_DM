@@ -2,45 +2,48 @@ package combat
 
 import (
 	"encoding/json"
-	"strings"
 	"testing"
 
-	"github.com/Tchyze/cof_dm/internal/pack/ancien"
+	"github.com/Tchyze/cof_dm/internal/pack"
 )
 
 // Règles d'essai, inventées pour les tests : aucun état, aucune valeur ne vient d'un livre.
-const reglesEssai = `{"combat":{
- "de":20,"echec_naturel":1,"critique_dm":2,"chance":7,"budget_actions":true,
- "etats":[
-  {"nom":"Fourbu","description":"Lance un dé plus petit.","de":10},
-  {"nom":"Ébloui","description":"Vise mal et se défend mal.","att":-4,"att_distance":-9,"def":-3,"init":-6},
-  {"nom":"Sonné","description":"Ne fait rien.","def":-3,"bloque":true},
-  {"nom":"Englué","description":"Lance un dé plus petit.","de":10},
-  {"nom":"Pétrifié","description":"Ne fait rien, offert aux coups.","bloque":true,"critique_automatique":true},
-  {"nom":"Pataud","description":"Une seule action.","une_action":true},
-  {"nom":"Bousculé","description":"Gêné.","att":-4,"att_distance":-4,"def":-3},
-  {"nom":"Ahuri","description":"Pris de court au premier round.","def":-3,"bloque":true,"fin":"round"},
-  {"nom":"En garde","description":"Posture prudente.","def":1,"fin":"tour","action":"A"},
-  {"nom":"Retranché","description":"Posture fermée.","def":3,"fin":"tour","action":"L"}]}}`
+const etatsEssai = `[
+  {"cle":"fourbu","nom":"Fourbu","jets":{"attaque":{"faces_max":10},"test":{"faces_max":10}}},
+  {"cle":"ebloui","nom":"Ébloui","bonus":[{"cible":"v.att_contact","valeur":"-4"},{"cible":"v.att_magie","valeur":"-4"},
+   {"cible":"v.att_distance","valeur":"-9"},{"cible":"v.defense","valeur":"-3"},{"cible":"v.initiative","valeur":"-6"}]},
+  {"cle":"sonne","nom":"Sonné","bonus":[{"cible":"v.defense","valeur":"-3"}],"bloque":true},
+  {"cle":"englue","nom":"Englué","jets":{"attaque":{"faces_max":10},"test":{"faces_max":10}}},
+  {"cle":"petrifie","nom":"Pétrifié","bloque":true,"critique_automatique":true},
+  {"cle":"pataud","nom":"Pataud","une_action":true},
+  {"cle":"bouscule","nom":"Bousculé","bonus":[{"cible":"v.att_contact","valeur":"-4"},{"cible":"v.att_magie","valeur":"-4"},
+   {"cible":"v.att_distance","valeur":"-4"},{"cible":"v.defense","valeur":"-3"}]},
+  {"cle":"ahuri","nom":"Ahuri","bonus":[{"cible":"v.defense","valeur":"-3"}],"bloque":true,"fin":"round"},
+  {"cle":"en_garde","nom":"En garde","bonus":[{"cible":"v.defense","valeur":"1"}],"fin":"tour","action":"attaque"},
+  {"cle":"retranche","nom":"Retranché","bonus":[{"cible":"v.defense","valeur":"3"}],"fin":"tour","action":"limitee"}]`
 
-var essai = func() *ancien.Combat {
-	var r struct {
-		Combat *ancien.Combat `json:"combat"`
-	}
-	d := json.NewDecoder(strings.NewReader(reglesEssai))
-	d.DisallowUnknownFields()
-	if err := d.Decode(&r); err != nil {
+// essai : un critique double, un point de chance vaut 7.
+var essai = reglesDuPack(func(p *pack.Pack) {
+	p.Combat.Etats = nil
+	if err := json.Unmarshal([]byte(etatsEssai), &p.Combat.Etats); err != nil {
 		panic(err)
 	}
-	r.Combat.Caracs = caracsEssai
-	return r.Combat
-}()
+	p.Parcours = nil
+	for i := range p.Jets {
+		p.Jets[i].Depenses[0].Valeur = "7"
+		for _, x := range p.Jets[i].Paliers {
+			if x.Degats != nil {
+				x.Degats.Facteur = 2
+			}
+		}
+	}
+})
 
 // Sans règles, le combat reste jouable : initiative, PV, attaque contre la DEF, dégâts, états
 // libres sans effet. Ni critique, ni échec automatique, ni point de chance, ni budget d'actions.
 func TestCombatMinimal(t *testing.T) {
-	pj := DepuisFiche(FicheCombat{Nom: "Krush", Init: 11, Defense: 16, Pv: 16, Pc: 2}, "pj", "", "")
-	orc := DepuisFiche(FicheCombat{Nom: "Orc", Init: 10, Defense: 14, Pv: 12, Rd: 2}, "ennemi", "", "")
+	pj := depuis(F{Nom: "Krush", Init: 11, Defense: 16, Pv: 16, Pc: 2}, "pj", "", "")
+	orc := depuis(F{Nom: "Orc", Init: 10, Defense: 14, Pv: 12, Rd: 2}, "ennemi", "", "")
 	st := Nouveau("Minimal", []*Combattant{pj, orc}, nil)
 	ancien := De
 	De = func(int) int { return 4 }
@@ -59,11 +62,11 @@ func TestCombatMinimal(t *testing.T) {
 	if r := att(1, "1d8"); r.Verdict != "miss" { // 1 + 4 < 14 : raté par le total, pas par le dé
 		t.Fatalf("1 naturel : %+v", r)
 	}
-	orc.Defense = 5
+	orc.Valeurs["v.defense"] = 5
 	if r := att(1, "1d8"); r.Verdict != "hit" {
 		t.Fatalf("sans règles, un 1 naturel qui atteint la DEF touche : %+v", r)
 	}
-	if err := st.Appliquer(Action{Type: "chance"}); err == nil {
+	if err := st.Appliquer(Action{Type: "depense"}); err == nil {
 		t.Fatal("point de chance accepté sans règles")
 	}
 	// un état libre se pose et se retire, sans effet

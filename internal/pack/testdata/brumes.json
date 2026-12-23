@@ -36,7 +36,7 @@
     {"cle": "att_magie", "nom": "Magie", "si": "champ.carac_magie != ''", "formule": "niveau + mod_de(champ.carac_magie)"}
   ],
   "attaques": [
-    {"cle": "contact", "nom": "Contact", "jet": "attaque", "bonus": "v.att_contact", "degats_plus": "mod.vigueur"},
+    {"cle": "contact", "nom": "Contact", "jet": "attaque", "bonus": "v.att_contact", "degats_plus": "mod.vigueur", "contre": "cible.v.defense"},
     {"cle": "sortilege", "nom": "Sortilège", "jet": "sous100", "bonus": "v.att_magie"}
   ],
   "jets": [
@@ -121,6 +121,7 @@
   "monnaies": [{"cle": "ecu", "nom": "Écu", "vaut": 1}],
   "combat": {
     "initiative": "v.initiative", "egalite": ["camp", "carac.acuite"],
+    "test": {"jet": "sous20"}, "ressources": ["veine", "sang_froid"], "afficheur": ["sang_froid"],
     "budget": [["limitee"], ["mouvement", "attaque"], ["mouvement", "mouvement"]],
     "reduction": "max(0, degats - cible.champ.resistance)",
     "etats": [{"cle": "sonne", "nom": "Sonné", "description": "La tête tourne.",

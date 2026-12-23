@@ -1,0 +1,228 @@
+[
+ {
+  "change": {
+   "c.Aldo.att.0.bonus": 4,
+   "c.Aldo.att.0.dm": "1d8+3",
+   "c.Aldo.att.1.bonus": 1,
+   "c.Aldo.att.1.dm": "1d6",
+   "c.Aldo.att.2.bonus": 2,
+   "c.Aldo.att.2.dm": "2d4+1d6-1",
+   "c.Aldo.att.3.bonus": 0,
+   "c.Aldo.att.3.dm": "",
+   "c.Aldo.crit": 20,
+   "c.Aldo.def": 16,
+   "c.Aldo.init": 14,
+   "c.Aldo.init_eff": 14,
+   "c.Aldo.pc": 3,
+   "c.Aldo.pm": 6,
+   "c.Aldo.pm_max": 8,
+   "c.Aldo.pv": 30,
+   "c.Aldo.pv_max": 30,
+   "c.Aldo.rd": 0,
+   "c.Brute.att.0.bonus": 4,
+   "c.Brute.att.0.dm": "1d8+3",
+   "c.Brute.att.1.bonus": 1,
+   "c.Brute.att.1.dm": "1d6",
+   "c.Brute.att.2.bonus": 2,
+   "c.Brute.att.2.dm": "2d4+1d6-1",
+   "c.Brute.att.3.bonus": 0,
+   "c.Brute.att.3.dm": "",
+   "c.Brute.crit": 0,
+   "c.Brute.def": 14,
+   "c.Brute.init": 14,
+   "c.Brute.init_eff": 14,
+   "c.Brute.pc": 0,
+   "c.Brute.pm": 0,
+   "c.Brute.pm_max": 0,
+   "c.Brute.pv": 40,
+   "c.Brute.pv_max": 40,
+   "c.Brute.rd": 2,
+   "c.Zora.att.0.bonus": 4,
+   "c.Zora.att.0.dm": "1d8+3",
+   "c.Zora.att.1.bonus": 1,
+   "c.Zora.att.1.dm": "1d6",
+   "c.Zora.att.2.bonus": 2,
+   "c.Zora.att.2.dm": "2d4+1d6-1",
+   "c.Zora.att.3.bonus": 0,
+   "c.Zora.att.3.dm": "",
+   "c.Zora.crit": 18,
+   "c.Zora.def": 13,
+   "c.Zora.init": 14,
+   "c.Zora.init_eff": 14,
+   "c.Zora.pc": 1,
+   "c.Zora.pm": 0,
+   "c.Zora.pm_max": 0,
+   "c.Zora.pv": 18,
+   "c.Zora.pv_max": 22,
+   "c.Zora.rd": 0,
+   "courbe.01": "48/52",
+   "fin": "",
+   "issue": "",
+   "ordre": "Zora, Aldo, Brute",
+   "round": 1,
+   "termine": false,
+   "tour": 0
+  },
+  "pas": "depart"
+ },
+ {
+  "change": {
+   "c.Bela.crit": 0,
+   "c.Bela.def": 10,
+   "c.Bela.init": 14,
+   "c.Bela.init_eff": 14,
+   "c.Bela.pc": 0,
+   "c.Bela.pm": 0,
+   "c.Bela.pm_max": 0,
+   "c.Bela.pv": 5,
+   "c.Bela.pv_max": 5,
+   "c.Bela.rd": 0,
+   "ordre": "Bela, Zora, Aldo, Brute",
+   "tour": 1
+  },
+  "pas": "01 pj_tout_egal_avant_par_le_nom"
+ },
+ {
+  "change": {
+   "c.zoulou.crit": 0,
+   "c.zoulou.def": 10,
+   "c.zoulou.init": 14,
+   "c.zoulou.init_eff": 14,
+   "c.zoulou.pc": 0,
+   "c.zoulou.pm": 0,
+   "c.zoulou.pm_max": 0,
+   "c.zoulou.pv": 5,
+   "c.zoulou.pv_max": 5,
+   "c.zoulou.rd": 0,
+   "ordre": "Bela, Zora, zoulou, Aldo, Brute"
+  },
+  "pas": "02 pj_tout_egal_apres_par_le_nom"
+ },
+ {
+  "change": {
+   "c.Cid.crit": 0,
+   "c.Cid.def": 10,
+   "c.Cid.init": 14,
+   "c.Cid.init_eff": 14,
+   "c.Cid.pc": 0,
+   "c.Cid.pm": 0,
+   "c.Cid.pm_max": 0,
+   "c.Cid.pv": 5,
+   "c.Cid.pv_max": 5,
+   "c.Cid.rd": 0,
+   "ordre": "Bela, Zora, zoulou, Aldo, Cid, Brute"
+  },
+  "pas": "03 allie_a_egalite"
+ },
+ {
+  "change": {
+   "c.Ane.crit": 0,
+   "c.Ane.def": 10,
+   "c.Ane.init": 14,
+   "c.Ane.init_eff": 14,
+   "c.Ane.pc": 0,
+   "c.Ane.pm": 0,
+   "c.Ane.pm_max": 0,
+   "c.Ane.pv": 5,
+   "c.Ane.pv_max": 5,
+   "c.Ane.rd": 0,
+   "ordre": "Bela, Zora, zoulou, Aldo, Cid, Ane, Brute"
+  },
+  "pas": "04 ennemi_a_egalite_avant_par_le_nom"
+ },
+ {
+  "change": {
+   "c.Yak.crit": 0,
+   "c.Yak.def": 10,
+   "c.Yak.init": 14,
+   "c.Yak.init_eff": 14,
+   "c.Yak.pc": 0,
+   "c.Yak.pm": 0,
+   "c.Yak.pm_max": 0,
+   "c.Yak.pv": 5,
+   "c.Yak.pv_max": 5,
+   "c.Yak.rd": 0,
+   "ordre": "Bela, Zora, zoulou, Aldo, Cid, Ane, Brute, Yak"
+  },
+  "pas": "05 ennemi_departage_ignore"
+ },
+ {
+  "change": {
+   "c.Loup 1.crit": 0,
+   "c.Loup 1.def": 10,
+   "c.Loup 1.init": 14,
+   "c.Loup 1.init_eff": 14,
+   "c.Loup 1.pc": 0,
+   "c.Loup 1.pm": 0,
+   "c.Loup 1.pm_max": 0,
+   "c.Loup 1.pv": 5,
+   "c.Loup 1.pv_max": 5,
+   "c.Loup 1.rd": 0,
+   "c.Loup 2.crit": 0,
+   "c.Loup 2.def": 10,
+   "c.Loup 2.init": 14,
+   "c.Loup 2.init_eff": 14,
+   "c.Loup 2.pc": 0,
+   "c.Loup 2.pm": 0,
+   "c.Loup 2.pm_max": 0,
+   "c.Loup 2.pv": 5,
+   "c.Loup 2.pv_max": 5,
+   "c.Loup 2.rd": 0,
+   "ordre": "Bela, Zora, zoulou, Aldo, Cid, Ane, Brute, Loup 1, Loup 2, Yak"
+  },
+  "pas": "06 groupe_a_egalite"
+ },
+ {
+  "change": {
+   "c.Abel.crit": 0,
+   "c.Abel.def": 10,
+   "c.Abel.init": 14,
+   "c.Abel.init_eff": 14,
+   "c.Abel.pc": 0,
+   "c.Abel.pm": 0,
+   "c.Abel.pm_max": 0,
+   "c.Abel.pv": 5,
+   "c.Abel.pv_max": 5,
+   "c.Abel.rd": 0,
+   "ordre": "Bela, Zora, zoulou, Aldo, Abel, Cid, Ane, Brute, Loup 1, Loup 2, Yak"
+  },
+  "pas": "07 pj_departage_faible"
+ },
+ {
+  "change": {
+   "tour": 2
+  },
+  "pas": "08 suivant"
+ },
+ {
+  "change": {
+   "c.Hibou.crit": 0,
+   "c.Hibou.def": 10,
+   "c.Hibou.init": 20,
+   "c.Hibou.init_eff": 20,
+   "c.Hibou.pc": 0,
+   "c.Hibou.pm": 0,
+   "c.Hibou.pm_max": 0,
+   "c.Hibou.pv": 5,
+   "c.Hibou.pv_max": 5,
+   "c.Hibou.rd": 0,
+   "ordre": "Hibou, Bela, Zora, zoulou, Aldo, Abel, Cid, Ane, Brute, Loup 1, Loup 2, Yak",
+   "tour": 3
+  },
+  "pas": "09 arrivee_avant_le_courant"
+ },
+ {
+  "change": {
+   "c.Hibou.etat.Ébloui": 0,
+   "c.Hibou.init_eff": 14
+  },
+  "pas": "10 egalite_par_un_etat"
+ },
+ {
+  "change": {
+   "ordre": "Bela, Zora, zoulou, Aldo, Abel, Cid, Ane, Brute, Hibou, Loup 1, Loup 2, Yak",
+   "tour": 2
+  },
+  "pas": "11 trier"
+ }
+]

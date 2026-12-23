@@ -153,6 +153,7 @@ func TestFeuilleChampMJSansFuite(t *testing.T) {
 	  {"cle":"att_contact","nom":"Contact","formule":"niveau + mod.for","divers":true},{"cle":"att_distance","nom":"Distance","formule":"niveau + mod.dex","divers":true},
 	  {"cle":"att_magie","nom":"Magie","formule":"niveau","divers":true},{"cle":"secrete","nom":"SECRET-DERIVEE","formule":"champ.ombre + 1"}],
 	 "competences":[{"cle":"flair","nom":"SECRET-FLAIR","carac":"sag","base":"champ.ombre * 2"},{"cle":"guet","nom":"Guet","carac":"sag","base":"mod.sag"}],
+	 "attaques":[{"cle":"contact","nom":"Contact","jet":"attaque","bonus":"v.att_contact","contre":"cible.champ.ombre + 3"}],
 	 "groupes":[{"cle":"melange","nom":"Mélange","cibles":["v.secrete","v.defense"]}],
 	 "repos":[{"cle":"halte","nom":"Halte","cout":{"pr":"1"},"rend":{"pv":"de_lance + champ.ombre"},"de":"champ.dv"},{"cle":"cher","nom":"Cher","cout":{"pr":"champ.ombre"}}],
 	 "progression":{"niveau_max":9,"gains":[{"cible":"ressource.pv.max","formule":"1 + champ.ombre"}]}}`)
@@ -351,12 +352,16 @@ func TestPackDeReserve(t *testing.T) {
 	}
 }
 
-// Le pack change en plein combat pour un système que le combat ne sait pas mener : aucun combattant
-// n'entre, et rien d'étranger ne s'écrit sur la feuille.
+// Le pack change en plein combat pour un autre système : le combat continue, et rien d'étranger ne
+// s'écrit sur la feuille.
 func TestCombatPackChange(t *testing.T) {
 	b := nouveau(t)
 	poserPack(t, b)
-	pj, renfort := b.fiche("pj", "Aldric", map[string]any{"statut": "actif"}), b.fiche("pj", "Brune", map[string]any{"statut": "actif"})
+	pj := b.fiche("pj", "Aldric", map[string]any{"statut": "actif"})
+	fu := fmt.Sprintf("/api/entites/%v/feuille", pj)
+	if c, v := b.local("PUT", fu, map[string]any{"ressources": vie(10)}); c != 200 {
+		t.Fatalf("feuille : %d %v", c, v)
+	}
 	c, v := b.local("POST", "/api/combats", map[string]any{"nom": "Au gué", "pj": []any{pj}})
 	if c != 201 {
 		t.Fatalf("combat : %d %v", c, v)
@@ -365,12 +370,14 @@ func TestCombatPackChange(t *testing.T) {
 		"ressources":[{"cle":"sang","nom":"Sang","role":"vie","defaut":5}]}`)); c != 200 {
 		t.Fatalf("autre pack : %d %v", c, x)
 	}
-	c, x := b.local("POST", fmt.Sprintf("/api/combats/%v/actions", v["combat"].(map[string]any)["id"]), map[string]any{"type": "ajouter", "kind": "pj", "ref_id": renfort})
-	if c != 422 || !strings.Contains(fmt.Sprint(x["detail"]), "ne sait pas encore mener") {
-		t.Fatalf("renfort : %d %v", c, x)
+	u := fmt.Sprintf("/api/combats/%v", v["combat"].(map[string]any)["id"])
+	_, x := b.local("GET", u, nil)
+	c, x = b.local("POST", u+"/actions", map[string]any{"type": "pv", "id": cbts(x)["Aldric"]["id"], "sens": "degats", "valeur": 4})
+	if c != 200 || cbts(x)["Aldric"]["pv"] != float64(6) {
+		t.Fatalf("dégâts après le changement : %d %v", c, x)
 	}
-	if _, f := b.local("GET", fmt.Sprintf("/api/entites/%v/feuille", renfort), nil); f["existe"] == true {
-		t.Fatalf("feuille écrite : %v", f)
+	if _, f := b.local("GET", fu, nil); res(f, "sang", "actuel") == float64(6) {
+		t.Fatalf("PV de l'ancien système écrits sous la ressource du nouveau : %v", f["ressources"])
 	}
 }
 
@@ -428,7 +435,7 @@ func TestFeuilleVoieLibreSansTexte(t *testing.T) {
 	}
 }
 
-// Un système d'une autre famille : la feuille se calcule, le combat se refuse.
+// Un système d'une autre famille : la feuille se calcule, et le combat s'ouvre.
 func TestFeuilleAutreSysteme(t *testing.T) {
 	b := nouveau(t)
 	poserPack(t, b, `{"caracteristiques":[{"cle":"force","nom":"Force"},{"cle":"adresse","nom":"Adresse","mod":"valeur - 3"}],"champs":[],
@@ -438,7 +445,7 @@ func TestFeuilleAutreSysteme(t *testing.T) {
 	if c != 200 || v["chiffree"] != true || val(v, "v.garde") != float64(7+2) {
 		t.Fatalf("feuille : %d %v", c, v)
 	}
-	if c, v := b.local("POST", "/api/combats", map[string]any{"nom": "Au gué", "pj": []any{pj}}); c != 422 || !strings.Contains(fmt.Sprint(v["detail"]), "combats") {
+	if c, v := b.local("POST", "/api/combats", map[string]any{"nom": "Au gué", "pj": []any{pj}}); c != 201 || len(v["absents"].([]any)) != 0 {
 		t.Fatalf("combat d'un autre système : %d %v", c, v)
 	}
 }

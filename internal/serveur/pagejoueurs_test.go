@@ -133,7 +133,7 @@ func TestPageJoueursLibre(t *testing.T) {
 		}
 	}
 	json.Unmarshal([]byte(corps), &etat)
-	for _, interdit := range []string{`"pv`, `"defense"`, `"attaques"`, `"init"`, `"rd"`, `"carac"`, "Gluon 2"} {
+	for _, interdit := range []string{`"pv`, `"valeurs"`, `"v.`, `"ressources"`, `"defense"`, `"attaques"`, `"init"`, `"rd"`, `"carac"`, "Gluon 2"} {
 		if strings.Contains(corps, interdit) {
 			t.Fatalf("le combat des joueurs contient %s : %s", interdit, corps)
 		}

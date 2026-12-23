@@ -1,6 +1,6 @@
 // Les éléments de parcours du pack système (voies, profils, peuples), sous la forme que lisent la
 // feuille, la montée de niveau et l'arbre des voies ; les formules des bonus, lues et écrites.
-// Comme internal/pack/passerelle_elements.go, et provisoire comme elle : rien n'est généralisé.
+// Seules les formules simples s'éditent case par case ; les autres restent en texte.
 import { api } from "./ui.js";
 import { poserRegles } from "./regles.js";
 

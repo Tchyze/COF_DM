@@ -3,19 +3,21 @@
 // par esc() à l'affichage, et ses tables par clé se lisent avec propre().
 import { api } from "./ui.js";
 
-let P = null, attente = null;
+let P = null, G = null, attente = null;
 
 /** Le pack déjà lu (null : pas lu, ou pas de pack). */
 export const packLu = () => P;
 /** Des règles reçues avec une feuille ou GET /api/pack : les noms s'en servent. */
-export function poserRegles(p) { if (p) P = p; }
+export function poserRegles(p, combat) { if (p) P = p; if (combat) G = combat; }
+/** Les règles du combat telles que GET /api/pack les donne (null : pas lues). */
+export const reglesCombat = () => G;
 /** Le pack de l'univers (GET /api/pack), lu une fois. */
 export function lirePack() {
-  attente ??= api("GET", "/api/pack").then(r => (P = r.pack || null), () => { attente = null; return P; });
+  attente ??= api("GET", "/api/pack").then(r => { G = r.combat || null; return (P = r.pack || null); }, () => { attente = null; return P; });
   return attente;
 }
 /** À appeler quand le pack change (import, retrait). */
-export function oublierPack() { P = null; attente = null; }
+export function oublierPack() { P = null; G = null; attente = null; }
 
 /** La valeur d'une clé du pack dans une table (« constructor » est une clé permise). */
 export const propre = (t, k) => (t && Object.hasOwn(t, k) ? t[k] : undefined);
@@ -67,9 +69,30 @@ export function cibles({ effet = false, fixe = false } = {}, p = P) {
   return (effet ? [...caracs, ...l, ...degats] : [...l, ...caracs]).map(c => [c, noms[c] || nomCible(c, p)]);
 }
 
-/** Les caractéristiques d'un monstre : [[clé, nom]], celles du pack puis celles qu'il porte en plus. */
-export function caracsMonstre(table, p = P) {
-  const l = (p?.caracteristiques || []).map(c => [c.cle, court(c)]);
-  for (const k of Object.keys(table || {})) if (!l.some(([x]) => x === k)) l.push([k, enMajuscules(k)]);
+const nue = k => k.slice(k.indexOf(".") + 1);
+
+/**
+ * Les caractéristiques d'un monstre ou d'un combattant : [[clé, nom, valeur lue]], celles du pack puis
+ * celles qu'il porte en plus. La valeur se lit dans « valeurs » (« mod.x », ou « carac.x » sans
+ * modificateur).
+ */
+export function caracsMonstre(valeurs) {
+  const l = (G?.caracs || []).map(c => [nue(c.cle), c.nom, c.cle]);
+  for (const k of Object.keys(valeurs || {})) if (k.startsWith("mod.") && !l.some(([x]) => x === nue(k))) l.push([nue(k), enMajuscules(nue(k)), k]);
   return l;
 }
+
+/** Les autres chiffres d'un monstre que lit le combat (défense, initiative, réduction…) : [{cle, nom}]. */
+export function chiffresMonstre() {
+  const caracs = new Set((G?.caracs || []).map(c => c.cle));
+  const l = (G?.valeurs || []).filter(v => !caracs.has(v.cle));
+  return [...l.filter(v => v.cle !== G.initiative), ...l.filter(v => v.cle === G.initiative)];
+}
+/** Ces chiffres et la vie, à montrer : [[nom, valeur]] ; un champ nul (pas de réduction) est tu. */
+export function profilMonstre(m) {
+  const l = chiffresMonstre().map(v => [v.nom, propre(m.valeurs, v.cle) ?? 0, v.cle]).filter(([, n, k]) => n || !k.startsWith("champ."));
+  l.splice(Math.min(1, l.length), 0, [G?.vie?.nom || "PV", m.pv ?? 0, ""]);
+  return l;
+}
+/** Le nom d'un type d'attaque du pack. */
+export const nomAttaque = t => G?.attaques?.find(a => a.cle === t)?.nom || t || "?";

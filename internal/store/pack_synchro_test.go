@@ -47,8 +47,8 @@ const essaiEtats = `{"format":"cof-dm-pack","version":1,"cle":"essai","titre":"E
 	"caracteristiques":[{"cle":"for","nom":"For","mod":"div(valeur - 10, 2)"},{"cle":"dex","nom":"Dex","mod":"div(valeur - 10, 2)"},
 	 {"cle":"con","nom":"Con","mod":"div(valeur - 10, 2)"},{"cle":"int","nom":"Int","mod":"div(valeur - 10, 2)"},
 	 {"cle":"sag","nom":"Sag","mod":"div(valeur - 10, 2)"},{"cle":"cha","nom":"Cha","mod":"div(valeur - 10, 2)"}],
-	"attaques":[{"nom":"C","cle":"contact","jet":"attaque","bonus":"v.att_contact"},{"nom":"D","cle":"distance","jet":"attaque","bonus":"v.att_distance"},
-	 {"nom":"M","cle":"magie","jet":"attaque","bonus":"v.att_magie"}],
+	"attaques":[{"nom":"C","cle":"contact","jet":"attaque","bonus":"v.att_contact","contre":"cible.v.defense"},{"nom":"D","cle":"distance","jet":"attaque","bonus":"v.att_distance","contre":"cible.v.defense"},
+	 {"nom":"M","cle":"magie","jet":"attaque","bonus":"v.att_magie","contre":"cible.v.defense"}],
 	"jets":[{"cle":"attaque","des":[{"nombre":"1","faces":"20"}],"modificateur":"bonus","seuil":"defense",
 	 "paliers":[{"cle":"touche","si":"reussi","reussite":true,"rang":1},{"cle":"rate","si":"true","reussite":false,"rang":0}]}],
 	"ressources":[{"cle":"pv","nom":"PV","role":"vie","max_saisi":true},{"cle":"pm","nom":"PM","max_saisi":true},
@@ -155,8 +155,8 @@ func TestPackSynchroIncompatible(t *testing.T) {
 	}
 	creerElement(t, l.serveur, voieBrume)
 	verifier(l, "pack de la copie")
-	if l.serveur.Pack().Combat.Etats[0].Nom != "Brume" || compter(t, l.copie)["voie"] != 3 {
-		t.Fatalf("pack : %+v %v", l.serveur.Pack().Combat.Etats, compter(t, l.copie))
+	if l.serveur.Pack().Pack.Combat.Etats[0].Nom != "Brume" || compter(t, l.copie)["voie"] != 3 {
+		t.Fatalf("pack : %+v %v", l.serveur.Pack().Pack.Combat.Etats, compter(t, l.copie))
 	}
 
 	// le serveur retire un état qu'un élément neuf de la copie emploie
@@ -166,7 +166,7 @@ func TestPackSynchroIncompatible(t *testing.T) {
 	}
 	creerElement(t, l.copie, voieBrume)
 	c := verifier(l, "élément de la copie")
-	if l.serveur.Pack().Combat.Etats[0].Nom != "Givre" || compter(t, l.copie)["voie"] != 2 || !strings.Contains(c[0].Raison, "Voie des brumes") && !strings.Contains(string(c[0].Local), "Voie des brumes") {
+	if l.serveur.Pack().Pack.Combat.Etats[0].Nom != "Givre" || compter(t, l.copie)["voie"] != 2 || !strings.Contains(c[0].Raison, "Voie des brumes") && !strings.Contains(string(c[0].Local), "Voie des brumes") {
 		t.Fatalf("pack : %v, %+v", compter(t, l.copie), c)
 	}
 
@@ -251,7 +251,7 @@ func TestPackIllisibleRemplace(t *testing.T) {
 	}
 }
 
-// Un système dont l'application ne sait pas mener les combats s'importe : sa feuille marche.
+// Un système sans section « combat » s'importe : sa feuille marche, et le combat s'ouvre.
 func TestPackSystemeNonJoue(t *testing.T) {
 	s := ouvrir(t)
 	n := lirePack(t, `{"format":"cof-dm-pack","version":1,"cle":"astre","titre":"Astre",
@@ -259,13 +259,13 @@ func TestPackSystemeNonJoue(t *testing.T) {
 	if _, err := s.ImporterPack(n, false, "test"); err != nil {
 		t.Fatal(err)
 	}
-	if lu := s.Pack(); lu.Err != nil || !lu.Regles.Chiffree() || lu.Combat != nil || lu.CombatRefuse == nil {
+	if lu := s.Pack(); lu.Err != nil || !lu.Regles.Chiffree() || lu.Combat == nil || lu.Combat.Pack.Cle != lu.Pack.Cle {
 		t.Fatalf("pack lu : %+v", lu)
 	}
 }
 
-// Un bonus permanent accepte toute formule ; une action que le combat ne sait pas mener est refusée
-// tant que le pack, lui, a des combats.
+// Un bonus permanent accepte toute formule, une action toute ressource du pack ; ce qu'il ne connaît
+// pas est refusé.
 func TestPackElementRefuse(t *testing.T) {
 	s := ouvrir(t)
 	if _, err := s.ImporterPack(lirePack(t, avecEtats(brume)), false, "test"); err != nil {
@@ -274,7 +274,7 @@ func TestPackElementRefuse(t *testing.T) {
 	if _, _, err := s.CreerElement([]byte(`{"type":"voie","nom":"Voie carrée","rangs":[{"nom":"Carré","bonus":[{"cible":"v.defense","valeur":"rang * rang"}]}]}`), "test"); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := s.CreerElement([]byte(`{"type":"voie","nom":"Voie dure","rangs":[{"nom":"Dur","action":{"cout":{"pc":1}}}]}`), "test"); err == nil || s.Pack().Combat == nil {
+	if _, _, err := s.CreerElement([]byte(`{"type":"voie","nom":"Voie dure","rangs":[{"nom":"Dur","action":{"cout":{"souffle":1}}}]}`), "test"); err == nil {
 		t.Fatalf("action acceptée : %v", err)
 	}
 }

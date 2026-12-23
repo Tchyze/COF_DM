@@ -12,7 +12,7 @@ import (
 
 	"github.com/Tchyze/cof_dm/internal/combat"
 	"github.com/Tchyze/cof_dm/internal/fiches"
-	"github.com/Tchyze/cof_dm/internal/pack/ancien"
+	"github.com/Tchyze/cof_dm/internal/pack"
 	"github.com/Tchyze/cof_dm/internal/store"
 )
 
@@ -169,7 +169,7 @@ func (s *Serveur) voieAjoutee(avant, apres []fiches.Voie) string {
 }
 
 // voieLiee : la voie de la bibliothèque que désigne une voie de feuille (nil : voie libre).
-func voieLiee(ref []ancien.Voie, v fiches.Voie) *ancien.Voie {
+func voieLiee(ref []pack.Voie, v fiches.Voie) *pack.Voie {
 	for i, x := range ref {
 		if v.Ref != "" && x.Ref != "" {
 			if v.Ref == x.Ref {
@@ -177,7 +177,7 @@ func voieLiee(ref []ancien.Voie, v fiches.Voie) *ancien.Voie {
 			}
 			continue
 		}
-		if ancien.Cle(x.Nom) == ancien.Cle(v.Nom) {
+		if pack.Cle(x.Nom) == pack.Cle(v.Nom) {
 			return &ref[i]
 		}
 	}

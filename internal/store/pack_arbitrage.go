@@ -114,7 +114,7 @@ func nouvelleVerif(p *pack.Pack) *verif {
 	return v
 }
 
-// element : l'élément tel qu'il se range, s'il convient au pack et se traduit.
+// element : l'élément tel qu'il se range, s'il convient au pack et se lit.
 func (v *verif) element(data []byte) ([]byte, error) {
 	if v.p == nil {
 		return nil, invalide("Aucun pack système : importez-en un avant d'ajouter des éléments.")
@@ -127,7 +127,7 @@ func (v *verif) element(data []byte) ([]byte, error) {
 	if err := json.Unmarshal(norm, &e); err != nil {
 		return nil, err
 	}
-	err = traduisible(v.p.AvecElements([]pack.Element{e}))
+	_, err = v.p.AvecElements([]pack.Element{e}).Voies()
 	if err != nil {
 		return nil, invalide("%s", majusculeInitiale(err.Error()))
 	}

@@ -65,7 +65,7 @@ func TestFeuilleReglesEtDegats(t *testing.T) {
 		"derivees":[{"cle":"defense","nom":"DEF","formule":"7 + mod.dex","divers":true},{"cle":"initiative","nom":"Init","formule":"carac.dex","divers":true},
 		 {"cle":"att_contact","nom":"Contact","formule":"niveau + mod.for","divers":true},{"cle":"att_distance","nom":"Distance","formule":"niveau + mod.dex","divers":true},
 		 {"cle":"att_magie","nom":"Magie","si":"champ.carac_magie != ''","formule":"niveau + mod_de(champ.carac_magie)","divers":true}],
-		"attaques":[{"cle":"contact","nom":"Contact","jet":"attaque","bonus":"v.att_contact","degats_plus":"mod.for"},
+		"attaques":[{"cle":"contact","nom":"Contact","jet":"attaque","bonus":"v.att_contact","contre":"cible.v.defense","degats_plus":"mod.for"},
 		 {"cle":"distance","nom":"Distance","jet":"attaque","bonus":"v.att_distance"},{"cle":"magie","nom":"Magie","jet":"attaque","bonus":"v.att_magie"}]}`)
 	if c, v := b.local("PUT", url, saisie); c != 200 {
 		t.Fatalf("feuille : %d %v", c, v)
@@ -78,7 +78,8 @@ func TestFeuilleReglesEtDegats(t *testing.T) {
 	if hache["dm_total"] != "1d8+4" || hache["dm_detail"] != "1d8 + For (+3) + 1" || hache["bonus"] != float64(2+3+1) {
 		t.Fatalf("hache : %v", hache)
 	}
-	if _, v := b.local("GET", "/api/pack", nil); len(v["manque"].([]any)) != 0 {
+	// la feuille est complète, mais deux attaques ne disent pas ce qu'elles visent : pas de combat
+	if _, v := b.local("GET", "/api/pack", nil); len(v["manque"].([]any)) != 1 || v["manque"].([]any)[0].(map[string]any)["cle"] != "combat" {
 		t.Fatalf("GET /api/pack, complètes : %v", v["manque"])
 	}
 
@@ -98,7 +99,7 @@ func TestFeuilleReglesEtDegats(t *testing.T) {
 		t.Fatalf("attaques en combat : %v", atks)
 	}
 	// une vraie attaque : l'index 0 est la hache, qui lance ses DM entiers
-	_, m := b.local("POST", "/api/bestiaire", map[string]any{"nom": "Pantin", "nc": 1, "pv": 30, "defense": 5, "init": 1})
+	_, m := b.local("POST", "/api/bestiaire", map[string]any{"nom": "Pantin", "nc": 1, "pv": 30, "valeurs": map[string]any{"v.defense": 5, "v.initiative": 1}})
 	c, v = b.local("POST", fmt.Sprintf("/api/combats/%v/actions", id), map[string]any{"type": "ajouter", "kind": "monstre", "ref_id": m["id"], "qte": 1})
 	cible := cbts(v)["Pantin"]
 	if c != 200 || cible == nil {

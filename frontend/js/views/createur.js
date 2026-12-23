@@ -3,21 +3,29 @@
 // est fait par le serveur (POST /api/bestiaire/calculer).
 import { $, $$, esc, api, toast } from "../ui.js";
 import { signe, blocStats } from "./bestiaire.js";
-import { poserRegles } from "../regles.js";
+import { poserRegles, propre } from "../regles.js";
 
 export async function mount(el) {
   if (window.cofAcces?.lecture_seule) { location.replace("#/bestiaire"); return; }
-  let T, caracs = [];
+  let T, P, caracs = [];
   try {
-    let P;
     [T, P] = await Promise.all([api("GET", "/api/bestiaire/tables"), api("GET", "/api/pack")]);
     caracs = P.pack?.caracteristiques || [];
-    poserRegles(P.pack);
+    poserRegles(P.pack, P.combat);
   } catch (e) {
     el.innerHTML = `<div class="entete"><h1>Créer un monstre selon les règles</h1><span class="sp"></span><a href="#/bestiaire"><button>◀ Bestiaire</button></a></div>
       <div class="panneau"><p class="alerte">${esc(e.message)}</p></div>`;
     return;
   }
+  const attaques = P.combat?.attaques || [];
+  // où va, sur une fiche de monstre, une valeur calculée par le créateur (« defense » → « v.defense »)
+  const vie = P.combat?.vie?.cle;
+  const place = k => {
+    const c = caracs.find(x => x.cle === k);
+    if (c) return (c.mod ? "mod." : "carac.") + k;
+    if (P.pack?.derivees?.some(x => x.cle === k)) return "v." + k;
+    return P.pack?.champs?.some(x => x.cle === k) ? "champ." + k : "";
+  };
   const C = T.creatures, texte = C.textes || {};
   const tailles = C.tailles?.length ? C.tailles.filter(t => (C.modeles || []).some(m => m.taille === t.cle)) : [];
   const archetypes = C.archetypes || [], armes = C.armes || [], ajouts = C.ajouts || [], categories = C.categories || [];
@@ -83,7 +91,7 @@ export async function mount(el) {
         ${titre("titre_attaque", "Attaque")}
         <div class="bst-grille">
           <label class="champ" style="grid-column:span 2"><span>Nom de l'attaque</span><input id="nomAtk"></label>
-          <label class="champ"><span>Type</span><select id="typeAtk">${opts([["C", "Contact"], ["D", "Distance"], ["M", "Magique"]], "C")}</select></label>
+          <label class="champ"><span>Type</span><select id="typeAtk">${opts(attaques.map(a => [a.cle, a.nom]), attaques[0]?.cle)}</select></label>
           ${armes.length ? `<label class="champ" style="grid-column:1/-1"><span>Dégâts</span><select id="arme">${opts(armes.map(a => [a.cle, a.nom]), armes[0].cle)}</select></label>` : ""}
         </div>
         ${texte.aide_armes ? `<p class="hint">${esc(texte.aide_armes)}</p>` : ""}
@@ -118,10 +126,16 @@ export async function mount(el) {
   // la créature calculée, sous la forme d'une fiche de monstre
   const fiche = () => ({
     nc: res.puissance, categorie: val("categorie").trim(), taille: nomTaille(val("taille")),
-    carac: Object.fromEntries(caracs.map(c => [c.cle, (Object.hasOwn(res.valeurs, c.cle) && res.valeurs[c.cle]) || 0])), superieures: res.superieures || [],
-    defense: res.valeurs.defense || 0, pv: res.valeurs.pv || 0, init: res.valeurs.initiative || 0, rd: res.valeurs.rd || 0,
+    superieures: res.superieures || [], pv: propre(res.valeurs, vie) || 0,
+    valeurs: Object.fromEntries(Object.entries(res.valeurs).filter(([k]) => k !== vie && place(k)).map(([k, n]) => [place(k), n])),
   });
-  const attaque = () => ({ nom: val("nomAtk").trim() || "Attaque", type: val("typeAtk", "C"), bonus: res.valeurs.att_contact || 0, dm: dmFinal(res.degats) });
+  // la valeur qui fait le bonus de l'attaque choisie, sinon la première que donne le créateur
+  const bonusAttaque = () => {
+    const lit = t => (attaques.find(a => a.cle === t)?.lit || []).map(k => k.slice(2));
+    const k = [...lit(val("typeAtk")), ...attaques.flatMap(a => lit(a.cle))].find(x => Object.hasOwn(res.valeurs, x));
+    return k ? res.valeurs[k] : 0;
+  };
+  const attaque = () => ({ nom: val("nomAtk").trim() || "Attaque", type: val("typeAtk"), bonus: bonusAttaque(), dm: dmFinal(res.degats) });
 
   async function calculer() {
     demande = lireDemande();
@@ -153,7 +167,7 @@ export async function mount(el) {
     const nom = val("nom").trim();
     if (!nom) { toast("Donnez un nom à la créature.", true); $("#nom", el).focus(); return; }
     const monstre = {
-      ...fiche(), nom, source: "maison", tags: ["créé selon les règles"], crit: 20, attaques: [attaque()],
+      ...fiche(), nom, source: "maison", tags: ["créé selon les règles"], crit: 0, attaques: [attaque()],
       capacites: res.capacites, description: "", notes: `Conception : ${res.conception}`,
     };
     try {

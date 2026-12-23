@@ -13,10 +13,10 @@ func ptr(n int) *int { return &n }
 
 func duel(t *testing.T) (*Etat, *Combattant, *Combattant) {
 	t.Helper()
-	pj := DepuisFiche(FicheCombat{Nom: "Krush", Init: 11, Defense: 16, Pv: 16, Pc: 2,
-		Attaques: []fiches.Attaque{{Nom: "Épée", Type: "C", Bonus: 4, Dm: "1d8+3"}, {Nom: "Arc", Type: "D", Bonus: 1, Dm: "1d6"}}}, "pj", "", "")
-	orc := DepuisFiche(FicheCombat{Nom: "Orc", Init: 10, Defense: 14, Pv: 12, Rd: 2,
-		Attaques: []fiches.Attaque{{Nom: "Hache", Type: "C", Bonus: 3, Dm: "1d8"}}}, "ennemi", "", "")
+	pj := depuis(F{Nom: "Krush", Init: 11, Defense: 16, Pv: 16, Pc: 2,
+		Attaques: []fiches.Attaque{{Nom: "Épée", Type: "contact", Bonus: 4, Dm: "1d8+3"}, {Nom: "Arc", Type: "distance", Bonus: 1, Dm: "1d6"}}}, "pj", "", "")
+	orc := depuis(F{Nom: "Orc", Init: 10, Defense: 14, Pv: 12, Rd: 2,
+		Attaques: []fiches.Attaque{{Nom: "Hache", Type: "contact", Bonus: 3, Dm: "1d8"}}}, "ennemi", "", "")
 	return Nouveau("Duel", []*Combattant{pj, orc}, essai), pj, orc
 }
 
@@ -31,9 +31,9 @@ func attaque(t *testing.T, st *Etat, a, c *Combattant, idx, nat int) *Resultat {
 
 func TestInitiativeEgalites(t *testing.T) {
 	// égalité → PJ avant PNJ ; entre deux PJ, la plus haute SAG
-	a := DepuisFiche(FicheCombat{Nom: "Aldo", Init: 12, Pv: 5, Sag: 10}, "pj", "", "pj")
-	b := DepuisFiche(FicheCombat{Nom: "Zora", Init: 12, Pv: 5, Sag: 15}, "pj", "", "pj")
-	o := DepuisFiche(FicheCombat{Nom: "Brigand", Init: 12, Pv: 5}, "ennemi", "", "")
+	a := depuis(F{Nom: "Aldo", Init: 12, Pv: 5, Sag: 10}, "pj", "", "pj")
+	b := depuis(F{Nom: "Zora", Init: 12, Pv: 5, Sag: 15}, "pj", "", "pj")
+	o := depuis(F{Nom: "Brigand", Init: 12, Pv: 5}, "ennemi", "", "")
 	st := Nouveau("Égalités", []*Combattant{o, a, b}, essai)
 	if st.Cbts[st.Ordre[0]].Nom != "Zora" || st.Cbts[st.Ordre[1]].Nom != "Aldo" || st.Cbts[st.Ordre[2]].Nom != "Brigand" {
 		t.Fatalf("ordre : %s, %s, %s", st.Cbts[st.Ordre[0]].Nom, st.Cbts[st.Ordre[1]].Nom, st.Cbts[st.Ordre[2]].Nom)
@@ -60,12 +60,12 @@ func TestAttaqueEtCritiques(t *testing.T) {
 	}
 	_ = st.Appliquer(Action{Type: "etat", ID: orc.ID, Etat: "Bousculé"})
 	_ = st.Appliquer(Action{Type: "etat", ID: orc.ID, Etat: "Bousculé"})
-	orc.Defense = 40
+	orc.Valeurs["v.defense"] = 40
 	delete(orc.Etats, "Bousculé")
 	if r := attaque(t, st, pj, orc, 0, 1); r.Verdict != "miss" {
 		t.Fatal("1 naturel : échec critique")
 	}
-	orc.Defense = 1
+	orc.Valeurs["v.defense"] = 1
 	if r := attaque(t, st, pj, orc, 0, 1); r.Verdict != "miss" {
 		t.Fatal("1 naturel : échec même si le total dépasse la DEF")
 	}
@@ -81,7 +81,7 @@ func TestEffetsDesEtats(t *testing.T) {
 	if r := attaque(t, st, pj, orc, 1, 10); r.Total != 10+1-9 {
 		t.Fatalf("ébloui à distance : %s", r.CalcAffiche)
 	}
-	if r := attaque(t, st, orc, pj, 0, 10); r.Defense != 16-3 {
+	if r := attaque(t, st, orc, pj, 0, 10); r.Seuil != 16-3 {
 		t.Fatalf("DEF d'une cible éblouie : %s", r.CalcAffiche)
 	}
 	delete(pj.Etats, "Ébloui")
@@ -125,8 +125,8 @@ func TestPostureDefensive(t *testing.T) {
 	st, pj, orc := duel(t)
 	_ = st.Appliquer(Action{Type: "etat", ID: pj.ID, Etat: "Retranché"})
 	_ = st.Appliquer(Action{Type: "suivant"}) // tour de l'orc
-	if r := attaque(t, st, orc, pj, 0, 10); r.Defense != 16+3 {
-		t.Fatalf("retranché : DEF %d", r.Defense)
+	if r := attaque(t, st, orc, pj, 0, 10); r.Seuil != 16+3 {
+		t.Fatalf("retranché : DEF %d", r.Seuil)
 	}
 	_ = st.Appliquer(Action{Type: "suivant"}) // retour de Krush : le bonus prend fin
 	if _, ok := pj.Etats["Retranché"]; ok {
@@ -140,31 +140,31 @@ func TestPointDeChanceApresLeJet(t *testing.T) {
 	if r.Verdict != "miss" {
 		t.Fatal("devrait rater")
 	}
-	if err := st.Appliquer(Action{Type: "chance"}); err != nil {
+	if err := st.Appliquer(Action{Type: "depense"}); err != nil {
 		t.Fatal(err)
 	}
-	if st.Resultat.Verdict != "hit" || st.Resultat.Total != 9+7 || pj.Pc != 1 {
-		t.Fatalf("point de chance : %s, PC %d", st.Resultat.CalcAffiche, pj.Pc)
+	if st.Resultat.Verdict != "hit" || st.Resultat.Total != 9+7 || pj.res("pc").Actuel != 1 {
+		t.Fatalf("point de chance : %s, PC %d", st.Resultat.CalcAffiche, pj.res("pc").Actuel)
 	}
-	if err := st.Appliquer(Action{Type: "chance"}); err == nil {
+	if err := st.Appliquer(Action{Type: "depense"}); err == nil {
 		t.Fatal("un seul point de chance par jet")
 	}
 	attaque(t, st, pj, orc, 0, 1)
 	// sur un échec naturel, le point est refusé et reste au PJ
 	avant := *st.Resultat
-	if err := st.Appliquer(Action{Type: "chance"}); err == nil || pj.Pc != 1 {
-		t.Fatalf("échec naturel : le point de chance doit être refusé et gardé (PC %d, %v)", pj.Pc, err)
+	if err := st.Appliquer(Action{Type: "depense"}); err == nil || pj.res("pc").Actuel != 1 {
+		t.Fatalf("échec naturel : le point de chance doit être refusé et gardé (PC %d, %v)", pj.res("pc").Actuel, err)
 	}
-	if r := st.Resultat; r.Verdict != "miss" || r.Chance || r.Total != avant.Total {
+	if r := st.Resultat; r.Verdict != "miss" || len(r.Depenses) > 0 || r.Total != avant.Total {
 		t.Fatalf("échec naturel : le jet ne doit pas changer (%+v)", r)
 	}
-	pj.Pc = 0
+	pj.Ressources["pc"] = Compteur{}
 	attaque(t, st, pj, orc, 0, 5)
-	if err := st.Appliquer(Action{Type: "chance"}); err == nil {
+	if err := st.Appliquer(Action{Type: "depense"}); err == nil {
 		t.Fatal("sans point de chance, rien à dépenser")
 	}
 	attaque(t, st, orc, pj, 0, 2)
-	if err := st.Appliquer(Action{Type: "chance"}); err == nil {
+	if err := st.Appliquer(Action{Type: "depense"}); err == nil {
 		t.Fatal("un PNJ n'a pas de points de chance")
 	}
 }
@@ -237,7 +237,7 @@ func TestDesReels(t *testing.T) {
 	if err := des(3); err == nil {
 		t.Fatal("dégâts saisis sur une attaque ratée")
 	}
-	if err := st.Appliquer(Action{Type: "chance"}); err != nil {
+	if err := st.Appliquer(Action{Type: "depense"}); err != nil {
 		t.Fatal(err)
 	}
 	if r = st.Resultat; r.Verdict != "hit" || r.Brut != nil || !r.DmReel {

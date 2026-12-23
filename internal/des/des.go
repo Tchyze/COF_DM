@@ -90,7 +90,7 @@ func Lancer(formule string) (Resultat, error) {
 			for i := range valeurs {
 				valeurs[i] = De(f)
 			}
-			gardes := garder(valeurs, garde, haut)
+			gardes := Garder(valeurs, garde, haut)
 			somme := 0
 			parts := make([]string, n)
 			for i, v := range valeurs {
@@ -133,8 +133,8 @@ func Lancer(formule string) (Resultat, error) {
 	return r, nil
 }
 
-// garder marque les « garde » dés les plus hauts (ou les plus bas) ; à égalité, les premiers lancés.
-func garder(valeurs []int, garde int, haut bool) []bool {
+// Garder marque les « garde » dés les plus hauts (ou les plus bas) ; à égalité, les premiers lancés.
+func Garder(valeurs []int, garde int, haut bool) []bool {
 	idx := make([]int, len(valeurs))
 	for i := range idx {
 		idx[i] = i

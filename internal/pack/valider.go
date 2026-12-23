@@ -25,6 +25,19 @@ type Programmes struct {
 // Formule rend la formule du chemin donné (« derivees.2.formule »), nil s'il n'y en a pas.
 func (p *Programmes) Formule(chemin string) *formules.Formule { return p.formules[chemin] }
 
+// Noms : les noms que lisent les formules dont le chemin commence ainsi, triés.
+func (p *Programmes) Noms(debuts ...string) []string {
+	vus := map[string]bool{}
+	for chemin, f := range p.formules {
+		if f != nil && slices.ContainsFunc(debuts, func(d string) bool { return strings.HasPrefix(chemin, d) }) {
+			for _, n := range f.Noms() {
+				vus[n] = true
+			}
+		}
+	}
+	return slices.Sorted(maps.Keys(vus))
+}
+
 // validation garde la première erreur ; la suite ne coûte alors presque rien.
 type validation struct {
 	p     *Pack
@@ -508,10 +521,30 @@ func (v *validation) attaquesEtJets() {
 		}
 		v.nombre(ou+".bonus", a.Bonus, v.combat)
 		v.nombre(ou+".degats_plus", a.DegatsPlus, v.combat)
+		v.nombre(ou+".contre", a.Contre, v.combat)
 	}
 	for i := range p.Jets {
 		v.unJet(joindre("jets", i), &p.Jets[i])
 	}
+	if p.Combat == nil || v.err != nil {
+		return
+	}
+	for i, a := range p.Attaques {
+		if a.Jet != "" && a.Contre == "" && v.lit(v.jets[a.Jet], "defense") {
+			v.echec(joindre("attaques", i)+".contre", "ce que vise l'attaque manque (« cible.v.… ») : son jet lit « defense »")
+		}
+	}
+}
+
+// lit : une formule du jet n lit ce nom.
+func (v *validation) lit(n int, nom string) bool {
+	ou := joindre("jets", n) + "."
+	for chemin, f := range v.prog {
+		if strings.HasPrefix(chemin, ou) && slices.Contains(f.Noms(), nom) {
+			return true
+		}
+	}
+	return false
 }
 
 // bonus vérifie cible et formule. Pour qu'aucun bonus ne puisse créer de cycle : celui qui porte
@@ -750,6 +783,42 @@ func (v *validation) combats() {
 		}
 		for j, a := range ligne {
 			v.choix(joindre(ou, j), a, "attaque", "mouvement", "limitee")
+		}
+	}
+	if t := c.Test; t != nil {
+		v.connu("combat.test.jet", t.Jet, v.jets, "jet")
+		if j, ok := v.jets[t.Jet]; ok {
+			if v.p.Jets[j].Seuil == "" {
+				v.echec("combat.test.jet", "un jet qui a un seuil est attendu")
+			}
+			if v.lit(j, "defense") {
+				v.echec("combat.test.jet", "un test n'a pas de « defense » : son jet lit « difficulte »")
+			}
+			if t.Superieure != "" && !slices.ContainsFunc(v.p.Jets[j].Variantes, func(x Variante) bool { return x.Cle == t.Superieure }) {
+				v.echec("combat.test.superieure", "variante « %.40s » inconnue", t.Superieure)
+			}
+		}
+	}
+	for _, l := range []struct {
+		nom  string
+		cles []string
+	}{{"combat.ressources", c.Ressources}, {"combat.afficheur", c.Afficheur}} {
+		vues := map[string]bool{}
+		for i, k := range l.cles {
+			ou := joindre(l.nom, i)
+			v.connu(ou, k, v.ressources, "ressource")
+			if j, ok := v.ressources[k]; ok && v.p.Ressources[j].Role == RoleVie {
+				v.echec(ou, "la vie y est toujours")
+			}
+			if vues[k] {
+				v.echec(ou, "« %.40s » en double", k)
+			}
+			vues[k] = true
+		}
+	}
+	for i, k := range c.Afficheur {
+		if !slices.Contains(v.p.RessourcesCombat(), k) {
+			v.echec(joindre("combat.afficheur", i), "« %.40s » n'est pas une ressource du combat", k)
 		}
 	}
 	reduction := maps.Clone(v.combat)

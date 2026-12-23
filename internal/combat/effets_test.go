@@ -16,9 +16,9 @@ func valeur(n int) json.RawMessage { b, _ := json.Marshal(n); return b }
 // agit à la fin du tour du porteur, la durée décompte puis l'effet se retire ; même origine :
 // renouvelé ; fin du combat : retiré. Un PJ relié à sa feuille le reçoit par sa feuille.
 func TestEffetsCombat(t *testing.T) {
-	loup := FicheCombat{Nom: "Loup", Init: 12, Defense: 12, Pv: 20, Attaques: []fiches.Attaque{{Nom: "Morsure", Type: "C", Bonus: 3, Dm: "1d6"}, {Nom: "Hurlement", Type: "M", Bonus: 1, Dm: "1d4"}}}
-	heros := FicheCombat{ID: 7, Nom: "Héros", Init: 15, Defense: 15, Pv: 12}
-	cbts := []*Combattant{DepuisFiche(loup, "ennemi", "", "monstre"), DepuisFiche(heros, "pj", "", "pj")}
+	loup := F{Nom: "Loup", Init: 12, Defense: 12, Pv: 20, Attaques: []fiches.Attaque{{Nom: "Morsure", Type: "contact", Bonus: 3, Dm: "1d6"}, {Nom: "Hurlement", Type: "magie", Bonus: 1, Dm: "1d4"}}}
+	heros := F{ID: 7, Nom: "Héros", Init: 15, Defense: 15, Pv: 12}
+	cbts := []*Combattant{depuis(loup, "ennemi", "", "monstre"), depuis(heros, "pj", "", "pj")}
 	st := Nouveau("Essai", cbts, essai)
 	l, h := cbts[0], cbts[1]
 	poser := func(id string, e fiches.EffetActif) error {
@@ -43,12 +43,12 @@ func TestEffetsCombat(t *testing.T) {
 	if err := poser(l.ID, givre); err != nil {
 		t.Fatal(err)
 	}
-	if l.Defense != 10 || l.Attaques[0].Dm != "1d6+2" || l.Attaques[1].Dm != "1d4" || l.PvMax != 25 || l.Pv != 20 || len(l.Effets) != 1 || l.Effets[0].Restant != 2 {
-		t.Fatalf("après la pose : DEF %d, DM %q %q, PV %d/%d, %+v", l.Defense, l.Attaques[0].Dm, l.Attaques[1].Dm, l.Pv, l.PvMax, l.Effets)
+	if l.val("v.defense") != 10 || l.Attaques[0].Dm != "1d6+2" || l.Attaques[1].Dm != "1d4" || l.PvMax != 25 || l.Pv != 20 || len(l.Effets) != 1 || l.Effets[0].Restant != 2 {
+		t.Fatalf("après la pose : DEF %d, DM %q %q, PV %d/%d, %+v", l.val("v.defense"), l.Attaques[0].Dm, l.Attaques[1].Dm, l.Pv, l.PvMax, l.Effets)
 	}
 	// renouvelé : rien ne s'ajoute deux fois
-	if err := poser(l.ID, givre); err != nil || l.Defense != 10 || l.Attaques[0].Dm != "1d6+2" || len(l.Effets) != 1 {
-		t.Fatalf("renouvelé : %v, DEF %d, DM %q", err, l.Defense, l.Attaques[0].Dm)
+	if err := poser(l.ID, givre); err != nil || l.val("v.defense") != 10 || l.Attaques[0].Dm != "1d6+2" || len(l.Effets) != 1 {
+		t.Fatalf("renouvelé : %v, DEF %d, DM %q", err, l.val("v.defense"), l.Attaques[0].Dm)
 	}
 	// le héros joue : rien ne change pour le loup ; le loup finit son tour : 3 PV, 1 round
 	st.Appliquer(Action{Type: "suivant"})
@@ -61,8 +61,8 @@ func TestEffetsCombat(t *testing.T) {
 	}
 	st.Appliquer(Action{Type: "suivant"})
 	st.Appliquer(Action{Type: "suivant"})
-	if l.Pv != 14 || len(l.Effets) != 0 || l.Defense != 12 || l.Attaques[0].Dm != "1d6" || l.PvMax != 20 {
-		t.Fatalf("expiré : PV %d/%d, DEF %d, DM %q, %+v", l.Pv, l.PvMax, l.Defense, l.Attaques[0].Dm, l.Effets)
+	if l.Pv != 14 || len(l.Effets) != 0 || l.val("v.defense") != 12 || l.Attaques[0].Dm != "1d6" || l.PvMax != 20 {
+		t.Fatalf("expiré : PV %d/%d, DEF %d, DM %q, %+v", l.Pv, l.PvMax, l.val("v.defense"), l.Attaques[0].Dm, l.Effets)
 	}
 	// le MJ a réécrit la formule entre-temps : le retrait ne touche que son terme
 	st.Appliquer(Action{Type: "effet", ID: l.ID, Pose: &fiches.EffetActif{Origine: "Croc", Bonus: []fiches.BonusActif{bonus("arme_dm", 1)}, Arme: &fiches.ArmeVisee{Nom: "Morsure"}, Duree: modele.DureeEffet{Genre: "main"}}})
@@ -95,8 +95,8 @@ func TestEffetsCombat(t *testing.T) {
 func TestEffetsCombatFeuille(t *testing.T) {
 	pv := 10
 	poison := fiches.EffetActif{ID: 1, Origine: "Venin", Recurrent: &modele.Recurrent{Cible: "pv", Formule: "2", Perte: true}, Duree: modele.DureeEffet{Genre: "rounds", Rounds: 3}, Restant: 3}
-	f := FicheCombat{ID: 7, Nom: "Héros", Init: 15, Defense: 15, Pv: 12, PvActuel: &pv, Effets: []fiches.EffetActif{poison}}
-	h := DepuisFiche(f, "pj", "", "pj")
+	f := F{ID: 7, Nom: "Héros", Init: 15, Defense: 15, Pv: 12, PvActuel: &pv, Effets: []fiches.EffetActif{poison}}
+	h := depuis(f, "pj", "", "pj")
 	st := Nouveau("Essai", []*Combattant{h}, essai)
 	if len(h.Effets) != 1 || !h.Effets[0].Feuille {
 		t.Fatalf("copie des effets de la feuille : %+v", h.Effets)
@@ -110,19 +110,19 @@ func TestEffetsCombatFeuille(t *testing.T) {
 	}
 	// le MJ a mis la DEF à 30 en combat ; la feuille perd l'effet et gagne DEF +2 : le combat prend
 	// l'écart (32), et la copie des effets
-	h.Defense = 30
+	h.Valeurs["v.defense"] = 30
 	apres := f
 	apres.Defense, apres.Effets = 17, nil
 	pv = 11
-	if !st.RafraichirPJ(7, f, apres, false) || h.Defense != 32 || h.Pv != 8 || len(h.Effets) != 0 {
-		t.Fatalf("rafraîchi sans PV : DEF %d, PV %d, %+v", h.Defense, h.Pv, h.Effets)
+	if !st.RafraichirPJ(7, *f.fiche(), *apres.fiche(), false) || h.val("v.defense") != 32 || h.Pv != 8 || len(h.Effets) != 0 {
+		t.Fatalf("rafraîchi sans PV : DEF %d, PV %d, %+v", h.val("v.defense"), h.Pv, h.Effets)
 	}
-	if !st.RafraichirPJ(7, apres, apres, true) || h.Pv != 11 {
+	if !st.RafraichirPJ(7, *apres.fiche(), *apres.fiche(), true) || h.Pv != 11 {
 		t.Fatalf("rafraîchi avec PV : %d", h.Pv)
 	}
 	moins := apres
 	moins.Pv = 9 // PV max en baisse de 3 : 9, PV plafonnés
-	st.RafraichirPJ(7, apres, moins, false)
+	st.RafraichirPJ(7, *apres.fiche(), *moins.fiche(), false)
 	if h.Pv != 9 || h.PvMax != 9 {
 		t.Fatalf("plafonnés : %d/%d", h.Pv, h.PvMax)
 	}
@@ -131,19 +131,19 @@ func TestEffetsCombatFeuille(t *testing.T) {
 // Un bonus borné à la pose (PV max, PM max, RD) se retire de ce qu'il a vraiment changé ; une
 // formule de DM vide n'est pas touchée ; deux effets de même origine sur deux armes coexistent.
 func TestEffetsCombatBornes(t *testing.T) {
-	loup := FicheCombat{Nom: "Loup", Init: 12, Defense: 12, Pv: 3, Rd: 1, Attaques: []fiches.Attaque{{Nom: "Morsure", Type: "C", Bonus: 3, Dm: "1d6"}, {Nom: "Griffe", Type: "C", Bonus: 2}}}
-	l := DepuisFiche(loup, "ennemi", "", "monstre")
+	loup := F{Nom: "Loup", Init: 12, Defense: 12, Pv: 3, Rd: 1, Attaques: []fiches.Attaque{{Nom: "Morsure", Type: "contact", Bonus: 3, Dm: "1d6"}, {Nom: "Griffe", Type: "contact", Bonus: 2}}}
+	l := depuis(loup, "ennemi", "", "monstre")
 	st := Nouveau("Essai", []*Combattant{l}, essai)
 	e := fiches.EffetActif{Origine: "Fange", Bonus: []fiches.BonusActif{bonus("pv", -5), bonus("pm", -2), bonus("rd", -4), bonus("dm", 2)}, Duree: modele.DureeEffet{Genre: "main"}}
 	if err := st.Appliquer(Action{Type: "effet", ID: l.ID, Pose: &e}); err != nil {
 		t.Fatal(err)
 	}
-	if l.PvMax != 1 || l.PmMax != 0 || l.Rd != 0 || l.Attaques[0].Dm != "1d6+2" || l.Attaques[1].Dm != "" {
-		t.Fatalf("posé : PV %d, PM %d, RD %d, %+v", l.PvMax, l.PmMax, l.Rd, l.Attaques)
+	if l.PvMax != 1 || l.res("pm").Max != 0 || l.val("champ.rd") != 0 || l.Attaques[0].Dm != "1d6+2" || l.Attaques[1].Dm != "" {
+		t.Fatalf("posé : PV %d, PM %d, RD %d, %+v", l.PvMax, l.res("pm").Max, l.val("champ.rd"), l.Attaques)
 	}
 	st.Appliquer(Action{Type: "arreter_effet", ID: l.ID, Valeur: valeur(l.Effets[0].ID)})
-	if l.PvMax != 3 || l.PmMax != 0 || l.Rd != 1 || l.Attaques[0].Dm != "1d6" || l.Attaques[1].Dm != "" {
-		t.Fatalf("arrêté : PV %d, PM %d, RD %d, %+v", l.PvMax, l.PmMax, l.Rd, l.Attaques)
+	if l.PvMax != 3 || l.res("pm").Max != 0 || l.val("champ.rd") != 1 || l.Attaques[0].Dm != "1d6" || l.Attaques[1].Dm != "" {
+		t.Fatalf("arrêté : PV %d, PM %d, RD %d, %+v", l.PvMax, l.res("pm").Max, l.val("champ.rd"), l.Attaques)
 	}
 	for _, arme := range []string{"Morsure", "Griffe", "Morsure"} {
 		b := fiches.EffetActif{Origine: "Aiguisé", Bonus: []fiches.BonusActif{bonus("arme_att", 1)}, Arme: &fiches.ArmeVisee{Nom: arme}, Duree: modele.DureeEffet{Genre: "combat"}}
@@ -157,7 +157,7 @@ func TestEffetsCombatBornes(t *testing.T) {
 // Dés virtuels coupés : le jet d'un effet récurrent (formule de dés) se saisit ; une valeur fixe
 // s'applique seule ; « terminer » efface les jets encore attendus.
 func TestEffetsCombatJetSaisi(t *testing.T) {
-	l := DepuisFiche(FicheCombat{Nom: "Loup", Init: 12, Defense: 12, Pv: 20}, "ennemi", "", "monstre")
+	l := depuis(F{Nom: "Loup", Init: 12, Defense: 12, Pv: 20}, "ennemi", "", "monstre")
 	st := Nouveau("Essai", []*Combattant{l}, essai)
 	st.SaisirDes(true)
 	for _, x := range []struct{ o, f string }{{"Poison", "1d4"}, {"Braise", "2"}} {

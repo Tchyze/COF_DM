@@ -5,6 +5,7 @@ import { $, $$, esc, api, toast, armer, dateHeure } from "../ui.js";
 import { lienFiche, vignette, badgeType, actif as fonctionActive } from "../schema.js";
 import { selecteur, selecteurMonstre, saisiePieces, editeurButin, texteButin, textePieces } from "../composants.js";
 import { lireMonstre, blocMonstre, nc } from "../monstres.js";
+import { lirePack, profilMonstre } from "../regles.js";
 import { lancerCombat } from "./combat.js";
 import { recapHTML } from "../recap.js";
 import { dialogueFin, ecrituresFin } from "../fin.js";
@@ -52,10 +53,10 @@ export async function rencontre(box, f) {
   let condition = "";
   const peindre = async () => {
     let r;
-    try { r = await api("GET", `/api/entites/${f.id}/difficulte${condition ? "?condition=" + encodeURIComponent(condition) : ""}`); }
+    try { [r] = await Promise.all([api("GET", `/api/entites/${f.id}/difficulte${condition ? "?condition=" + encodeURIComponent(condition) : ""}`), lirePack()]); }
     catch (e) { zone.innerHTML = `<p class="alerte">${esc(e.message)}</p>`; return; }
     const lignes = r.creatures.map(c => `<li><b>${c.qte} ×</b> ${c.pnj ? lienFiche(c.pnj) : c.introuvable ? esc(c.nom || "monstre n°" + c.monstre) : `<a href="#/bestiaire/${c.monstre}">${esc(c.nom)}</a>`}
-        ${c.introuvable ? `<span style="color:var(--warn)">⚠ retiré du bestiaire</span>` : `<span class="hint">NC ${nc(c.nc)} · DEF ${c.defense} · PV ${c.pv}</span>`}
+        ${c.introuvable ? `<span style="color:var(--warn)">⚠ retiré du bestiaire</span>` : `<span class="hint">NC ${nc(c.nc)} · ${profilMonstre(c).map(([n, v]) => `${esc(n)} ${esc(v)}`).join(" · ")}</span>`}
         ${c.pnj ? `<span class="hint">PNJ</span>` : ""}${c.camp === "allie" ? ` <span class="badge">allié</span>` : ""}</li>`).join("")
       + r.pnj_sans_profil.map(p => `<li>${lienFiche(p)} <span class="hint">PNJ sans profil de combat : il ne compte pas dans la difficulté</span></li>`).join("");
     const e = r.evaluation;

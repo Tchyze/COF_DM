@@ -1,0 +1,251 @@
+package combat
+
+import (
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/Tchyze/cof_dm/internal/jets"
+)
+
+// Tests de caractéristique, simples ou opposés. Le pack dit quel jet (combat.test).
+
+type JetTest struct {
+	ID       string      `json:"id"`
+	Nom      string      `json:"nom"`
+	Carac    string      `json:"carac"`     // sa clé
+	NomCarac string      `json:"nom_carac"` // et son nom court
+	De       int         `json:"de"`
+	Des      []int       `json:"des"` // plusieurs quand le pack n'en garde qu'un (caractéristique supérieure)
+	Nat      int         `json:"nat"`
+	Mod      int         `json:"mod"`
+	Divers   int         `json:"divers"`
+	Depenses []string    `json:"depenses,omitempty"` // ce qui a été payé après le jet
+	Total    int         `json:"total"`
+	Critique string      `json:"critique"` // "reussite", "echec" ou "" : le verdict ne tient qu'au dé
+	Jet      *JetEnCours `json:"jet,omitempty"`
+}
+
+type ResultatTest struct {
+	Jet          JetTest          `json:"jet"`
+	Opposant     *JetTest         `json:"opposant"`
+	Difficulte   int              `json:"difficulte"`
+	Reussi       bool             `json:"reussi"`
+	Explication  string           `json:"explication"`
+	EtatEchec    string           `json:"etat_echec"`
+	Duree        int              `json:"duree"`
+	EtatApplique bool             `json:"etat_applique"`
+	Permises     []DepensePermise `json:"permises,omitempty"`
+}
+
+// lire recopie le jet du pack dans ce que montre l'écran.
+func (j *JetTest) lire() {
+	r := j.Jet
+	j.De, j.Nat, j.Total, j.Critique = r.Faces, r.Nat, r.Total, ""
+	j.Des = []int{}
+	for _, d := range r.Des {
+		j.Des = append(j.Des, d.Naturel)
+	}
+	if r.Verdict.DuDe {
+		j.Critique = map[bool]string{true: "reussite", false: "echec"}[r.Verdict.Reussite]
+	}
+}
+
+// jet : le test de c, réglé par ses états et ses caractéristiques supérieures.
+func (st *Etat) jet(c *Combattant, carac string, nat *int, divers, difficulte int) (JetTest, error) {
+	nom, _ := st.rg.nomCarac(carac)
+	j := JetTest{ID: c.ID, Nom: c.Nom, Carac: carac, NomCarac: nom, Divers: divers}
+	reglage := st.rg.Pack.Combat.Test
+	jet, err := st.jetDe(reglage.Jet, "Test")
+	if err != nil {
+		return j, err
+	}
+	valeur := c.Valeurs["carac."+carac]
+	j.Mod = st.rg.mod(c, carac)
+	for _, b := range st.bonusEtats(c) {
+		if b.cible == "carac."+carac {
+			valeur += b.n
+			j.Mod += st.rg.ecartMod(c, carac, b.n)
+		}
+	}
+	d := jets.Demande{ModDe: modDe(c), Valeurs: st.lus(c, nil, map[string]any{"valeur": valeur, "carac": valeur,
+		"bonus": j.Mod, "divers": divers, "difficulte": difficulte})}
+	if reglage.Superieure != "" && slices.Contains(c.Superieures, carac) {
+		d.Variantes = append(d.Variantes, reglage.Superieure)
+	}
+	if err := st.reglerJet(c, reglage.Jet, &d); err != nil {
+		return j, err
+	}
+	if nat != nil {
+		d.Saisie = []int{*nat}
+	}
+	r, err := jet.Lancer(d)
+	if err != nil {
+		return j, ErrAction(c.Nom + " : " + refusDuJet(err).Error())
+	}
+	j.Jet = &JetEnCours{Resultat: r, Lus: d.Valeurs, FacesMax: d.FacesMax, Plus: d.Plus}
+	j.lire()
+	return j, nil
+}
+
+func (j JetTest) calcul() string {
+	des := ""
+	if len(j.Des) > 1 {
+		parts := make([]string, len(j.Des))
+		for i, d := range j.Des {
+			parts[i] = strconv.Itoa(d)
+		}
+		des = " [" + strings.Join(parts, ", ") + "]"
+	}
+	out := fmt.Sprintf("d%d %d%s", j.De, j.Nat, des)
+	if j.Jet.Modificateur == j.Mod+j.Divers {
+		out += " " + signe(j.Mod) + " " + j.NomCarac
+		if j.Divers != 0 {
+			out += " " + signe(j.Divers)
+		}
+	} else if j.Jet.Modificateur != 0 {
+		out += " " + signe(j.Jet.Modificateur)
+	}
+	if len(j.Depenses) > 0 {
+		out += " + " + strings.Join(j.Depenses, ", ")
+	}
+	return fmt.Sprintf("%s = %d", out, j.Total)
+}
+
+func (st *Etat) test(p Action) error {
+	c, err := st.get(p.ID)
+	if err != nil {
+		return err
+	}
+	if st.rg.Pack.Combat == nil || st.rg.Pack.Combat.Test == nil {
+		return ErrAction("Le pack système de cet univers ne prévoit pas de test de caractéristique en combat.")
+	}
+	if _, ok := st.rg.nomCarac(p.Carac); !ok {
+		return ErrAction("Choisissez une caractéristique.")
+	}
+	if p.EtatEchec != "" {
+		if p.EtatEchec, err = nomEtat(p.EtatEchec); err != nil {
+			return err
+		}
+	}
+	j, err := st.jet(c, p.Carac, p.Nat, p.Divers, p.Difficulte)
+	if err != nil {
+		return err
+	}
+	r := &ResultatTest{Jet: j, Difficulte: p.Difficulte, EtatEchec: p.EtatEchec, Duree: max(0, p.Duree)}
+	if p.Opposant != "" {
+		o, err := st.get(p.Opposant)
+		if err != nil {
+			return err
+		}
+		if o.ID == c.ID {
+			return ErrAction("Choisissez un autre combattant comme opposant.")
+		}
+		co := p.CaracOpp
+		if co == "" {
+			co = p.Carac
+		}
+		if _, ok := st.rg.nomCarac(co); !ok {
+			return ErrAction("Choisissez la caractéristique de l'opposant.")
+		}
+		jo, err := st.jet(o, co, p.NatOpp, 0, 0)
+		if err != nil {
+			return err
+		}
+		r.Opposant = &jo
+	}
+	st.Test = r
+	st.trancherTest()
+	return nil
+}
+
+// trancherTest : test simple (le verdict du jet), ou en opposition : une réussite qui ne tient qu'au dé
+// l'emporte si l'autre n'en a pas, un échec qui ne tient qu'au dé perd si l'autre n'en a pas, d'un côté
+// comme de l'autre ; sinon le plus grand total ;
+// égalité : le défenseur. (L'opposition que décrit un pack attend le lot 5 de l'ADR 0001.)
+func (st *Etat) trancherTest() {
+	r := st.Test
+	j := r.Jet
+	verdict := &r.Jet.Jet.Verdict
+	if r.Opposant == nil {
+		r.Reussi = verdict.Reussite
+		switch {
+		case j.Critique == "reussite":
+			r.Explication = fmt.Sprintf("Réussite critique (%d naturel).", j.Nat)
+		case j.Critique == "echec":
+			r.Explication = fmt.Sprintf("Échec critique (%d naturel).", j.Nat)
+		default:
+			r.Explication = fmt.Sprintf("%d contre une difficulté de %d.", j.Total, r.Difficulte)
+		}
+	} else {
+		o := *r.Opposant
+		switch {
+		case j.Critique == "reussite" && o.Critique != "reussite":
+			r.Reussi, r.Explication = true, "Réussite critique : remporte l'opposition."
+		case o.Critique == "reussite" && j.Critique != "reussite":
+			r.Reussi, r.Explication = false, o.Nom+" obtient une réussite critique et l'emporte."
+		case j.Critique == "echec" && o.Critique != "echec":
+			r.Reussi, r.Explication = false, fmt.Sprintf("Échec critique (%d naturel).", j.Nat)
+		case o.Critique == "echec" && j.Critique != "echec":
+			r.Reussi, r.Explication = true, fmt.Sprintf("%s fait un échec critique (%d naturel) et perd l'opposition.", o.Nom, o.Nat)
+		case j.Total > o.Total:
+			r.Reussi, r.Explication = true, fmt.Sprintf("%d contre %d.", j.Total, o.Total)
+		case j.Total == o.Total:
+			r.Reussi, r.Explication = false, fmt.Sprintf("Égalité à %d : le défenseur (%s) l'emporte.", j.Total, o.Nom)
+		default:
+			r.Reussi, r.Explication = false, fmt.Sprintf("%d contre %d.", j.Total, o.Total)
+		}
+		if verdict.Reussite != r.Reussi { // c'est l'opposition qui décide, plus le dé
+			verdict.Reussite, verdict.DuDe = r.Reussi, false
+		}
+	}
+	libelle := "réussi"
+	if !r.Reussi {
+		libelle = "raté"
+	}
+	contre := fmt.Sprintf("difficulté %d", r.Difficulte)
+	if r.Opposant != nil {
+		contre = fmt.Sprintf("%s de %s (%s)", r.Opposant.NomCarac, gras(r.Opposant.Nom), r.Opposant.calcul())
+	}
+	st.log(fmt.Sprintf("Test de %s de %s contre %s : %s → %s", j.NomCarac, gras(j.Nom), contre, j.calcul(), libelle), "etat")
+	if !r.Reussi && r.EtatEchec != "" && !r.EtatApplique {
+		if c, ok := st.Cbts[j.ID]; ok {
+			c.Etats[r.EtatEchec] = Duree(r.Duree)
+			r.EtatApplique = true
+			suffixe := "."
+			if r.Duree == 1 {
+				suffixe = " (1 round)."
+			} else if r.Duree > 1 {
+				suffixe = fmt.Sprintf(" (%d rounds).", r.Duree)
+			}
+			st.log(gras(c.Nom)+" est "+strings.ToLower(r.EtatEchec)+suffixe, "etat")
+		}
+	}
+	r.Permises = st.permises(st.Cbts[j.ID], r.Jet.Jet)
+}
+
+// depenseTest : une dépense sur le test en cours.
+func (st *Etat) depenseTest(cle string) error {
+	r := st.Test
+	if r == nil || r.Jet.Jet == nil {
+		return ErrAction("Aucun test en cours.")
+	}
+	c := st.Cbts[r.Jet.ID]
+	if err := st.depenser(c, r.Jet.Jet, cle); err != nil {
+		return err
+	}
+	r.Jet.Depenses = st.nomsDepenses(r.Jet.Jet)
+	r.Jet.lire()
+	// l'état infligé par l'échec est retiré si le test devient une réussite
+	if r.EtatApplique {
+		delete(c.Etats, r.EtatEchec)
+		r.EtatApplique = false
+	}
+	st.log(gras(c.Nom)+" dépense "+strings.Join(r.Jet.Depenses, ", ")+" sur son test.", "etat")
+	st.trancherTest()
+	if r.Reussi && r.EtatEchec != "" {
+		st.log(gras(c.Nom)+" évite finalement l'état "+strings.ToLower(r.EtatEchec)+".", "etat")
+	}
+	return nil
+}

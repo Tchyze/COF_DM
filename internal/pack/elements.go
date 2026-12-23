@@ -8,10 +8,10 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/Tchyze/cof_dm/internal/des"
 	"github.com/Tchyze/cof_dm/internal/formules"
-	"github.com/Tchyze/cof_dm/internal/pack/ancien"
 )
 
 // Étiquette d'un élément : une simple marque pour trier et filtrer, qui ne verrouille rien. Sans
@@ -116,8 +116,23 @@ type Duree struct {
 	Repos  string `json:"repos,omitempty"`
 }
 
+var sansAccents = strings.NewReplacer(
+	"à", "a", "â", "a", "ä", "a", "á", "a", "ç", "c", "é", "e", "è", "e", "ê", "e", "ë", "e",
+	"î", "i", "ï", "i", "í", "i", "ô", "o", "ö", "o", "ó", "o", "ù", "u", "û", "u", "ü", "u", "ú", "u",
+	"ÿ", "y", "œ", "oe", "æ", "ae",
+)
+
 // Cle : nom sans accents ni majuscules, pour rapprocher deux écritures d'un même nom.
-func Cle(s string) string { return ancien.Cle(s) }
+func Cle(s string) string {
+	var b strings.Builder
+	for _, r := range sansAccents.Replace(strings.ToLower(strings.TrimSpace(s))) {
+		if unicode.IsSpace(r) || r == '\'' || r == '’' || r == '-' || r == ',' {
+			r = ' '
+		}
+		b.WriteRune(r)
+	}
+	return strings.Join(strings.Fields(b.String()), " ")
+}
 
 // Ident : ce qui reconnaît un élément d'un fichier à l'autre : son type, puis sa référence ou à
 // défaut son nom.

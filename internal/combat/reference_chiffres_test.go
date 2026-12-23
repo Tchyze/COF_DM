@@ -21,7 +21,6 @@ import (
 	"github.com/Tchyze/cof_dm/internal/des"
 	"github.com/Tchyze/cof_dm/internal/fiches"
 	"github.com/Tchyze/cof_dm/internal/modele"
-	"github.com/Tchyze/cof_dm/internal/pack/ancien"
 )
 
 var majReference = flag.Bool("maj", false, "régénérer les fichiers de référence")
@@ -46,8 +45,8 @@ func projeter(st *Etat) table {
 	t["ordre"] = strings.Join(ordre, ", ")
 	for _, c := range st.Cbts {
 		p := "c." + c.Nom + "."
-		t[p+"pv"], t[p+"pv_max"], t[p+"pm"], t[p+"pm_max"], t[p+"pc"] = c.Pv, c.PvMax, c.Pm, c.PmMax, c.Pc
-		t[p+"def"], t[p+"init"], t[p+"init_eff"], t[p+"rd"], t[p+"crit"] = c.Defense, c.Init, st.InitEffective(c), c.Rd, c.Crit
+		t[p+"pv"], t[p+"pv_max"], t[p+"pm"], t[p+"pm_max"], t[p+"pc"] = c.Pv, c.PvMax, c.res("pm").Actuel, c.res("pm").Max, c.res("pc").Actuel
+		t[p+"def"], t[p+"init"], t[p+"init_eff"], t[p+"rd"], t[p+"crit"] = c.val("v.defense"), c.val("v.initiative"), st.InitEffective(c), c.val("champ.rd"), c.Crit
 		for e, d := range c.Etats {
 			t[p+"etat."+e] = int(d)
 		}
@@ -78,9 +77,9 @@ func projeter(st *Etat) table {
 		}
 	}
 	if r := st.Resultat; r != nil {
-		t["res.att"], t["res.cible"], t["res.verdict"], t["res.type"] = nom(r.Att), nom(r.Cible), r.Verdict, r.TypeAtk
-		t["res.nat"], t["res.de"], t["res.total"], t["res.def"], t["res.rd"] = r.Nat, r.De, r.Total, r.Defense, r.Rd
-		t["res.dm_expr"], t["res.auto_crit"], t["res.chance"] = r.DmExpr, r.AutoCrit, r.Chance
+		t["res.att"], t["res.cible"], t["res.verdict"], t["res.type"] = nom(r.Att), nom(r.Cible), r.Verdict, map[string]string{"contact": "C", "distance": "D", "magie": "M"}[r.Type]
+		t["res.nat"], t["res.de"], t["res.total"], t["res.def"], t["res.rd"] = r.Nat, r.De, r.Total, r.Seuil, nombre(r.Jet.Lus["cible.champ.rd"])
+		t["res.dm_expr"], t["res.auto_crit"], t["res.chance"] = r.DmExpr, r.AutoCrit, len(r.Depenses) > 0
 		t["res.sans_dm"], t["res.dm_reel"] = r.SansDm, r.DmReel
 		entier("res.brut", r.Brut)
 		entier("res.final", r.Final)
@@ -89,7 +88,7 @@ func projeter(st *Etat) table {
 	if r := st.Test; r != nil {
 		jet := func(p string, j JetTest) {
 			t[p+"qui"], t[p+"carac"], t[p+"de"], t[p+"nat"], t[p+"mod"] = j.Nom, strings.ToUpper(j.Carac), j.De, j.Nat, j.Mod
-			t[p+"des"], t[p+"divers"], t[p+"chance"], t[p+"total"], t[p+"critique"] = fmt.Sprint(j.Des), j.Divers, j.Chance, j.Total, j.Critique
+			t[p+"des"], t[p+"divers"], t[p+"chance"], t[p+"total"], t[p+"critique"] = fmt.Sprint(j.Des), j.Divers, len(j.Depenses) > 0, j.Total, j.Critique
 		}
 		jet("test.", r.Jet)
 		if r.Opposant != nil {
@@ -129,48 +128,36 @@ func projeter(st *Etat) table {
 // ---------------------------------------------------------------- entrées
 
 // reglesReference : des règles de combat inventées ; aucune quand nil est voulu.
-func reglesReference() *ancien.Combat {
-	return &ancien.Combat{De: 20, EchecNaturel: 1, CritiqueDm: 3, Chance: 6, BudgetActions: true, Caracs: caracsEssai, Etats: []ancien.EtatCombat{
-		{Nom: "Fourbu", De: 12},
-		{Nom: "Vaseux", De: 8},
-		{Nom: "Ébloui", Att: -4, AttDistance: -9, Def: -3, Init: -6},
-		{Nom: "Sonné", Def: -3, Bloque: true},
-		{Nom: "Pétrifié", Bloque: true, CritiqueAuto: true},
-		{Nom: "Pataud", UneAction: true},
-		{Nom: "Ahuri", Def: -2, Bloque: true, Fin: "round"},
-		{Nom: "En garde", Def: 2, Fin: "tour", Action: "A"},
-		{Nom: "Retranché", Def: 5, Fin: "tour", Action: "L"},
-	}}
-}
+func reglesReference() *Regles { return reglesDuPack(nil) }
 
 func attaqueEssai(nom, typ string, bonus int, dm string) fiches.Attaque {
 	return fiches.Attaque{Nom: nom, Type: typ, Bonus: bonus, Dm: dm}
 }
 
-func carac(forc, dex, con, intel, sag, cha int) fiches.Carac {
-	return fiches.Carac{"for": forc, "dex": dex, "con": con, "int": intel, "sag": sag, "cha": cha}
+func carac(forc, dex, con, intel, sag, cha int) map[string]int {
+	return map[string]int{"for": forc, "dex": dex, "con": con, "int": intel, "sag": sag, "cha": cha}
 }
 
 // troupe : les combattants de référence, sous leur nom.
 func troupe(noms ...string) []*Combattant {
-	atk := []fiches.Attaque{attaqueEssai("Lame", "C", 4, "1d8+3"), attaqueEssai("Fronde", "D", 1, "1d6"), attaqueEssai("Trait", "M", 2, "2d4+1d6-1"), attaqueEssai("Geste", "C", 0, "")}
+	atk := []fiches.Attaque{attaqueEssai("Lame", "contact", 4, "1d8+3"), attaqueEssai("Fronde", "distance", 1, "1d6"), attaqueEssai("Trait", "magie", 2, "2d4+1d6-1"), attaqueEssai("Geste", "contact", 0, "")}
 	fiche := map[string]struct {
-		f    FicheCombat
+		f    F
 		camp string
 		kind string
 	}{
-		"Aldo": {FicheCombat{ID: 1, Init: 14, Defense: 16, Pv: 30, Pc: 3, Pm: 6, PmMax: 8, Crit: 20, Attaques: atk, Carac: carac(3, 1, 2, 0, -1, 0), Sag: 8,
+		"Aldo": {F{ID: 1, Init: 14, Defense: 16, Pv: 30, Pc: 3, Pm: 6, PmMax: 8, Crit: 20, Attaques: atk, Carac: carac(3, 1, 2, 0, -1, 0), Sag: 8,
 			Actives: []CapaciteActive{{Cle: "souffle", Nom: "Souffle", Fois: 2, Par: "combat"}, {Cle: "veille", Nom: "Veille", Fois: 2, Par: "jour", Deja: 1}, {Cle: "cri", Nom: "Cri"}}}, "pj", "pj"},
-		"Zora":  {FicheCombat{ID: 2, Init: 14, Defense: 13, Pv: 22, PvActuel: entierPtr(18), Pc: 1, Crit: 18, Attaques: atk, Carac: carac(0, 3, 1, 2, 2, -2), Superieures: []string{"dex"}, Sag: 15}, "pj", "pj"},
-		"Brute": {FicheCombat{ID: 3, Init: 14, Defense: 14, Pv: 40, Rd: 2, Attaques: atk, Carac: carac(4, -1, 3, -2, 0, -1), Superieures: []string{"for"}}, "ennemi", "monstre"},
-		"Rat":   {FicheCombat{ID: 4, Init: 9, Defense: 11, Pv: 6, Rd: 9, Crit: 19, Attaques: atk, Carac: carac(-3, 4, -2, -4, 1, -3), Sbire: true}, "ennemi", "monstre"},
-		"Guide": {FicheCombat{ID: 5, Init: 16, Defense: 12, Pv: 10, Pm: 3, Attaques: atk, Carac: carac(1, 1, 1, 1, 1, 1)}, "allie", "pnj"},
+		"Zora":  {F{ID: 2, Init: 14, Defense: 13, Pv: 22, PvActuel: entierPtr(18), Pc: 1, Crit: 18, Attaques: atk, Carac: carac(0, 3, 1, 2, 2, -2), Superieures: []string{"dex"}, Sag: 15}, "pj", "pj"},
+		"Brute": {F{ID: 3, Init: 14, Defense: 14, Pv: 40, Rd: 2, Attaques: atk, Carac: carac(4, -1, 3, -2, 0, -1), Superieures: []string{"for"}}, "ennemi", "monstre"},
+		"Rat":   {F{ID: 4, Init: 9, Defense: 11, Pv: 6, Rd: 9, Crit: 19, Attaques: atk, Carac: carac(-3, 4, -2, -4, 1, -3), Sbire: true}, "ennemi", "monstre"},
+		"Guide": {F{ID: 5, Init: 16, Defense: 12, Pv: 10, Pm: 3, Attaques: atk, Carac: carac(1, 1, 1, 1, 1, 1)}, "allie", "pnj"},
 	}
 	var out []*Combattant
 	for _, n := range noms {
 		x := fiche[n]
 		x.f.Nom = n
-		c := DepuisFiche(x.f, x.camp, "", x.kind)
+		c := depuis(x.f, x.camp, "", x.kind)
 		// identifiant fixe : le récapitulatif départage les ex æquo dans l'ordre des identifiants
 		c.ID = n
 		out = append(out, c)
@@ -215,7 +202,7 @@ type pas struct {
 // ---------------------------------------------------------------- jeu et comparaison
 
 // jouer déroule les pas et note, à chacun, ce qui a changé dans la projection.
-func jouer(t *testing.T, fichier string, rg *ancien.Combat, saisie bool, cbts []*Combattant, pasAPas []pas) {
+func jouer(t *testing.T, fichier string, rg *Regles, saisie bool, cbts []*Combattant, pasAPas []pas) {
 	t.Helper()
 	ancienC, ancienD := De, des.De
 	defer func() { De, des.De = ancienC, ancienD }()
@@ -303,7 +290,7 @@ func action(t *testing.T, st *Etat, champs table) Action {
 		}
 		m[k] = v
 	}
-	b, err := json.Marshal(m)
+	b, err := json.Marshal(traduire(m))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -315,6 +302,60 @@ func action(t *testing.T, st *Etat, champs table) Action {
 		p.Pose = &e
 	}
 	return p
+}
+
+// nombre : un entier, relu ou non d'un combat enregistré.
+func nombre(v any) int {
+	if x, ok := v.(float64); ok {
+		return int(x)
+	}
+	n, _ := v.(int)
+	return n
+}
+
+// traduire : les actions des références sont écrites sous les noms courts des tests.
+func traduire(m table) table {
+	valeurs := func(de table) (v, r table) {
+		v, r = table{}, table{}
+		for k, cle := range map[string]string{"init": "v.initiative", "defense": "v.defense", "rd": "champ.rd", "sag": "carac.sag"} {
+			if x, ok := de[k]; ok {
+				v[cle] = x
+			}
+		}
+		if x, ok := de["pc"]; ok {
+			r["pc"] = table{"actuel": x, "max": x}
+		}
+		if len(r) > 0 {
+			return v, table{"ressources": r}
+		}
+		return v, r
+	}
+	switch m["type"] {
+	case "chance":
+		m["type"], m["sur"] = "depense", m["cle"]
+		delete(m, "cle")
+	case "pm":
+		m["type"], m["cle"] = "ressource", "pm"
+	}
+	if x, ok := m["cout_pm"]; ok {
+		m["cout"] = table{"pm": x}
+	}
+	for _, k := range []string{"champs", "fiche"} {
+		x, ok := m[k].(table)
+		if !ok {
+			continue
+		}
+		v, r := valeurs(x)
+		y := table{"valeurs": v}
+		for k, z := range x {
+			y[k] = z
+		}
+		for k, z := range r {
+			y[k] = z
+		}
+		m[k] = y
+	}
+	return m
 }
 
 func comparerReference(t *testing.T, nom string, obtenu []table) {

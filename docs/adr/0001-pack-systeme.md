@@ -82,7 +82,7 @@ Toutes les sections sont facultatives, sauf `format`, `version`, `cle` et `titre
   // Types d'attaque : remplacent C, D et M.
   "attaques": [
     {"cle": "contact", "nom": "Contact", "jet": "attaque", "bonus": "v.att_contact",
-     "degats_plus": "mod.vigueur"}
+     "degats_plus": "mod.vigueur", "contre": "cible.v.defense"}
   ],
 
   "jets": [ /* voir « Le moteur de jet » */ ],
@@ -126,6 +126,9 @@ Toutes les sections sont facultatives, sauf `format`, `version`, `cle` et `titre
     "initiative": "v.initiative", "egalite": ["camp", "carac.acuite"],
     "budget": [["limitee"], ["mouvement", "attaque"], ["mouvement", "mouvement"]], // absent : libre
     "reduction": "max(0, degats - cible.champ.resistance)",
+    "test": {"jet": "sous20"},              // test de caractéristique ; "superieure": une variante
+    "ressources": ["veine", "sang_froid"],  // suivies en combat, en plus de la vie ; absent : toutes
+    "afficheur": ["sang_froid"],            // montrées à la table ; absent : la vie seule
     "etats": [{"cle": "sonne", "nom": "Sonné", "bonus": [{"cible": "v.defense", "valeur": "-3"}],
                "jets": {"attaque": {"modificateur": "-2", "faces_max": 12}}, "bloque": false, "fin": "tour"}]
   },
@@ -145,6 +148,11 @@ Toutes les sections sont facultatives, sauf `format`, `version`, `cle` et `titre
 Le bestiaire lui-même (les créatures) garde son import séparé. Le pack n'en porte que les tables et la forme.
 
 Précisions de schéma : un champ de genre `carac` restreint ses choix par `options` ; `progression` et `repos` ont une `aide` ; un élément porte aussi `etiquette`, `description`, `champs` (valeurs qu'il pose sur des champs de la feuille), `modificateurs`, `infos` (`{nom, texte}` : prérequis, équipement…), `livre`, `page` ; un rang, `limitee`, `sort`, `effet` ; un état, `description`, `critique_automatique`, `une_action`, `action`.
+
+- **Attaque `contre`** : la valeur de la cible que vise l'attaque ; son jet la lit sous le nom `defense`. Obligatoire dès qu'il y a une section `combat` et que le jet lit `defense`.
+- **`combat.test`** : son jet a un seuil, et lit `valeur` (la caractéristique), `bonus` (son modificateur, ou sa valeur sans modificateur), `divers` et `difficulte`.
+- **`combat.ressources`** : une liste vide veut dire aucune. La vie y est toujours, et ne s'y écrit pas.
+- **Sans pack** : le combat se joue avec `internal/pack/minimal.json`, un pack embarqué, lu et validé comme les autres.
 
 - **Coût des rangs** : `cout_rang` et `rang_permis` lisent aussi `origine` (texte), l'origine de la voie sur la feuille.
 - **Gain par métier** : le métier pose un champ (`"champs": {"gain_mana": 2}`), le gain le lit (`"formule": "champ.gain_mana"`).
@@ -221,9 +229,18 @@ Un paquet, `internal/jets`, et **un seul pipeline** :
 
 `nat` est le premier dé gardé, `faces` son nombre de faces, `combien(n)` le nombre de dés gardés qui montrent `n`. Un `palier.degats` donne `{"facteur": 2, "sur": "total" | "des" | "max"}`.
 
+**Précisions du lot 3** (`internal/jets`) :
+
+- `nat` et `combien` lisent ce que le dé **montre**, sans ses explosions cumulées. Un dé ajouté peut lui-même se relancer ou exploser ; `max` borne les dés ajoutés d'un groupe, ou les relances d'un même dé.
+- Plusieurs variantes s'appliquent dans l'ordre, chacune remplaçant les parties qu'elle donne. Un état peut en plus réduire les faces (`faces_max`).
+- Saisie `garde` : les dés gardés, dans l'ordre des groupes ; `chaque` : tous les dés dans l'ordre où ils sont lancés, relances comprises.
+- Dans `depenses[].si`, `reussi` est le **verdict** du jet, pas la seule comparaison au seuil. Chaque dépense sert une fois par jet, et le seuil reste celui du jet.
+- Une dépense `ajouter` est refusée par le code quand l'échec ne tient qu'aux dés : ni son palier ni ceux d'avant ne lisent `total`, `marge` ou `reussi` (décision du MJ).
+- Des dizaines en plus sont refusées au lancer jusqu'au lot 5.
+
 ### Couverture vérifiée
 
-Chaque bloc est un jet complet. Les cas sous chaque bloc ont été rejoués par un petit prototype jetable qui lit ces blocs dans ce document même.
+Chaque bloc est un jet complet. Les cas sous chaque bloc sont rejoués par `TestCasDeLADR` (`internal/jets`), qui lit ces blocs dans ce document même.
 
 **1. d20 + modificateur, contre une difficulté**
 
@@ -371,6 +388,8 @@ Le pipeline du lot 3 est complet dès le départ, sauf `dizaines` et `opposition
 **Fait au lot 2** (23 décembre 2026, à essayer) : la feuille range ses valeurs par clés du pack et le serveur les calcule (`fiches/derivees.go`) ; compétences, groupes de cibles et bornes de champ ; repos calculé par le serveur ; bonus, effets, objets et caractéristiques des monstres désignés par ces clés ; `FeuilleAncienne` supprimée ; `VersionModele` 17, `versionDonnees` 9. La mise en page `feuille.pages` (et `js/blocs.js`) passe au **lot 4**. Le combat et les attaques C, D, M restent au lot 3 : un pack hors famille COF a sa feuille, pas de combat.
 
 **Passerelle provisoire.** `internal/regles` et `internal/reference` disparaissent au lot 1. La feuille et le combat ne passent aux tables qu'aux lots 2 et 3 : d'ici là, `FeuilleAncienne` et `CombatAncien` déduisent du pack les structures qu'ils lisent (`internal/pack/ancien`). Elles ne valent que pour un pack de la famille COF, et refusent toute formule que l'ancien code ne sait pas calculer à l'identique. `FeuilleAncienne` disparaît au lot 2, `CombatAncien` et le paquet `ancien` au lot 3.
+
+**Fait au lot 3** (23 décembre 2026, à essayer) : la passerelle a disparu (`CombatAncien`, `internal/pack/ancien`, `passerelle*.go`) ; jets par `internal/jets` ; combat, monstres et écrans par clés du pack ; `combat.test`, `attaques[].contre`, `combat.ressources`, `combat.afficheur` ; mini-pack embarqué pour un univers sans pack ; `VersionModele` 18, `versionDonnees` 10. En combat, un jet doit avoir un seuil et garder un seul dé : une autre attaque est refusée seule, avec sa raison. Le dégât d'un palier porte sur le total, les dés ou leur maximum.
 
 **Critère de fin du lot 3** : les références du préalable passent à l'identique, chiffres et verdicts. Seule exception, voulue par le MJ : un point de chance est refusé sur une attaque en échec naturel. Le texte du journal peut changer de mots, pas de nombres.
 

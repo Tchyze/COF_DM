@@ -1,0 +1,39 @@
+{
+  "format": "cof-dm-pack", "version": 1, "cle": "etincelles", "titre": "Étincelles (exemple inventé)", "revision": "1",
+  "caracteristiques": [{"cle": "corps", "nom": "Corps", "min": 1, "max": 6}, {"cle": "main", "nom": "Main", "min": 1, "max": 6}, {"cle": "esprit", "nom": "Esprit", "min": 1, "max": 6}],
+  "ressources": [
+    {"cle": "souffle", "nom": "Souffle", "role": "vie", "max_saisi": true},
+    {"cle": "flux", "nom": "Flux", "max": "carac.esprit * 3", "depart": "max"},
+    {"cle": "aplomb", "nom": "Aplomb", "max_saisi": true, "defaut": 2}
+  ],
+  "champs": [{"cle": "blindage", "nom": "Blindage", "genre": "nombre", "defaut": 0, "min": 0, "max": 100}, {"cle": "dette", "nom": "Dette cachée", "genre": "nombre", "mj": true}],
+  "derivees": [
+    {"cle": "esquive", "nom": "Esquive", "formule": "8 + carac.main", "divers": true},
+    {"cle": "allant", "nom": "Allant", "formule": "carac.main * 2 + carac.esprit"},
+    {"cle": "bras", "nom": "Bras", "formule": "niveau + carac.corps", "divers": true},
+    {"cle": "visee", "nom": "Visée", "formule": "niveau + carac.main"}
+  ],
+  "attaques": [
+    {"cle": "lame", "nom": "Lame", "jet": "assaut", "bonus": "v.bras", "degats_plus": "carac.corps", "contre": "cible.v.esquive"},
+    {"cle": "tir", "nom": "Tir", "jet": "assaut", "bonus": "v.visee", "contre": "cible.v.esquive - 2"}
+  ],
+  "jets": [
+    {"cle": "assaut", "nom": "Assaut", "des": [{"nombre": "1", "faces": "20"}], "modificateur": "bonus + divers", "seuil": "defense",
+      "paliers": [
+        {"cle": "bourde", "nom": "Bourde", "si": "nat <= 2", "reussite": false, "rang": 0},
+        {"cle": "eclat", "nom": "Éclat", "si": "nat >= 19", "reussite": true, "rang": 2, "degats": {"facteur": 2, "sur": "des"}},
+        {"cle": "touche", "nom": "Porté", "si": "reussi", "reussite": true, "rang": 1},
+        {"cle": "manque", "nom": "Manqué", "si": "true", "reussite": false, "rang": 0}
+      ],
+      "depenses": [{"cle": "sursaut", "nom": "Sursaut", "ressource": "aplomb", "cout": "1", "genre": "ajouter", "valeur": "3", "si": "!reussi"}]},
+    {"cle": "epreuve", "nom": "Épreuve", "des": [{"nombre": "1", "faces": "20"}], "modificateur": "bonus + divers", "seuil": "difficulte",
+      "paliers": [{"cle": "passe", "nom": "Passé", "si": "reussi", "reussite": true, "rang": 1}, {"cle": "manque", "nom": "Manqué", "si": "true", "reussite": false, "rang": 0}]}
+  ],
+  "parcours": {"types": [{"cle": "art", "nom": "Art", "rang_max": 3, "plusieurs": true}], "elements": [
+    {"type": "art", "nom": "Art du fil", "rangs": [{"nom": "Trait vif", "texte": "Un trait.", "action": {"genre": "attaque", "attaque": "tir", "cout": {"flux": 2}, "degats": "2d8"}}]}]},
+  "combat": {
+    "initiative": "v.allant", "egalite": ["carac.esprit"], "test": {"jet": "epreuve"}, "ressources": ["flux", "aplomb"], "afficheur": ["flux"],
+    "budget": [["attaque", "mouvement"]], "reduction": "div(degats * (100 - cible.champ.blindage), 100)",
+    "etats": [{"cle": "ebahi", "nom": "Ébahi", "bonus": [{"cible": "v.esquive", "valeur": "-4"}]}, {"cle": "cloue", "nom": "Cloué", "bloque": true}]
+  }
+}

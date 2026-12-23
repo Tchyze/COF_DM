@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Tchyze/cof_dm/internal/fiches"
 	"github.com/Tchyze/cof_dm/internal/pack"
 	"github.com/Tchyze/cof_dm/internal/store"
 )
@@ -24,7 +25,7 @@ type creatureRencontre struct {
 	Qte         int           `json:"qte"`
 	Camp        string        `json:"camp"`
 	Nc          float64       `json:"nc"`
-	Defense     int           `json:"defense,omitempty"`
+	Valeurs     fiches.Table  `json:"valeurs,omitempty"` // celles que lit le combat
 	Pv          int           `json:"pv,omitempty"`
 	Pnj         *store.Resume `json:"pnj,omitempty"`         // PNJ présent qui porte ce profil
 	Introuvable bool          `json:"introuvable,omitempty"` // monstre retiré du bestiaire
@@ -73,7 +74,7 @@ func (s *Serveur) creaturesDe(e store.Entite) (creatures []creatureRencontre, sa
 			c.Introuvable = true
 			return
 		}
-		c.Nc, c.Defense, c.Pv = m.Nc, m.Defense, m.Pv
+		c.Nc, c.Valeurs, c.Pv = m.Nc, m.Valeurs, m.Pv
 		if c.Pnj == nil {
 			c.Nom = m.Nom
 		}

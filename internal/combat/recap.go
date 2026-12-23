@@ -25,7 +25,9 @@ type Evenement struct {
 	Dm    int    `json:"dm,omitempty"`    // dégâts du coup
 	Perte int    `json:"perte,omitempty"` // PV réellement perdus par la cible (sans l'excédent sous 0)
 	PvC   int    `json:"pvc,omitempty"`   // PV de la cible après le coup
-	Pc    bool   `json:"pc,omitempty"`    // point de chance dépensé sur ce jet
+	Ec    bool   `json:"ec,omitempty"`    // raté quel que soit le total (échec critique)
+	Pc    bool   `json:"pc,omitempty"`    // quelque chose a été payé sur ce jet (point de chance…)
+	Dep   string `json:"dep,omitempty"`   // et quoi
 	Atk   string `json:"atk,omitempty"`
 }
 
@@ -154,7 +156,7 @@ type BilanPJ struct {
 	Tentatives   int    `json:"tentatives"`
 	Critiques    int    `json:"critiques"`
 	Rates        int    `json:"rates"`
-	Echecs       int    `json:"echecs"` // 1 naturels
+	Echecs       int    `json:"echecs"` // échecs critiques
 	Abattus      int    `json:"abattus"`
 	Soins        int    `json:"soins"`
 	Tombe        bool   `json:"tombe"`
@@ -235,7 +237,7 @@ func (st *Etat) CalculerRecap() *Recap {
 			switch e.V {
 			case "miss":
 				a.rates++
-				if n := st.echecNaturel(); n > 0 && e.Nat == n {
+				if e.Ec {
 					a.echecs++
 				}
 			case "crit":
@@ -337,7 +339,7 @@ func (st *Etat) CalculerRecap() *Recap {
 		add("crit", "Main du destin", s.nom, s.camp, pluriel(s.crits, "coup critique", "coups critiques"))
 	}
 	if chance != nil {
-		add("chance", "Chance décisive", chance.AN, chance.ACamp, fmt.Sprintf("dépense un point de chance et touche %s (round %d)", chance.CN, chance.R))
+		add("chance", "Chance décisive", chance.AN, chance.ACamp, fmt.Sprintf("dépense « %s » et touche %s (round %d)", chance.Dep, chance.CN, chance.R))
 	}
 	if s := meilleur(func(s *statCbt) int { return s.contrePj }, 1, func(s *statCbt) bool { return s.camp != "pj" }); s != nil {
 		add("nemesis", "Némésis", s.nom, s.camp, fmt.Sprintf("a retiré %d PV au groupe", s.contrePj))

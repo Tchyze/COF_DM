@@ -16,7 +16,7 @@ Les numéros des projets ne changent pas (`SUIVI.md` et les PR y renvoient) ; le
 
 - **Fait** : P1 entier (projets 1 à 5), projet 10 (voies et capacités), projet 11 (inventaire structuré, 1.2.5), projet 12 (montée de niveau guidée, 1.2.4), projet 14 (butin et pot commun, 1.2.5), projet 15 (afficheur de table, 1.4.0), projet 45 (agenda des séances, 1.5.0), lot 1 du projet 9 (aides de jeu), projet 33 (dépôt public), et l'installation sur tablette du projet 29 (1.3.1). Le détail, PR par PR, est dans `SUIVI.md`.
 - **Hors de cette liste, aussi fait** : image Docker Hub, menu repliable, installation Windows, rôles du serveur et page d'administration, combat et dés en direct (1.3.0) ; durcissement de sécurité et double authentification des administrateurs (1.3.1) ; fenêtre « Mes univers » du bureau (1.3.2).
-- **Chantier en cours** : projet 46, ouvrir COF DM à d'autres jeux (lot 1 sur sa branche, 22 décembre 2026). Le projet 41 (ambiance sonore) est conçu, puis mis de côté par le MJ (15 novembre 2026).
+- **Chantier en cours** : projet 46, ouvrir COF DM à d'autres jeux (lots 1 et 2 fusionnés, lot 3 sur sa branche, 23 décembre 2026). Le projet 41 (ambiance sonore) est conçu, puis mis de côté par le MJ (15 novembre 2026).
 - **Au fil de l'eau** : projet 6, les essais qui ne se font qu'à la main.
 
 ## Vue d'ensemble
@@ -66,7 +66,7 @@ Les numéros des projets ne changent pas (`SUIVI.md` et les PR y renvoient) ; le
 | 43 | Version macOS, installeur Windows signé | P4 | M | ★ | — | |
 | 44 | Paquets communautaires (bestiaires, aventures maison) | P4 | M | ★ | 38 (conseillé) | |
 | 45 | Agenda des séances (dates réelles, abonnement iCal, conflits) | P2 | L | ★★★ | — | fait (1.5.0) |
-| 46 | Ouvrir COF DM à d'autres jeux (pack système) | P2 | L | ★★★ | — | en cours (lot 1 sur 5) |
+| 46 | Ouvrir COF DM à d'autres jeux (pack système) | P2 | L | ★★★ | — | en cours (lot 3 sur 5) |
 
 ## Ordre conseillé
 

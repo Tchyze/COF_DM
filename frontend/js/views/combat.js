@@ -1,10 +1,10 @@
 // Combat (repris de tracker_COF) : liste des combats et écran de jeu, suivi en temps réel. Le
 // serveur fait foi : chaque action part en POST, l'état revient par la réponse et par le WebSocket.
-// Les valeurs (dé, critique, point de chance) et les états viennent des règles de l'univers ; sans
-// elles, le combat est minimal.
+// Tout ce qui est du jeu (dés, attaques, valeurs, ressources, états, dépenses) vient de « combat » dans
+// GET /api/pack ; sans pack, l'application en donne une version minimale.
 import { $, $$, esc, api, toast, armer, lien, dialogue } from "../ui.js";
 import { editeurEffet, texteActif, texteDuree } from "../effets.js";
-import { poserRegles, propre, court } from "../regles.js";
+import { poserRegles, propre, caracsMonstre, profilMonstre, nomAttaque } from "../regles.js";
 import { libelleJet } from "../jets-choix.js";
 import { recapHTML, recapMarkdown } from "../recap.js";
 import { actif as fonctionActive } from "../schema.js";
@@ -12,7 +12,6 @@ import { texteButin } from "../composants.js";
 
 const md = s => esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
 const CAMP = { pj: "PJ", allie: "Allié", ennemi: "Ennemi" };
-const TYPE = { C: "Contact", D: "Distance", M: "Magique" };
 const signe = n => (n >= 0 ? "+" : "−") + Math.abs(n);
 const lectureSeule = () => !!window.cofAcces?.lecture_seule;
 
@@ -132,11 +131,28 @@ function lireDes() {
 // la liste des combats.
 export async function ecran(el, cid, { integre = false, auRetour = null } = {}) {
   const PACK = await api("GET", "/api/pack").catch(() => ({}));
-  const RG = PACK.combat || null;
-  poserRegles(PACK.pack); // les noms des caractéristiques et des cibles d'effets
-  const ETATS = Object.fromEntries((RG?.etats || []).map(e => [e.nom, e]));
-  const DE = RG?.de || 20, ECHEC = RG?.echec_naturel || 0, CRIT = RG?.critique_dm || 0, CHANCE = RG?.chance || 0, BUDGET = !!RG?.budget_actions;
-  const POSTURES = (RG?.etats || []).filter(e => e.action);
+  const V = { attaques: [], ressources: [], valeurs: [], caracs: [], budget: [], etats: [], jets: [], egalite: [], vie: { cle: "", nom: "PV" }, ...PACK.combat };
+  poserRegles(PACK.pack, PACK.combat); // les noms des caractéristiques et des cibles d'effets
+  const PV = V.vie.nom || "PV", DE = V.de || 20, BUDGET = V.budget;
+  const ETATS = Object.fromEntries(V.etats.map(e => [e.nom, e]));
+  const jetDe = cle => V.jets.find(j => j.cle === cle);
+  const typeAtk = t => V.attaques.find(a => a.cle === t);
+  // le dé d'un test, et celui qui reste sous un état qui le réduit
+  const DE_TEST = +jetDe(V.test)?.des?.[0]?.faces || DE;
+  const facesMax = (c, jet, de) => Math.min(de, ...etatsDe(c).map(e => ETATS[e]?.jets?.[jet]?.faces_max || de));
+  // Les ressources d'un combattant : celles qu'il a ; coutables : celles qu'une capacité dépense, et pas
+  // seulement un jet déjà lancé (un point de chance)
+  const reserves = c => V.ressources.map(r => ({ ...r, ...(c?.ressources?.[r.cle] || { actuel: 0, max: 0 }) })).filter(r => r.max > 0);
+  const apresJet = new Set(V.jets.flatMap(j => (j.depenses || []).map(d => d.ressource)));
+  const coutables = (c, cout) => reserves(c).filter(r => !apresJet.has(r.cle) || propre(cout, r.cle));
+  const valeur = (c, k) => propre(c.valeurs, k) ?? 0;
+  // « DEF 14 · RD 2 » : ses valeurs, sans l'initiative ni les caractéristiques ; un champ nul est tu
+  const caracs = new Set(V.caracs.map(c => c.cle));
+  const chiffres = c => V.valeurs.filter(v => v.cle !== V.initiative && !caracs.has(v.cle) && (valeur(c, v.cle) || !v.cle.startsWith("champ."))).map(v => `${esc(v.nom)} ${valeur(c, v.cle)}`);
+  const init = c => V.initiative ? valeur(c, V.initiative) : "–";
+  const enReserve = c => reserves(c).map(r => `<span class="pm">${esc(r.nom)} ${r.actuel}/${r.max}</span>`);
+  const LETTRE = { attaque: "A", mouvement: "M", limitee: "L" };
+  const POSTURES = V.etats.filter(e => e.action);
   const libres = Object.keys(ETATS).filter(e => !ETATS[e].action); // les états qui se posent sur un combattant
   const uneAction = c => etatsDe(c).some(e => ETATS[e]?.une_action);
   const retour = () => { if (auRetour) auRetour(); else location.hash = "#/combat"; };
@@ -148,6 +164,35 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
   const fenetre = (id, titre, corps) => `<div class="fen" id="${id}" hidden><div class="fen-boite" role="dialog" aria-label="${titre}">
       <div class="fen-tete"><h2>${titre}</h2><button type="button" class="icon ghost" data-fermer aria-label="Fermer">✕</button></div>
       <div class="fen-corps">${corps}</div></div></div>`;
+
+  // Le rappel des règles, écrit d'après le pack.
+  function reglesAttaque() {
+    const l = [];
+    for (const [cle, attaques] of Object.entries(Object.groupBy ? Object.groupBy(V.attaques, a => a.jet) : { [V.attaques[0]?.jet]: V.attaques })) {
+      const j = jetDe(cle);
+      if (!j) continue;
+      const cibles = [...new Set(attaques.map(a => a.contre).filter(Boolean))].join(" ou ");
+      l.push([j.nom || "Attaque", `d${j.des?.[0]?.faces || DE} + bonus${j.sens === "au_plus" ? ", au plus" : " contre"} ${cibles} de la cible.${V.reduction ? ` Sa ${V.reduction} est soustraite aux dégâts.` : ""}`]);
+      for (const p of j.paliers || []) {
+        const n = /^\s*nat\s*==\s*(\d+)\s*$/.exec(p.si)?.[1];
+        const dm = !p.degats ? "" : p.degats.sur === "max" ? "dégâts au maximum" : p.degats.sur === "des" ? `dés de dégâts × ${p.degats.facteur}` : `dégâts × ${p.degats.facteur}, bonus inclus`;
+        if (n && !p.reussite) l.push([`${n} naturel`, `${p.nom || "Échec critique"} : l'action échoue même si le total suffit.`]);
+        else if (dm) l.push([p.nom || "Critique", `${attaques.some(a => a.critique) ? "Le maximum du dé (ou dès « critique sur ») : touche, " : "Touche, "}${dm}.`]);
+      }
+      for (const d of j.depenses || []) l.push([d.nom || nomRessource(d.ressource), `${d.genre === "ajouter" ? `+${d.valeur} au total` : "Change le résultat"}, à dépenser après avoir vu le jet.`]);
+    }
+    if (BUDGET.length) l.push(["Tour", majuscule(BUDGET.map(texteActions).join(", ou ")) + "."]);
+    const couts = V.ressources.filter(r => !apresJet.has(r.cle)).map(r => r.nom);
+    if (couts.length) l.push([couts.join(", "), "Une capacité dépense son coût au moment où elle est lancée, qu'elle touche ou non ; « Annuler » le rend. Ce qui reste à un PJ est reporté sur sa feuille."]);
+    return l.map(([t, x]) => `<b>${esc(t)}</b><span>${esc(x)}</span>`).join("");
+  }
+  function nomRessource(k) { return V.ressources.find(r => r.cle === k)?.nom || k; }
+  const majuscule = x => x.charAt(0).toUpperCase() + x.slice(1);
+  // « 1 attaque et 1 mouvement » : une combinaison d'actions du budget
+  function texteActions(l) {
+    const NOMS = [["attaque", "attaque"], ["mouvement", "mouvement"], ["limitee", "action limitée"]];
+    return NOMS.map(([k, n]) => [l.filter(x => x === k).length, n]).filter(([n]) => n).map(([n, x]) => `${n} ${n > 1 ? x.split(" ").map(m => m + "s").join(" ") : x}`).join(" et ");
+  }
 
   el.innerHTML = `<div class="combat">
     <div class="ctop">
@@ -199,7 +244,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
             <div class="row trois">
               <label class="s" id="natWrap">Dé lancé<input id="aNat" type="number" min="1" max="${DE}" inputmode="numeric" placeholder="d${DE}"></label>
               <label class="s">Bonus divers<input id="aDiv" type="number" value="0"></label>
-              <label class="s" id="pmWrap" hidden>Coût PM<input id="aPm" type="number" min="0" value="0" inputmode="numeric"></label>
+              <span id="aCouts"></span>
               <label>Dégâts<input id="aDm" placeholder="1d8+2"></label>
             </div>
             <div class="vs" id="vs"></div>
@@ -251,8 +296,8 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
         <div class="row">
           <label>En cas d'échec<input id="tEtat" list="dlEtats" maxlength="40" placeholder="Aucun état"></label>
           <label class="s">Durée<input type="number" id="tDuree" min="1" placeholder="∞" inputmode="numeric"></label>
-          <label class="s" id="tNatWrap" hidden>Dé gardé<input type="number" id="tNat" min="1" max="${DE}" inputmode="numeric" placeholder="d${DE}"></label>
-          <label class="s" id="tNatOppWrap" hidden>Dé opposant<input type="number" id="tNatOpp" min="1" max="${DE}" inputmode="numeric" placeholder="d${DE}"></label>
+          <label class="s" id="tNatWrap" hidden>Dé gardé<input type="number" id="tNat" min="1" max="${DE_TEST}" inputmode="numeric" placeholder="d${DE_TEST}"></label>
+          <label class="s" id="tNatOppWrap" hidden>Dé opposant<input type="number" id="tNatOpp" min="1" max="${DE_TEST}" inputmode="numeric" placeholder="d${DE_TEST}"></label>
         </div>
         <p class="hint" id="tInfo"></p>
         <div><button type="button" class="primary" id="bTest">Lancer le test</button></div>
@@ -278,20 +323,15 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     ${fenetre("fJournal", "Journal du combat", `<div class="row"><button type="button" id="bCopy" class="icon">Copier pour Obsidian</button><button type="button" id="bClear" class="icon ghost">Vider</button></div>
       <div class="logwrap" id="log"></div>`)}
     ${fenetre("fRegles", "Règles appliquées", `<div class="ref">
-        <b>Initiative</b><span>La plus haute d'abord. À égalité, les PJ agissent avant les autres ; entre deux PJ, la plus haute SAG.</span>
-        <b>Attaque</b><span>d${DE} + bonus ≥ DEF de la cible : touché. La RD de la cible est soustraite aux dégâts.</span>
-        ${CRIT ? `<b>Critique</b><span>Le maximum du dé (ou dès « critique sur ») : touche toujours, dégâts × ${CRIT}, bonus inclus. Avec un dé réduit par un état, pas de critique.</span>` : ""}
-        ${ECHEC ? `<b>${ECHEC} naturel</b><span>Échec critique : l'action échoue même si le total suffit.</span>` : ""}
-        ${BUDGET ? `<b>Tour</b><span>Une action d'attaque (A) et une de mouvement (M), ou deux M, ou une action limitée (L).</span>` : ""}
-        ${CHANCE ? `<b>Point de chance</b><span>+${CHANCE} au dé, dépensé après avoir vu le résultat.</span>` : ""}
-        <b>Points de mana</b><span>Un sort coûte ses PM au moment où il est lancé, qu'il touche ou non (« Coût PM » dans l'attaque) ; « Annuler » les rend. Les PM d'un PJ sont reportés sur sa feuille.</span>
-        <b>0 PV</b><span>Inconscient, ne peut plus agir : ses tours sont sautés jusqu'à ce qu'il soit soigné.</span>
+        <b>Initiative</b><span>La plus haute d'abord.${V.egalite.length ? ` À égalité : ${esc(V.egalite.join(" ; "))}.` : ""}</span>
+        ${reglesAttaque()}
+        <b>0 ${esc(PV)}</b><span>Inconscient, ne peut plus agir : ses tours sont sautés jusqu'à ce qu'il soit soigné.</span>
         <b>États</b><span>Leurs effets s'appliquent seuls ; la durée baisse à la fin du tour du combattant. Un état saisi librement n'a pas d'effet : c'est une note.</span>
-        ${(RG?.etats || []).map(e => `<b>${esc(e.nom)}</b><span>${esc(e.description || "")}</span>`).join("")}
+        ${V.etats.map(e => `<b>${esc(e.nom)}</b><span>${esc(e.description || "")}</span>`).join("")}
       </div>
-      ${RG ? "" : `<p class="hint">Cet univers n'a pas de règles de combat : ni états prédéfinis, ni critique, ni point de chance, ni budget d'actions. Importez un pack système dans Paramètres → Bestiaire et règles.</p>`}`)}
+      ${V.regles ? "" : `<p class="hint">Cet univers n'a pas de règles de combat : ni états prédéfinis, ni critique, ni dépense après un jet, ni budget d'actions. Importez un pack système dans Paramètres → Bestiaire et règles.</p>`}`)}
     ${fenetre("fOptions", "Options du combat", `<div class="col" id="optDes">
-        <p class="hint">Qui lance les dés ? Avec les dés réels, vous saisissez ce que la table a lancé : le dé d'attaque, puis le total des dés de dégâts. L'application fait le reste (bonus, états, critique, RD).</p>
+        <p class="hint">Qui lance les dés ? Avec les dés réels, vous saisissez ce que la table a lancé : le dé d'attaque, puis le total des dés de dégâts. L'application fait le reste (bonus, états, critique, réduction).</p>
         ${[["reels", "Dés réels pour tous", "Joueurs et MJ lancent leurs dés à la table."],
            ["pnj", "Dés virtuels pour les adversaires et les alliés", "Les joueurs lancent leurs dés ; l'application lance ceux des autres."],
            ["tous", "Dés virtuels pour tous", "L'application lance tous les dés."]].map(([v, t, d]) =>
@@ -351,7 +391,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
         <div class="ligne"><button type="submit" class="primary">Poser</button><button type="button" class="ghost" data-p="annuler">Annuler</button></div></form>`, { piege: true, croix: true, classe: "fp-effet-boite" });
     const q = k => $(`[data-p=${k}]`, voile);
     const ed = editeurEffet(q("effet"), { duree: { genre: "rounds", rounds: 3 } }, { immediat: false, fixe: !pj, durees: pj ? null : ["rounds", "combat", "main"] });
-    const veutArme = () => (ed.valeur()?.bonus || []).some(b => b.cible.startsWith("arme_"));
+    const veutArme = () => (ed.valeur()?.bonus || []).some(b => b.cible.startsWith("arme."));
     const majArme = () => { q("arme-zone").hidden = !veutArme(); };
     voile.addEventListener("change", majArme);
     voile.addEventListener("click", () => setTimeout(majArme));
@@ -449,8 +489,10 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     else { const f = st.ordre.map(i => st.cbts[i]).find(o => foes(c, o) && o.pv > 0); ui.tgt = f ? f.id : null; }
   }
 
-  /* --- budget d'actions, si les règles en ont un : 1 L, ou 1 M + 1 A, ou 2 M ; le serveur fait foi --- */
-  const nbM = c => (c.act?.M ? 1 : 0) + (c.act?.M2 ? 1 : 0);
+  /* --- budget d'actions, si le pack en a un : les combinaisons qu'il permet ; le serveur fait foi --- */
+  const nb = (c, k) => { let n = 0; while (c.act?.[n ? k + (n + 1) : k]) n++; return n; };
+  const maxi = k => Math.max(0, ...BUDGET.map(l => l.filter(x => LETTRE[x] === k).length));
+  const permis = (c, k) => BUDGET.some(l => ["A", "M", "L"].every(x => nb(c, x) + (x === k ? 1 : 0) <= l.filter(y => LETTRE[y] === x).length));
   function empeche(c) {
     if (c.pv <= 0) return c.camp === "pj" ? `${c.nom} est inconscient.` : `${c.nom} est hors de combat.`;
     const b = etatsDe(c).find(e => ETATS[e]?.bloque);
@@ -458,27 +500,31 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
   }
   function possible(c, k) {
     const r = empeche(c); if (r) return r;
-    if (!BUDGET) return "";
-    const ral = uneAction(c), m = nbM(c), a = c.act || {};
-    if (k === "L") return ral ? "Une seule action ce tour : pas d'action limitée." : a.L ? "Action limitée déjà utilisée." : (a.A || m) ? "Une action limitée occupe tout le tour." : "";
-    if (k === "A") return a.L ? "Action limitée utilisée : plus d'attaque." : a.A ? "Action d'attaque déjà utilisée." : m >= 2 ? "Deux mouvements faits : plus d'attaque." : (ral && m) ? "Une seule action ce tour." : "";
-    if (k === "M") return a.L ? "Action limitée utilisée : plus de mouvement." : m >= 2 ? "Deux mouvements déjà faits." : (m && a.A) ? "Attaque et mouvement faits : tour complet." : (ral && (m || a.A)) ? "Une seule action ce tour." : "";
-    return "";
+    if (!BUDGET.length) return "";
+    if (uneAction(c) && (k === "L" || nb(c, "A") + nb(c, "M") + nb(c, "L"))) return "Une seule action ce tour, attaque ou mouvement.";
+    return permis(c, k) ? "" : nb(c, k) && nb(c, k) >= maxi(k) ? "Déjà fait ce tour." : "Plus possible après ce qui a été fait ce tour.";
   }
   function resteActions(c) {
     if (empeche(c)) return "aucune action";
-    if (!BUDGET) return "libre";
-    const ral = uneAction(c), rien = !c.act.A && !c.act.L && nbM(c) === 0;
-    if (rien) return ral ? "1 attaque ou 1 mouvement" : "1 action limitée, ou 1 attaque et 1 mouvement, ou 2 mouvements";
-    const a = !possible(c, "A"), m = !possible(c, "M");
-    return a && m ? "1 attaque ou 1 mouvement" : a ? "1 attaque" : m ? "1 mouvement" : "tour complet";
+    if (!BUDGET.length) return "libre";
+    if (uneAction(c)) return ["A", "M"].filter(k => !possible(c, k)).map(k => k === "A" ? "1 attaque" : "1 mouvement").join(", ou ") || "tour complet";
+    const suites = BUDGET.map(l => {
+      const reste = [...l];
+      for (const k of ["A", "M", "L"]) for (let i = nb(c, k); i > 0; i--) {
+        const j = reste.findIndex(x => LETTRE[x] === k);
+        if (j < 0) return "";
+        reste.splice(j, 1);
+      }
+      return texteActions(reste);
+    }).filter(Boolean);
+    return [...new Set(suites)].join(", ou ") || "tour complet";
   }
   // type d'action d'une attaque : raison du refus, ou ""
   function possibleAttaque(A, k) {
     const c = cur();
     if (k === "G") return empeche(A);
     if (!c || c.id !== A.id) return `Ce n'est pas le tour de ${A.nom} : attaque hors tour = action gratuite.`;
-    if (!BUDGET) return k === "A" ? empeche(A) : "Sans budget d'actions dans les règles, toute attaque est une simple attaque.";
+    if (!BUDGET.length) return k === "A" ? empeche(A) : "Sans budget d'actions dans les règles, toute attaque est une simple attaque.";
     if (k === "LS") return empeche(A) || (A.act?.LA ? "" : "Aucune capacité limitée en cours.");
     return possible(A, k);
   }
@@ -569,12 +615,12 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     const pct = Math.round(c.pv / c.pvMax * 100), cls = pct <= 25 ? "low" : pct <= 50 ? "mid" : "";
     const chips = etatsDe(c).map(e => `<span class="chip" title="${esc(ETATS[e]?.description || "")}">${esc(e)}${typeof c.etats[e] === "number" ? " " + c.etats[e] + "r" : ""}</span>`).join("") + effetsChips(c, false);
     return `<li class="cbt ${c.camp}${courant ? " current" : ""}${down ? " down" : ""}" data-pv>
-      <div class="init num">${c.init}</div>
+      <div class="init num">${init(c)}</div>
       <div class="main">
         <div class="name"><button data-a="fiche" data-id="${id}" title="${esc(c.nom)} (${CAMP[c.camp]}) : attaques, capacités, états…"><span class="base">${esc(base)}</span>${numero ? `<span>${esc(numero)}</span>` : ""}</button>${courant ? `<span class="flag">Joue</span>` : ""}${down ? `<span class="tag">${c.camp === "pj" ? "Inconscient" : "Hors combat"}</span>` : ""}${vuTable(c, id)}${chips}</div>
-        <div class="hp"><div class="bar"><i class="${cls}" style="width:${pct}%"></i></div><span class="val">${c.pv} / ${c.pvMax}</span><span class="stats">DEF ${c.defense}${c.rd ? " · RD " + c.rd : ""}${c.pmMax ? ` · <span class="pm">PM ${c.pm}/${c.pmMax}</span>` : ""}</span></div>
+        <div class="hp"><div class="bar"><i class="${cls}" style="width:${pct}%"></i></div><span class="val">${c.pv} / ${c.pvMax}</span><span class="stats">${[...chiffres(c), ...coutables(c).map(r => `<span class="pm">${esc(r.nom)} ${r.actuel}/${r.max}</span>`)].join(" · ")}</span></div>
       </div>
-      <span class="quick"><input type="number" min="1" inputmode="numeric" class="q" placeholder="PV" aria-label="Valeur pour ${esc(c.nom)}"><button class="icon" data-a="dmg" data-id="${id}" title="Infliger des dégâts" aria-label="Dégâts">−</button><button class="icon" data-a="heal" data-id="${id}" title="Soigner" aria-label="Soins">+</button></span>
+      <span class="quick"><input type="number" min="1" inputmode="numeric" class="q" placeholder="${esc(PV.length > 4 ? "±" : PV)}" aria-label="Valeur pour ${esc(c.nom)}"><button class="icon" data-a="dmg" data-id="${id}" title="Infliger des dégâts" aria-label="Dégâts">−</button><button class="icon" data-a="heal" data-id="${id}" title="Soigner" aria-label="Soins">+</button></span>
       <button class="icon ghost" data-a="viser" data-id="${id}" title="Choisir comme cible" aria-label="Cibler ${esc(c.nom)}">🎯</button>
     </li>`;
   }
@@ -626,18 +672,22 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     return Math.max(0, x.fois - n);
   }
   const parLib = p => p === "combat" ? "par combat" : p === "jour" ? "par jour" : p === "main" ? "avant remise à zéro" : "par repos";
+  const AUCUNE = -2; // aucune attaque choisie
   function ouvrirCapa(id, cle) {
     const c = st.cbts[id], x = c?.actives?.find(a => a.cle === cle);
     if (!x) return;
     const a = x.action || {};
     if (a.attaque) { // un jet d'attaque : l'attaque se prépare, le MJ la lance
       fermerFenetres();
-      ui.att = id; ui.atk = 0; ui.capa = cle; ui.tgtAuto = true;
+      ui.att = id; ui.capa = cle; ui.tgtAuto = true;
+      // la première attaque du type que dit la capacité ; le PJ n'en a pas : au MJ de choisir
+      const i = (c.attaques || []).findIndex(y => y.type === a.attaque);
+      ui.atk = i < 0 ? AUCUNE : i; ui.dmAuto = !a.degats;
       if (x.limitee) { ui.act = "L"; ui.actAuto = false; }
       rendreSelects();
-      $e("#aPm").value = a.cout_pm || 0;
+      poserCouts(a.cout);
       $e("#aDiv").value = a.bonus || 0;
-      if (a.degats) { $e("#aDm").value = a.degats; ui.dmAuto = false; }
+      if (a.degats) $e("#aDm").value = a.degats;
       rendreCapaAtk(); rendreVs(); setPane("action");
       return;
     }
@@ -648,17 +698,17 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
       ${x.texte ? `<p class="hint">${esc(x.texte)}</p>` : ""}
       <label>Cible<select id="cpCible">${cibles.map(o => `<option value="${esc(o.id)}"${o.id === defaut ? " selected" : ""}>${esc(o.nom)}</option>`).join("")}</select></label>
       <div class="row deux">
-        ${c.pmMax ? `<label class="s">Coût PM<input id="cpPm" type="number" min="0" inputmode="numeric" value="${esc(a.cout_pm || 0)}"></label>` : ""}
+        ${coutables(c, a.cout).map(r => `<label class="s">Coût ${esc(r.nom)}<input data-cout="${esc(r.cle)}" type="number" min="0" inputmode="numeric" value="${esc(propre(a.cout, r.cle) || 0)}"></label>`).join("")}
         <label>Dégâts<input id="cpDm" value="${esc(a.degats || "")}" placeholder="aucun"></label>
         <label>Soin<input id="cpSoin" value="${esc(a.soin || "")}" placeholder="aucun"></label>
         <label>État<input id="cpEtat" list="cpEtats" value="${esc(a.etat || "")}" placeholder="aucun"></label>
         <label class="s">Durée (rounds)<input id="cpDuree" type="number" min="0" inputmode="numeric" placeholder="∞"></label>
       </div>
       <datalist id="cpEtats">${Object.keys(ETATS).map(e => `<option value="${esc(e)}">`).join("")}</datalist>
-      <p class="hint">Les valeurs de la capacité, modifiables. Valider dépense les PM et compte l'utilisation.</p>
+      <p class="hint">Les valeurs de la capacité, modifiables. Valider dépense le coût et compte l'utilisation.</p>
       <div class="row"><button type="button" class="primary" id="cpOk">Valider</button><button type="button" class="ghost" data-fermer>Annuler</button></div>`;
     $e("#cpOk").onclick = () => {
-      send({ type: "capacite", id, capacite: cle, cible: $e("#cpCible").value, cout_pm: c.pmMax ? +$e("#cpPm").value || 0 : 0,
+      send({ type: "capacite", id, capacite: cle, cible: $e("#cpCible").value, cout: lireCouts($e("#capaBox")),
         dm: $e("#cpDm").value.trim(), soin: $e("#cpSoin").value.trim(), etat: $e("#cpEtat").value.trim(), duree: +$e("#cpDuree").value || 0 });
       fermerFenetres();
     };
@@ -668,7 +718,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     const box = $e("#aCapa"), x = ui.capa && st?.cbts[ui.att]?.actives?.find(a => a.cle === ui.capa);
     if (!x) ui.capa = null;
     box.hidden = !x;
-    box.innerHTML = x ? `Capacité : <b>${esc(x.nom)}</b> (compte une utilisation) <button type="button" class="ghost petit" data-a="sansCapa" aria-label="Attaque sans la capacité">✕</button>` : "";
+    box.innerHTML = x ? `Capacité : <b>${esc(x.nom)}</b> (compte une utilisation)${ui.atk === AUCUNE ? ` · <b>${esc(st.cbts[ui.att].nom)} n'a aucune attaque « ${esc(nomAttaque(x.action?.attaque))} » : choisissez l'attaque.</b>` : ""} <button type="button" class="ghost petit" data-a="sansCapa" aria-label="Attaque sans la capacité">✕</button>` : "";
   }
 
   // Fenêtre d'un combattant : tout ce que sa ligne ne montre pas.
@@ -680,12 +730,12 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     const chips = etatsDe(c).map(e => `<span class="chip" title="${esc(ETATS[e]?.description || "")}">${esc(e)}${typeof c.etats[e] === "number" ? " " + c.etats[e] + "r" : ""}<button data-a="rmEtat" data-id="${id}" data-e="${esc(e)}" aria-label="Retirer ${esc(e)}">×</button></span>`).join("") + effetsChips(c, true);
     $e("#fCbt h2").textContent = c.nom;
     patch($e("#ficheCbt"), `<div class="table-vue">${c.cache ? `<button data-a="reveler" data-id="${id}" class="primary">👁 Révéler aux joueurs</button>` : `<button data-a="cacher" data-id="${id}" class="ghost">🙈 Cacher aux joueurs</button>`}${c.alias ? ` <span class="hint">À la table : « ${esc(c.alias)} »</span>` : ""}${c.sbire ? ` <span class="hint">· disparaît en tombant</span>` : ""}</div>
-      <div class="stats">${CAMP[c.camp]} · Init ${c.init} · ${c.pv} / ${c.pvMax} PV · DEF ${c.defense}${c.rd ? " · RD " + c.rd : ""}${c.camp === "pj" ? " · PC " + c.pc : ""}${c.pmMax ? ` · <span class="pm">PM ${c.pm} / ${c.pmMax}</span>` : ""}${CRIT && c.crit >= 2 && c.crit < DE ? ` · critique sur ${c.crit}–${DE}` : ""}</div>
-      <div class="quick" data-pv><input type="number" min="1" inputmode="numeric" class="q" id="fichePv" placeholder="PV" aria-label="Valeur pour ${esc(c.nom)}"><button data-a="dmg" data-id="${id}">− Dégâts</button><button data-a="heal" data-id="${id}">+ Soins</button></div>
-      ${c.pmMax ? `<div class="quick" data-pm><input type="number" min="1" inputmode="numeric" class="q" id="fichePm" placeholder="PM" aria-label="Points de mana pour ${esc(c.nom)}"><button data-a="pmMoins" data-id="${id}">− PM</button><button data-a="pmPlus" data-id="${id}">+ PM</button></div>` : ""}
+      <div class="stats">${CAMP[c.camp]} · ${[`${esc(V.valeurs.find(v => v.cle === V.initiative)?.nom || "Init")} ${init(c)}`, `${c.pv} / ${c.pvMax} ${esc(PV)}`, ...chiffres(c), ...enReserve(c)].join(" · ")}${V.attaques.some(a => a.critique) && c.crit >= 2 && c.crit < DE ? ` · critique sur ${c.crit}–${DE}` : ""}</div>
+      <div class="quick" data-pv><input type="number" min="1" inputmode="numeric" class="q" id="fichePv" placeholder="${esc(PV.length > 4 ? "±" : PV)}" aria-label="Valeur pour ${esc(c.nom)}"><button data-a="dmg" data-id="${id}">− Dégâts</button><button data-a="heal" data-id="${id}">+ Soins</button></div>
+      ${reserves(c).map(r => `<div class="quick" data-pm><input type="number" min="1" inputmode="numeric" class="q" id="ficheRes-${esc(r.cle)}" placeholder="${esc(r.nom)}" aria-label="${esc(r.nom)} pour ${esc(c.nom)}"><button data-a="resMoins" data-res="${esc(r.cle)}" data-id="${id}">− ${esc(r.nom)}</button><button data-a="resPlus" data-res="${esc(r.cle)}" data-id="${id}">+ ${esc(r.nom)}</button></div>`).join("")}
       ${chips ? `<div class="chips">${chips}</div>` : ""}
       ${t || by.length ? `<div class="target">${t ? `Dernière cible : <b>${esc(t.nom)}</b>` : ""}${t && by.length ? " · " : ""}${by.length ? `Ciblé par <b>${esc(by.join(", "))}</b>` : ""}</div>` : ""}
-      <div class="stats">${(c.attaques || []).map(a => `${esc(a.nom)} (${TYPE[a.type] || "?"}) ${signe(a.bonus)} · DM ${esc(a.dm || "—")}`).join("<br>") || "Aucune attaque"}</div>
+      <div class="stats">${(c.attaques || []).map(a => `${esc(a.nom)} (${esc(nomAttaque(a.type))}) ${signe(a.bonus)} · DM ${esc(a.dm || "—")}`).join("<br>") || "Aucune attaque"}</div>
       ${c.capacites ? `<div class="capa">${esc(c.capacites)}</div>` : ""}
       <div class="usages">
         <span class="hint">Capacités à usage limité : touchez celle qui vient d'être utilisée dans ce combat.</span>
@@ -726,14 +776,14 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     const t = st.cbts[c.cible];
     const L = { A: "Attaque (A)", M: "Mouvement (M)", L: "Limitée (L)" };
     box.innerHTML = `<div class="active-tete"><button type="button" class="active-name" data-a="fiche" data-id="${c.id}" title="Attaques, capacités, états…">${esc(c.nom)}</button>
-        <span class="stats">${CAMP[c.camp]} · ${c.pv}/${c.pvMax} PV · DEF ${c.defense}${c.rd ? " · RD " + c.rd : ""}${c.camp === "pj" ? " · PC " + c.pc : ""}${c.pmMax ? ` · <span class="pm">PM ${c.pm}/${c.pmMax}</span>` : ""}</span></div>
+        <span class="stats">${[CAMP[c.camp], `${c.pv}/${c.pvMax} ${esc(PV)}`, ...chiffres(c), ...enReserve(c)].join(" · ")}</span></div>
       ${warn.length ? `<div class="warnbox">${warn.map(esc).join("<br>")}</div>` : ""}
-      <div class="acts">${["A", "M", "L"].map(k => {
-        const used = k === "M" ? nbM(c) : c.act[k] ? 1 : 0, r = possible(c, k);
-        const lbl = k === "M" ? `<span class="long">Mouvement</span><span class="court">Mouv.</span> (M)${used ? ` ${used}/2` : ""}` : L[k];
+      <div class="acts">${["A", "M", "L"].filter(k => !BUDGET.length || maxi(k)).map(k => {
+        const used = nb(c, k), r = possible(c, k), sur = BUDGET.length ? maxi(k) : 2;
+        const lbl = k === "M" ? `<span class="long">Mouvement</span><span class="court">Mouv.</span> (M)${used ? ` ${used}/${sur}` : ""}` : L[k];
         return `<button type="button" class="act${used ? " used" : ""}" data-act="${k}"${r || st.termine ? " disabled" : ""} title="${esc(r || "Marquer cette action comme utilisée")}">${used && k !== "M" ? "✓ " : ""}${lbl}</button>`;
       }).join("")}
-        ${POSTURES.map(p => `<button class="act" data-a="defense" data-e="${esc(p.nom)}"${st.termine || possible(c, p.action) || ee.includes(p.nom) ? " disabled" : ""} title="${esc(possible(c, p.action) || p.description || "")}">${esc(p.nom)}${p.def ? ` ${signe(p.def)}` : ""} (${p.action})</button>`).join("")}
+        ${POSTURES.map(p => `<button class="act" data-a="defense" data-e="${esc(p.nom)}"${st.termine || possible(c, LETTRE[p.action]) || ee.includes(p.nom) ? " disabled" : ""} title="${esc(possible(c, LETTRE[p.action]) || p.description || "")}">${esc(p.nom)}${Object.values(p.modifs || {}).slice(0, 1).map(n => " " + signe(n)).join("")} (${LETTRE[p.action]})</button>`).join("")}
       </div>
       <p class="hint ligne2 reste" title="Une action utilisée ne se rend pas : « Annuler » corrige une erreur.">Reste : <b>${esc(resteActions(c))}</b>${t ? ` · dernière cible : <b>${esc(t.nom)}</b>` : ""}${by.length ? ` · ciblé par <b>${esc(by.join(", "))}</b>` : ""}</p>`;
   }
@@ -753,7 +803,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     $e("#aTgt").innerHTML = cand.map(c => option(c, ui.tgt)).join("");
     const atks = A?.attaques || [];
     if (ui.atk >= atks.length) ui.atk = atks.length ? 0 : -1;
-    $e("#aAtk").innerHTML = atks.map((a, i) => `<option value="${i}"${i === ui.atk ? " selected" : ""}>${esc(a.nom)} (${TYPE[a.type] || "?"} ${signe(a.bonus)})</option>`).join("")
+    $e("#aAtk").innerHTML = (ui.atk === AUCUNE ? `<option value="${AUCUNE}" selected disabled>Aucune : à choisir</option>` : "") + atks.map((a, i) => `<option value="${i}"${i === ui.atk ? " selected" : ""}>${esc(a.nom)} (${esc(nomAttaque(a.type))} ${signe(a.bonus)})</option>`).join("")
       + `<option value="-1"${ui.atk === -1 ? " selected" : ""}>Attaque libre (bonus via « divers »)</option>`;
     if (ui.dmAuto) { $e("#aDm").value = atks[ui.atk]?.dm || ""; ui.dmAuto = false; }
     if (A) {
@@ -761,47 +811,60 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
       [...$e("#aAct").options].forEach(o => { const r = possibleAttaque(A, o.value); o.disabled = !!r; o.title = r; });
       $e("#aAct").value = ui.act;
       const r = possibleAttaque(A, ui.act);
-      $e("#actInfo").textContent = r || (!BUDGET ? "" : { A: "Consomme l'action d'attaque du tour.", L: "Consomme tout le tour (capacité limitée).", LS: "Attaque supplémentaire de la capacité limitée déjà lancée ce tour.", G: "Ne consomme rien : à réserver aux attaques gratuites prévues par une capacité ou une règle (riposte…)." }[ui.act]);
+      $e("#actInfo").textContent = r || (!BUDGET.length ? "" : { A: "Consomme l'action d'attaque du tour.", L: "Consomme tout le tour (capacité limitée).", LS: "Attaque supplémentaire de la capacité limitée déjà lancée ce tour.", G: "Ne consomme rien : à réserver aux attaques gratuites prévues par une capacité ou une règle (riposte…)." }[ui.act]);
       $e("#bAtk").disabled = !!r || st.termine;
     }
     const eWho = $e("#eWho"), ew = st.cbts[eWho.value] ? eWho.value : ui.tgt;
     eWho.innerHTML = tous.map(c => option(c, ew)).join("");
     const reel = !virtuel(A);
     $e("#natWrap").hidden = !reel;
-    $e("#pmWrap").hidden = !A?.pmMax;
-    $e("#pmWrap").title = A?.pmMax ? `${A.nom} : ${A.pm} PM sur ${A.pmMax}` : "";
+    rendreCouts(A);
     $e("#modeInfo").textContent = reel ? "🎲 dés réels" : "dés virtuels";
     $e("#bAtk").textContent = reel ? "Résoudre l'attaque" : "Lancer l'attaque";
     $e("#eDesc").textContent = descEtat($e("#eWhat").value);
   }
-  const descEtat = nom => !nom.trim() ? "" : ETATS[nom.trim()]?.description || "État libre : il n'a pas d'effet, c'est une note sur le combattant.";
+  // une case de coût par ressource que l'attaquant peut dépenser ; la saisie survit aux rendus
+  function rendreCouts(A) {
+    const box = $e("#aCouts"), l = coutables(A, A?.actives?.find(x => x.cle === ui.capa)?.action?.cout), cle = (A?.id || "") + l.map(r => r.cle).join();
+    if (box.dataset.cle !== cle) {
+      box.dataset.cle = cle;
+      box.innerHTML = l.map(r => `<label class="s">Coût ${esc(r.nom)}<input data-cout="${esc(r.cle)}" type="number" min="0" value="0" inputmode="numeric"></label>`).join("");
+    }
+    $$("label", box).forEach((x, i) => { x.title = `${A.nom} : ${l[i].actuel} ${l[i].nom} sur ${l[i].max}`; });
+  }
+  const lireCouts = box => Object.fromEntries($$("[data-cout]", box).map(i => [i.dataset.cout, Math.max(0, +i.value || 0)]).filter(([, n]) => n));
+  const poserCouts = couts => $$("[data-cout]", $e("#aCouts")).forEach(i => { i.value = propre(couts, i.dataset.cout) || 0; });
+  const descEtat = nom => !nom.trim() ? "" : ETATS[nom.trim()] ? ETATS[nom.trim()].description || "" : "État libre : il n'a pas d'effet, c'est une note sur le combattant.";
 
   function rendreVs() {
     const a = st?.cbts[ui.att], t = st?.cbts[ui.tgt];
     if (!a || !t) { $e("#vs").innerHTML = ""; $e("#mods").textContent = ""; return; }
     const atk = a.attaques?.[ui.atk];
-    const dist = atk?.type === "D";
+    const typ = typeAtk(atk?.type) || V.attaques[0], jet = typ?.jet, sorte = (typ?.nom || "").toLowerCase();
     const m = [];
-    let malusA = 0, malusT = 0, de = DE, autoCrit = false;
+    let malusA = 0, malusT = 0, autoCrit = false;
     etatsDe(a).forEach(e => {
       const E = ETATS[e] || {};
-      const v = dist && E.att_distance ? E.att_distance : (E.att || 0);
-      if (v) { malusA += v; m.push(`${a.nom} ${e.toLowerCase()} : ${v} en attaque${dist && E.att_distance ? " à distance" : ""}`); }
-      if (E.de && E.de < de) { de = E.de; m.push(`${a.nom} ${e.toLowerCase()} : d${E.de} au lieu du d${DE}`); }
+      const v = (typ?.lit || []).reduce((n, k) => n + (propre(E.modifs, k) || 0), 0);
+      if (v) { malusA += v; m.push(`${a.nom} ${e.toLowerCase()} : ${signe(v)} en attaque (${sorte})`); }
+      const f = E.jets?.[jet]?.faces_max;
+      if (f && f < DE) m.push(`${a.nom} ${e.toLowerCase()} : d${f} au lieu du d${DE}`);
     });
     etatsDe(t).forEach(e => {
-      const E = ETATS[e] || {};
-      if (E.def) { malusT += E.def; m.push(`${t.nom} ${e.toLowerCase()} : ${E.def > 0 ? "+" : ""}${E.def} en DEF`); }
-      if (E.critique_automatique) { autoCrit = true; m.push(`${t.nom} ${e.toLowerCase()} : touché automatiquement${CRIT ? ", critique" : ""}`); }
+      const E = ETATS[e] || {}, v = typ?.valeur && propre(E.modifs, typ.valeur) || 0;
+      if (v) { malusT += v; m.push(`${t.nom} ${e.toLowerCase()} : ${signe(v)} en ${typ.contre}`); }
+      if (E.critique_automatique) { autoCrit = true; m.push(`${t.nom} ${e.toLowerCase()} : touché d'office, au mieux`); }
     });
-    const d12 = de !== DE;
+    const de = facesMax(a, jet, DE);
     const tot = (atk?.bonus || 0) + malusA + (+$e("#aDiv").value || 0);
     $e("#aNat").max = de; $e("#aNat").placeholder = "d" + de;
+    const vise = V.valeurs.filter(v => v.cle !== V.initiative && !caracs.has(v.cle)).map(v => [v, valeur(t, v.cle) + (v.cle === typ?.valeur ? malusT : 0)])
+      .filter(([v, n]) => n || v.cle === typ?.valeur).map(([v, n]) => `${esc(v.nom)} ${n}`);
     $e("#vs").innerHTML = `<div><span class="who">${esc(a.nom)}</span> <span class="num hint">d${de} ${signe(tot)}</span></div>
       <div class="arrow">→</div>
-      <div><span class="who">${esc(t.nom)}</span> <span class="num hint">DEF ${t.defense + malusT}${t.rd ? " · RD " + t.rd : ""} · ${t.pv} PV</span></div>`;
-    if (CRIT && a.crit >= 2 && a.crit < DE && !d12 && !autoCrit) m.push(`Critique sur ${a.crit}–${DE}`);
-    if (CHANCE && a.camp === "pj" && a.pc > 0) m.push(`${a.pc} point${a.pc > 1 ? "s" : ""} de chance : à dépenser après le jet si besoin`);
+      <div><span class="who">${esc(t.nom)}</span> <span class="num hint">${[...vise, `${t.pv} ${esc(PV)}`].join(" · ")}</span></div>`;
+    if (typ?.critique && a.crit >= 2 && a.crit < DE && de === DE && !autoCrit) m.push(`Critique sur ${a.crit}–${DE}`);
+    if (a.camp === "pj") for (const r of reserves(a).filter(r => apresJet.has(r.cle) && r.actuel > 0 && (jetDe(jet)?.depenses || []).some(d => d.ressource === r.cle))) m.push(`${r.nom} : ${r.actuel}, à dépenser après le jet si besoin`);
     $e("#mods").textContent = m.join(" · ");
   }
 
@@ -813,27 +876,27 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     $e("#atkForm").hidden = montre;
     if (!montre) { box.innerHTML = ""; return; }
     const t = st.cbts[r.cible], a = st.cbts[r.att];
-    const titre = { hit: "Touché", crit: "Coup critique !", miss: ECHEC && r.nat === ECHEC ? "Échec critique" : "Raté" }[r.verdict];
+    const titre = { hit: "Touché", crit: "Coup critique !", miss: st.evts?.[r.evt - 1]?.ec ? "Échec critique" : "Raté" }[r.verdict];
+    // les dégâts du palier : × 2 sur le total, sur les dés, ou au maximum
+    const degats = r.jet?.verdict?.degats, mult = degats?.sur === "total" ? degats.facteur : 1, reduction = V.reduction || "réduction";
+    const consigne = !degats ? "" : degats.sur === "max" ? "dés au maximum" : `${degats.sur === "des" ? "dés" : "total"} × ${degats.facteur}`;
     const attente = r.verdict !== "miss" && t && r.applique === null;
-    let h = `<div class="result ${r.verdict}"><div class="verdict">${titre}</div>
+    let h = `<div class="result ${r.verdict}"><div class="verdict">${esc(r.palier || titre)}</div>
       <div class="calc">${esc(a?.nom || "?")} → ${esc(t?.nom || "?")} · ${esc(r.attaque)}</div><div class="calc">${esc(r.calc)}</div>`;
     if (r.verdict !== "miss" && t) {
       if (r.dm_reel && attente) {
-        h += `<div class="calc">Dégâts à lancer : ${esc(r.dm_expr || "pas de formule")}${r.verdict === "crit" && CRIT > 1 ? ` · critique : total × ${CRIT}` : ""}${r.rd ? ` · RD ${r.rd}` : ""}</div>
+        h += `<div class="calc">Dégâts à lancer : ${esc(r.dm_expr || "pas de formule")}${consigne ? ` · critique : ${consigne}` : ""}${r.retire ? ` · ${esc(reduction)} ${r.retire}` : ""}</div>
           <div class="dmrow des"><label class="s">Total des dés<input type="number" min="0" id="rDes" data-keep="no" inputmode="numeric" aria-label="Total des dés de dégâts, bonus compris"></label>
             <button class="primary big" data-a="applyDes" title="Appliquer à ${esc(t.nom)}">Appliquer</button><button class="ghost" data-a="skipDm">Ignorer</button>
             <span class="num calcul-dm" id="rApercu"></span></div>`;
       } else {
         if (r.sans_dm) h += `<p class="hint">Pas de formule de dégâts : saisissez les DM à appliquer.</p>`;
-        else if (r.brut !== null) h += `<div class="calc">DM ${esc(r.dm_detail)} = ${r.brut}${r.rd ? ` − RD ${r.rd} = ${r.final}` : ""}</div>`;
+        else if (r.brut !== null) h += `<div class="calc">DM ${esc(r.dm_detail)} = ${r.brut}${r.final !== r.brut ? ` − ${esc(reduction)} ${r.brut - r.final} = ${r.final}` : ""}</div>`;
         if (r.applique !== null) h += `<p class="hint">${r.applique} DM appliqués à ${esc(t.nom)}.</p>`;
         else h += `<div class="dmrow"><input type="number" min="0" id="rDm" data-keep="no" value="${r.final ?? ""}" aria-label="Dégâts à appliquer"><button class="primary big" data-a="applyDm">Appliquer à ${esc(t.nom)}</button><button class="ghost" data-a="skipDm">Ignorer</button></div>`;
       }
     }
-    if (CHANCE && r.verdict === "miss" && r.nat !== ECHEC && !r.chance && a?.camp === "pj" && a.pc > 0 && !st.termine) {
-      const manque = r.defense - r.total;
-      h += `<div class="dmrow"><button data-a="chance">Dépenser un point de chance (+${CHANCE})</button><span class="hint">${manque <= CHANCE ? `Il manque ${manque} : le point de chance fait toucher.` : `Il manque ${manque} : même avec +${CHANCE}, l'attaque échoue.`} Reste ${a.pc} PC.</span></div>`;
-    }
+    if (r.verdict === "miss" && !st.termine) h += depenses(r.permises, r.jet?.jet, "depense", r.seuil - r.total, a);
     if (!attente) h += `<div><button type="button" class="${r.verdict === "miss" ? "" : "primary"}" data-a="nouvelleAttaque">Nouvelle attaque</button></div>`;
     const avant = box.innerHTML;
     patch(box, h + `</div>`);
@@ -841,15 +904,23 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     if (des) {
       const apercu = () => {
         const v = des.value === "" ? null : Math.max(0, +des.value || 0);
-        const mult = r.verdict === "crit" && CRIT > 1 ? CRIT : 1;
         const brut = v === null ? null : v * mult;
-        $e("#rApercu").textContent = brut === null ? "" : `${mult > 1 ? `${v} × ${mult} = ${brut}` : brut}${r.rd ? ` − RD ${r.rd}` : ""} → ${Math.max(0, brut - r.rd)} DM`;
+        $e("#rApercu").textContent = brut === null ? "" : `${mult > 1 ? `${v} × ${mult} = ${brut}` : brut}${r.retire ? ` − ${reduction} ${r.retire}` : ""}${r.retire || !PACK.pack?.combat?.reduction ? ` → ${Math.max(0, brut - (r.retire || 0))} DM` : " DM"}`;
       };
       des.oninput = apercu;
       des.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); appliquerDes(); } };
       apercu();
       if (!avant.includes('id="rDes"')) des.focus(); // le résultat vient d'arriver : prêt à saisir
     }
+  }
+  // Ce que le pack permet de payer après ce jet (un point de chance…) ; manque : ce qui sépare le total du seuil.
+  function depenses(permises, jet, action, manque, c) {
+    return (permises || []).map(x => {
+      const d = jetDe(jet)?.depenses?.find(y => y.cle === x.cle) || {}, plus = d.genre === "ajouter" && /^\d+$/.test(String(d.valeur).trim()) ? +d.valeur : 0;
+      const reste = c?.ressources?.[x.ressource]?.actuel ?? 0;
+      const aide = plus && manque > 0 ? (manque <= plus ? `Il manque ${manque} : la dépense suffit. ` : `Il manque ${manque} : même avec +${plus}, le jet échoue. `) : "";
+      return `<div class="dmrow"><button data-a="${action}" data-cle="${esc(x.cle)}">Dépenser : ${esc(majuscule(x.nom))}${plus ? ` (+${plus})` : ""}${x.cout > 1 ? `, ${x.cout} ${esc(nomRessource(x.ressource))}` : ""}</button><span class="hint">${aide}Reste ${reste} ${esc(nomRessource(x.ressource))}.</span></div>`;
+    }).join("");
   }
   function appliquerDes() {
     const des = $e("#rDes");
@@ -868,8 +939,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     $e("#tDiffWrap").hidden = opposition; $e("#tOppWrap").hidden = !opposition;
     const C = st.cbts[who], O = st.cbts[opp];
     // les caractéristiques du pack ; sans lui, celles que portent les combattants
-    const cles = PACK.pack?.caracteristiques?.map(c => [c.cle, court(c)])
-      || [...new Set(tous.flatMap(c => Object.keys(c.carac || {})))].map(k => [k, k.toUpperCase()]);
+    const cles = caracsMonstre(Object.assign({}, ...tous.map(c => c.valeurs)));
     const options = cles.map(([k, n]) => `<option value="${esc(k)}">${esc(n)}</option>`).join("");
     for (const sel of [$e("#tCar"), $e("#tOppCar")]) if (sel.dataset.l !== options) {
       const v = sel.value;
@@ -878,22 +948,21 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     }
     $e("#tNatWrap").hidden = virtuel(C); $e("#tNatOppWrap").hidden = !opposition || virtuel(O);
     if (C) {
-      const car = $e("#tCar").value, m = propre(C.carac, car) ?? 0, s = (C.superieures || []).includes(car);
-      const reduit = Math.min(DE, ...etatsDe(C).map(e => ETATS[e]?.de || DE));
+      const car = $e("#tCar").value, m = propre(C.valeurs, cles.find(([k]) => k === car)?.[2]) ?? 0, s = V.superieures && (C.superieures || []).includes(car);
+      const reduit = facesMax(C, V.test, DE_TEST);
       $e("#tNat").max = reduit; $e("#tNat").placeholder = "d" + reduit;
-      $e("#tInfo").textContent = `${C.nom} : ${cles.find(([k]) => k === car)?.[1] || car} ${signe(m)}${s ? " (supérieure : deux dés, meilleur gardé)" : ""}${reduit !== DE ? ` · d${reduit} à cause de son état` : ""}.${opposition ? " Égalité : le défenseur l'emporte." : ""}${virtuel(C) ? "" : " Dés réels : saisissez le dé conservé."}`;
+      $e("#tInfo").textContent = `${C.nom} : ${cles.find(([k]) => k === car)?.[1] || car} ${signe(m)}${s ? " (supérieure)" : ""}${reduit !== DE_TEST ? ` · d${reduit} à cause de son état` : ""}.${opposition ? " Égalité : le défenseur l'emporte." : ""}${virtuel(C) ? "" : " Dés réels : saisissez le dé conservé."}`;
     }
     $e("#bTest").disabled = st.termine;
     const r = st.test, box = $e("#tRes");
     if (!r) { box.innerHTML = ""; return; }
     const j = r.jet, cj = st.cbts[j.id];
-    const calc = x => `d${x.de} ${x.nat}${x.des.length > 1 ? ` [${x.des.join(", ")}]` : ""} ${signe(x.mod)} ${x.nom_carac || x.carac}${x.divers ? " " + signe(x.divers) : ""}${x.chance ? ` + ${CHANCE} PC` : ""} = ${x.total}`;
+    const calc = x => `d${x.de} ${x.nat}${x.des.length > 1 ? ` [${x.des.join(", ")}]` : ""} ${signe(x.mod)} ${x.nom_carac || x.carac}${x.divers ? " " + signe(x.divers) : ""}${x.jet?.ajout ? ` ${signe(x.jet.ajout)} (${(x.depenses || []).join(", ")})` : ""} = ${x.total}`;
     let h = `<div class="result ${r.reussi ? "hit" : "miss"}"><div class="verdict">${r.reussi ? "Test réussi" : "Test raté"}${j.critique === "reussite" ? " (critique)" : j.critique === "echec" ? " (échec critique)" : ""}</div>
       <div class="calc">${esc(j.nom)} · ${esc(calc(j))}</div>
       ${r.opposant ? `<div class="calc">${esc(r.opposant.nom)} · ${esc(calc(r.opposant))}</div>` : ""}
       <div class="hint">${esc(r.explication)}${r.etat_applique ? ` ${esc(j.nom)} est ${esc(r.etat_echec.toLowerCase())}${r.duree ? ` (${r.duree} round${r.duree > 1 ? "s" : ""})` : ""}.` : ""}</div>`;
-    if (CHANCE && !r.reussi && !j.chance && j.critique !== "echec" && cj?.camp === "pj" && cj.pc > 0 && !st.termine)
-      h += `<div class="dmrow"><button data-a="chanceTest">Dépenser un point de chance (+${CHANCE})</button><span class="hint">Reste ${cj.pc} PC.</span></div>`;
+    if (!st.termine) h += depenses(r.permises, j.jet?.jet, "depenseTest", r.opposant ? 0 : r.difficulte - j.total, cj);
     h += `<div><button class="ghost icon" data-a="fermerTest">Fermer</button></div>`;
     patch(box, h + `</div>`);
   }
@@ -938,7 +1007,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
         const q = $e("#adQ").value.trim().toLowerCase();
         const l = monstres.filter(m => !q || [m.nom, m.categorie, ...(m.tags || [])].join(" ").toLowerCase().includes(q)).sort((a, b) => a.nc - b.nc || a.nom.localeCompare(b.nom, "fr"));
         if (!monstres.length) { $e("#adList").innerHTML = `<p class="empty">Le bestiaire de cet univers est vide.</p>`; return; }
-        $e("#adList").innerHTML = l.slice(0, 50).map(m => `<div class="pick"><span>${esc(m.nom)} <span class="hint num">NC ${m.nc} · PV ${m.pv} · Init ${m.init}</span></span><button class="icon" data-addm="${m.id}">Ajouter</button></div>`).join("") || `<p class="empty">Aucun monstre trouvé.</p>`;
+        $e("#adList").innerHTML = l.slice(0, 50).map(m => `<div class="pick"><span>${esc(m.nom)} <span class="hint num">NC ${m.nc} · ${profilMonstre(m).map(([n, v]) => `${esc(n)} ${esc(v)}`).join(" · ")}</span></span><button class="icon" data-addm="${m.id}">Ajouter</button></div>`).join("") || `<p class="empty">Aucun monstre trouvé.</p>`;
       };
       $e("#adQ").oninput = liste; liste();
     } else if (ui.addTab === "pj") {
@@ -958,22 +1027,23 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
       };
       $e("#adPnj").value = q0; $e("#adPnj").oninput = listePnj; listePnj();
     } else {
+      const libresAjout = V.valeurs.filter(v => !caracs.has(v.cle));
       body.innerHTML = `<div class="formgrid">
           <label class="w2">Nom<input id="lNom" placeholder="Garde de la ville"></label>
           <label>Camp<select id="lCamp"><option value="ennemi">Ennemi</option><option value="allie">Allié</option><option value="pj">PJ</option></select></label>
           <label>Qté<input id="lQte" type="number" min="1" max="30" value="1"></label>
-          <label>Init<input id="lInit" type="number" value="10"></label>
-          <label>DEF<input id="lDef" type="number" value="12"></label>
-          <label>PV<input id="lPv" type="number" min="1" value="8"></label>
+          ${libresAjout.map(v => `<label>${esc(v.nom)}<input data-valeur="${esc(v.cle)}" type="number" value="${v.cle === V.initiative ? 10 : v.cle === V.attaques[0]?.valeur ? 12 : 0}"></label>`).join("")}
+          <label>${esc(PV)}<input id="lPv" type="number" min="1" value="8"></label>
           <label>Bonus att.<input id="lAtt" type="number" value="2"></label>
+          ${V.attaques.length > 1 ? `<label>Type<select id="lType">${V.attaques.map(a => `<option value="${esc(a.cle)}">${esc(a.nom)}</option>`).join("")}</select></label>` : ""}
           <label class="w2">Dégâts<input id="lDm" value="1d6"></label>
         </div><div><button class="primary" id="lGo">Ajouter</button></div>`;
       $e("#lGo").onclick = () => {
         const nom = $e("#lNom").value.trim();
         if (!nom) { toast("Donnez un nom au combattant.", true); return; }
         send({ type: "ajouter", camp: $e("#lCamp").value, qte: +$e("#lQte").value || 1, ...pourLaTable(), fiche: {
-          nom, init: +$e("#lInit").value || 0, defense: +$e("#lDef").value || 0, pv: Math.max(1, +$e("#lPv").value || 1),
-          attaques: [{ nom: "Attaque", type: "C", bonus: +$e("#lAtt").value || 0, dm: $e("#lDm").value.trim() }] } });
+          nom, valeurs: Object.fromEntries($$("[data-valeur]", body).map(i => [i.dataset.valeur, +i.value || 0])), pv: Math.max(1, +$e("#lPv").value || 1),
+          attaques: [{ nom: "Attaque", type: $e("#lType")?.value || V.attaques[0]?.cle || "", bonus: +$e("#lAtt").value || 0, dm: $e("#lDm").value.trim() }] } });
         $e("#lNom").value = "";
       };
     }
@@ -982,20 +1052,17 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
   /* --- édition d'un combattant --- */
   function editer(id) {
     const c = st.cbts[id]; if (!c) return;
-    const f = $e("#dlgForm");
+    const f = $e("#dlgForm"), valeurs = V.valeurs.filter(v => !caracs.has(v.cle));
     f.innerHTML = `<h2>Modifier ${esc(c.nom)}</h2>
       <div class="formgrid">
         <label class="w2">Nom<input name="nom" value="${esc(c.nom)}"></label>
         <label>Camp<select name="camp">${Object.entries(CAMP).map(([k, v]) => `<option value="${k}"${c.camp === k ? " selected" : ""}>${v}</option>`).join("")}</select></label>
-        <label>Init<input name="init" type="number" value="${c.init}"></label>
-        <label>DEF<input name="defense" type="number" value="${c.defense}"></label>
-        <label>PV<input name="pv" type="number" min="0" value="${c.pv}"></label>
-        <label>PV max<input name="pvMax" type="number" min="1" value="${c.pvMax}"></label>
-        <label>RD<input name="rd" type="number" min="0" value="${c.rd}"></label>
-        <label>Critique sur<input name="crit" type="number" min="0" max="${DE}" value="${c.crit}"></label>
-        <label>Pts chance<input name="pc" type="number" min="0" value="${c.pc}"></label>
-        <label>PM<input name="pm" type="number" min="0" value="${c.pm || 0}"></label>
-        <label>PM max<input name="pmMax" type="number" min="0" value="${c.pmMax || 0}"></label>
+        ${valeurs.map(v => `<label>${esc(v.nom)}<input data-valeur="${esc(v.cle)}" type="number" value="${valeur(c, v.cle)}"></label>`).join("")}
+        <label>${esc(PV)}<input name="pv" type="number" min="0" value="${c.pv}"></label>
+        <label>${esc(PV)} max<input name="pvMax" type="number" min="1" value="${c.pvMax}"></label>
+        <label>Critique sur<input name="crit" type="number" min="0" max="${DE}" value="${c.crit || ""}" placeholder="${DE}"></label>
+        ${V.ressources.map(r => { const x = c.ressources?.[r.cle] || { actuel: 0, max: 0 }; return `<label>${esc(r.nom)}<input data-actuel="${esc(r.cle)}" type="number" min="0" value="${x.actuel}"></label>
+        <label>${esc(r.nom)} max<input data-max="${esc(r.cle)}" type="number" min="0" value="${x.max}"></label>`; }).join("")}
         <label class="w2">Nom vu par la table<input name="alias" value="${esc(c.alias || "")}" placeholder="${esc(c.nom)}"></label>
       </div>
       <div class="row">
@@ -1003,15 +1070,17 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
         <label class="case"><input type="checkbox" name="sbire"${c.sbire ? " checked" : ""}> Disparaît en tombant <span class="hint">(sbire, invocation)</span></label>
       </div>
       <label>Capacités<textarea name="capacites" rows="3">${esc(c.capacites)}</textarea></label>
-      <p class="hint">Les modifications ne concernent que ce combat, pas la fiche du monstre ni la feuille du personnage (sauf les PV, les points de chance et les points de mana d'un PJ, reportés sur sa feuille).</p>
+      <p class="hint">Les modifications ne concernent que ce combat, pas la fiche du monstre ni la feuille du personnage (sauf la vie et les ressources d'un PJ, reportées sur sa feuille).</p>
       <div class="actions-bar"><button value="ok" class="primary">Enregistrer</button><button value="annuler" formnovalidate>Fermer</button><span class="sp"></span><button type="button" class="danger" id="dDel">Retirer du combat</button></div>`;
     armer($("#dDel", f), "Confirmer le retrait", () => { send({ type: "retirer", id }); $e("#dlg").close(); });
     const dlg = $e("#dlg");
     dlg.onclose = () => {
       if (dlg.returnValue !== "ok") return;
       const g = n => f.elements[n].value;
-      send({ type: "modifier", id, champs: { nom: g("nom").trim() || c.nom, camp: g("camp"), init: +g("init"), defense: +g("defense"),
-        pv: +g("pv"), pvMax: +g("pvMax"), rd: +g("rd"), crit: +g("crit") || 0, pc: +g("pc"), pmMax: +g("pmMax") || 0, pm: +g("pm") || 0, capacites: g("capacites"),
+      send({ type: "modifier", id, champs: { nom: g("nom").trim() || c.nom, camp: g("camp"),
+        valeurs: Object.fromEntries($$("[data-valeur]", f).map(i => [i.dataset.valeur, +i.value || 0])),
+        ressources: Object.fromEntries($$("[data-actuel]", f).map(i => [i.dataset.actuel, { actuel: +i.value || 0, max: +$(`[data-max="${CSS.escape(i.dataset.actuel)}"]`, f).value || 0 }])),
+        pv: +g("pv"), pvMax: +g("pvMax"), crit: +g("crit") || 0, capacites: g("capacites"),
         alias: g("alias").trim(), cache: f.elements.cache.checked, sbire: f.elements.sbire.checked } });
     };
     dlg.returnValue = "";
@@ -1036,14 +1105,14 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
       if (!v || v < 0) { q.focus(); toast("Tapez d'abord le nombre de PV dans la case, puis − ou +."); return; }
       send({ type: "pv", id, valeur: v, sens: a === "dmg" ? "degats" : "soins" });
       q.value = "";
-    } else if (a === "pmMoins" || a === "pmPlus") {
+    } else if (a === "resMoins" || a === "resPlus") {
       const q = b.closest("[data-pm]").querySelector(".q"), v = +q.value;
-      if (!v || v < 0) { q.focus(); toast("Tapez d'abord le nombre de PM dans la case, puis − ou +."); return; }
-      send({ type: "pm", id, valeur: v, sens: a === "pmMoins" ? "depense" : "gain" });
+      if (!v || v < 0) { q.focus(); toast("Tapez d'abord le nombre dans la case, puis − ou +."); return; }
+      send({ type: "ressource", cle: b.dataset.res, id, valeur: v, sens: a === "resMoins" ? "depense" : "gain" });
       q.value = "";
     } else if (a === "usage") send({ type: "usage", id, cle: b.dataset.cap, valeur: b.dataset.u !== "1" });
     else if (a === "capa") ouvrirCapa(id, b.dataset.cle);
-    else if (a === "sansCapa") { ui.capa = null; rendreCapaAtk(); }
+    else if (a === "sansCapa") { ui.capa = null; if (ui.atk === AUCUNE) { ui.atk = 0; ui.dmAuto = true; } rendreSelects(); rendreCapaAtk(); rendreVs(); }
     else if (a === "usageLibre") {
       const q = $e("#ficheCap");
       if (!q.value.trim()) { q.focus(); toast("Nommez la capacité utilisée."); return; }
@@ -1067,8 +1136,8 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     else if (a === "applyDes") appliquerDes();
     else if (a === "nouvelleAttaque") { ui.resFerme = st.resultat?.evt || 0; rendreResultat(); (virtuel(st.cbts[ui.att]) ? $e("#bAtk") : $e("#aNat")).focus(); }
     else if (a === "skipDm") send({ type: "ignorer_dm" });
-    else if (a === "chance") send({ type: "chance" });
-    else if (a === "chanceTest") send({ type: "chance", cle: "test" });
+    else if (a === "depense") send({ type: "depense", cle: b.dataset.cle });
+    else if (a === "depenseTest") send({ type: "depense", cle: b.dataset.cle, sur: "test" });
     else if (a === "fermerTest") send({ type: "fermer_test" });
     else if (a === "tester") { ui.tWho = id; ouvrir("fTest"); rendreTest(); }
     else if (a === "defense") send({ type: "defense", etat: b.dataset.e });
@@ -1116,15 +1185,16 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
   };
   $e("#aTgt").onchange = e => { ui.tgt = e.target.value; ui.tgtAuto = false; rendreVs(); };
   $e("#aAct").onchange = e => { ui.act = e.target.value; ui.actAuto = false; rendreSelects(); };
-  $e("#aAtk").onchange = e => { ui.atk = +e.target.value; ui.dmAuto = true; rendreSelects(); rendreVs(); };
+  $e("#aAtk").onchange = e => { ui.dmAuto = ui.atk !== AUCUNE || !$e("#aDm").value; ui.atk = +e.target.value; rendreSelects(); rendreCapaAtk(); rendreVs(); };
   $e("#aDiv").oninput = rendreVs;
   const attaquer = () => {
+    if (ui.atk === AUCUNE) { $e("#aAtk").focus(); toast("Choisissez l'attaque de cette capacité."); return; }
     const reel = !virtuel(st?.cbts[ui.att]), nat = $e("#aNat").value;
     if (reel && nat === "") { $e("#aNat").focus(); toast("Saisissez d'abord le dé lancé à la table."); return; }
     ui.resFerme = 0;
     send({ type: "attaque", att: ui.att, cible: ui.tgt, attaque: ui.atk, mode: reel ? "reel" : "auto", nat: reel ? +nat : null,
-      divers: +$e("#aDiv").value || 0, dm: $e("#aDm").value.trim(), act: ui.act, cout_pm: st.cbts[ui.att]?.pmMax ? +$e("#aPm").value || 0 : 0, capacite: ui.capa || "" });
-    $e("#aNat").value = ""; $e("#aPm").value = "0";
+      divers: +$e("#aDiv").value || 0, dm: $e("#aDm").value.trim(), act: ui.act, cout: lireCouts($e("#aCouts")), capacite: ui.capa || "" });
+    $e("#aNat").value = ""; poserCouts({});
     if (ui.capa) { ui.capa = null; $e("#aDiv").value = "0"; ui.dmAuto = true; rendreCapaAtk(); }
   };
   $e("#bAtk").onclick = attaquer;

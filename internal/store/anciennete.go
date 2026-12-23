@@ -8,11 +8,12 @@ import (
 	"strconv"
 )
 
-// donneesMin : la plus ancienne forme des données encore lue. Depuis la version 9 (le pack système
-// remplace le fichier de règles et les profils, peuples et voies ; la feuille est rangée par ses
-// clés), un univers ou un export plus ancien est refusé sans être modifié. La version 8, jamais
-// publiée, l'est aussi : l'univers se convertit de nouveau depuis son fichier d'origine.
-const donneesMin = 9
+// donneesMin : la plus ancienne forme des données encore lue. Depuis la version 10 (le pack système
+// remplace le fichier de règles et les profils, peuples et voies ; feuilles, monstres et combats sont
+// rangés par ses clés), un univers ou un export plus ancien est refusé sans être modifié. Les versions
+// 8 et 9, jamais publiées, le sont aussi : l'univers se convertit de nouveau depuis son fichier
+// d'origine.
+const donneesMin = 10
 
 // MsgTropAncien : un univers ou un export d'avant cette forme.
 const MsgTropAncien = "Cet univers vient d'une version plus ancienne de COF DM, que celle-ci ne sait plus lire. Il n'a pas été modifié : convertissez son fichier d'origine (outils/convertir_pack.py), ou ouvrez-le avec la version 1.7."

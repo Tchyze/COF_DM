@@ -2,13 +2,11 @@ package combat
 
 import (
 	"testing"
-
-	"github.com/Tchyze/cof_dm/internal/fiches"
 )
 
 func TestTestDeCaracteristique(t *testing.T) {
-	pj := DepuisFiche(FicheCombat{Nom: "Sana", Init: 17, Defense: 15, Pv: 10, Pc: 2, Carac: fiches.Carac{"con": 1, "dex": 3}}, "pj", "", "")
-	spectre := DepuisFiche(FicheCombat{Nom: "Spectre", Init: 12, Defense: 15, Pv: 19, Carac: fiches.Carac{"for": 1, "dex": 1, "sag": 2},
+	pj := depuis(F{Nom: "Sana", Init: 17, Defense: 15, Pv: 10, Pc: 2, Carac: map[string]int{"con": 1, "dex": 3}}, "pj", "", "")
+	spectre := depuis(F{Nom: "Spectre", Init: 12, Defense: 15, Pv: 19, Carac: map[string]int{"for": 1, "dex": 1, "sag": 2},
 		Superieures: []string{"sag"}}, "ennemi", "", "")
 	st := Nouveau("Test", []*Combattant{pj, spectre}, essai)
 
@@ -20,10 +18,10 @@ func TestTestDeCaracteristique(t *testing.T) {
 		t.Fatalf("échec attendu (8 + 1 = 9 < 10) et pétrification : %+v", st.Test)
 	}
 	// point de chance : 9 + 7 ≥ 10, l'état est retiré
-	if err := st.Appliquer(Action{Type: "chance", Cle: "test"}); err != nil {
+	if err := st.Appliquer(Action{Type: "depense", Sur: "test"}); err != nil {
 		t.Fatal(err)
 	}
-	if !st.Test.Reussi || pj.Pc != 1 {
+	if !st.Test.Reussi || pj.res("pc").Actuel != 1 {
 		t.Fatalf("point de chance : %+v", st.Test)
 	}
 	if _, ok := pj.Etats["Pétrifié"]; ok {

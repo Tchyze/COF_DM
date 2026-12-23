@@ -86,7 +86,7 @@ func TestFinEtRecap(t *testing.T) {
 func TestDefaiteEtChance(t *testing.T) {
 	st, pj, orc := duel(t)
 	attaque(t, st, pj, orc, 0, 5) // 9 < 14
-	if err := st.Appliquer(Action{Type: "chance"}); err != nil {
+	if err := st.Appliquer(Action{Type: "depense"}); err != nil {
 		t.Fatal(err)
 	}
 	appliquerDm(t, st, 2)

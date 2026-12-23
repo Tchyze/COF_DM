@@ -15,6 +15,9 @@ D'où vient quoi :
 - profils, peuples et voies : l'univers (il contient les éléments maison), --profils seulement pour
   une collection qu'il n'a pas.
 
+Les combats terminés gardent leur bilan. Un combat en cours arrête tout avant la moindre écriture : ils
+sont tous nommés, à terminer dans COF DM.
+
 Le rapport final dit d'où vient chaque partie, ce qui est pris à l'univers, ce qu'il avait d'autre et
 qui est laissé, et tout ce qui n'a pas pu être converti.
 
@@ -33,11 +36,11 @@ from pathlib import Path
 from urllib.parse import quote
 
 VERSION_DONNEES_LUE = 7
-VERSION_DONNEES = 9
+VERSION_DONNEES = 10
 VERSION_MODELE_LUE = 15
-VERSION_MODELE = 17
+VERSION_MODELE = 18
 
-# Structure d'une feuille de la famille COF : ce que la passerelle de internal/pack attend.
+# Structure d'une feuille de la famille COF.
 CARACS = [("for", "Force"), ("dex", "Dextérité"), ("con", "Constitution"),
           ("int", "Intelligence"), ("sag", "Sagesse"), ("cha", "Charisme")]
 ATTAQUES = [("contact", "Contact", "C"), ("distance", "Distance", "D"), ("magie", "Magie", "M")]
@@ -182,6 +185,41 @@ def meta(db, cle):
 
 def table_existe(db, nom):
     return db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (nom,)).fetchone() is not None
+
+
+def refuser_combats_en_cours(univers):
+    """Un combat en cours ne se convertit pas : tous sont nommés d'un coup, avant toute écriture."""
+    db = sqlite3.connect("file:" + quote(str(Path(univers).resolve())) + "?mode=ro", uri=True)
+    try:
+        verifier_univers(db)
+        noms = []
+        for i, data in db.execute("SELECT id, data FROM documents WHERE coll='combats' ORDER BY id"):
+            st = json.loads(data)
+            if not st.get("termine"):
+                noms.append(f"  - « {st.get('nom') or 'Combat'} » (n° {i}, round {st.get('round') or 1})")
+    finally:
+        db.close()
+    if noms:
+        raise Impossible("des combats sont encore en cours. Terminez-les ou supprimez-les dans COF DM, puis "
+                         "recommencez ; rien n'a été écrit :\n" + "\n".join(noms))
+
+
+def convertir_bestiaire(source, destination):
+    """Un fichier de bestiaire (un tableau de monstres, ou {"monstres": [...]}), à importer ensuite."""
+    d = json.loads(Path(source).read_text(encoding="utf-8-sig"))
+    liste = d.get("monstres") if isinstance(d, dict) else d
+    if not isinstance(liste, list) or not all(isinstance(m, dict) for m in liste):
+        raise Impossible("fichier de bestiaire : un tableau de monstres est attendu")
+    t = Feuilles(Rapport())
+    for m in liste:
+        if "valeurs" in m:
+            raise Impossible("ce bestiaire est déjà converti")
+        for k, n in (("defense", 10), ("init", 10), ("rd", 0), ("crit", 20)):
+            m[k] = n if m.get(k) is None else m[k]
+        t.creature(m)
+    with open(destination, "x", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False, indent=1)
+    return len(liste)
 
 
 def verifier_univers(db):
@@ -390,7 +428,7 @@ def feuille(p, rapport, pack):
     ]
     base = p.get("defense_base") or 0
     if base < 0:
-        raise Impossible("personnage.defense_base est négative : la passerelle ne sait pas la calculer")
+        raise Impossible("personnage.defense_base est négative : à corriger dans le fichier de règles")
 
     def derivee(cle, nom, abrege, formule, **plus):
         return {"cle": cle, "nom": nom, "abrege": abrege, "formule": formule, "divers": True, **plus}
@@ -536,14 +574,22 @@ def combat(c, rapport, pack):
                 {"cle": "echec", "si": "true", "reussite": False, "rang": 0}]
     jet = {"cle": "attaque", "nom": "Attaque", "des": [{"nombre": "1", "faces": str(faces)}],
            "modificateur": "bonus + divers", "seuil": "defense", "sens": "au_moins", "paliers": paliers}
+    # Le test de caractéristique : même dé, mais critique au seul maximum. La chance ne se dépense que
+    # sur un échec, attaque comprise.
+    test = {"cle": "test", "nom": "Test", "des": jet["des"], "modificateur": "bonus + divers", "seuil": "difficulte",
+            "sens": "au_moins", "paliers": [{**p, "si": f"faces == {faces} && nat == {faces}"} if p["cle"] == "critique" else p
+                                            for p in ({k: v for k, v in p.items() if k != "degats"} for p in paliers)],
+            "variantes": [{"cle": "superieure", "nom": "Caractéristique supérieure",
+                           "des": [{"nombre": "2", "faces": str(faces), "garder": {"quoi": "haut", "nombre": "1"}}]}]}
     if c.get("chance"):
-        jet["depenses"] = [{"cle": "chance", "nom": "Point de chance", "ressource": "pc", "genre": "ajouter",
-                            "valeur": str(c["chance"])}]
-    pack["jets"] = [jet]
+        d = {"cle": "chance", "nom": "Point de chance", "ressource": "pc", "genre": "ajouter", "valeur": str(c["chance"]), "si": "!reussi"}
+        jet["depenses"], test["depenses"] = [d], [dict(d)]
+    pack["jets"] = [jet, test]
     for a in pack["attaques"]:
-        a["jet"] = "attaque"
+        a["jet"], a["contre"] = "attaque", "cible.v.defense"
     x = {"initiative": "v.initiative", "egalite": ["camp", "carac.sag"],
-         "reduction": "max(0, degats - cible.champ.rd)"}
+         "reduction": "max(0, degats - cible.champ.rd)", "test": {"jet": "test", "superieure": "superieure"},
+         "ressources": ["pm", "pc"], "afficheur": ["pm"]}
     if c.get("budget_actions"):
         x["budget"] = [["limitee"], ["mouvement", "attaque"], ["mouvement", "mouvement"]]
     prises, noms, etats = set(), {}, []
@@ -568,7 +614,7 @@ def combat(c, rapport, pack):
         if de:
             if de >= faces:
                 rapport.notes.append("un état donne un dé qui n'est pas réduit : sans effet, comme avant")
-            y["jets"] = {"attaque": {"faces_max": de}}
+            y["jets"] = {"attaque": {"faces_max": de}, "test": {"faces_max": de}}
         if e.get("action"):
             y["action"] = {"A": "attaque", "L": "limitee"}[e["action"]]
         etats.append(y)
@@ -1051,8 +1097,8 @@ def nom_cible(cible):
 class Feuilles:
     """Traduit ce que les feuilles, les objets, les monstres et les combats rangent sous les anciens noms."""
 
-    def __init__(self, rapport):
-        self.rapport = rapport
+    def __init__(self, rapport, echec_naturel=0):
+        self.rapport, self.echec_naturel = rapport, echec_naturel
 
     def bonus(self, liste, fige=False):
         for b in liste or []:
@@ -1155,20 +1201,43 @@ class Feuilles:
         f["inventaire"] = [{"id": i, **o} for i, o in enumerate(lignes, 1)]
 
     def creature(self, m):
-        """Un monstre du bestiaire, ou un combattant : ses caractéristiques, le reste au lot 3."""
-        if isinstance(m.get("carac"), dict):
-            m["carac"] = {k.lower(): v for k, v in m["carac"].items()}
+        """Un monstre du bestiaire, ou un combattant : ses chiffres vont dans « valeurs », sous leur nom
+        dans une formule du pack ; ses attaques prennent la clé de leur type."""
+        v = m.setdefault("valeurs", {})
+        for k, cle in (("defense", "v.defense"), ("init", "v.initiative"), ("rd", "champ.rd"), ("sag", "carac.sag")):
+            if (n := m.pop(k, None)) is not None:
+                v[cle] = n
+        for k, n in (m.pop("carac", None) or {}).items():
+            v["mod." + k.lower()] = n
         if m.get("superieures"):
             m["superieures"] = [k.lower() for k in m["superieures"]]
+        for a in m.get("attaques") or []:
+            a["type"] = TYPES_ATTAQUE.get(a.get("type") or "C", a.get("type"))
 
     def combat(self, st):
+        """Un combat terminé : son bilan reste tel quel ; le dernier jet affiché ne se reprend pas."""
+        st["vie"] = "pv"
+        st["resultat"] = st["test"] = None
         for c in (st.get("cbts") or {}).values():
             self.creature(c)
+            r = c["ressources"] = {}
+            for k, haut in (("pc", None), ("pm", "pmMax")):
+                n = c.pop(k, None) or 0
+                r[k] = {"actuel": n, "max": max(n, c.pop(haut, None) or 0) if haut else n}
             for a in c.get("actives") or []:
                 if a.get("par"):
                     a["par"] = self.quand(a["par"])
+                x = a.get("action")
+                if x:
+                    if n := x.pop("cout_pm", None):
+                        x["cout"] = {"pm": n}
+                    if x.get("attaque"):
+                        x["attaque"] = TYPES_ATTAQUE.get(x["attaque"], x["attaque"])
             for e in c.get("effets") or []:
                 self.effet(e, fige=True)
+        for e in st.get("evts") or []:
+            if e.get("t") == "atk" and e.get("v") == "miss" and self.echec_naturel and e.get("nat") == self.echec_naturel:
+                e["ec"] = True
 
 
 def reecrire(db, table, cle, changer, ou="", *valeurs):
@@ -1181,9 +1250,9 @@ def reecrire(db, table, cle, changer, ou="", *valeurs):
     return len(lignes)
 
 
-def convertir_feuilles(db, pack, rapport):
+def convertir_feuilles(db, pack, rapport, echec_naturel=0):
     """Feuilles, fiches « Objet », monstres et combats : les anciens noms deviennent les clés du pack."""
-    t = Feuilles(rapport)
+    t = Feuilles(rapport, echec_naturel)
     origines = {x["cle"] for x in pack["parcours"]["types"] if not x.get("champ_pj")}
     imposees = any(x.get("origine") for x in pack["parcours"]["types"])
     inconnues = []
@@ -1270,13 +1339,14 @@ def ecrire_univers(db, pack, elements, rapport):
         rapport.notes.append("les identifiants créés par l'ancienne copie sont gardés (plage inchangée)")
 
 
-def convertir(univers, sortie, regles=None, profils=None, cle="cof", titre=""):
+def convertir(univers, sortie, regles=None, profils=None, cle="cof", titre="", bestiaire=None):
     """Écrit sortie/pack.json et sortie/<nom de l'univers> ; rend le rapport."""
     univers, sortie = Path(univers), Path(sortie)
     if not univers.is_file():
         raise Impossible("univers introuvable")
     if not re.fullmatch(r"[a-z][a-z0-9_]{0,39}", cle):
         raise Impossible("clé du pack mal formée")
+    refuser_combats_en_cours(univers)
     fichier_regles = lire_json(regles, ("cof-dm-regles",), "fichier de règles") if regles else None
     fichier_profils = None
     if profils:
@@ -1284,7 +1354,8 @@ def convertir(univers, sortie, regles=None, profils=None, cle="cof", titre=""):
                                     "fichier de profils et voies")
     sortie.mkdir(parents=True, exist_ok=True)
     chemin_pack, chemin_univers = sortie / "pack.json", sortie / univers.name
-    for c in (chemin_pack, chemin_univers):
+    chemin_bestiaire = sortie / "bestiaire.json"
+    for c in (chemin_pack, chemin_univers, *([chemin_bestiaire] if bestiaire else [])):
         if os.path.lexists(c):
             raise Impossible(f"{c} existe déjà : rien n'est écrasé")
     rapport = Rapport()
@@ -1297,7 +1368,7 @@ def convertir(univers, sortie, regles=None, profils=None, cle="cof", titre=""):
         fusion = fusionner_regles(regles_univers, fichier_regles, rapport)
         collections = lire_collections(db, fichier_profils, rapport)
         pack, elements = construire(fusion, collections, cle, titre, rapport)
-        convertir_feuilles(db, pack, rapport)
+        convertir_feuilles(db, pack, rapport, (fusion.get("combat") or {}).get("echec_naturel") or 0)
         complet = dict(pack, parcours=dict(pack["parcours"], elements=[e for _, e in elements]))
         ecrire_univers(db, pack, elements, rapport)
         db.commit()
@@ -1310,6 +1381,10 @@ def convertir(univers, sortie, regles=None, profils=None, cle="cof", titre=""):
         with open(chemin_pack, "x", encoding="utf-8") as f:
             ecrits.append(chemin_pack)
             json.dump(complet, f, ensure_ascii=False, indent=1)
+        if bestiaire:
+            n = convertir_bestiaire(bestiaire, chemin_bestiaire)
+            ecrits.append(chemin_bestiaire)
+            rapport.comptes.append(f"{n} monstres du fichier de bestiaire")
     except BaseException:
         if db:
             db.close()
@@ -1325,13 +1400,14 @@ def main(argv=None):
     a.add_argument("univers", help="fichier .cofdm d'ancien format")
     a.add_argument("--regles", help="fichier cof-dm-regles : il fait foi, l'univers ne fait que compléter")
     a.add_argument("--profils", help="fichier de profils et voies (s'ils manquent à l'univers)")
+    a.add_argument("--bestiaire", help="fichier de monstres à importer ensuite : converti dans bestiaire.json")
     a.add_argument("--sortie", required=True, help="dossier où écrire le pack et la copie convertie")
     a.add_argument("--cle", default="cof", help="identité du système dans le pack (cof)")
     a.add_argument("--titre", default="", help="titre du pack (celui du fichier de règles)")
     o = a.parse_args(argv)
     try:
-        rapport = convertir(o.univers, o.sortie, o.regles, o.profils, o.cle, o.titre)
-    except (Impossible, sqlite3.Error) as e:
+        rapport = convertir(o.univers, o.sortie, o.regles, o.profils, o.cle, o.titre, o.bestiaire)
+    except (Impossible, OSError, ValueError, sqlite3.Error) as e:
         print(f"Conversion impossible : {e}", file=sys.stderr)
         return 1
     print(rapport.texte())

@@ -102,8 +102,11 @@ FEUILLE = {
 FEUILLE_AVANT_INVENTAIRE = {"pv": 9, "pv_actuel": None, "equipement": "- 3 torches\nCorde x2\n\nLanterne", "armure": {"nom": "", "bonus": 2},
                             "bouclier": {"nom": "", "bonus": 0}}
 OBJET = {"resume": "Un anneau.", "equipement": {"bonus": [{"cible": "def", "valeur": 1}], "arme": {"type": "M", "dm": "1d4"}}}
-MONSTRE = {"nom": "Bête", "pv": 9, "carac": {"FOR": 2, "DEX": -1}, "superieures": ["FOR"], "attaques": [{"nom": "Croc", "type": "C"}]}
-COMBAT = {"nom": "Halte", "cbts": {"a": {"nom": "Ida", "sag": 12, "carac": {"FOR": 1}, "attaques": [{"type": "D"}],
+MONSTRE = {"nom": "Bête", "pv": 9, "defense": 12, "init": 8, "rd": 2, "carac": {"FOR": 2, "DEX": -1}, "superieures": ["FOR"], "attaques": [{"nom": "Croc", "type": "C"}]}
+COMBAT = {"nom": "Halte", "termine": True, "recap": {"issue": "victoire"}, "resultat": {"nat": 3},
+          "evts": [{"t": "atk", "v": "miss", "nat": 1}, {"t": "atk", "v": "miss", "nat": 4}],
+          "cbts": {"a": {"nom": "Ida", "sag": 12, "defense": 13, "init": 9, "rd": 1, "pc": 2, "pm": 3, "pmMax": 5, "carac": {"FOR": 1}, "attaques": [{"type": "D"}],
+                                         "actives": [{"cle": "x", "action": {"attaque": "M", "cout_pm": 2, "etat": "Ébloui"}}],
                                          "effets": [{"id": 1, "bonus": [{"cible": "def", "valeur": 1}]}]}}}
 
 
@@ -162,7 +165,7 @@ class Conversion(unittest.TestCase):
         _, pack, db = self.convertir()
         metas = dict(db.execute("SELECT cle, valeur FROM meta"))
         self.assertNotIn("regles", metas)
-        self.assertEqual(("9", "17", "abc"), (metas["version_donnees"], metas["version_modele"], metas["univers_id"]))
+        self.assertEqual(("10", "18", "abc"), (metas["version_donnees"], metas["version_modele"], metas["univers_id"]))
         range_ = json.loads(metas["pack"])
         self.assertNotIn("elements", range_["parcours"])
         self.assertEqual(range_["parcours"]["types"], pack["parcours"]["types"])
@@ -212,11 +215,42 @@ class Conversion(unittest.TestCase):
         o = json.loads(db.execute("SELECT data FROM entites WHERE type='objet'").fetchone()[0])
         self.assertEqual({"bonus": [{"cible": "v.defense", "valeur": 1}], "arme": {"type": "magie", "dm": "1d4"}}, o["equipement"])
         m, c = (json.loads(db.execute("SELECT data FROM documents WHERE coll=?", (x,)).fetchone()[0]) for x in ("monstres", "combats"))
-        # au combat, les types d'attaque attendent le lot 3
-        self.assertEqual(({"for": 2, "dex": -1}, ["for"], "C", 9), (m["carac"], m["superieures"], m["attaques"][0]["type"], m["pv"]))
+        self.assertEqual(({"v.defense": 12, "v.initiative": 8, "champ.rd": 2, "mod.for": 2, "mod.dex": -1}, ["for"], "contact", 9),
+                         (m["valeurs"], m["superieures"], m["attaques"][0]["type"], m["pv"]))
+        self.assertFalse({"defense", "init", "rd", "carac"} & set(m))
         ida = c["cbts"]["a"]
-        self.assertEqual(({"for": 1}, "D", 12), (ida["carac"], ida["attaques"][0]["type"], ida["sag"]))
+        self.assertEqual({"v.defense": 13, "v.initiative": 9, "champ.rd": 1, "carac.sag": 12, "mod.for": 1}, ida["valeurs"])
+        self.assertEqual({"pc": {"actuel": 2, "max": 2}, "pm": {"actuel": 3, "max": 5}}, ida["ressources"])
+        self.assertEqual({"attaque": "magie", "cout": {"pm": 2}, "etat": "Ébloui"}, ida["actives"][0]["action"])
+        self.assertEqual("distance", ida["attaques"][0]["type"])
+        self.assertFalse({"defense", "init", "rd", "carac", "sag", "pc", "pm", "pmMax"} & set(ida))
+        # le bilan reste, le dernier jet non ; l'échec naturel est noté sur son coup
+        self.assertEqual(({"issue": "victoire"}, None, "pv"), (c["recap"], c["resultat"], c["vie"]))
+        self.assertEqual([True, None], [e.get("ec") for e in c["evts"]])
         self.assertEqual([{"cible": "v.defense", "valeur": 1, "nom": "DEF"}], ida["effets"][0]["bonus"])
+
+    def test_combats_en_cours_tous_nommes_sans_rien_ecrire(self):
+        db = sqlite3.connect(self.univers)
+        for i, nom in enumerate(("Au gué", "Dans la tour")):
+            db.execute("INSERT INTO documents VALUES (?,?,?,1,1)", (900 + i, "combats", json.dumps({"nom": nom, "round": 3})))
+        db.commit()
+        db.close()
+        avant = empreinte(self.univers)
+        with self.assertRaises(cp.Impossible) as e:
+            self.convertir()
+        self.assertIn("Au gué", str(e.exception))
+        self.assertIn("Dans la tour", str(e.exception))
+        self.assertNotIn("Halte", str(e.exception))
+        self.assertFalse(self.sortie.exists())
+        self.assertEqual(avant, empreinte(self.univers))
+
+    def test_fichier_de_bestiaire(self):
+        f = self.univers.with_name("monstres.json")
+        f.write_text(json.dumps({"monstres": [MONSTRE, {"nom": "Ver"}]}), encoding="utf-8")
+        cp.convertir(self.univers, self.sortie, self.regles, bestiaire=f)
+        bete, ver = json.loads((self.sortie / "bestiaire.json").read_text(encoding="utf-8"))["monstres"]
+        self.assertEqual(("contact", 12), (bete["attaques"][0]["type"], bete["valeurs"]["v.defense"]))
+        self.assertEqual((20, {"v.defense": 10, "v.initiative": 10, "champ.rd": 0}), (ver["crit"], ver["valeurs"]))
 
     def test_liaison_retiree(self):
         rapport, _, db = self.convertir()
@@ -232,7 +266,13 @@ class Conversion(unittest.TestCase):
         champs = {c["cle"]: c for c in pack["champs"]}
         self.assertNotIn("defaut", champs["dv"])  # chaîne vide du fichier : une valeur
         self.assertNotIn("defaut", next(r for r in pack["ressources"] if r["cle"] == "pc"))  # 0 aussi
-        self.assertEqual("8", pack["jets"][0]["depenses"][0]["valeur"])
+        self.assertEqual(("8", "!reussi"), tuple(pack["jets"][0]["depenses"][0][k] for k in ("valeur", "si")))
+        test = pack["jets"][1]
+        self.assertEqual(("test", "8", "!reussi"), (test["cle"], test["depenses"][0]["valeur"], test["depenses"][0]["si"]))
+        self.assertEqual(["nat == 1", "faces == 20 && nat == 20", "reussi", "true"], [p["si"] for p in test["paliers"]])
+        self.assertFalse(any("degats" in p for p in test["paliers"]))
+        self.assertEqual({"cible.v.defense"}, {a["contre"] for a in pack["attaques"]})
+        self.assertEqual((["pm", "pc"], ["pm"]), (pack["combat"]["ressources"], pack["combat"]["afficheur"]))
         # absent (degats) et null (repos) : pris à l'univers
         self.assertEqual("mod.for", pack["attaques"][0]["degats_plus"])
         self.assertEqual(["halte", "grand_somme"], [r["cle"] for r in pack["repos"]])
@@ -299,7 +339,7 @@ class Conversion(unittest.TestCase):
         ebloui, fourbu = pack["combat"]["etats"]
         self.assertEqual({"v.att_contact": "-4", "v.att_magie": "-4", "v.att_distance": "-9", "v.defense": "-3"},
                          {b["cible"]: b["valeur"] for b in ebloui["bonus"]})
-        self.assertEqual(({"attaque": {"faces_max": 12}}, "attaque"), (fourbu["jets"], fourbu["action"]))
+        self.assertEqual(({"attaque": {"faces_max": 12}, "test": {"faces_max": 12}}, "attaque"), (fourbu["jets"], fourbu["action"]))
 
     def test_createur_de_creatures(self):
         _, pack, _ = self.convertir()
@@ -354,7 +394,7 @@ class Conversion(unittest.TestCase):
             fabriquer(chemin, **metas)
             with self.assertRaises(cp.Impossible):
                 cp.convertir(chemin, self.sortie, self.regles)
-            self.assertEqual([], list(self.sortie.iterdir()))
+            self.assertFalse(self.sortie.exists())
 
 
 class Formules(unittest.TestCase):

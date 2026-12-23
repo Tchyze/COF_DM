@@ -6,8 +6,6 @@
 // compilée par internal/formules.
 package pack
 
-import "github.com/Tchyze/cof_dm/internal/pack/ancien"
-
 // Format et version du fichier.
 const (
 	Format  = "cof-dm-pack"
@@ -152,6 +150,9 @@ type Attaque struct {
 	Jet        string `json:"jet,omitempty"`
 	Bonus      string `json:"bonus,omitempty"`
 	DegatsPlus string `json:"degats_plus,omitempty"`
+	// Contre : la valeur de la cible que vise l'attaque (« cible.v.x ») ; le jet la lit sous le nom
+	// « defense ».
+	Contre string `json:"contre,omitempty"`
 }
 
 // ---------------------------------------------------------------- jets
@@ -333,6 +334,20 @@ type Combat struct {
 	Budget     [][]string `json:"budget,omitempty"`  // attaque, mouvement, limitee ; absent : libre
 	Reduction  string     `json:"reduction,omitempty"`
 	Etats      []Etat     `json:"etats,omitempty"`
+	// Test : le test de caractéristique ; absent : aucun.
+	Test *TestCarac `json:"test,omitempty"`
+	// Ressources : celles que le combat montre et dépense, en plus de la vie ; absent : toutes, vide :
+	// aucune. Afficheur : celles que la télé de la table montre pour les PJ ; absent : la vie seule.
+	Ressources []string `json:"ressources,omitzero"`
+	Afficheur  []string `json:"afficheur,omitempty"`
+}
+
+// TestCarac : le jet d'un test de caractéristique. Il lit « valeur » (la caractéristique), « bonus »
+// (son modificateur, ou sa valeur si elle n'en a pas), « divers » et « difficulte ». Superieure : la
+// variante d'un combattant dont la caractéristique est supérieure.
+type TestCarac struct {
+	Jet        string `json:"jet"`
+	Superieure string `json:"superieure,omitempty"`
 }
 
 // Etat d'un combattant.
@@ -368,6 +383,22 @@ func Vide() *Pack {
 	return &Pack{Format: Format, Version: Version, Cle: "vide", Titre: "Pack vide"}
 }
 
-// Emplacement : où se porte un objet. Nombre : combien à la fois (0 : un). Occupe : les
-// emplacements que prend en fait un objet porté là ; vide : lui-même.
-type Emplacement = ancien.Emplacement
+// AUneFeuille : le pack décrit une feuille chiffrée ; sans cela, la feuille n'a que ses textes, son
+// inventaire et sa bourse.
+func (p *Pack) AUneFeuille() bool {
+	return p != nil && len(p.Caracteristiques)+len(p.Ressources)+len(p.Competences)+len(p.Champs)+len(p.Derivees)+len(p.Attaques) > 0
+}
+
+// RessourcesCombat : les ressources que le combat suit, sans celle de la vie.
+func (p *Pack) RessourcesCombat() []string {
+	if p.Combat != nil && p.Combat.Ressources != nil {
+		return p.Combat.Ressources
+	}
+	out := []string{}
+	for _, r := range p.Ressources {
+		if r.Role != RoleVie {
+			out = append(out, r.Cle)
+		}
+	}
+	return out
+}

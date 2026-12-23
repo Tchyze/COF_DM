@@ -23,7 +23,12 @@ type Jet struct {
 
 // Lancer évalue une formule comme « 2d6+3 » ou « 1d8+1d6-1 », et multiplie le total (dégâts d'un
 // critique ; 1 ou moins : rien). ok=false si elle est illisible.
-func Lancer(expr string, mult int) (Jet, bool) {
+func Lancer(expr string, mult int) (Jet, bool) { return lancerDm(expr, mult, "total") }
+
+// lancerDm : les dégâts d'un coup, multipliés comme le dit le verdict : sur le total, sur les seuls dés
+// (les bonus fixes ne comptent qu'une fois), ou « max » : chaque dé vaut son maximum, puis le facteur
+// multiplie les dés.
+func lancerDm(expr string, mult int, sur string) (Jet, bool) {
 	s := strings.ToLower(strings.Join(strings.Fields(expr), ""))
 	if s == "" {
 		return Jet{}, false
@@ -32,7 +37,7 @@ func Lancer(expr string, mult int) (Jet, bool) {
 	if strings.Join(toks, "") != s {
 		return Jet{}, false
 	}
-	total := 0
+	total, fixe := 0, 0
 	var parts []string
 	for _, t := range toks {
 		sg := 1
@@ -52,7 +57,10 @@ func Lancer(expr string, mult int) (Jet, bool) {
 			rs := make([]string, n)
 			somme := 0
 			for i := range n {
-				r := De(f)
+				r := f
+				if sur != "max" {
+					r = De(f)
+				}
 				somme += r
 				rs[i] = strconv.Itoa(r)
 			}
@@ -66,7 +74,7 @@ func Lancer(expr string, mult int) (Jet, bool) {
 			parts = append(parts, prefixe+strconv.Itoa(n)+"d"+strconv.Itoa(f)+"["+strings.Join(rs, ",")+"]")
 		} else if reNum.MatchString(corps) {
 			v, _ := strconv.Atoi(corps)
-			total += sg * v
+			fixe += sg * v
 			if sg < 0 {
 				parts = append(parts, "− "+corps)
 			} else {
@@ -77,9 +85,15 @@ func Lancer(expr string, mult int) (Jet, bool) {
 		}
 	}
 	detail := strings.Join(parts, " ")
-	if mult > 1 {
+	switch {
+	case mult <= 1:
+		total += fixe
+	case sur == "total" || sur == "":
 		detail = "(" + detail + ") × " + strconv.Itoa(mult)
-		total *= mult
+		total = (total + fixe) * mult
+	default:
+		detail += ", dés × " + strconv.Itoa(mult)
+		total = total*mult + fixe
 	}
 	return Jet{Total: max(0, total), Detail: detail}, true
 }

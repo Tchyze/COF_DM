@@ -1,8 +1,8 @@
-// Package combat déroule un combat : initiative, tours, attaques contre la DEF, dégâts, états,
-// tests de caractéristique, récapitulatif. Il ne contient aucune donnée des livres : les valeurs
-// (dé, critique, point de chance) et les états viennent de la partie « combat » du fichier de règles
-// de l'univers. Sans elle, le combat se joue sans état prédéfini, critique, point de chance ni
-// budget d'actions.
+// Package combat déroule un combat : initiative, tours, attaques, dégâts, états,
+// tests de caractéristique, récapitulatif. Il ne contient aucune donnée des livres ni aucune clé d'un
+// jeu : attaques, valeurs, ressources, jets et états viennent du pack système de l'univers (regles.go).
+// Sans pack, un pack minimal embarqué le remplace : ni état prédéfini, ni critique, ni point de
+// chance, ni budget d'actions.
 //
 // L'état d'un combat est sérialisé en JSON. Le serveur est la seule source de vérité : les clients
 // envoient des actions, le moteur les applique.
@@ -22,11 +22,12 @@ import (
 
 	"github.com/Tchyze/cof_dm/internal/des"
 	"github.com/Tchyze/cof_dm/internal/fiches"
-	"github.com/Tchyze/cof_dm/internal/pack/ancien"
+	"github.com/Tchyze/cof_dm/internal/formules"
+	"github.com/Tchyze/cof_dm/internal/jets"
+	"github.com/Tchyze/cof_dm/internal/pack"
 )
 
 var rang = map[string]int{"pj": 0, "allie": 1, "ennemi": 2}
-var typesAtk = map[string]string{"C": "au contact", "D": "à distance", "M": "magique"}
 
 // ErrAction : action refusée, le message est affiché tel quel.
 type ErrAction string
@@ -60,24 +61,22 @@ type Ref struct {
 }
 
 type Combattant struct {
-	ID          string           `json:"id"`
-	Nom         string           `json:"nom"`
-	Camp        string           `json:"camp"`
-	Ref         *Ref             `json:"ref"`
-	Init        int              `json:"init"`
-	Defense     int              `json:"defense"`
-	PvMax       int              `json:"pvMax"`
-	Pv          int              `json:"pv"`
-	Rd          int              `json:"rd"`
+	ID   string `json:"id"`
+	Nom  string `json:"nom"`
+	Camp string `json:"camp"`
+	Ref  *Ref   `json:"ref"`
+	// PvMax, Pv : la ressource qui a le rôle « vie » ; Ressources : les autres, par clé du pack
+	PvMax      int                 `json:"pvMax"`
+	Pv         int                 `json:"pv"`
+	Ressources map[string]Compteur `json:"ressources,omitempty"`
+	// Valeurs : ce que les règles du combat lisent de lui, sous leur nom dans une formule (« v.x »,
+	// « champ.x », « mod.x »…) ; Textes : ses champs qui ne sont pas des nombres
+	Valeurs     map[string]int   `json:"valeurs"`
+	Textes      map[string]any   `json:"textes,omitempty"`
 	Crit        int              `json:"crit"`
-	Pc          int              `json:"pc"`
-	Sag         int              `json:"sag,omitempty"` // valeur de SAG : départage deux PJ à égalité
-	Carac       fiches.Carac     `json:"carac"`
 	Superieures []string         `json:"superieures,omitempty"`
 	Attaques    []fiches.Attaque `json:"attaques"`
 	Capacites   string           `json:"capacites"`
-	Pm          int              `json:"pm,omitempty"`      // points de mana (PJ)
-	PmMax       int              `json:"pmMax,omitempty"`   // 0 : le combattant n'en a pas
 	Voies       []string         `json:"voies,omitempty"`   // capacités acquises dans ses voies (PJ)
 	Utilise     []string         `json:"utilise,omitempty"` // capacités à usage limité déjà utilisées ce combat
 	Actives     []CapaciteActive `json:"actives,omitempty"` // capacités de la bibliothèque qui agissent en combat (PJ)
@@ -107,29 +106,62 @@ type LigneLog struct {
 	T string `json:"t"`
 }
 
+// Resultat : l'attaque en cours. Verdict : hit, crit (une réussite au-delà de la simple réussite) ou
+// miss ; Palier : le nom que lui donne le pack. Type : la clé du type d'attaque.
 type Resultat struct {
-	Verdict     string  `json:"verdict"`
-	CalcAffiche string  `json:"calc"`
-	Calc        string  `json:"calc_base"`
-	Total       int     `json:"total"`
-	Defense     int     `json:"defense"`
-	De          int     `json:"de"`
-	DmExpr      string  `json:"dm_expr"`
-	AutoCrit    bool    `json:"auto_crit"`
-	TypeAtk     string  `json:"type_atk"`
-	Chance      bool    `json:"chance"`
-	Nat         int     `json:"nat"`
-	Attaque     string  `json:"attaque"`
-	DmDetail    *string `json:"dm_detail"`
-	Brut        *int    `json:"brut"`
-	Final       *int    `json:"final"`
-	Rd          int     `json:"rd"`
-	Evt         int     `json:"evt"` // numéro de l'événement d'attaque (à partir de 1)
-	Cible       string  `json:"cible"`
-	Att         string  `json:"att"`
-	Applique    *int    `json:"applique"`
-	SansDm      bool    `json:"sans_dm"`
-	DmReel      bool    `json:"dm_reel"` // dés réels : les dégâts sont lancés à la table, puis saisis
+	Verdict     string `json:"verdict"`
+	Palier      string `json:"palier"`
+	CalcAffiche string `json:"calc"`
+	Calc        string `json:"calc_base"`
+	Total       int    `json:"total"`
+	Seuil       int    `json:"seuil"`
+	SeuilNom    string `json:"seuil_nom"` // « DEF »
+	De          int    `json:"de"`
+	DmExpr      string `json:"dm_expr"`
+	AutoCrit    bool   `json:"auto_crit"`
+	Type        string `json:"type"`
+	Nat         int    `json:"nat"`
+	Attaque     string `json:"attaque"`
+	// Depenses : ce qui a été payé après le jet ; Permises : ce qui peut encore l'être
+	Depenses []string         `json:"depenses,omitempty"`
+	Permises []DepensePermise `json:"permises,omitempty"`
+	DmDetail *string          `json:"dm_detail"`
+	Brut     *int             `json:"brut"`
+	Final    *int             `json:"final"`
+	Evt      int              `json:"evt"` // numéro de l'événement d'attaque (à partir de 1)
+	Cible    string           `json:"cible"`
+	Att      string           `json:"att"`
+	Applique *int             `json:"applique"`
+	SansDm   bool             `json:"sans_dm"`
+	// Retire : ce que la cible retire à tous dégâts (« RD 2 »), quand la réduction est un nombre fixe
+	Retire int         `json:"retire,omitempty"`
+	DmReel bool        `json:"dm_reel"` // dés réels : les dégâts sont lancés à la table, puis saisis
+	Jet    *JetEnCours `json:"jet,omitempty"`
+}
+
+// JetEnCours : un jet du pack, et ce que lisaient ses formules quand il a été lancé : une dépense, ou
+// des dégâts saisis plus tard, se jugent sur la même situation.
+type JetEnCours struct {
+	jets.Resultat
+	Lus      map[string]any `json:"lus"`
+	FacesMax int            `json:"faces_max,omitempty"`
+	Plus     int            `json:"plus,omitempty"`
+}
+
+func (j *JetEnCours) demande(c *Combattant) jets.Demande {
+	d := jets.Demande{Valeurs: j.Lus, FacesMax: j.FacesMax, Plus: j.Plus}
+	if c != nil {
+		d.ModDe = modDe(c)
+	}
+	return d
+}
+
+// DepensePermise : ce qu'un combattant peut payer sur le jet affiché.
+type DepensePermise struct {
+	Cle       string `json:"cle"`
+	Nom       string `json:"nom"`
+	Ressource string `json:"ressource"`
+	Cout      int    `json:"cout"`
 }
 
 type Etat struct {
@@ -154,14 +186,20 @@ type Etat struct {
 	Courbe      []PointPv              `json:"courbe"`           // PV des PJ au début de chaque round
 	Jets        []JetAttendu           `json:"jets,omitempty"`   // jets des effets récurrents à saisir (dés virtuels coupés)
 	JetsN       int                    `json:"jets_n,omitempty"` // dernier numéro de jet donné (jamais repris)
+	Vie         string                 `json:"vie,omitempty"`    // la ressource dont Pv est le compte, au lancement (le pack peut changer en plein combat)
 	source      string                 // auteur des dégâts en cours d'application
-	rg          *ancien.Combat         // règles de l'univers (nil : combat minimal)
+	rg          *Regles                // règles de l'univers
 	saisie      bool                   // les jets des effets récurrents se saisissent (voir SaisirDes)
 }
 
 // Regler donne au combat les règles de l'univers. À appeler après chaque relecture : elles ne sont
-// pas enregistrées avec lui.
-func (st *Etat) Regler(rg *ancien.Combat) { st.rg = rg }
+// pas enregistrées avec lui. nil : celles d'un univers sans pack.
+func (st *Etat) Regler(rg *Regles) {
+	if rg == nil {
+		rg = minimales()
+	}
+	st.rg = rg
+}
 
 // SaisirDes : vrai quand les dés virtuels sont coupés : le jet d'un effet récurrent (une formule
 // de dés) n'est pas lancé par le serveur mais saisi par le MJ (Jets, action « jet_recurrent »).
@@ -170,26 +208,21 @@ func (st *Etat) SaisirDes(oui bool) { st.saisie = oui }
 
 // FicheCombat : ce qu'il faut d'une fiche (monstre, personnage ou saisie libre) pour combattre.
 type FicheCombat struct {
-	ID          int64            `json:"id"`
-	Nom         string           `json:"nom"`
-	Init        int              `json:"init"`
-	Defense     int              `json:"defense"`
-	Pv          int              `json:"pv"`
-	PvActuel    *int             `json:"pv_actuel"`
-	Rd          int              `json:"rd"`
-	Crit        int              `json:"crit"`
-	Pc          int              `json:"pc"`
-	Pm          int              `json:"pm"`
-	PmMax       int              `json:"pm_max"`
-	Attaques    []fiches.Attaque `json:"attaques"`
-	Capacites   string           `json:"capacites"`
-	Voies       []string         `json:"voies"`
-	Carac       fiches.Carac     `json:"carac"`
-	Superieures []string         `json:"superieures"`
-	// Sag : la valeur qui départage deux PJ à égalité d'initiative
-	Sag     int              `json:"sag,omitempty"`
-	Actives []CapaciteActive `json:"actives"`
-	Sbire   bool             `json:"sbire,omitempty"` // monstre marqué « disparaît en tombant »
+	ID       int64  `json:"id"`
+	Nom      string `json:"nom"`
+	Pv       int    `json:"pv"`
+	PvActuel *int   `json:"pv_actuel"`
+	Crit     int    `json:"crit"`
+	// Ressources, Valeurs, Textes : voir Combattant
+	Ressources  map[string]Compteur `json:"ressources"`
+	Valeurs     map[string]int      `json:"valeurs"`
+	Textes      map[string]any      `json:"textes"`
+	Attaques    []fiches.Attaque    `json:"attaques"`
+	Capacites   string              `json:"capacites"`
+	Voies       []string            `json:"voies"`
+	Superieures []string            `json:"superieures"`
+	Actives     []CapaciteActive    `json:"actives"`
+	Sbire       bool                `json:"sbire,omitempty"` // monstre marqué « disparaît en tombant »
 	// Effets : les effets actifs de la feuille d'un PJ (copiés sur son combattant, Feuille : vrai)
 	Effets []fiches.EffetActif `json:"effets,omitempty"`
 }
@@ -198,16 +231,16 @@ type FicheCombat struct {
 // ou des utilisations comptées. Fois : 0 sans limite ; Par : combat, jour, repos:<clé> ou main ;
 // Deja : utilisations déjà faites avant ce combat (période autre que le combat, lue sur la feuille).
 type CapaciteActive struct {
-	Cle     string         `json:"cle"`
-	Nom     string         `json:"nom"`
-	Voie    string         `json:"voie"`
-	Rang    int            `json:"rang"`
-	Texte   string         `json:"texte,omitempty"`
-	Limitee bool           `json:"limitee,omitempty"`
-	Action  *ancien.Action `json:"action,omitempty"`
-	Fois    int            `json:"fois,omitempty"`
-	Par     string         `json:"par,omitempty"`
-	Deja    int            `json:"deja,omitempty"`
+	Cle     string       `json:"cle"`
+	Nom     string       `json:"nom"`
+	Voie    string       `json:"voie"`
+	Rang    int          `json:"rang"`
+	Texte   string       `json:"texte,omitempty"`
+	Limitee bool         `json:"limitee,omitempty"`
+	Action  *pack.Action `json:"action,omitempty"`
+	Fois    int          `json:"fois,omitempty"`
+	Par     string       `json:"par,omitempty"`
+	Deja    int          `json:"deja,omitempty"`
 }
 
 // Restantes : les utilisations qui restent à c pour cette capacité (-1 : sans limite).
@@ -294,38 +327,69 @@ func DepuisFiche(f FicheCombat, camp, nom, kind string) *Combattant {
 		ref = &Ref{Kind: kind, ID: f.ID}
 	}
 	atks := append([]fiches.Attaque{}, f.Attaques...)
-	pmMax := max(0, f.PmMax, f.Pm)
+	ressources := map[string]Compteur{}
+	for k, v := range f.Ressources {
+		v.Max = max(v.Max, v.Actuel)
+		ressources[k] = v.borner()
+	}
+	valeurs := maps.Clone(f.Valeurs)
+	if valeurs == nil {
+		valeurs = map[string]int{}
+	}
 	return &Combattant{
-		ID: uid(), Nom: nom, Camp: camp, Ref: ref, Init: f.Init, Defense: f.Defense, PvMax: pvMax, Pv: pv,
-		Rd: f.Rd, Crit: crit, Pc: f.Pc, Pm: max(0, min(pmMax, f.Pm)), PmMax: pmMax, Voies: append([]string(nil), f.Voies...),
+		ID: uid(), Nom: nom, Camp: camp, Ref: ref, PvMax: pvMax, Pv: pv,
+		Crit: crit, Ressources: ressources, Valeurs: valeurs, Textes: maps.Clone(f.Textes), Voies: append([]string(nil), f.Voies...),
 		Actives:  append([]CapaciteActive(nil), f.Actives...),
-		Attaques: atks, Capacites: f.Capacites, Sag: f.Sag,
-		Carac: maps.Clone(f.Carac), Superieures: append([]string{}, f.Superieures...),
-		Etats: map[string]Duree{}, Act: nouvellesActions(), Sbire: f.Sbire, Effets: effetsDeFeuille(f.Effets),
+		Attaques: atks, Capacites: f.Capacites,
+		Superieures: append([]string{}, f.Superieures...),
+		Etats:       map[string]Duree{}, Act: nouvellesActions(), Sbire: f.Sbire, Effets: effetsDeFeuille(f.Effets),
 	}
 }
 
-// InitEffective : initiative modifiée par les états.
+// InitEffective : l'initiative, états compris.
 func (st *Etat) InitEffective(c *Combattant) int {
-	v := c.Init
-	for e := range c.Etats {
-		v += st.rg.Etat(e).Init
+	f := st.rg.prog.Formule("combat.initiative")
+	if f == nil {
+		return 0
 	}
-	return v
+	n, err := f.Entier(formules.Contexte{Valeurs: st.effectives(c), ModDe: modDe(c)})
+	if err != nil {
+		return 0
+	}
+	return n
 }
 
-// avant : ordre d'initiative — plus haute Init d'abord, PJ avant PNJ à égalité, deux PJ à égalité
-// départagés par la SAG.
+// avant : ordre d'initiative — la plus haute d'abord ; à égalité, ce que dit le pack, dans l'ordre :
+// le camp (PJ, alliés, adversaires) ou une formule, qui ne départage que deux PJ ; puis le nom.
 func (st *Etat) avant(a, b *Combattant) bool {
 	ia, ib := st.InitEffective(a), st.InitEffective(b)
 	if ia != ib {
 		return ia > ib
 	}
-	if rang[a.Camp] != rang[b.Camp] {
-		return rang[a.Camp] < rang[b.Camp]
+	var egalite []string
+	if st.rg.Pack.Combat != nil {
+		egalite = st.rg.Pack.Combat.Egalite
 	}
-	if a.Camp == "pj" && a.Sag != b.Sag {
-		return a.Sag > b.Sag
+	for i, e := range egalite {
+		if e == "camp" {
+			if rang[a.Camp] != rang[b.Camp] {
+				return rang[a.Camp] < rang[b.Camp]
+			}
+			continue
+		}
+		f := st.rg.prog.Formule(fmt.Sprintf("combat.egalite.%d", i))
+		if f == nil || a.Camp != "pj" || b.Camp != "pj" {
+			continue
+		}
+		na, err1 := f.Entier(st.contexte(a))
+		nb, err2 := f.Entier(st.contexte(b))
+		if err1 == nil && err2 == nil && na != nb {
+			return na > nb
+		}
+	}
+	// une formule ne départage que deux PJ : sans le camp ici, l'ordre pourrait boucler
+	if (a.Camp == "pj") != (b.Camp == "pj") {
+		return a.Camp == "pj"
 	}
 	return strings.ToLower(a.Nom) < strings.ToLower(b.Nom)
 }
@@ -354,8 +418,10 @@ func InstancierGroupe(f FicheCombat, qte int, camp, kind string, deja map[string
 	return out
 }
 
-func Nouveau(nom string, cbts []*Combattant, rg *ancien.Combat) *Etat {
-	st := &Etat{rg: rg, Nom: nom, Round: 1, Ordre: []string{}, Cbts: map[string]*Combattant{}, Log: []LigneLog{}, Evts: []Evenement{}, Debut: time.Now().Unix()}
+func Nouveau(nom string, cbts []*Combattant, rg *Regles) *Etat {
+	st := &Etat{Nom: nom, Round: 1, Ordre: []string{}, Cbts: map[string]*Combattant{}, Log: []LigneLog{}, Evts: []Evenement{}, Debut: time.Now().Unix()}
+	st.Regler(rg)
+	st.Vie = st.rg.Vie()
 	for _, c := range cbts {
 		st.Cbts[c.ID] = c
 		st.Ordre = append(st.Ordre, c.ID)
@@ -372,6 +438,9 @@ func Nouveau(nom string, cbts []*Combattant, rg *ancien.Combat) *Etat {
 
 // Normaliser complète un état relu depuis la base (cartes nulles, etc.).
 func (st *Etat) Normaliser() {
+	if st.rg == nil {
+		st.Regler(nil)
+	}
 	if st.Cbts == nil {
 		st.Cbts = map[string]*Combattant{}
 	}
@@ -398,6 +467,9 @@ func (st *Etat) Normaliser() {
 			if _, ok := c.Act[k]; !ok {
 				c.Act[k] = false
 			}
+		}
+		if c.Valeurs == nil {
+			c.Valeurs = map[string]int{}
 		}
 		if c.Attaques == nil {
 			c.Attaques = []fiches.Attaque{}
@@ -434,7 +506,8 @@ func (st *Etat) etatsTries(c *Combattant) []string {
 		out = append(out, e)
 	}
 	sort.Slice(out, func(i, j int) bool {
-		if ri, rj := st.rg.Rang(out[i]), st.rg.Rang(out[j]); ri != rj {
+		_, ri := st.rg.etat(out[i])
+		if _, rj := st.rg.etat(out[j]); ri != rj {
 			return ri < rj
 		}
 		return out[i] < out[j]
@@ -495,14 +568,14 @@ func (st *Etat) debutTour() {
 	st.Resultat = nil
 	st.log("Tour de "+gras(c.Nom), "turn")
 	for _, e := range st.etatsTries(c) {
-		if st.rg.Etat(e).Fin == "tour" {
+		if x, _ := st.rg.etat(e); x.Fin == "tour" {
 			delete(c.Etats, e)
 			st.log(gras(c.Nom)+" n'est plus en "+strings.ToLower(e)+".", "etat")
 		}
 	}
 	var bloq []string
 	for _, e := range st.etatsTries(c) {
-		if st.rg.Etat(e).Bloque {
+		if x, _ := st.rg.etat(e); x.Bloque {
 			bloq = append(bloq, strings.ToLower(e))
 		}
 	}
@@ -559,7 +632,7 @@ func (st *Etat) nouveauRound() {
 	for _, id := range st.Ordre {
 		c := st.Cbts[id]
 		for _, e := range st.etatsTries(c) {
-			if st.rg.Etat(e).Fin == "round" {
+			if x, _ := st.rg.etat(e); x.Fin == "round" {
 				delete(c.Etats, e)
 				st.log(gras(c.Nom)+" n'est plus "+strings.ToLower(e)+".", "etat")
 			}
@@ -592,6 +665,10 @@ func (st *Etat) modifierPv(id string, delta int, pourquoi string) error {
 	if err != nil {
 		return err
 	}
+	pv := "PV"
+	if st.rg.vie != "" {
+		pv = st.rg.nomRessource(st.rg.vie)
+	}
 	avant := c.Pv
 	c.Pv = max(0, min(c.PvMax, c.Pv+delta))
 	src := st.Cbts[st.source]
@@ -608,11 +685,11 @@ func (st *Etat) modifierPv(id string, delta int, pourquoi string) error {
 		if pourquoi == "" {
 			pourquoi = fmt.Sprintf("%s subit %d DM", gras(c.Nom), -delta)
 		}
-		st.log(fmt.Sprintf("%s (PV %d → %d)", pourquoi, avant, c.Pv), "")
+		st.log(fmt.Sprintf("%s (%s %d → %d)", pourquoi, pv, avant, c.Pv), "")
 	} else if pourquoi != "" {
-		st.log(fmt.Sprintf("%s, %d PV rendus (PV %d → %d)", pourquoi, delta, avant, c.Pv), "")
+		st.log(fmt.Sprintf("%s, %d %s rendus (%s %d → %d)", pourquoi, delta, pv, pv, avant, c.Pv), "")
 	} else {
-		st.log(fmt.Sprintf("%s récupère %d PV (PV %d → %d)", gras(c.Nom), delta, avant, c.Pv), "")
+		st.log(fmt.Sprintf("%s récupère %d %s (%s %d → %d)", gras(c.Nom), delta, pv, pv, avant, c.Pv), "")
 	}
 	if avant > 0 && c.Pv == 0 {
 		if c.Camp == "pj" {
@@ -621,294 +698,6 @@ func (st *Etat) modifierPv(id string, delta int, pourquoi string) error {
 			st.log(gras(c.Nom)+" est hors de combat.", "ko")
 		}
 	}
-	return nil
-}
-
-// ---------------------------------------------------------------- attaque
-
-func signe(n int) string {
-	if n < 0 {
-		return "− " + strconv.Itoa(-n)
-	}
-	return "+ " + strconv.Itoa(n)
-}
-
-func (st *Etat) attaquer(p Action) error {
-	a, okA := st.Cbts[p.Att]
-	t, okT := st.Cbts[p.Cible]
-	if !okA || !okT {
-		return ErrAction("Choisissez un attaquant et une cible.")
-	}
-	if a.ID == t.ID {
-		return ErrAction("Un combattant ne peut pas s'attaquer lui-même.")
-	}
-	if p.CoutPm < 0 {
-		return ErrAction("Le coût en PM ne peut pas être négatif.")
-	}
-	if p.CoutPm > a.Pm {
-		return ErrAction(fmt.Sprintf("%s n'a que %d PM : le sort en coûte %d.", a.Nom, a.Pm, p.CoutPm))
-	}
-	suffixe, err := st.actionAttaque(a, p.Act)
-	if err != nil {
-		return err
-	}
-	if p.Capacite != "" {
-		if _, err := st.utiliser(a, p.Capacite); err != nil {
-			return err
-		}
-	}
-	if p.CoutPm > 0 { // dépensés même si le sort rate ; « Annuler » rend tout
-		a.Pm -= p.CoutPm
-		st.log(fmt.Sprintf("%s dépense %d PM (reste %d).", gras(a.Nom), p.CoutPm, a.Pm), "")
-	}
-	atk := fiches.Attaque{Nom: "Attaque", Type: "C"}
-	if p.Attaque >= 0 && p.Attaque < len(a.Attaques) {
-		atk = a.Attaques[p.Attaque]
-	}
-	exprDm := atk.Dm
-	if p.Dm != nil {
-		exprDm = *p.Dm
-	}
-	modAtt, modDef, de, autoCrit := 0, 0, st.rg.DeNormal(), false
-	for e := range a.Etats {
-		ef := st.rg.Etat(e)
-		if atk.Type == "D" && ef.AttDistance != 0 {
-			modAtt += ef.AttDistance
-		} else {
-			modAtt += ef.Att
-		}
-		if ef.De != 0 && ef.De < de {
-			de = ef.De
-		}
-	}
-	for e := range t.Etats {
-		modDef += st.rg.Etat(e).Def
-		if st.rg.Etat(e).CritiqueAuto {
-			autoCrit = true
-		}
-	}
-	// Qui lance les dés : l'application (mode par défaut), le joueur pour le dé d'attaque seulement
-	// (« manuel » : les dégâts sont tirés ici), ou la table pour tout (« reel » : dé et dégâts saisis).
-	var nat int
-	if p.Mode == "manuel" || p.Mode == "reel" {
-		if p.Nat == nil || *p.Nat < 1 || *p.Nat > de {
-			return ErrAction(fmt.Sprintf("Saisissez le résultat du d%d lancé à la table (1 à %d).", de, de))
-		}
-		nat = *p.Nat
-	} else {
-		nat = De(de)
-	}
-	morceaux := []string{strconv.Itoa(nat), signe(atk.Bonus)}
-	if de != st.rg.DeNormal() {
-		morceaux[0] += fmt.Sprintf(" (d%d)", de)
-	}
-	if modAtt != 0 {
-		morceaux = append(morceaux, signe(modAtt))
-	}
-	if p.Divers != 0 {
-		morceaux = append(morceaux, signe(p.Divers))
-	}
-	nomAtk := atk.Nom
-	if nomAtk == "" {
-		nomAtk = "Attaque"
-	}
-	nomAtk += suffixe
-	r := &Resultat{Calc: strings.Join(morceaux, " "), Nat: nat, Attaque: nomAtk, Rd: t.Rd, Cible: t.ID, Att: a.ID,
-		Total: nat + atk.Bonus + modAtt + p.Divers, Defense: t.Defense + modDef, De: de, DmExpr: exprDm,
-		AutoCrit: autoCrit, TypeAtk: atk.Type, DmReel: p.Mode == "reel"}
-	if err := st.resoudre(r); err != nil {
-		return err
-	}
-	ev := st.evt("atk", a, t)
-	ev.V, ev.Nat, ev.De, ev.Atk = r.Verdict, r.Nat, r.De, atk.Nom
-	if ev.Atk == "" {
-		ev.Atk = "une attaque"
-	}
-	r.Evt = len(st.Evts)
-	cible := t.ID
-	a.Cible = &cible
-	st.Resultat = r
-	return nil
-}
-
-// critiqueDm : par combien un critique multiplie les dégâts (0 : les règles n'ont pas de critique).
-func (st *Etat) critiqueDm() int {
-	if st.rg == nil {
-		return 0
-	}
-	return st.rg.CritiqueDm
-}
-
-// echecNaturel : résultat du dé qui fait toujours échouer (0 : aucun).
-func (st *Etat) echecNaturel() int {
-	if st.rg == nil {
-		return 0
-	}
-	return st.rg.EchecNaturel
-}
-
-// chanceBonus : ce qu'ajoute un point de chance (0 : les règles n'en ont pas).
-func (st *Etat) chanceBonus() int {
-	if st.rg == nil {
-		return 0
-	}
-	return st.rg.Chance
-}
-
-// resoudre fixe le verdict d'une attaque et lance les dégâts.
-func (st *Etat) resoudre(r *Resultat) error {
-	// un critique n'existe qu'avec le dé normal : avec un dé réduit, le maximum n'est ni une
-	// réussite automatique ni un critique
-	critMin, normal := 0, st.rg.DeNormal()
-	if st.critiqueDm() > 0 && r.De == normal {
-		critMin = normal
-		if a, ok := st.Cbts[r.Att]; ok && a.Crit >= 2 && a.Crit < normal {
-			critMin = a.Crit
-		}
-	}
-	echec := st.echecNaturel()
-	switch {
-	case r.AutoCrit && st.critiqueDm() > 0: // l'état de la cible : touchée automatiquement, critique
-		r.Verdict = "crit"
-	case r.AutoCrit:
-		r.Verdict = "hit"
-	case echec > 0 && r.Nat == echec: // l'action échoue même si le total indique une réussite
-		r.Verdict = "miss"
-	case critMin > 0 && r.Nat >= critMin:
-		r.Verdict = "crit"
-	case r.Total >= r.Defense:
-		r.Verdict = "hit"
-	default:
-		r.Verdict = "miss"
-	}
-	r.DmDetail, r.Brut, r.Final = nil, nil, nil
-	if r.Verdict != "miss" && !r.DmReel && strings.TrimSpace(r.DmExpr) != "" {
-		mult := 1
-		if r.Verdict == "crit" {
-			mult = st.critiqueDm()
-		}
-		j, ok := Lancer(r.DmExpr, mult)
-		if !ok {
-			return ErrAction(fmt.Sprintf("Formule de dégâts illisible : « %s ». Exemple : 1d8+2.", r.DmExpr))
-		}
-		brut, final := j.Total, max(0, j.Total-r.Rd)
-		d := j.Detail
-		r.Brut, r.Final, r.DmDetail = &brut, &final, &d
-	}
-	r.SansDm = r.Verdict != "miss" && r.Brut == nil && !r.DmReel
-	pc := ""
-	if r.Chance {
-		pc = fmt.Sprintf(" + %d PC", st.chanceBonus())
-	}
-	r.CalcAffiche = fmt.Sprintf("%s%s = %d vs DEF %d", r.Calc, pc, r.Total, r.Defense)
-	libelle := map[string]string{"hit": "touché", "crit": "CRITIQUE", "miss": "raté"}[r.Verdict]
-	if r.Verdict == "miss" && echec > 0 && r.Nat == echec {
-		libelle = "échec critique"
-	}
-	if r.AutoCrit {
-		libelle = "touché d'office par l'état de la cible"
-		if r.Verdict == "crit" {
-			libelle = "critique automatique par l'état de la cible"
-		}
-	}
-	nomA, nomT := "?", "?"
-	if a, ok := st.Cbts[r.Att]; ok {
-		nomA = a.Nom
-	}
-	if t, ok := st.Cbts[r.Cible]; ok {
-		nomT = t.Nom
-	}
-	typ, ok := typesAtk[r.TypeAtk]
-	if !ok {
-		typ = "au contact"
-	}
-	if r.Chance {
-		st.log(fmt.Sprintf("%s dépense un point de chance : %s → %s", gras(nomA), r.CalcAffiche, libelle), "atk")
-	} else {
-		st.log(fmt.Sprintf("%s attaque %s (%s, %s) : %s → %s", gras(nomA), gras(nomT), r.Attaque, typ, r.CalcAffiche, libelle), "atk")
-	}
-	return nil
-}
-
-// chance : un point de chance s'ajoute au dé, après avoir pris connaissance du résultat.
-func (st *Etat) chance() error {
-	if st.chanceBonus() == 0 {
-		return ErrAction("Les règles de cet univers ne prévoient pas de point de chance.")
-	}
-	r := st.Resultat
-	if r == nil || r.Applique != nil {
-		return ErrAction("Aucune attaque en cours.")
-	}
-	if r.Chance {
-		return ErrAction("Un point de chance a déjà été dépensé sur ce jet.")
-	}
-	a, ok := st.Cbts[r.Att]
-	if !ok || a.Camp != "pj" || a.Pc <= 0 {
-		return ErrAction("Seul un PJ qui a encore des points de chance peut en dépenser.")
-	}
-	// un échec naturel reste un échec quel que soit le total : le point serait perdu (comme chanceTest)
-	if e := st.echecNaturel(); e > 0 && r.Nat == e && r.Verdict == "miss" {
-		return ErrAction("Un point de chance ne peut pas rattraper un échec critique.")
-	}
-	a.Pc--
-	r.Chance = true
-	r.Total += st.chanceBonus()
-	if err := st.resoudre(r); err != nil {
-		return err
-	}
-	if r.Evt > 0 && r.Evt <= len(st.Evts) {
-		st.Evts[r.Evt-1].V, st.Evts[r.Evt-1].Pc = r.Verdict, true
-	}
-	return nil
-}
-
-// appliquerDes : dés réels. v est le total annoncé à la table (dés + bonus) ; le critique le
-// multiplie (bonus inclus) et la RD de la cible s'en retranche, comme pour des dés lancés ici.
-func (st *Etat) appliquerDes(v int) error {
-	r := st.Resultat
-	if r == nil || r.Applique != nil || r.Verdict == "miss" || !r.DmReel {
-		return ErrAction("Aucun dégât à saisir.")
-	}
-	if v < 0 {
-		return ErrAction("Saisissez le total des dés de dégâts.")
-	}
-	brut, detail := v, strconv.Itoa(v)
-	if m := st.critiqueDm(); r.Verdict == "crit" && m > 1 {
-		brut, detail = m*v, fmt.Sprintf("(%d) × %d", v, m)
-	}
-	final := max(0, brut-r.Rd)
-	if err := st.appliquerDm(final); err != nil {
-		return err
-	}
-	r.Brut, r.Final, r.DmDetail = &brut, &final, &detail
-	return nil
-}
-
-func (st *Etat) appliquerDm(v int) error {
-	r := st.Resultat
-	if r == nil || r.Applique != nil || r.Verdict == "miss" {
-		return ErrAction("Aucun dégât en attente.")
-	}
-	t, err := st.get(r.Cible)
-	if err != nil {
-		return err
-	}
-	v = max(0, v)
-	nomA := "?"
-	if a, ok := st.Cbts[r.Att]; ok {
-		nomA = a.Nom
-	}
-	st.source = r.Att
-	avant := t.Pv
-	err = st.modifierPv(t.ID, -v, fmt.Sprintf("%s subit %d DM de %s", gras(t.Nom), v, gras(nomA)))
-	st.source = ""
-	if err != nil {
-		return err
-	}
-	if r.Evt > 0 && r.Evt <= len(st.Evts) {
-		st.Evts[r.Evt-1].Dm, st.Evts[r.Evt-1].Perte, st.Evts[r.Evt-1].PvC = v, avant-t.Pv, t.Pv
-	}
-	r.Applique = &v
 	return nil
 }
 
@@ -930,7 +719,6 @@ type Action struct {
 	Mode       string                     `json:"mode"`
 	Nat        *int                       `json:"nat"`
 	Divers     int                        `json:"divers"`
-	Pc         bool                       `json:"pc"`
 	Dm         *string                    `json:"dm"`
 	Valeur     json.RawMessage            `json:"valeur"`
 	Etat       string                     `json:"etat"`
@@ -945,7 +733,8 @@ type Action struct {
 	Alias      string                     `json:"alias"`    // ajouter : nom d'affichage (numéroté pour un groupe)
 	Cache      bool                       `json:"cache"`    // ajouter : caché aux joueurs (embuscade) ; effet : effet caché aux joueurs et à la table
 	Act        string                     `json:"act"`      // attaque : "A", "L", "LS" (suite de la capacité) ou "G" (gratuite)
-	CoutPm     int                        `json:"cout_pm"`  // attaque : points de mana dépensés (sort)
+	Cout       map[string]int             `json:"cout"`     // attaque, capacite : ce qu'elle coûte, par ressource
+	Sur        string                     `json:"sur"`      // depense : « test », ou l'attaque en cours
 	Capacite   string                     `json:"capacite"` // attaque, capacite : la capacité utilisée (sa clé)
 	Soin       string                     `json:"soin"`     // capacite : formule des PV rendus à la cible
 	// effet : l'effet posé (Effet, sa description reçue ; Origine ; Arme : le nom de l'attaque visée
@@ -1036,7 +825,7 @@ func (st *Etat) appliquer(p Action) error {
 		if p.Cache {
 			txt += ", caché aux joueurs"
 		}
-		st.log(fmt.Sprintf("%s (init %d)", txt, p.Fiche.Init), "")
+		st.log(fmt.Sprintf("%s (initiative %d)", txt, st.InitEffective(groupe[0])), "")
 		if vide {
 			st.Tour = 0
 			st.debutTour()
@@ -1075,7 +864,7 @@ func (st *Etat) appliquer(p Action) error {
 			return err
 		}
 		cache := c.Cache
-		if err := modifier(c, p.Champs); err != nil {
+		if err := st.modifier(c, p.Champs); err != nil {
 			return err
 		}
 		if cache && !c.Cache {
@@ -1093,19 +882,19 @@ func (st *Etat) appliquer(p Action) error {
 			v = -v
 		}
 		return st.modifierPv(p.ID, v, "")
-	case "pm":
-		return st.mana(p)
+	case "ressource":
+		return st.ressource(p)
 	case "usage":
 		return st.usage(p)
 	case "capacite":
 		return st.capacite(p)
 	case "attaque":
 		return st.attaquer(p)
-	case "chance":
-		if p.Cle == "test" {
-			return st.chanceTest()
+	case "depense":
+		if p.Sur == "test" {
+			return st.depenseTest(p.Cle)
 		}
-		return st.chance()
+		return st.depenseAttaque(p.Cle)
 	case "test":
 		return st.test(p)
 	case "fermer_test":
@@ -1128,7 +917,7 @@ func (st *Etat) appliquer(p Action) error {
 		if err != nil {
 			return err
 		}
-		if st.rg.Etat(nom).Action != "" {
+		if x, _ := st.rg.etat(nom); x.Action != "" {
 			if cur := st.Courant(); cur == nil || cur.ID != c.ID {
 				return ErrAction("Cet état se prend à son propre tour.")
 			}
@@ -1208,23 +997,26 @@ func (st *Etat) defense(etat string) error {
 	if c == nil {
 		return ErrAction("Aucun combattant n'a la main.")
 	}
-	ef := st.rg.Etat(etat)
-	if ef.Action == "" {
+	ef, _ := st.rg.etat(etat)
+	k, ok := map[string]string{"attaque": "A", "mouvement": "M", "limitee": "L"}[ef.Action]
+	if !ok {
 		return ErrAction("Action défensive inconnue.")
 	}
-	if err := st.consommer(c, ef.Action); err != nil {
+	if err := st.consommer(c, k); err != nil {
 		return err
 	}
 	c.Etats[etat] = 0
 	effet := ""
-	if ef.Def != 0 {
-		effet = fmt.Sprintf(" (DEF %+d)", ef.Def)
+	if len(ef.Bonus) == 1 {
+		if n, err := strconv.Atoi(ef.Bonus[0].Valeur); err == nil {
+			effet = fmt.Sprintf(" (%s %+d)", st.rg.Nom(ef.Bonus[0].Cible), n)
+		}
 	}
 	st.log(gras(c.Nom)+" se met en "+strings.ToLower(etat)+effet+".", "etat")
 	return nil
 }
 
-func modifier(c *Combattant, champs map[string]json.RawMessage) error {
+func (st *Etat) modifier(c *Combattant, champs map[string]json.RawMessage) error {
 	entier := func(k string, dst *int) {
 		if v, ok := champs[k]; ok {
 			var f float64
@@ -1270,21 +1062,42 @@ func modifier(c *Combattant, champs map[string]json.RawMessage) error {
 			c.Attaques = a
 		}
 	}
-	entier("init", &c.Init)
-	entier("defense", &c.Defense)
 	entier("pvMax", &c.PvMax)
 	entier("pv", &c.Pv)
-	entier("rd", &c.Rd)
 	entier("crit", &c.Crit)
-	entier("pc", &c.Pc)
-	entier("pmMax", &c.PmMax)
-	entier("pm", &c.Pm)
 	c.PvMax = max(1, c.PvMax)
 	c.Pv = max(0, min(c.PvMax, c.Pv))
-	c.PmMax = max(0, c.PmMax)
-	c.Pm = max(0, min(c.PmMax, c.Pm))
-	c.Rd = max(0, c.Rd)
-	c.Pc = max(0, c.Pc)
+	// les valeurs que lisent les règles, et les ressources que le combat suit
+	var valeurs map[string]float64
+	_ = json.Unmarshal(champs["valeurs"], &valeurs)
+	for k, v := range valeurs {
+		if !slices.Contains(st.rg.valeurs, k) {
+			return ErrAction(fmt.Sprintf("Le combat ne lit pas la valeur « %.40s ».", k))
+		}
+		n := int(v)
+		if bas, ok := st.rg.plancher(k); ok {
+			n = max(bas, n)
+		}
+		if c.Valeurs == nil {
+			c.Valeurs = map[string]int{}
+		}
+		c.Valeurs[k] = n
+	}
+	var ressources map[string]struct{ Actuel, Max *float64 }
+	_ = json.Unmarshal(champs["ressources"], &ressources)
+	for k, v := range ressources {
+		if !slices.Contains(st.rg.suivi, k) {
+			return ErrAction(fmt.Sprintf("Le combat ne suit pas la ressource « %.40s ».", k))
+		}
+		x := st.compteur(c, k)
+		if v.Max != nil {
+			x.Max = int(*v.Max)
+		}
+		if v.Actuel != nil {
+			x.Actuel = int(*v.Actuel)
+		}
+		st.poserCompteur(c, k, x)
+	}
 	if c.Crit < 2 {
 		c.Crit = 0
 	}
@@ -1329,270 +1142,50 @@ func (st *Etat) Resume(id int64, updated float64) Resume {
 	return r
 }
 
-// ---------------------------------------------------------------- tests de caractéristique
+// ---------------------------------------------------------------- ressources et capacités
 
-type JetTest struct {
-	ID       string `json:"id"`
-	Nom      string `json:"nom"`
-	Carac    string `json:"carac"`     // sa clé
-	NomCarac string `json:"nom_carac"` // et son nom court
-	De       int    `json:"de"`
-	Des      []int  `json:"des"` // deux dés pour une Carac. supérieure
-	Nat      int    `json:"nat"`
-	Mod      int    `json:"mod"`
-	Divers   int    `json:"divers"`
-	Chance   bool   `json:"chance"`
-	Total    int    `json:"total"`
-	Critique string `json:"critique"` // "reussite", "echec" ou ""
-}
-
-type ResultatTest struct {
-	Jet          JetTest  `json:"jet"`
-	Opposant     *JetTest `json:"opposant"`
-	Difficulte   int      `json:"difficulte"`
-	Reussi       bool     `json:"reussi"`
-	Explication  string   `json:"explication"`
-	EtatEchec    string   `json:"etat_echec"`
-	Duree        int      `json:"duree"`
-	EtatApplique bool     `json:"etat_applique"`
-}
-
-func superieure(c *Combattant, carac string) bool {
-	for _, s := range c.Superieures {
-		if s == carac {
-			return true
-		}
-	}
-	return false
-}
-
-// jet : le dé normal, ou celui qu'impose un état ; caractéristique supérieure : deux dés, on garde
-// le meilleur.
-func (st *Etat) jet(c *Combattant, carac string, nat *int, divers int) (JetTest, error) {
-	normal := st.rg.DeNormal()
-	nom, _ := st.rg.NomCarac(carac)
-	j := JetTest{ID: c.ID, Nom: c.Nom, Carac: carac, NomCarac: nom, De: normal, Mod: c.Carac[carac], Divers: divers}
-	for e := range c.Etats {
-		if d := st.rg.Etat(e).De; d != 0 && d < j.De {
-			j.De = d
-		}
-	}
-	if nat != nil {
-		if *nat < 1 || *nat > j.De {
-			return j, ErrAction(fmt.Sprintf("%s : saisissez le d%d conservé (1 à %d).", c.Nom, j.De, j.De))
-		}
-		j.Nat = *nat
-		j.Des = []int{*nat}
-	} else {
-		j.Des = []int{De(j.De)}
-		if superieure(c, carac) {
-			j.Des = append(j.Des, De(j.De))
-		}
-		j.Nat = j.Des[0]
-		for _, d := range j.Des {
-			j.Nat = max(j.Nat, d)
-		}
-	}
-	j.Total = j.Nat + j.Mod + divers
-	if st.critiqueDm() > 0 && j.De == normal && j.Nat == normal {
-		j.Critique = "reussite"
-	} else if e := st.echecNaturel(); e > 0 && j.Nat == e {
-		j.Critique = "echec"
-	}
-	return j, nil
-}
-
-func (j JetTest) calcul() string {
-	des := ""
-	if len(j.Des) > 1 {
-		parts := make([]string, len(j.Des))
-		for i, d := range j.Des {
-			parts[i] = strconv.Itoa(d)
-		}
-		des = " [" + strings.Join(parts, ", ") + " : meilleur gardé]"
-	}
-	out := fmt.Sprintf("d%d %d%s %s %s", j.De, j.Nat, des, signe(j.Mod), j.NomCarac)
-	if j.Divers != 0 {
-		out += " " + signe(j.Divers)
-	}
-	if j.Chance {
-		out += " + PC"
-	}
-	return fmt.Sprintf("%s = %d", out, j.Total)
-}
-
-func (st *Etat) test(p Action) error {
+// ressource : un combattant dépense (sens « depense ») ou récupère une ressource du pack (cle), dans
+// ses bornes.
+func (st *Etat) ressource(p Action) error {
 	c, err := st.get(p.ID)
 	if err != nil {
 		return err
 	}
-	if _, ok := st.rg.NomCarac(p.Carac); !ok {
-		return ErrAction("Choisissez une caractéristique.")
-	}
-	if p.EtatEchec != "" {
-		if p.EtatEchec, err = nomEtat(p.EtatEchec); err != nil {
-			return err
-		}
-	}
-	j, err := st.jet(c, p.Carac, p.Nat, p.Divers)
-	if err != nil {
-		return err
-	}
-	r := &ResultatTest{Jet: j, Difficulte: p.Difficulte, EtatEchec: p.EtatEchec, Duree: max(0, p.Duree)}
-	if p.Opposant != "" {
-		o, err := st.get(p.Opposant)
-		if err != nil {
-			return err
-		}
-		if o.ID == c.ID {
-			return ErrAction("Choisissez un autre combattant comme opposant.")
-		}
-		co := p.CaracOpp
-		if co == "" {
-			co = p.Carac
-		}
-		if _, ok := st.rg.NomCarac(co); !ok {
-			return ErrAction("Choisissez la caractéristique de l'opposant.")
-		}
-		jo, err := st.jet(o, co, p.NatOpp, 0)
-		if err != nil {
-			return err
-		}
-		r.Opposant = &jo
-	}
-	st.Test = r
-	st.trancherTest()
-	return nil
-}
-
-// trancherTest : test simple (total ≥ difficulté) ou en opposition (plus grand total ; une réussite
-// critique l'emporte ; égalité : le défenseur l'emporte).
-func (st *Etat) trancherTest() {
-	r := st.Test
-	j := r.Jet
-	if r.Opposant == nil {
-		switch {
-		case j.Critique == "reussite":
-			r.Reussi, r.Explication = true, fmt.Sprintf("Réussite critique (%d naturel).", j.Nat)
-		case j.Critique == "echec":
-			r.Reussi, r.Explication = false, fmt.Sprintf("Échec critique (%d naturel).", j.Nat)
-		default:
-			r.Reussi = j.Total >= r.Difficulte
-			r.Explication = fmt.Sprintf("%d contre une difficulté de %d.", j.Total, r.Difficulte)
-		}
-	} else {
-		o := *r.Opposant
-		switch {
-		case j.Critique == "reussite" && o.Critique != "reussite":
-			r.Reussi, r.Explication = true, "Réussite critique : remporte l'opposition."
-		case o.Critique == "reussite" && j.Critique != "reussite":
-			r.Reussi, r.Explication = false, o.Nom+" obtient une réussite critique et l'emporte."
-		case j.Critique == "echec":
-			r.Reussi, r.Explication = false, fmt.Sprintf("Échec critique (%d naturel).", j.Nat)
-		case j.Total > o.Total:
-			r.Reussi, r.Explication = true, fmt.Sprintf("%d contre %d.", j.Total, o.Total)
-		case j.Total == o.Total:
-			r.Reussi, r.Explication = false, fmt.Sprintf("Égalité à %d : le défenseur (%s) l'emporte.", j.Total, o.Nom)
-		default:
-			r.Reussi, r.Explication = false, fmt.Sprintf("%d contre %d.", j.Total, o.Total)
-		}
-	}
-	libelle := "réussi"
-	if !r.Reussi {
-		libelle = "raté"
-	}
-	contre := fmt.Sprintf("difficulté %d", r.Difficulte)
-	if r.Opposant != nil {
-		contre = fmt.Sprintf("%s de %s (%s)", r.Opposant.NomCarac, gras(r.Opposant.Nom), r.Opposant.calcul())
-	}
-	st.log(fmt.Sprintf("Test de %s de %s contre %s : %s → %s", j.NomCarac, gras(j.Nom), contre, j.calcul(), libelle), "etat")
-	if !r.Reussi && r.EtatEchec != "" && !r.EtatApplique {
-		if c, ok := st.Cbts[j.ID]; ok {
-			c.Etats[r.EtatEchec] = Duree(r.Duree)
-			r.EtatApplique = true
-			suffixe := "."
-			if r.Duree == 1 {
-				suffixe = " (1 round)."
-			} else if r.Duree > 1 {
-				suffixe = fmt.Sprintf(" (%d rounds).", r.Duree)
-			}
-			st.log(gras(c.Nom)+" est "+strings.ToLower(r.EtatEchec)+suffixe, "etat")
-		}
-	}
-}
-
-// chanceTest : un PJ dépense un point de chance après un test raté.
-func (st *Etat) chanceTest() error {
-	if st.chanceBonus() == 0 {
-		return ErrAction("Les règles de cet univers ne prévoient pas de point de chance.")
-	}
-	r := st.Test
-	if r == nil {
-		return ErrAction("Aucun test en cours.")
-	}
-	if r.Reussi || r.Jet.Chance || r.Jet.Critique == "echec" {
-		return ErrAction("Un point de chance ne peut servir que sur un test raté, une seule fois, et pas sur un échec critique.")
-	}
-	c, ok := st.Cbts[r.Jet.ID]
-	if !ok || c.Camp != "pj" || c.Pc <= 0 {
-		return ErrAction("Seul un PJ qui a encore des points de chance peut en dépenser.")
-	}
-	c.Pc--
-	r.Jet.Chance = true
-	r.Jet.Total += st.chanceBonus()
-	// l'état infligé par l'échec est retiré si le test devient une réussite
-	if r.EtatApplique {
-		delete(c.Etats, r.EtatEchec)
-		r.EtatApplique = false
-	}
-	st.log(gras(c.Nom)+" dépense un point de chance sur son test.", "etat")
-	st.trancherTest()
-	if r.Reussi && r.EtatEchec != "" {
-		st.log(gras(c.Nom)+" évite finalement l'état "+strings.ToLower(r.EtatEchec)+".", "etat")
-	}
-	return nil
-}
-
-// mana : un combattant dépense (sens « depense ») ou récupère des points de mana, dans ses bornes.
-func (st *Etat) mana(p Action) error {
-	c, err := st.get(p.ID)
-	if err != nil {
-		return err
+	if !st.rg.suivie(p.Cle) || p.Cle == st.rg.vie {
+		return ErrAction("Choisissez une ressource du combat.")
 	}
 	v := p.valeurInt()
 	if v <= 0 {
 		return ErrAction("Indiquez une valeur positive.")
 	}
-	if c.PmMax == 0 {
-		return ErrAction(c.Nom + " n'a pas de points de mana.")
+	nom, k := st.rg.nomRessource(p.Cle), st.compteur(c, p.Cle)
+	if k.Max == 0 {
+		return ErrAction(fmt.Sprintf("%s n'a pas de %s.", c.Nom, nom))
 	}
 	if p.Sens == "depense" {
-		if v > c.Pm {
-			return ErrAction(fmt.Sprintf("%s n'a que %d PM.", c.Nom, c.Pm))
+		if err := st.solde(c, map[string]int{p.Cle: v}); err != nil {
+			return err
 		}
-		c.Pm -= v
-		st.log(fmt.Sprintf("%s dépense %d PM (reste %d).", gras(c.Nom), v, c.Pm), "")
+		st.payer(c, map[string]int{p.Cle: v})
 		return nil
 	}
-	gagne := min(v, c.PmMax-c.Pm)
-	c.Pm += gagne
-	st.log(fmt.Sprintf("%s récupère %d PM (%d / %d).", gras(c.Nom), gagne, c.Pm, c.PmMax), "")
+	gagne := min(v, k.Max-k.Actuel)
+	k.Actuel += gagne
+	st.poserCompteur(c, p.Cle, k)
+	st.log(fmt.Sprintf("%s récupère %d %s (%d / %d).", gras(c.Nom), gagne, nom, k.Actuel, k.Max), "")
 	return nil
 }
 
 // capacite : un PJ utilise une capacité de la bibliothèque sans jet d'attaque, telle que le MJ l'a
-// validée (les valeurs viennent de la capacité, modifiables à l'écran) : PM dépensés, utilisation
+// validée (les valeurs viennent de la capacité, modifiables à l'écran) : coût payé, utilisation
 // comptée, dégâts ou soins lancés sur la cible, état posé.
 func (st *Etat) capacite(p Action) error {
 	c, err := st.get(p.ID)
 	if err != nil {
 		return err
 	}
-	if p.CoutPm < 0 {
-		return ErrAction("Le coût en PM ne peut pas être négatif.")
-	}
-	if p.CoutPm > c.Pm {
-		return ErrAction(fmt.Sprintf("%s n'a que %d PM : la capacité en coûte %d.", c.Nom, c.Pm, p.CoutPm))
+	if err := st.solde(c, p.Cout); err != nil {
+		return err
 	}
 	dm, soin := "", strings.TrimSpace(p.Soin)
 	if p.Dm != nil {
@@ -1625,10 +1218,7 @@ func (st *Etat) capacite(p Action) error {
 	if _, err := st.utiliser(c, p.Capacite); err != nil {
 		return err
 	}
-	if p.CoutPm > 0 {
-		c.Pm -= p.CoutPm
-		st.log(fmt.Sprintf("%s dépense %d PM (reste %d).", gras(c.Nom), p.CoutPm, c.Pm), "")
-	}
+	st.payer(c, p.Cout)
 	if dm != "" {
 		if err := st.modifierPv(t.ID, -max(0, rdm.Total), fmt.Sprintf("%s subit %d DM (%s)", gras(t.Nom), max(0, rdm.Total), rdm.Detail)); err != nil {
 			return err

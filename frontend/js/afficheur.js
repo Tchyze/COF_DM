@@ -8,6 +8,7 @@
 // Elle ne fait qu'afficher : aucune action, aucun POST.
 import { $, esc, api, lien } from "./ui.js";
 import { chargerSchema, actif } from "./schema.js";
+import { vueOrdre } from "./afficheur-vue.js";
 
 const CANAL = "cof-afficheur"; // l'écran de combat du MJ y annonce le combat qu'il ouvre
 const params = new URLSearchParams(location.search);
@@ -20,47 +21,11 @@ const portraits = new Map(); // fiche → adresse de son image principale ("" : 
 /* ------------------------------------------------------------ ce que la table voit d'un combat */
 
 const CAMPS = { pj: "PJ", allie: "Allié", ennemi: "Adversaire" };
-const etatsDe = c => Object.keys(c.etats || {}).sort((a, b) => a.localeCompare(b, "fr"));
-const tombe = c => c.pv <= 0;
-// effets temporaires : leur origine (« effet » s'il est caché) et les rounds restants, jamais leurs valeurs (comme pour les joueurs)
-const effetsDe = c => (c.effets || []).map(e => {
-  const nom = e.cache ? "effet" : e.origine; // caché : ni son nom, ni ses valeurs
-  return `✦ ${nom}${e.duree?.genre === "rounds" && e.restant > 0 ? ` (${e.restant} r.)` : ""}`;
-});
 
-/** La place d'un combattant, réduite à ce qui s'affiche : jamais les PV d'un adversaire ou d'un allié. */
-export function vueCombattant(c, i, st) {
-  const pj = c.camp === "pj", alias = (c.alias || "").trim();
-  return {
-    id: c.id,
-    nom: alias || c.nom,
-    camp: c.camp,
-    fiche: !alias && c.ref && (c.ref.kind === "pj" || c.ref.kind === "pnj") ? c.ref.id : 0,
-    courant: i === st.tour,
-    tombe: tombe(c),
-    etats: etatsDe(c),
-    effets: effetsDe(c),
-    pv: pj ? { n: Math.max(0, c.pv), max: c.pvMax } : null,
-    pm: pj && c.pmMax > 0 ? { n: Math.max(0, c.pm || 0), max: c.pmMax } : null,
-  };
-}
-
-// Ce que la table ne voit pas : un combattant caché, un sbire tombé.
-const invisible = c => !c || c.cache || (c.sbire && c.camp !== "pj" && tombe(c));
-
-/** L'ordre d'initiative tel que la table le voit, et qui joue ensuite (le premier encore debout).
- * Le tour d'un combattant invisible ne désigne personne. */
-export function vueOrdre(st) {
-  const ordre = st.ordre.map((id, i) => !invisible(st.cbts[id]) && vueCombattant(st.cbts[id], i, st)).filter(Boolean);
-  const cur = ordre.findIndex(p => p.courant);
-  let suivant = null;
-  if (cur >= 0) {
-    for (let k = 1; k < ordre.length; k++) {
-      const p = ordre[(cur + k) % ordre.length];
-      if (!p.tombe) { suivant = p; break; }
-    }
-  }
-  return { ordre, courant: ordre[cur] || null, suivant };
+let visibles = [];
+/** Les ressources que la table voit (combat.afficheur de GET /api/pack). */
+async function lireVisibles() {
+  try { visibles = (await api("GET", "/api/pack")).combat?.afficheur || []; } catch { /* la vie seule */ }
 }
 
 /* ------------------------------------------------------------ rendu */
@@ -84,13 +49,13 @@ function ligne(p) {
       <span class="aff-nom">${esc(p.nom)}</span>
       <span class="aff-etiquettes"><span class="tag ${p.camp}">${CAMPS[p.camp] || ""}</span>${tag ? `<span class="tag aff-tombe">${tag}</span>` : ""}${p.etats.map(e => `<span class="chip">${esc(e)}</span>`).join("")}${p.effets.map(e => `<span class="chip effet">${esc(e)}</span>`).join("")}</span>
     </span>
-    ${p.pv ? `<span class="aff-chiffres">${jauge(p.pv, "pv")}${p.pm ? jauge(p.pm, "pm") : ""}</span>` : ""}
+    ${p.pv ? `<span class="aff-chiffres">${jauge(p.pv, "pv")}${p.ressources.map(r => jauge(r, "pm")).join("")}</span>` : ""}
   </li>`;
 }
 
 function rendre() {
   if (!actif("combat") || !st || st.termine || !st.ordre.length) { rendreAttente(); return; }
-  const { ordre, courant, suivant } = vueOrdre(st);
+  const { ordre, courant, suivant } = vueOrdre(st, visibles);
   scene.innerHTML = `<section class="aff-combat">
     <header class="aff-tete">
       <h1>${esc(st.nom)}</h1>
@@ -184,6 +149,7 @@ async function choisirCombat() {
 function suivre(id) {
   if (id === cid && ws && ws.readyState <= 1) return;
   cid = id; st = null;
+  lireVisibles().then(() => { if (st) rendre(); });
   try { ws?.close(); } catch { /* rien */ }
   ws = null; retry = 0;
   api("GET", `/api/combats/${cid}`).then(m => { if (m.etat && id === cid) { st = m.etat; rendre(); } }).catch(() => {});
