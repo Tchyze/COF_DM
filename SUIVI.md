@@ -109,8 +109,8 @@ Points connus du lot 2 :
 | 4 | Moteur de combat par clés du pack | **faite** (`internal/combat` seul : références inchangées ; `internal/serveur` ne compile pas encore, commit « WIP ») |
 | 5 | Serveur et monstres par clés, versions (modèle 18, données 10), script (monstres, combats, `--bestiaire`), suppression de la passerelle | **faite** (références inchangées ; les écrans lisent encore l'ancienne forme) |
 | 6 | Écrans : combat, afficheur, bestiaire, créateur, rencontre ; bouton des dés à 390 px | **faite** (vérifiée au Brave isolé à 1300 et 390 px, avec un pack façon COF, un pack étranger et sans pack). Reste, à part : la capacité qui prépare la mauvaise attaque (un chiffre change : attend l'accord du MJ, voir plus bas) |
-| 7 | Pack inventé hors famille COF : combat complet, non-fuite | **la prochaine** |
-| 8 | Clôture : `rg`, suite complète, écrans, docs, relecture, PR (sans fusion) | à faire |
+| 7 | Pack inventé hors famille COF : combat complet, non-fuite | **faite** (`TestCombatHorsCOF`, pack `internal/serveur/testdata/etincelles.json` : d20, aucune clé commune avec COF, réduction en pourcentage, critique sur les seuls dés ; page des joueurs et afficheur vérifiés) |
+| 8 | Clôture : `rg`, suite complète, écrans, docs, relecture, PR (sans fusion) | **la prochaine** |
 
 Depuis l'étape 1, `git diff` sur `internal/*/testdata/reference` doit rester **vide** : la projection des tests se réécrit, jamais leurs JSON. `-maj` n'est plus permis.
 
