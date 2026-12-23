@@ -233,6 +233,12 @@ class Conversion(unittest.TestCase):
         self.assertNotIn("defaut", champs["dv"])  # chaîne vide du fichier : une valeur
         self.assertNotIn("defaut", next(r for r in pack["ressources"] if r["cle"] == "pc"))  # 0 aussi
         self.assertEqual("8", pack["jets"][0]["depenses"][0]["valeur"])
+        test = pack["jets"][1]
+        self.assertEqual(("test", "8", "!reussi"), (test["cle"], test["depenses"][0]["valeur"], test["depenses"][0]["si"]))
+        self.assertEqual(["nat == 1", "faces == 20 && nat == 20", "reussi", "true"], [p["si"] for p in test["paliers"]])
+        self.assertFalse(any("degats" in p for p in test["paliers"]))
+        self.assertEqual({"cible.v.defense"}, {a["contre"] for a in pack["attaques"]})
+        self.assertEqual((["pm", "pc"], ["pm"]), (pack["combat"]["ressources"], pack["combat"]["afficheur"]))
         # absent (degats) et null (repos) : pris à l'univers
         self.assertEqual("mod.for", pack["attaques"][0]["degats_plus"])
         self.assertEqual(["halte", "grand_somme"], [r["cle"] for r in pack["repos"]])
@@ -299,7 +305,7 @@ class Conversion(unittest.TestCase):
         ebloui, fourbu = pack["combat"]["etats"]
         self.assertEqual({"v.att_contact": "-4", "v.att_magie": "-4", "v.att_distance": "-9", "v.defense": "-3"},
                          {b["cible"]: b["valeur"] for b in ebloui["bonus"]})
-        self.assertEqual(({"attaque": {"faces_max": 12}}, "attaque"), (fourbu["jets"], fourbu["action"]))
+        self.assertEqual(({"attaque": {"faces_max": 12}, "test": {"faces_max": 12}}, "attaque"), (fourbu["jets"], fourbu["action"]))
 
     def test_createur_de_creatures(self):
         _, pack, _ = self.convertir()

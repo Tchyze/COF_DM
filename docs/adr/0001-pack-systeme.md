@@ -82,7 +82,7 @@ Toutes les sections sont facultatives, sauf `format`, `version`, `cle` et `titre
   // Types d'attaque : remplacent C, D et M.
   "attaques": [
     {"cle": "contact", "nom": "Contact", "jet": "attaque", "bonus": "v.att_contact",
-     "degats_plus": "mod.vigueur"}
+     "degats_plus": "mod.vigueur", "contre": "cible.v.defense"}
   ],
 
   "jets": [ /* voir « Le moteur de jet » */ ],
@@ -126,6 +126,9 @@ Toutes les sections sont facultatives, sauf `format`, `version`, `cle` et `titre
     "initiative": "v.initiative", "egalite": ["camp", "carac.acuite"],
     "budget": [["limitee"], ["mouvement", "attaque"], ["mouvement", "mouvement"]], // absent : libre
     "reduction": "max(0, degats - cible.champ.resistance)",
+    "test": {"jet": "sous20"},              // test de caractéristique ; "superieure": une variante
+    "ressources": ["veine", "sang_froid"],  // suivies en combat, en plus de la vie ; absent : toutes
+    "afficheur": ["sang_froid"],            // montrées à la table ; absent : la vie seule
     "etats": [{"cle": "sonne", "nom": "Sonné", "bonus": [{"cible": "v.defense", "valeur": "-3"}],
                "jets": {"attaque": {"modificateur": "-2", "faces_max": 12}}, "bloque": false, "fin": "tour"}]
   },
@@ -145,6 +148,11 @@ Toutes les sections sont facultatives, sauf `format`, `version`, `cle` et `titre
 Le bestiaire lui-même (les créatures) garde son import séparé. Le pack n'en porte que les tables et la forme.
 
 Précisions de schéma : un champ de genre `carac` restreint ses choix par `options` ; `progression` et `repos` ont une `aide` ; un élément porte aussi `etiquette`, `description`, `champs` (valeurs qu'il pose sur des champs de la feuille), `modificateurs`, `infos` (`{nom, texte}` : prérequis, équipement…), `livre`, `page` ; un rang, `limitee`, `sort`, `effet` ; un état, `description`, `critique_automatique`, `une_action`, `action`.
+
+- **Attaque `contre`** : la valeur de la cible que vise l'attaque ; son jet la lit sous le nom `defense`. Obligatoire dès qu'il y a une section `combat` et que le jet lit `defense`.
+- **`combat.test`** : son jet a un seuil, et lit `valeur` (la caractéristique), `bonus` (son modificateur, ou sa valeur sans modificateur), `divers` et `difficulte`.
+- **`combat.ressources`** : une liste vide veut dire aucune. La vie y est toujours, et ne s'y écrit pas.
+- **Sans pack** : le combat se joue avec `internal/pack/minimal.json`, un pack embarqué, lu et validé comme les autres.
 
 - **Coût des rangs** : `cout_rang` et `rang_permis` lisent aussi `origine` (texte), l'origine de la voie sur la feuille.
 - **Gain par métier** : le métier pose un champ (`"champs": {"gain_mana": 2}`), le gain le lit (`"formule": "champ.gain_mana"`).

@@ -147,21 +147,24 @@
    "nom": "Contact",
    "jet": "attaque",
    "bonus": "v.att_contact",
-   "degats_plus": "mod.for"
+   "degats_plus": "mod.for",
+   "contre": "cible.v.defense"
   },
   {
    "cle": "distance",
    "nom": "Distance",
    "jet": "attaque",
    "bonus": "v.att_distance",
-   "degats_plus": "mod.dex"
+   "degats_plus": "mod.dex",
+   "contre": "cible.v.defense"
   },
   {
    "cle": "magie",
    "nom": "Magie",
    "jet": "attaque",
    "bonus": "v.att_magie",
-   "degats_plus": "mod.int"
+   "degats_plus": "mod.int",
+   "contre": "cible.v.defense"
   }
  ],
  "jets": [
@@ -211,6 +214,68 @@
      "ressource": "pc",
      "genre": "ajouter",
      "valeur": "6"
+    }
+   ]
+  },
+  {
+   "cle": "test",
+   "des": [
+    {
+     "nombre": "1",
+     "faces": "20"
+    }
+   ],
+   "modificateur": "bonus + divers",
+   "seuil": "difficulte",
+   "paliers": [
+    {
+     "cle": "maladresse",
+     "si": "nat == 1",
+     "reussite": false,
+     "rang": 0
+    },
+    {
+     "cle": "critique",
+     "si": "faces == 20 && nat == 20",
+     "reussite": true,
+     "rang": 2
+    },
+    {
+     "cle": "reussi",
+     "si": "reussi",
+     "reussite": true,
+     "rang": 1
+    },
+    {
+     "cle": "rate",
+     "si": "true",
+     "reussite": false,
+     "rang": 0
+    }
+   ],
+   "variantes": [
+    {
+     "cle": "superieure",
+     "nom": "Supérieure",
+     "des": [
+      {
+       "nombre": "2",
+       "faces": "20",
+       "garder": {
+        "quoi": "haut",
+        "nombre": "1"
+       }
+      }
+     ]
+    }
+   ],
+   "depenses": [
+    {
+     "cle": "chance",
+     "ressource": "pc",
+     "genre": "ajouter",
+     "valeur": "6",
+     "si": "!reussi"
     }
    ]
   }
@@ -297,6 +362,9 @@
     "jets": {
      "attaque": {
       "faces_max": 12
+     },
+     "test": {
+      "faces_max": 12
      }
     }
    },
@@ -305,6 +373,9 @@
     "nom": "Vaseux",
     "jets": {
      "attaque": {
+      "faces_max": 8
+     },
+     "test": {
       "faces_max": 8
      }
     }
@@ -393,6 +464,17 @@
     "fin": "tour",
     "action": "limitee"
    }
+  ],
+  "test": {
+   "jet": "test",
+   "superieure": "superieure"
+  },
+  "ressources": [
+   "pm",
+   "pc"
+  ],
+  "afficheur": [
+   "pm"
   ]
  },
  "creatures": {

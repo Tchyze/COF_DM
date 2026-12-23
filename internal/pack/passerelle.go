@@ -14,6 +14,7 @@ package pack
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -163,7 +164,12 @@ func (p *Pack) CombatAncien() (*ancien.Combat, error) {
 	}
 	noms := map[string]bool{}
 	for i := range c.Etats {
-		e, err := etatAncien(joindre("combat.etats", i), &c.Etats[i], jet)
+		copie := c.Etats[i]
+		if t := c.Test; t != nil && t.Jet != jet { // l'ancien code applique aux tests ce que l'état fait à l'attaque
+			copie.Jets = maps.Clone(copie.Jets)
+			delete(copie.Jets, t.Jet)
+		}
+		e, err := etatAncien(joindre("combat.etats", i), &copie, jet)
 		if err != nil {
 			return nil, err
 		}

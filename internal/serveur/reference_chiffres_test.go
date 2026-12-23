@@ -141,8 +141,8 @@ const reglesReference = `{"champs":[{"cle":"carac_magie","nom":"Magie","genre":"
  "derivees":[{"cle":"defense","nom":"DEF","formule":"9 + mod.dex","divers":true},{"cle":"initiative","nom":"Init","formule":"carac.dex","divers":true},
   {"cle":"att_contact","nom":"Contact","formule":"niveau + mod.for","divers":true},{"cle":"att_distance","nom":"Distance","formule":"niveau + mod.dex","divers":true},
   {"cle":"att_magie","nom":"Magie","si":"champ.carac_magie != ''","formule":"niveau + mod_de(champ.carac_magie)","divers":true}],
- "attaques":[{"cle":"contact","nom":"Contact","jet":"attaque","bonus":"v.att_contact","degats_plus":"mod.for"},{"cle":"distance","nom":"Distance","jet":"attaque","bonus":"v.att_distance","degats_plus":"mod.dex"},
-  {"cle":"magie","nom":"Magie","jet":"attaque","bonus":"v.att_magie"}]}`
+ "attaques":[{"cle":"contact","nom":"Contact","jet":"attaque","bonus":"v.att_contact","contre":"cible.v.defense","degats_plus":"mod.for"},{"cle":"distance","nom":"Distance","jet":"attaque","bonus":"v.att_distance","contre":"cible.v.defense","degats_plus":"mod.dex"},
+  {"cle":"magie","nom":"Magie","jet":"attaque","bonus":"v.att_magie","contre":"cible.v.defense"}]}`
 
 func TestReferenceFichesDeCombat(t *testing.T) {
 	b := nouveau(t)
