@@ -200,7 +200,8 @@ Un **modèle** donne les valeurs de départ (`valeurs`, `degats`, `puissance`, `
 
 - `DisableAllBuiltins`, puis nos seules fonctions ; 300 caractères, 100 nœuds et 20 parenthèses imbriquées au plus par formule, chaque dépassement ayant son message ;
 - **liste blanche des nœuds** de l'arbre : nombres, chaînes, booléens, noms, accès à un champ, opérateurs unaires et binaires, condition, appel de nos fonctions. Ni boucle, ni prédicat, ni tableau, ni `let`. Opérateurs permis : `+ - * /`, comparaisons, `&& || !`. Pas de `**`, `..`, `matches`, ni concaténation ;
-- sans boucle, une formule s'évalue en un temps proportionnel à sa taille. S'y ajoutent des plafonds par pack : 2 000 formules, 8 Mo, 200 clés par section ;
+- sans boucle, une formule s'évalue en un temps proportionnel à sa taille. S'y ajoutent des plafonds par pack : 2 000 formules, 8 Mo, 200 clés par section, `niveau_max` à 100, et pour les textes 4 Mo en tout (éléments compris, en UTF-8), dont 512 Ko hors des éléments, cette part repartant avec chaque feuille ;
+- un pack reçu avec un caractère invisible ou qui renverse le sens d'écriture est refusé (accents, emojis, retours à la ligne permis) ; `constructor`, `prototype` et `__proto__` ne sont pas des clés. Un pack déjà rangé, synchronisé ou restauré passe par les mêmes limites, mais ses caractères invisibles sont retirés au lieu de tout bloquer (`LireRange`) ;
 - résultat ramené à un entier (arrondi vers le bas ; seule la `puissance` d'une créature garde ses décimales), refusé hors de ±1 000 000, non fini, ou en cas de division par zéro ;
 - tout est **compilé à l'import**, une erreur citant le chemin (`derivees.2.formule`). Les dépendances entre valeurs forment un graphe : un cycle est refusé, l'ordre de calcul en découle ;
 - sur un serveur, la compilation prend une `placeLourde` après réception du corps ; les programmes compilés sont gardés par univers.

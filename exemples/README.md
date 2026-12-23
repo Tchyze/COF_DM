@@ -76,4 +76,6 @@ Du texte : `+ - * /`, comparaisons, `&&`, `||`, `!`, `condition ? a : b`, et `mi
 - L'écran de combat ne propose pas de choisir une variante : l'avantage s'y pose comme un état, qui règle le jet (`"jets": {"attaque": {"variante": "avantage"}}`).
 - Le test du combat porte sur une caractéristique ; la maîtrise d'une sauvegarde s'ajoute dans « divers ».
 
+Ce qu'un pack ne peut pas dépasser : 8 Mo ; 4 Mo de textes, dont 512 Ko hors des éléments de parcours ; 5 000 éléments ; niveau 100. Les caractères invisibles (souvent collés depuis un PDF) sont refusés, avec l'endroit où ils se trouvent.
+
 Le détail du format et des jets est dans [`docs/adr/0001-pack-systeme.md`](../docs/adr/0001-pack-systeme.md).

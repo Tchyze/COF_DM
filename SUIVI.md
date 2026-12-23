@@ -120,6 +120,16 @@ Branche `feat/mode-libre`, partie de `feat/moteur-jets` ; PR empilée (base `fea
 | 5 | Pack d'exemple `exemples/lanternes.json` et `exemples/README.md` | **faite** : importé comme celui d'un utilisateur (`TestPackExemple` : feuille, montée, repos, combat, non-fuite ; `TestExemples` : les packs du README aussi). Le format a suffi |
 | 6 | Suite complète, écrans, docs, relecture, PR (sans fusion) | **faite** : PR ouverte sur `feat/moteur-jets`, **non fusionnée**, attend les essais du MJ. Avant de fusionner la PR 97, reporter celle-ci sur `main` (voir CLAUDE.md, PR empilées) |
 
+**Sécurité des packs** (revue puis corrections demandées par le MJ, 23 décembre 2026, un commit et un test chacune, sur `feat/mode-libre`) :
+- `niveau_max` à 100 au plus, boucle bornée dans le code (un pack à 100 000 niveaux tenait une lecture de feuille 8 s) ;
+- filtre des joueurs calculé une fois par pack lu (une longue chaîne de valeurs réservées : feuille d'une joueuse de 2,3 s à 3 ms) ;
+- montée de niveau : coût, permission et niveau d'un rang tus, et refus neutre, s'ils lisent un champ réservé ;
+- caractères invisibles et de sens d'écriture refusés à l'import ; `constructor`, `prototype`, `__proto__` refusés comme clés ;
+- textes d'un pack : 4 Mo en tout, dont 512 Ko hors des éléments de parcours ;
+- politique de sécurité des pages : balises `<style>` bloquées, attributs `style` gardés ;
+- pack reçu par synchronisation, fichier `.cofdm` ou export : mêmes limites ; les caractères invisibles rangés par une version plus ancienne sont retirés, sans bloquer l'échange.
+- **Accepté tel quel par le MJ** : le `429` rendu au second de deux imports lancés en même temps par un même compte. Il suffit de recommencer.
+
 ### Décisions du MJ (lot 4, 23 décembre 2026)
 
 1. **Pas de renommage** des données, définitivement : `peuple`, `profil` et `voies` gardent leur clé. Le pack renomme ou masque à l'écran `peuple`, `profil` **et** `niveau` (`termes`). Masqué, un champ garde sa donnée et ne bloque aucun calcul ni écran.
