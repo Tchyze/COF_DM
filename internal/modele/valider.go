@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"math"
 	"regexp"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -370,14 +369,13 @@ type ArmeObjet struct {
 	Portee  string `json:"portee,omitempty"`
 }
 
-// CiblesBonus : ce qu'augmente le bonus d'un objet : les cibles des bonus des capacités
-// (reference.CiblesBonus) et les caractéristiques.
-var CiblesBonus = []string{"pv", "pm", "def", "init", "att", "att_c", "att_d", "att_m", "rd", "FOR", "DEX", "CON", "INT", "SAG", "CHA"}
+// NormaliserEquipement : les chiffres d'une fiche « Objet » (son champ « equipement »), vérifiés.
+func NormaliserEquipement(v any) (any, error) { return equipement(v) }
 
 func equipement(v any) (any, error) {
 	m, ok := v.(map[string]any)
 	if !ok {
-		return nil, fmt.Errorf(`chiffres attendus : {"emplacement":"tete","bonus":[{"cible":"def","valeur":2}],"arme":{"type":"C","dm":"1d8","mod":0}}`)
+		return nil, fmt.Errorf(`chiffres attendus : {"emplacement":"tete","bonus":[{"cible":"v.defense","valeur":2}],"arme":{"type":"contact","dm":"1d8","mod":0}}`)
 	}
 	entier := func(x any, min, max int) (int, bool) {
 		if x == nil {
@@ -399,25 +397,23 @@ func equipement(v any) (any, error) {
 		b, _ := x.(map[string]any)
 		cible, _ := b["cible"].(string)
 		n, ok := entier(b["valeur"], -20, 20)
-		if !ok || !slices.Contains(CiblesBonus, cible) {
-			return nil, fmt.Errorf("bonus : de -20 à +20 sur %s", strings.Join(CiblesBonus, ", "))
+		if !ok || !CibleBonus(cible) {
+			return nil, fmt.Errorf("bonus : de -20 à +20 sur %s", formeCible)
 		}
 		if n != 0 {
 			c.Bonus = append(c.Bonus, BonusObjet{cible, n})
 		}
 	}
 	if a, ok := m["arme"].(map[string]any); ok {
-		x := ArmeObjet{Type: "C"}
-		if t, _ := a["type"].(string); t != "" {
-			x.Type = t
-		}
+		var x ArmeObjet
+		x.Type, _ = a["type"].(string) // la clé d'une attaque du pack ; vide : la première
 		x.Dm, _ = a["dm"].(string)
 		x.Portee, _ = a["portee"].(string)
 		x.Dm, x.Portee = strings.TrimSpace(x.Dm), strings.TrimSpace(x.Portee)
 		mod, ok := entier(a["mod"], -20, 20)
 		bdm, okDm := entier(a["bonus_dm"], -20, 20)
-		if !ok || !okDm || (x.Type != "C" && x.Type != "D" && x.Type != "M") || len(x.Dm) > 40 || len(x.Portee) > 40 {
-			return nil, fmt.Errorf("arme : type C, D ou M, DM et portée de 40 caractères au plus, bonus d'attaque et de DM de -20 à +20")
+		if !ok || !okDm || (x.Type != "" && !CleValide(x.Type)) || len(x.Dm) > 40 || len(x.Portee) > 40 {
+			return nil, fmt.Errorf("arme : type (la clé d'une attaque du pack), DM et portée de 40 caractères au plus, bonus d'attaque et de DM de -20 à +20")
 		}
 		x.Mod, x.BonusDm = mod, bdm
 		c.Arme = &x

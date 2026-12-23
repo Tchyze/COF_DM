@@ -2,17 +2,15 @@ package fiches
 
 import (
 	"encoding/json"
-	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/Tchyze/cof_dm/internal/modele"
-	"github.com/Tchyze/cof_dm/internal/pack/ancien"
+	"github.com/Tchyze/cof_dm/internal/pack"
 )
 
 // Inventaire d'un PJ : une ligne par objet (quantité, porté ou non). Un objet porté occupe un
-// emplacement (ancien.Feuille.LesEmplacements) ; ses bonus comptent comme ceux des capacités, avec
+// emplacement (pack.Pack.LesEmplacements) ; ses bonus comptent comme ceux des capacités, avec
 // le même détail (« DEF 12 = 8 + 4 Casque »), et une arme portée donne sa ligne d'attaque. Les
 // chiffres d'un objet sont saisis par le MJ : aucun ne vient d'un livre.
 
@@ -42,7 +40,7 @@ type BonusObjet struct {
 
 // Arme : la ligne d'attaque qu'un objet porté ajoute à la feuille.
 type Arme struct {
-	Type    string `json:"type"` // C, D ou M
+	Type    string `json:"type"` // clé d'une attaque du pack
 	Dm      string `json:"dm"`
 	Mod     int    `json:"mod"`                // bonus d'attaque
 	BonusDm int    `json:"bonus_dm,omitempty"` // bonus de DM
@@ -56,7 +54,7 @@ const (
 
 // verifierInventaire valide les lignes et leur donne un identifiant. emplacements : nil pour une
 // feuille relue sans règles, dont on ne contrôle pas ce qui est porté ensemble.
-func (f *Feuille) verifierInventaire(emplacements []ancien.Emplacement) error {
+func (f *Feuille) verifierInventaire(rg *Regles, emplacements []pack.Emplacement) error {
 	if f.Inventaire == nil {
 		f.Inventaire = []Objet{}
 	}
@@ -67,7 +65,6 @@ func (f *Feuille) verifierInventaire(emplacements []ancien.Emplacement) error {
 	for _, o := range f.Inventaire {
 		prochain = max(prochain, o.ID+1)
 	}
-	cibles := append(slices.Clone(ancien.CiblesBonus), Caracs...)
 	for i := range f.Inventaire {
 		o := &f.Inventaire[i]
 		if o.ID <= 0 || vus[o.ID] {
@@ -95,16 +92,16 @@ func (f *Feuille) verifierInventaire(emplacements []ancien.Emplacement) error {
 			return invalide("« %s » : %d bonus au plus.", o.Nom, bonusMax)
 		}
 		for _, b := range o.Bonus {
-			if !dans(cibles, b.Cible) || b.Valeur < -20 || b.Valeur > 20 {
-				return invalide("« %s » : bonus de -20 à +20 sur %s.", o.Nom, strings.Join(cibles, ", "))
+			if !modele.CibleBonus(b.Cible) || b.Valeur < -20 || b.Valeur > 20 {
+				return invalide("« %s » : bonus de -20 à +20 sur une valeur du pack.", o.Nom)
 			}
 		}
 		if a := o.Arme; a != nil {
-			if a.Type == "" {
-				a.Type = "C"
+			if a.Type != "" && !modele.CleValide(a.Type) {
+				return invalide("« %s » : arme de type inconnu.", o.Nom)
 			}
-			if a.Type != "C" && a.Type != "D" && a.Type != "M" {
-				return invalide("« %s » : arme de type C, D ou M.", o.Nom)
+			if a.Type == "" && rg.Chiffree() && len(rg.Pack.Attaques) > 0 {
+				a.Type = rg.Pack.Attaques[0].Cle
 			}
 			if len(a.Dm) > 40 || len(a.Portee) > 40 || a.Mod < -20 || a.Mod > 20 || a.BonusDm < -20 || a.BonusDm > 20 {
 				return invalide("« %s » : DM et portée de 40 caractères au plus, bonus d'attaque et de DM de -20 à +20.", o.Nom)
@@ -119,7 +116,7 @@ func (f *Feuille) verifierInventaire(emplacements []ancien.Emplacement) error {
 	if emplacements != nil {
 		// « Tête » ou « tête » désignent l'emplacement « tete » : deux casques ne s'y portent pas
 		for i := range f.Inventaire {
-			if c := ancien.CleEmplacement(emplacements, f.Inventaire[i].Emplacement); c != "" {
+			if c := pack.CleEmplacement(emplacements, f.Inventaire[i].Emplacement); c != "" {
 				f.Inventaire[i].Emplacement = c
 			}
 		}
@@ -130,8 +127,8 @@ func (f *Feuille) verifierInventaire(emplacements []ancien.Emplacement) error {
 
 // verifierPortes refuse deux objets portés au même emplacement (ou plus que son Nombre). Un
 // emplacement que les règles ne connaissent plus compte pour lui-même, avec une place.
-func verifierPortes(objets []Objet, emplacements []ancien.Emplacement) error {
-	parCle := map[string]ancien.Emplacement{}
+func verifierPortes(objets []Objet, emplacements []pack.Emplacement) error {
+	parCle := map[string]pack.Emplacement{}
 	for _, e := range emplacements {
 		parCle[e.Cle] = e
 	}
@@ -307,77 +304,4 @@ func ChiffresDe(v any) modele.ChiffresObjet {
 	b, _ := json.Marshal(v)
 	_ = json.Unmarshal(b, &c)
 	return c
-}
-
-// ---------------------------------------------------------------- reprise de l'ancienne feuille
-
-// ancienEquipement : ce que la feuille rangeait avant l'inventaire (modèle 5 et avant).
-type ancienEquipement struct {
-	Equipement string      `json:"equipement"`
-	Armure     *Protection `json:"armure"`
-	Bouclier   *Protection `json:"bouclier"`
-}
-
-// Protection : l'armure ou le bouclier d'une ancienne feuille.
-type Protection struct {
-	Nom   string `json:"nom"`
-	Bonus int    `json:"bonus"`
-}
-
-var (
-	reQteAvant = regexp.MustCompile(`^(\d{1,4})\s*[x×]?\s+(.+)$`)
-	reQteApres = regexp.MustCompile(`^(.+?)\s*\(?[x×]\s*(\d{1,4})\)?$`)
-	rePuce     = regexp.MustCompile(`^[-*•·]\s*`)
-)
-
-// reprendreEquipement : une feuille sans inventaire reçoit une ligne par ligne de son ancien texte
-// « équipement » (« 3 torches » : trois torches), et son armure et son bouclier, portés.
-func (f *Feuille) reprendreEquipement(raw []byte) {
-	var champs map[string]json.RawMessage
-	if json.Unmarshal(raw, &champs) != nil {
-		return
-	}
-	if _, ok := champs["inventaire"]; ok {
-		return
-	}
-	var a ancienEquipement
-	if json.Unmarshal(raw, &a) != nil {
-		return
-	}
-	porte := func(p *Protection, nom, emplacement string) {
-		if p == nil || (strings.TrimSpace(p.Nom) == "" && p.Bonus == 0) {
-			return
-		}
-		o := Objet{Nom: strings.TrimSpace(p.Nom), Quantite: 1, Porte: true, Emplacement: emplacement}
-		if o.Nom == "" {
-			o.Nom = nom
-		}
-		if p.Bonus != 0 {
-			o.Bonus = []BonusObjet{{Cible: "def", Valeur: min(20, max(-20, p.Bonus))}}
-		}
-		f.Inventaire = append(f.Inventaire, o)
-	}
-	porte(a.Armure, "Armure", "corps")
-	porte(a.Bouclier, "Bouclier", "main_secondaire")
-	for _, l := range strings.Split(a.Equipement, "\n") {
-		l = strings.TrimSpace(rePuce.ReplaceAllString(strings.TrimSpace(l), ""))
-		if l == "" {
-			continue
-		}
-		o := Objet{Nom: l, Quantite: 1}
-		if m := reQteAvant.FindStringSubmatch(l); m != nil {
-			o.Quantite, _ = strconv.Atoi(m[1])
-			o.Nom = m[2]
-		} else if m := reQteApres.FindStringSubmatch(l); m != nil {
-			o.Quantite, _ = strconv.Atoi(m[2])
-			o.Nom = m[1]
-		}
-		if r := []rune(o.Nom); len(r) > 120 {
-			o.Nom, o.Notes = string(r[:120]), l
-		}
-		f.Inventaire = append(f.Inventaire, o)
-	}
-	for i := range f.Inventaire {
-		f.Inventaire[i].ID = i + 1
-	}
 }

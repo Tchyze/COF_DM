@@ -88,7 +88,7 @@ func projeter(st *Etat) table {
 	}
 	if r := st.Test; r != nil {
 		jet := func(p string, j JetTest) {
-			t[p+"qui"], t[p+"carac"], t[p+"de"], t[p+"nat"], t[p+"mod"] = j.Nom, j.Carac, j.De, j.Nat, j.Mod
+			t[p+"qui"], t[p+"carac"], t[p+"de"], t[p+"nat"], t[p+"mod"] = j.Nom, strings.ToUpper(j.Carac), j.De, j.Nat, j.Mod
 			t[p+"des"], t[p+"divers"], t[p+"chance"], t[p+"total"], t[p+"critique"] = fmt.Sprint(j.Des), j.Divers, j.Chance, j.Total, j.Critique
 		}
 		jet("test.", r.Jet)
@@ -130,7 +130,7 @@ func projeter(st *Etat) table {
 
 // reglesReference : des règles de combat inventées ; aucune quand nil est voulu.
 func reglesReference() *ancien.Combat {
-	return &ancien.Combat{De: 20, EchecNaturel: 1, CritiqueDm: 3, Chance: 6, BudgetActions: true, Etats: []ancien.EtatCombat{
+	return &ancien.Combat{De: 20, EchecNaturel: 1, CritiqueDm: 3, Chance: 6, BudgetActions: true, Caracs: caracsEssai, Etats: []ancien.EtatCombat{
 		{Nom: "Fourbu", De: 12},
 		{Nom: "Vaseux", De: 8},
 		{Nom: "Ébloui", Att: -4, AttDistance: -9, Def: -3, Init: -6},
@@ -148,28 +148,21 @@ func attaqueEssai(nom, typ string, bonus int, dm string) fiches.Attaque {
 }
 
 func carac(forc, dex, con, intel, sag, cha int) fiches.Carac {
-	return fiches.Carac{FOR: forc, DEX: dex, CON: con, INT: intel, SAG: sag, CHA: cha}
+	return fiches.Carac{"for": forc, "dex": dex, "con": con, "int": intel, "sag": sag, "cha": cha}
 }
 
 // troupe : les combattants de référence, sous leur nom.
 func troupe(noms ...string) []*Combattant {
-	sag := func(v int) *struct {
-		SAG int `json:"SAG"`
-	} {
-		return &struct {
-			SAG int `json:"SAG"`
-		}{v}
-	}
 	atk := []fiches.Attaque{attaqueEssai("Lame", "C", 4, "1d8+3"), attaqueEssai("Fronde", "D", 1, "1d6"), attaqueEssai("Trait", "M", 2, "2d4+1d6-1"), attaqueEssai("Geste", "C", 0, "")}
 	fiche := map[string]struct {
 		f    FicheCombat
 		camp string
 		kind string
 	}{
-		"Aldo": {FicheCombat{ID: 1, Init: 14, Defense: 16, Pv: 30, Pc: 3, Pm: 6, PmMax: 8, Crit: 20, Attaques: atk, Carac: carac(3, 1, 2, 0, -1, 0), Valeurs: sag(8),
+		"Aldo": {FicheCombat{ID: 1, Init: 14, Defense: 16, Pv: 30, Pc: 3, Pm: 6, PmMax: 8, Crit: 20, Attaques: atk, Carac: carac(3, 1, 2, 0, -1, 0), Sag: 8,
 			Actives: []CapaciteActive{{Cle: "souffle", Nom: "Souffle", Fois: 2, Par: "combat"}, {Cle: "veille", Nom: "Veille", Fois: 2, Par: "jour", Deja: 1}, {Cle: "cri", Nom: "Cri"}}}, "pj", "pj"},
-		"Zora":  {FicheCombat{ID: 2, Init: 14, Defense: 13, Pv: 22, PvActuel: entierPtr(18), Pc: 1, Crit: 18, Attaques: atk, Carac: carac(0, 3, 1, 2, 2, -2), Superieures: []string{"DEX"}, Valeurs: sag(15)}, "pj", "pj"},
-		"Brute": {FicheCombat{ID: 3, Init: 14, Defense: 14, Pv: 40, Rd: 2, Attaques: atk, Carac: carac(4, -1, 3, -2, 0, -1), Superieures: []string{"FOR"}}, "ennemi", "monstre"},
+		"Zora":  {FicheCombat{ID: 2, Init: 14, Defense: 13, Pv: 22, PvActuel: entierPtr(18), Pc: 1, Crit: 18, Attaques: atk, Carac: carac(0, 3, 1, 2, 2, -2), Superieures: []string{"dex"}, Sag: 15}, "pj", "pj"},
+		"Brute": {FicheCombat{ID: 3, Init: 14, Defense: 14, Pv: 40, Rd: 2, Attaques: atk, Carac: carac(4, -1, 3, -2, 0, -1), Superieures: []string{"for"}}, "ennemi", "monstre"},
 		"Rat":   {FicheCombat{ID: 4, Init: 9, Defense: 11, Pv: 6, Rd: 9, Crit: 19, Attaques: atk, Carac: carac(-3, 4, -2, -4, 1, -3), Sbire: true}, "ennemi", "monstre"},
 		"Guide": {FicheCombat{ID: 5, Init: 16, Defense: 12, Pv: 10, Pm: 3, Attaques: atk, Carac: carac(1, 1, 1, 1, 1, 1)}, "allie", "pnj"},
 	}
@@ -526,7 +519,7 @@ func TestReferenceInitiative(t *testing.T) {
 
 func TestReferenceTests(t *testing.T) {
 	test := func(id, c string, diff int, reste table) table {
-		t := a("test", table{"id": id, "carac": c, "difficulte": diff})
+		t := a("test", table{"id": id, "carac": strings.ToLower(c), "difficulte": diff})
 		for k, v := range reste {
 			t[k] = v
 		}
@@ -548,7 +541,7 @@ func TestReferenceTests(t *testing.T) {
 		{nom: "opposition_gagnee", action: test("Aldo", "FOR", 0, opp("Rat")), des: []int{9, 14}},
 		{nom: "opposition_egalite", action: test("Aldo", "FOR", 0, opp("Rat")), des: []int{2, 8}},
 		{nom: "opposition_perdue", action: test("Aldo", "FOR", 0, opp("Brute")), des: []int{5, 3, 12}},
-		{nom: "opposition_autre_carac", action: test("Aldo", "FOR", 0, table{"opposant": "Brute", "carac_opp": "DEX"}), des: []int{5, 12}},
+		{nom: "opposition_autre_carac", action: test("Aldo", "FOR", 0, table{"opposant": "Brute", "carac_opp": "dex"}), des: []int{5, 12}},
 		{nom: "opposition_critique_contre_total", action: test("Aldo", "SAG", 0, opp("Brute")), des: []int{20, 19}},
 		{nom: "opposant_critique", action: test("Aldo", "FOR", 0, table{"opposant": "Rat"}), des: []int{19, 20}},
 		{nom: "deux_critiques", action: test("Aldo", "FOR", 0, table{"opposant": "Rat"}), des: []int{20, 20}},
@@ -569,13 +562,13 @@ func TestReferenceTests(t *testing.T) {
 	})
 }
 
-func pose(cible, origine, genre, arme string, rounds int, rec *modele.Recurrent, bonus ...any) table {
+func pose(cible, origine, genre, arme string, rounds int, rec *modele.Recurrent, couples ...any) table {
 	e := fiches.EffetActif{Origine: origine, Duree: modele.DureeEffet{Genre: genre, Rounds: rounds}, Recurrent: rec}
 	if arme != "" {
 		e.Arme = &fiches.ArmeVisee{Nom: arme}
 	}
-	for i := 0; i < len(bonus); i += 2 {
-		e.Bonus = append(e.Bonus, fiches.BonusActif{Cible: bonus[i].(string), Valeur: bonus[i+1].(int)})
+	for i := 0; i < len(couples); i += 2 {
+		e.Bonus = append(e.Bonus, bonus(couples[i].(string), couples[i+1].(int)))
 	}
 	return a("effet", table{"id": cible, "pose": e})
 }
@@ -667,7 +660,7 @@ func TestReferenceSansRegles(t *testing.T) {
 		{nom: "etat_libre", action: etat("Aldo", "Fourbu", 1)},
 		{nom: "de_normal", action: frappe("Aldo", "Brute", 0, "", 0, table{"act": "A"}), des: []int{14, 3}},
 		{nom: "pas_de_budget", action: frappe("Aldo", "Brute", 0, "", 0, table{"act": "A"}), des: []int{2}},
-		{nom: "test", action: a("test", table{"id": "Aldo", "carac": "FOR", "difficulte": 30}), des: []int{20}},
+		{nom: "test", action: a("test", table{"id": "Aldo", "carac": "for", "difficulte": 30}), des: []int{20}},
 		{nom: "suivant", action: a("suivant", nil)},
 		{nom: "suivant_2", action: a("suivant", nil)},
 	})

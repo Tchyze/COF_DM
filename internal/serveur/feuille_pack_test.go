@@ -1,0 +1,295 @@
+package serveur
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/Tchyze/cof_dm/internal/comptes"
+)
+
+// La feuille suit le pack système : repos, champs réservés au MJ, compétences, voies libres, pack
+// d'un autre système, pack retiré. Règles inventées pour ces tests.
+
+// joueurDe crée le compte « joueuse », qui joue le PJ pj.
+func joueurDe(t *testing.T, b *banc, reg *comptes.Registre, pj float64) func(*http.Request) {
+	t.Helper()
+	if _, err := reg.Creer("joueuse", mdpEssai("joueuse"), false); err != nil {
+		t.Fatal(err)
+	}
+	reg.Modifier("joueuse", func(c *comptes.Compte) error {
+		c.Admis = append(c.Admis, b.s.store.ID())
+		c.Roles[b.s.store.ID()] = comptes.Joueur
+		c.Persos[b.s.store.ID()] = int64(pj)
+		return nil
+	})
+	return b.connecter("joueuse")
+}
+
+// pjPartage : un PJ créé et partagé par le MJ d'un serveur.
+func pjPartage(t *testing.T, b *banc, mj func(*http.Request), nom string) float64 {
+	t.Helper()
+	c, v, _ := b.proxy("POST", "/api/entites", map[string]any{"type": "pj", "nom": nom, "data": map[string]any{"statut": "actif"}}, mj)
+	if c != 201 {
+		t.Fatalf("PJ : %d %v", c, v)
+	}
+	b.proxy("POST", fmt.Sprintf("/api/entites/%v/partage", v["id"]), map[string]any{"partage": true}, mj)
+	return v["id"].(float64)
+}
+
+var reglesHalte = packEssai(`{"champs":[{"cle":"dv","nom":"Dé","genre":"de","defaut":"d8"},{"cle":"carac_magie","nom":"Magie","genre":"carac"}],
+ "repos":[{"cle":"halte","nom":"Halte","cout":{"pr":"1"},"rend":{"pv":"de_lance"},"de":"champ.dv"}]}`)
+
+func TestReposDroits(t *testing.T) {
+	b, reg := bancServeur(t)
+	mj, audit := b.connecter("meneur"), b.connecter("audit")
+	if c, v, _ := b.proxy("POST", "/api/pack/import", json.RawMessage(reglesHalte), mj); c != 200 {
+		t.Fatalf("pack : %d %v", c, v)
+	}
+	pj, autre := pjPartage(t, b, mj, "Aldric"), pjPartage(t, b, mj, "Brune")
+	feuille := map[string]any{"ressources": map[string]any{"pv": jauge(30, 1), "pr": jauge(20, 20)},
+		"inventaire": []any{map[string]any{"nom": "Sifflet", "quantite": 1, "utilisation": map[string]any{"conso": "charges",
+			"charges": map[string]any{"restantes": 0, "max": 3, "recharge": "repos:halte"},
+			"effet":   map[string]any{"immediat": []any{map[string]any{"cible": "pv", "formule": "1"}}}}}}}
+	for _, id := range []float64{pj, autre} {
+		if c, v, _ := b.proxy("PUT", fmt.Sprintf("/api/entites/%v/feuille", id), feuille, mj); c != 200 {
+			t.Fatalf("feuille : %d %v", c, v)
+		}
+	}
+	for nom, valeur := range map[string]int{"Sève claire": 1, "Brume de cendre": -1} {
+		if c, v, _ := b.proxy("POST", fmt.Sprintf("/api/feuilles/%v/effets", pj), map[string]any{"origine": nom, "effet": map[string]any{
+			"bonus": []any{map[string]any{"cible": "v.defense", "valeur": valeur}}, "duree": map[string]any{"genre": "repos", "repos": "halte"}}}, mj); c != 200 {
+			t.Fatalf("effet : %d %v", c, v)
+		}
+	}
+	joueuse := joueurDe(t, b, reg, pj)
+	uj, umj := fmt.Sprintf("/api/joueur/pj/%v/repos", pj), fmt.Sprintf("/api/feuilles/%v/repos", pj)
+	halte := map[string]any{"cle": "halte", "de": 3}
+	if c, _, _ := b.proxy("POST", uj, halte, joueuse); c != 403 {
+		t.Fatalf("repos, édition fermée : %d", c)
+	}
+	b.proxy("PUT", "/api/joueurs/edition", map[string]any{"active": true}, mj)
+	for _, u := range []string{uj, umj} {
+		if c, _, _ := b.proxy("POST", u, halte, audit); c != 403 {
+			t.Fatalf("repos par l'auditeur (%s) : %d", u, c)
+		}
+	}
+	if c, _, _ := b.proxy("POST", umj, halte, joueuse); c != 403 {
+		t.Fatalf("route du MJ prise par le joueur : %d", c)
+	}
+	if c, _, _ := b.proxy("POST", fmt.Sprintf("/api/joueur/pj/%v/repos", autre), halte, joueuse); c != 404 {
+		t.Fatalf("repos du PJ d'un autre : %d", c)
+	}
+	for _, de := range []int{0, 9} {
+		if c, v, _ := b.proxy("POST", uj, map[string]any{"cle": "halte", "de": de}, joueuse); c != 422 {
+			t.Fatalf("dé %d : %d %v", de, c, v)
+		}
+	}
+	// le joueur : 3 PV rendus, l'effet bénéfique fini, le malus et les charges intacts
+	c, v, _ := b.proxy("POST", uj, halte, joueuse)
+	if c != 200 || res(v, "pv", "actuel") != float64(4) || res(v, "pr", "actuel") != float64(19) {
+		t.Fatalf("repos du joueur : %d %v", c, v)
+	}
+	if l := toJSON(v["effets_actifs"]); strings.Contains(l, "Sève claire") || !strings.Contains(l, "Brume de cendre") {
+		t.Fatalf("effets après le repos du joueur : %s", l)
+	}
+	if !strings.Contains(toJSON(v["inventaire"]), `"restantes":0`) {
+		t.Fatalf("objet rechargé par le joueur : %v", v["inventaire"])
+	}
+	// sans dé saisi, le serveur lance : le gain reste dans les bornes du dé
+	c, v, _ = b.proxy("POST", umj, map[string]any{"cle": "halte"}, mj)
+	if n, _ := res(v, "pv", "actuel").(float64); c != 200 || n < 5 || n > 12 {
+		t.Fatalf("repos du MJ, dé lancé : %d %v", c, res(v, "pv", "actuel"))
+	}
+	if l := toJSON(v["effets_actifs"]); strings.Contains(l, "Brume de cendre") || !strings.Contains(toJSON(v["inventaire"]), `"restantes":3`) {
+		t.Fatalf("repos du MJ : %s %v", l, v["inventaire"])
+	}
+}
+
+// La page libre : mêmes droits que pour un compte.
+func TestReposPageLibre(t *testing.T) {
+	b, _ := bancReseau(t)
+	if c, v := b.local("POST", "/api/pack/import", reglesHalte); c != 200 {
+		t.Fatalf("pack : %d %v", c, v)
+	}
+	pj := b.fiche("pj", "Aldric", map[string]any{"statut": "actif"})
+	pnj := b.fiche("pnj", "Gautier", nil)
+	b.local("PUT", fmt.Sprintf("/api/entites/%v/feuille", pj), map[string]any{"ressources": map[string]any{"pv": jauge(30, 1), "pr": jauge(4, 4)}})
+	b.local("POST", "/api/acces/joueurs", map[string]any{"active": true})
+	uj := fmt.Sprintf("/api/joueur/pj/%v/repos", pj)
+	halte := map[string]any{"cle": "halte", "de": 2}
+	if c, corps := b.joueurLibre("POST", uj, halte, true); c != 403 {
+		t.Fatalf("repos, édition fermée : %d %s", c, corps)
+	}
+	b.local("PUT", "/api/joueurs/edition", map[string]any{"active": true})
+	if c, _ := b.joueurLibre("POST", fmt.Sprintf("/api/feuilles/%v/repos", pj), halte, true); c != 401 {
+		t.Fatalf("route du MJ depuis la page libre : %d", c)
+	}
+	if c, _ := b.joueurLibre("POST", fmt.Sprintf("/api/joueur/pj/%v/repos", pnj), halte, true); c != 404 {
+		t.Fatalf("repos d'une fiche qui n'est pas un PJ : %d", c)
+	}
+	if c, corps := b.joueurLibre("POST", uj, halte, true); c != 200 || !strings.Contains(corps, `"actuel":3`) {
+		t.Fatalf("repos : %d %s", c, corps)
+	}
+}
+
+// Un champ « mj » du pack, et tout ce qui en dépend, ne parvient dans aucune réponse à un joueur ;
+// son écriture de la feuille n'y perd ni n'y change rien.
+func TestFeuilleChampMJSansFuite(t *testing.T) {
+	regles := packEssai(`{"champs":[{"cle":"dv","nom":"Dé","genre":"de","defaut":"d8"},{"cle":"ombre","nom":"SECRET-OMBRE","genre":"nombre","mj":true},{"cle":"carac_magie","nom":"Magie","genre":"carac"}],
+	 "derivees":[{"cle":"defense","nom":"DEF","formule":"10 + mod.dex","divers":true},{"cle":"initiative","nom":"Init","formule":"carac.dex","divers":true},
+	  {"cle":"att_contact","nom":"Contact","formule":"niveau + mod.for","divers":true},{"cle":"att_distance","nom":"Distance","formule":"niveau + mod.dex","divers":true},
+	  {"cle":"att_magie","nom":"Magie","formule":"niveau","divers":true},{"cle":"secrete","nom":"SECRET-DERIVEE","formule":"champ.ombre + 1"}],
+	 "groupes":[{"cle":"melange","nom":"Mélange","cibles":["v.secrete","v.defense"]}],
+	 "repos":[{"cle":"halte","nom":"Halte","cout":{"pr":"1"},"rend":{"pv":"de_lance + champ.ombre"},"de":"champ.dv"}],
+	 "progression":{"niveau_max":9,"gains":[{"cible":"ressource.pv.max","formule":"1 + champ.ombre"}]}}`)
+	b, reg := bancServeur(t)
+	mj := b.connecter("meneur")
+	if c, v, _ := b.proxy("POST", "/api/pack/import", json.RawMessage(regles), mj); c != 200 {
+		t.Fatalf("pack : %d %v", c, v)
+	}
+	pj := pjPartage(t, b, mj, "Aldric")
+	u := fmt.Sprintf("/api/entites/%v/feuille", pj)
+	bonus := func(n int) []any { return []any{map[string]any{"cible": "champ.ombre", "valeur": n}} }
+	if c, v, _ := b.proxy("PUT", u, map[string]any{"champs": map[string]any{"ombre": 37}, "ressources": map[string]any{"pv": jauge(30, 1), "pr": jauge(4, 4)},
+		"inventaire": []any{map[string]any{"nom": "Bague", "porte": true, "emplacement": "anneau", "bonus": bonus(2),
+			"utilisation": map[string]any{"conso": "illimite", "effet": map[string]any{"bonus": bonus(1), "duree": map[string]any{"genre": "main"}}}}}}, mj); c != 200 {
+		t.Fatalf("feuille : %d %v", c, v)
+	}
+	if c, v, _ := b.proxy("POST", fmt.Sprintf("/api/feuilles/%v/effets", pj), map[string]any{"origine": "Voile",
+		"effet": map[string]any{"bonus": bonus(1), "duree": map[string]any{"genre": "main"}}}, mj); c != 200 {
+		t.Fatalf("effet : %d %v", c, v)
+	}
+	// le MJ, lui, voit tout
+	_, vmj, _ := b.proxy("GET", u, nil, mj)
+	if x := toJSON(vmj); !strings.Contains(x, "SECRET-OMBRE") || !strings.Contains(x, "SECRET-DERIVEE") || !strings.Contains(x, "champ.ombre") {
+		t.Fatalf("feuille du MJ : %s", x)
+	}
+	joueuse := joueurDe(t, b, reg, pj)
+	b.proxy("PUT", "/api/joueurs/edition", map[string]any{"active": true}, mj)
+	fuite := regexp.MustCompile(`SECRET-OMBRE|SECRET-DERIVEE|\bombre\b|\bsecrete\b`)
+	lire := func(quoi, methode, url string, corps any) map[string]any {
+		t.Helper()
+		c, v, _ := b.proxy(methode, url, corps, joueuse)
+		if c != 200 {
+			t.Fatalf("%s : %d %v", quoi, c, v)
+		}
+		if x := toJSON(v); fuite.MatchString(x) {
+			t.Errorf("%s : fuite « %s » : %s", quoi, fuite.FindString(x), x)
+		}
+		return v
+	}
+	v := lire("feuille lue", "GET", u, nil)
+	lire("pack", "GET", "/api/pack", nil)
+	lire("parcours", "GET", fmt.Sprintf("/api/pack/parcours?pj=%v", pj), nil)
+	ligne := v["inventaire"].([]any)[0].(map[string]any)["id"]
+	lire("utilisation en essai", "POST", fmt.Sprintf("/api/joueur/pj/%v/utiliser", pj), map[string]any{"source": fmt.Sprintf("ligne:%v", ligne), "essai": true})
+
+	garde := func(quand string) {
+		t.Helper()
+		_, f, _ := b.proxy("GET", u, nil, mj)
+		champs, _ := f["champs"].(map[string]any)
+		inv := toJSON(f["inventaire"])
+		if champs["ombre"] != float64(37) || !strings.Contains(inv, `"bonus":[{"cible":"champ.ombre","valeur":2}]`) ||
+			!strings.Contains(toJSON(f["effets_actifs"]), "champ.ombre") {
+			t.Fatalf("%s : %v %s %v", quand, champs, inv, f["effets_actifs"])
+		}
+	}
+	lire("feuille renvoyée", "PUT", u, v)
+	garde("après le renvoi du joueur")
+	v = lire("feuille lue", "GET", u, nil)
+	v["champs"].(map[string]any)["ombre"] = 99
+	lire("feuille forcée", "PUT", u, v)
+	garde("après une valeur envoyée par le joueur")
+
+	lire("repos", "POST", fmt.Sprintf("/api/joueur/pj/%v/repos", pj), map[string]any{"cle": "halte", "de": 2})
+	b.proxy("POST", fmt.Sprintf("/api/feuilles/%v/niveau/accorder", pj), map[string]any{"accorde": true}, mj)
+	lire("niveau accordé", "POST", fmt.Sprintf("/api/joueur/pj/%v/niveau", pj), map[string]any{})
+	garde("après le repos et la montée")
+}
+
+// Les compétences du pack et celles ajoutées sur la feuille se rangent ; la valeur se calcule, un
+// groupe du pack s'applique à un bonus d'objet.
+func TestFeuilleCompetences(t *testing.T) {
+	b := nouveau(t)
+	poserPack(t, b, `{"competences":[{"cle":"grimpe","nom":"Grimpe","saisie":"points","base":"mod.for"},{"cle":"guet","nom":"Guet","saisie":"coche","base":"saisie * 5"}],
+		"competences_libres":true,"groupes":[{"cle":"agilite","nom":"Agilité","cibles":["comp.grimpe","comp.guet"]}]}`)
+	pj := b.fiche("pj", "Aldric", nil)
+	u := fmt.Sprintf("/api/entites/%v/feuille", pj)
+	c, v := b.local("PUT", u, map[string]any{"carac": map[string]any{"for": 14},
+		"competences":        map[string]any{"grimpe": map[string]any{"points": 3}, "guet": map[string]any{"coche": true}},
+		"competences_libres": []any{map[string]any{"nom": "Cuisine d'auberge", "valeur": 4}},
+		"inventaire": []any{map[string]any{"nom": "Gants", "porte": true, "emplacement": "corps",
+			"bonus": []any{map[string]any{"cible": "groupe.agilite", "valeur": 1}}}}})
+	if c != 200 {
+		t.Fatalf("feuille : %d %v", c, v)
+	}
+	_, v = b.local("GET", u, nil)
+	comp, libres := toJSON(v["competences"]), toJSON(v["competences_libres"])
+	if !strings.Contains(comp, `"grimpe":{"points":3}`) || !strings.Contains(comp, `"guet":{"coche":true}`) || !strings.Contains(libres, "Cuisine d'auberge") {
+		t.Fatalf("rangées : %s %s", comp, libres)
+	}
+	if val(v, "comp.grimpe") != float64(3+2+1) || val(v, "comp.guet") != float64(5+1) {
+		t.Fatalf("valeurs : %v %v", val(v, "comp.grimpe"), val(v, "comp.guet"))
+	}
+}
+
+// Une voie libre, sans lien avec la bibliothèque ni texte de capacité, accepte un rang.
+func TestFeuilleVoieLibreSansTexte(t *testing.T) {
+	b := nouveau(t)
+	poserPack(t, b)
+	pj := b.fiche("pj", "Aldric", nil)
+	c, v := b.local("PUT", fmt.Sprintf("/api/entites/%v/feuille", pj), map[string]any{"ressources": vie(10),
+		"voies": []any{map[string]any{"nom": "Voie des haies", "rang": 1}}})
+	if c != 200 || v["voies"].([]any)[0].(map[string]any)["rang"] != float64(1) {
+		t.Fatalf("voie libre au rang 1 : %d %v", c, v)
+	}
+}
+
+// Un système d'une autre famille : la feuille se calcule, le combat se refuse.
+func TestFeuilleAutreSysteme(t *testing.T) {
+	b := nouveau(t)
+	poserPack(t, b, `{"caracteristiques":[{"cle":"force","nom":"Force"},{"cle":"adresse","nom":"Adresse","mod":"valeur - 3"}],"champs":[],
+		"derivees":[{"cle":"garde","nom":"Garde","formule":"7 + mod.adresse"}],"attaques":[],"jets":[]}`)
+	pj := b.fiche("pj", "Aldric", map[string]any{"statut": "actif"})
+	c, v := b.local("PUT", fmt.Sprintf("/api/entites/%v/feuille", pj), map[string]any{"carac": map[string]any{"force": 2, "adresse": 5}, "ressources": vie(10)})
+	if c != 200 || v["chiffree"] != true || val(v, "v.garde") != float64(7+2) {
+		t.Fatalf("feuille : %d %v", c, v)
+	}
+	if c, v := b.local("POST", "/api/combats", map[string]any{"nom": "Au gué", "pj": []any{pj}}); c != 422 || !strings.Contains(fmt.Sprint(v["detail"]), "combats") {
+		t.Fatalf("combat d'un autre système : %d %v", c, v)
+	}
+}
+
+// Le pack retiré : les chiffres rangés restent et ne se saisissent plus.
+func TestFeuillePackRetire(t *testing.T) {
+	b := nouveau(t)
+	poserPack(t, b)
+	pj := b.fiche("pj", "Aldric", nil)
+	u := fmt.Sprintf("/api/entites/%v/feuille", pj)
+	if c, v := b.local("PUT", u, map[string]any{"carac": map[string]any{"for": 14}, "ressources": vie(21, 9)}); c != 200 {
+		t.Fatalf("feuille : %d %v", c, v)
+	}
+	if c, v := b.local("DELETE", "/api/pack?confirmer=1", nil); c != 200 {
+		t.Fatalf("retrait du pack : %d %v", c, v)
+	}
+	verifier := func(quand string, v map[string]any) {
+		t.Helper()
+		f, _ := v["carac"].(map[string]any)
+		if v["chiffree"] != false || f["for"] != float64(14) || res(v, "pv", "max") != float64(21) || res(v, "pv", "actuel") != float64(9) || val(v, "mod.for") != float64(2) {
+			t.Fatalf("%s : %v", quand, v)
+		}
+	}
+	_, v := b.local("GET", u, nil)
+	verifier("lue sans pack", v)
+	v["carac"], v["ressources"], v["notes"] = map[string]any{"for": 3}, vie(99, 99), "note d'après"
+	c, v := b.local("PUT", u, v)
+	if c != 200 || v["notes"] != "note d'après" {
+		t.Fatalf("écriture sans pack : %d %v", c, v)
+	}
+	_, v = b.local("GET", u, nil)
+	verifier("après une écriture", v)
+}

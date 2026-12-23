@@ -202,7 +202,7 @@ func TestSynchronisationFusion(t *testing.T) {
 func TestSynchronisationObjets(t *testing.T) {
 	var pj Entite
 	p := nouvellePaire(t, func(s *Store) { pj = creer(t, s, "pj", "Céleste", map[string]any{"niveau": 2.0}) })
-	if _, err := p.copie.EcrireFeuille(pj.ID, []byte(`{"pv":9}`), 0, "copie"); err != nil {
+	if _, err := p.copie.EcrireFeuille(pj.ID, []byte(`{"ressources":{"pv":{"max":9}}}`), 0, "copie"); err != nil {
 		t.Fatal(err)
 	}
 	image := []byte("\x89PNG portrait")
@@ -243,7 +243,7 @@ func TestSynchronisationObjets(t *testing.T) {
 	}
 	p.synchroniser()
 
-	if b, _, err := p.serveur.LireFeuille(pj.ID); err != nil || !strings.Contains(string(b), `"pv":9`) {
+	if b, _, err := p.serveur.LireFeuille(pj.ID); err != nil || !strings.Contains(string(b), `"pv":{"actuel":null,"max":9}`) {
 		t.Fatalf("feuille : %v %s", err, b)
 	}
 	if b, _, err := p.serveur.ContenuMedia(m.Fichier); err != nil || string(b) != string(image) {

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Tchyze/cof_dm/internal/formules"
 	"github.com/Tchyze/cof_dm/internal/modele"
 )
 
@@ -20,7 +21,7 @@ type EffetActif struct {
 	Origine   string            `json:"origine"`          // ce qui le donne : l'objet, la capacité, ou un nom saisi
 	Source    string            `json:"source,omitempty"` // objet:<fiche>, ligne:<id>, capacite:<clé> ; vide : posé à la main
 	Bonus     []BonusActif      `json:"bonus,omitempty"`
-	Arme      *ArmeVisee        `json:"arme,omitempty"` // l'arme visée par arme_att et arme_dm
+	Arme      *ArmeVisee        `json:"arme,omitempty"` // l'arme visée par arme.attaque et arme.degats
 	Recurrent *modele.Recurrent `json:"recurrent,omitempty"`
 	Duree     modele.DureeEffet `json:"duree"`
 	Restant   int               `json:"restant,omitempty"` // rounds restants (durée en rounds)
@@ -33,10 +34,22 @@ type EffetActif struct {
 // NomCache : ce que les joueurs et la table voient de l'origine d'un effet caché.
 const NomCache = "effet"
 
-// BonusActif : un bonus figé (Valeur, signée) sur une cible de modele.CiblesEffet.
+// BonusActif : un bonus figé (Valeur, signée) sur une cible (modele.CibleEffet).
 type BonusActif struct {
 	Cible  string `json:"cible"`
 	Valeur int    `json:"valeur"`
+	// Nom : celui de la cible, figé à la pose (journal, combat) ; Vise : les valeurs qu'elle change,
+	// quand c'est un groupe du pack
+	Nom  string   `json:"nom,omitempty"`
+	Vise []string `json:"vise,omitempty"`
+}
+
+// EnClair : le nom de la cible.
+func (b BonusActif) EnClair() string {
+	if b.Nom != "" {
+		return b.Nom
+	}
+	return modele.NomSans(b.Cible)
 }
 
 // ArmeVisee : une attaque de la feuille. Objet : la ligne d'inventaire de l'arme portée ; sinon,
@@ -53,10 +66,14 @@ const effetsActifsMax = 50
 const bonusActifMax = 99
 
 // FigerBonus : les bonus d'un effet, figés pour cette feuille : × rang (ParRang), + niveau, + le
-// modificateur de la caractéristique.
-func (f *Feuille) FigerBonus(l []modele.BonusEffet, niveau, rang int) []BonusActif {
+// modificateur de la caractéristique, ou leur formule. Une cible que le pack ne connaît pas est
+// refusée.
+func (f *Feuille) FigerBonus(l []modele.BonusEffet, niveau, rang int, rg *Regles) ([]BonusActif, error) {
 	var out []BonusActif
 	for _, b := range l {
+		if !rg.CibleConnue(b.Cible) {
+			return nil, invalide("bonus : le pack système n'a pas de valeur « %s ».", b.Cible)
+		}
 		v := b.Valeur
 		if b.ParRang {
 			v *= max(1, rang)
@@ -65,18 +82,53 @@ func (f *Feuille) FigerBonus(l []modele.BonusEffet, niveau, rang int) []BonusAct
 			v += niveau
 		}
 		if b.Carac != "" {
-			v += f.Carac.Get(b.Carac)
+			v += f.Valeurs["mod."+b.Carac]
+		}
+		if b.Formule != "" {
+			c := f.entrees(niveau, rg, nil, nil)
+			for k, n := range f.Valeurs {
+				if strings.HasPrefix(k, "carac.") || strings.HasPrefix(k, "mod.") || strings.HasPrefix(k, "champ.") {
+					c[k] = n
+				}
+			}
+			c["rang"] = max(1, rang)
+			p := formules.Portee{}
+			for k, x := range c {
+				p[k] = formules.Nombre
+				switch x.(type) {
+				case string:
+					p[k] = formules.Texte
+				case bool:
+					p[k] = formules.Booleen
+				}
+			}
+			x, err := formules.Compiler(b.Formule, p)
+			if err == nil {
+				v, err = x.Entier(c.evaluer())
+			}
+			if err != nil {
+				return nil, invalide("bonus sur %s : %v.", rg.NomCible(b.Cible), err)
+			}
 		}
 		if v != 0 {
-			out = append(out, BonusActif{Cible: b.Cible, Valeur: v})
+			out = append(out, rg.BonusActif(b.Cible, v))
 		}
 	}
-	return out
+	return out, nil
+}
+
+// BonusActif : un bonus figé, avec le nom de sa cible et ce qu'elle vise.
+func (rg *Regles) BonusActif(cible string, v int) BonusActif {
+	b := BonusActif{Cible: cible, Valeur: v, Nom: rg.NomCible(cible)}
+	if l := rg.Cibles(cible); len(l) != 1 || l[0] != cible {
+		b.Vise = l
+	}
+	return b
 }
 
 // VeutArme : l'effet demande de choisir une arme.
 func VeutArme(l []modele.BonusEffet) bool {
-	return slices.ContainsFunc(l, func(b modele.BonusEffet) bool { return strings.HasPrefix(b.Cible, "arme_") })
+	return slices.ContainsFunc(l, func(b modele.BonusEffet) bool { return strings.HasPrefix(b.Cible, "arme.") })
 }
 
 // TrouverArme : l'attaque de la feuille que désigne v (nil : aucune).
@@ -103,7 +155,7 @@ func (f *Feuille) Poser(e EffetActif) (EffetActif, error) {
 	}
 	for _, b := range e.Bonus {
 		if b.Valeur < -bonusActifMax || b.Valeur > bonusActifMax {
-			return e, invalide("bonus figé hors des bornes (de -%d à +%d) : %s %+d.", bonusActifMax, bonusActifMax, LibelleCible(b.Cible), b.Valeur)
+			return e, invalide("bonus figé hors des bornes (de -%d à +%d) : %s %+d.", bonusActifMax, bonusActifMax, b.EnClair(), b.Valeur)
 		}
 	}
 	e.Origine = strings.TrimSpace(e.Origine)
@@ -241,7 +293,7 @@ func (f *Feuille) verifierEffetsActifs() error {
 			return invalide("effets_actifs.%d : invalide.", i)
 		}
 		for _, b := range e.Bonus {
-			if !slices.Contains(modele.CiblesEffet, b.Cible) || b.Valeur < -bonusActifMax || b.Valeur > bonusActifMax {
+			if !modele.CibleEffet(b.Cible) || len(b.Vise) > 40 || len([]rune(b.Nom)) > 120 || b.Valeur < -bonusActifMax || b.Valeur > bonusActifMax {
 				return invalide("effets_actifs.%d : bonus invalide.", i)
 			}
 		}
@@ -275,8 +327,8 @@ func (e EffetActif) TexteDuree(repos func(cle string) string) string {
 func (e EffetActif) TexteBonus() string {
 	var l []string
 	for _, b := range e.Bonus {
-		s := fmt.Sprintf("%s %+d", LibelleCible(b.Cible), b.Valeur)
-		if strings.HasPrefix(b.Cible, "arme_") && e.Arme != nil {
+		s := fmt.Sprintf("%s %+d", b.EnClair(), b.Valeur)
+		if strings.HasPrefix(b.Cible, "arme.") && e.Arme != nil {
 			s += " (" + e.Arme.Nom + ")"
 		}
 		l = append(l, s)
@@ -291,50 +343,13 @@ func (e EffetActif) TexteBonus() string {
 	return strings.Join(l, ", ")
 }
 
-// LibelleCible : le nom d'une cible d'effet, pour le journal.
-func LibelleCible(c string) string {
-	switch c {
-	case "def":
-		return "DEF"
-	case "init":
-		return "Init"
-	case "rd":
-		return "RD"
-	case "pv":
-		return "PV max"
-	case "pm":
-		return "PM max"
-	case "att":
-		return "ATK"
-	case "att_c":
-		return "ATK contact"
-	case "att_d":
-		return "ATK distance"
-	case "att_m":
-		return "ATK magique"
-	case "dm":
-		return "DM"
-	case "dm_c":
-		return "DM contact"
-	case "dm_d":
-		return "DM distance"
-	case "dm_m":
-		return "DM magique"
-	case "arme_att":
-		return "ATK"
-	case "arme_dm":
-		return "DM"
-	}
-	return c
-}
-
 // effetsTemporaires : les bonus des effets actifs sur les valeurs de la feuille, à résoudre avec
 // ceux des capacités et des objets portés. Ceux des DM et de l'arme visée vont aux attaques.
 func (f *Feuille) effetsTemporaires() []EffetVoie {
 	var out []EffetVoie
 	for _, e := range f.EffetsActifs {
 		for _, b := range e.Bonus {
-			if slices.Contains(modele.CiblesBonus, b.Cible) {
+			if modele.CibleBonus(b.Cible) {
 				out = append(out, EffetVoie{Cible: b.Cible, Valeur: b.Valeur, Actif: e.ID, Effet: e.Origine})
 			}
 		}
@@ -364,14 +379,14 @@ func visee(v *ArmeVisee, a *Attaque) bool {
 // comptés dans a.DmTemp) ; a.Temp en garde le détail.
 func (f *Feuille) temporairesArme(a *Attaque) []BonusTemp {
 	var dm []BonusTemp
-	famille := "dm_" + strings.ToLower(a.Type)
+	famille := "degats." + a.Type
 	for _, e := range f.EffetsActifs {
 		for _, b := range e.Bonus {
 			switch {
-			case b.Cible == "arme_att" && visee(e.Arme, a):
+			case b.Cible == "arme.attaque" && visee(e.Arme, a):
 				a.BonusTemp += b.Valeur
 				a.Temp = append(a.Temp, fmt.Sprintf("ATK %+d %s", b.Valeur, e.Origine))
-			case b.Cible == "dm" || b.Cible == famille || (b.Cible == "arme_dm" && visee(e.Arme, a)):
+			case b.Cible == "degats" || b.Cible == famille || (b.Cible == "arme.degats" && visee(e.Arme, a)):
 				a.DmTemp += b.Valeur
 				dm = append(dm, BonusTemp{b.Valeur, e.Origine})
 				a.Temp = append(a.Temp, fmt.Sprintf("DM %+d %s", b.Valeur, e.Origine))
@@ -389,10 +404,10 @@ func abs(n int) int {
 }
 
 // Avertissements : ce que le MJ (et le joueur qui propose) doit savoir avant d'utiliser eff, sans
-// rien bloquer : des PV ou des PM rendus alors qu'ils sont déjà au maximum, un effet temporaire
+// rien bloquer : une ressource rendue alors qu'elle est déjà au maximum, un effet temporaire
 // (actif, nil s'il n'y en a pas) déjà en cours, que l'utilisation ne fera que renouveler. La feuille
 // est dérivée (maximums avec les bonus). pourJoueur : un effet caché n'est jamais cité.
-func (f *Feuille) Avertissements(eff *modele.Effet, actif *EffetActif, pourJoueur bool) []string {
+func (f *Feuille) Avertissements(eff *modele.Effet, actif *EffetActif, pourJoueur bool, rg *Regles) []string {
 	if eff == nil {
 		return nil
 	}
@@ -404,19 +419,8 @@ func (f *Feuille) Avertissements(eff *modele.Effet, actif *EffetActif, pourJoueu
 			continue
 		}
 		var a string
-		switch x.Cible {
-		case "pv":
-			pv := f.PvMax()
-			if f.PvActuel != nil {
-				pv = *f.PvActuel
-			}
-			if f.PvMax() > 0 && pv >= f.PvMax() {
-				a = "PV déjà au maximum"
-			}
-		case "pm":
-			if f.PmMaxTotal() > 0 && f.Pm >= f.PmMaxTotal() {
-				a = "PM déjà au maximum"
-			}
+		if haut := f.MaxDe(x.Cible); haut > 0 && f.ActuelDe(x.Cible) >= haut {
+			a = rg.NomCible(x.Cible) + " déjà au maximum"
 		}
 		if a == "" {
 			utile = true

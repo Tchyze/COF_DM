@@ -251,33 +251,31 @@ func TestPackIllisibleRemplace(t *testing.T) {
 	}
 }
 
-// Un système que l'application ne sait pas jouer est refusé avant toute demande de confirmation.
+// Un système dont l'application ne sait pas mener les combats s'importe : sa feuille marche.
 func TestPackSystemeNonJoue(t *testing.T) {
 	s := ouvrir(t)
-	if _, err := s.ImporterPack(lirePack(t, essaiPack), false, "test"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.db.Exec(`INSERT INTO documents (id, coll, data, cree, modifie) VALUES (900,'monstres','{}',0,0)`); err != nil {
-		t.Fatal(err)
-	}
 	n := lirePack(t, `{"format":"cof-dm-pack","version":1,"cle":"astre","titre":"Astre",
 		"caracteristiques":[{"cle":"orbe","nom":"Orbe","mod":"valeur"}]}`)
-	_, err := s.ImporterPack(n, false, "test")
-	var v ErrValidation
-	if !errors.As(err, &v) || !strings.HasPrefix(v.Msg, "COF DM ne sait pas encore jouer ce système. caracteristiques : ") || strings.Contains(v.Msg, "famille") {
-		t.Fatalf("refus : %v", err)
+	if _, err := s.ImporterPack(n, false, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if lu := s.Pack(); lu.Err != nil || !lu.Regles.Chiffree() || lu.Combat != nil || lu.CombatRefuse == nil {
+		t.Fatalf("pack lu : %+v", lu)
 	}
 }
 
-// La formule d'un bonus refusée se dit simplement.
-func TestPackFormuleRefusee(t *testing.T) {
+// Un bonus permanent accepte toute formule ; une action que le combat ne sait pas mener est refusée
+// tant que le pack, lui, a des combats.
+func TestPackElementRefuse(t *testing.T) {
 	s := ouvrir(t)
 	if _, err := s.ImporterPack(lirePack(t, avecEtats(brume)), false, "test"); err != nil {
 		t.Fatal(err)
 	}
-	_, _, err := s.CreerElement([]byte(`{"type":"voie","nom":"Voie carrée","rangs":[{"nom":"Carré","bonus":[{"cible":"v.defense","valeur":"rang * rang"}]}]}`), "test")
-	if err == nil || !strings.Contains(err.Error(), "nombre × rang") || strings.Contains(err.Error(), "famille") || strings.Contains(err.Error(), "ce système") {
-		t.Fatalf("refus : %v", err)
+	if _, _, err := s.CreerElement([]byte(`{"type":"voie","nom":"Voie carrée","rangs":[{"nom":"Carré","bonus":[{"cible":"v.defense","valeur":"rang * rang"}]}]}`), "test"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.CreerElement([]byte(`{"type":"voie","nom":"Voie dure","rangs":[{"nom":"Dur","action":{"cout":{"pc":1}}}]}`), "test"); err == nil || s.Pack().Combat == nil {
+		t.Fatalf("action acceptée : %v", err)
 	}
 }
 

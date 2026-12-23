@@ -10,8 +10,9 @@ import (
 )
 
 // versionDonnees augmente quand des champs changent de forme (texte devenu liste, champ supprimé…).
-// Version 8 : le pack système ; rien d'antérieur à donneesMin ne s'ouvre plus.
-const versionDonnees = "8"
+// Version 8 : le pack système. Version 9 : la feuille rangée par clés du pack, les cibles des bonus et
+// les caractéristiques des monstres aussi. Rien d'antérieur à donneesMin ne s'ouvre plus.
+const versionDonnees = "9"
 
 // reparer remet les fiches au format du modèle après une mise à jour de l'application. Rien n'est
 // perdu : une valeur qui n'a plus sa place est recopiée dans les notes du MJ de la fiche.

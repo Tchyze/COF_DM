@@ -1,6 +1,7 @@
 package serveur
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -117,7 +118,7 @@ func TestPropositionsPageJoueurs(t *testing.T) {
 	proposer(map[string]any{"source": "capacite:voie du saule#1"})
 	_, l = b.local("GET", "/api/feuilles/propositions", nil)
 	n := l["propositions"].([]any)[0].(map[string]any)["id"]
-	if c, v = b.local("POST", fmt.Sprintf("/api/feuilles/%v/propositions/%v/refuser", pj, n), map[string]any{"motif": "Pas maintenant"}); c != 200 || v["pm"] != float64(2) {
+	if c, v = b.local("POST", fmt.Sprintf("/api/feuilles/%v/propositions/%v/refuser", pj, n), map[string]any{"motif": "Pas maintenant"}); c != 200 || res(v, "pm", "actuel") != float64(2) {
 		t.Fatalf("refusée : %d %v", c, v)
 	}
 	if _, corps = b.joueurLibre("GET", u, nil, true); !strings.Contains(corps, `"statut":"refusee"`) || !strings.Contains(corps, "Pas maintenant") {
@@ -169,11 +170,12 @@ func TestPropositionsCompteJoueur(t *testing.T) {
 			t.Fatalf("PJ : %d %v", c, v)
 		}
 		pj := v["id"].(float64)
-		b.proxy("PUT", fmt.Sprintf("/api/entites/%v/feuille", pj), map[string]any{"pv": 10, "pv_actuel": 5, "inventaire": []any{map[string]any{"nom": "Fiole d'ambre", "quantite": 1,
+		b.proxy("PUT", fmt.Sprintf("/api/entites/%v/feuille", pj), map[string]any{"ressources": vie(10, 5), "inventaire": []any{map[string]any{"nom": "Fiole d'ambre", "quantite": 1,
 			"utilisation": map[string]any{"effet": map[string]any{"immediat": []any{map[string]any{"cible": "pv", "formule": "2"}}}}}}}, mj)
 		b.proxy("POST", fmt.Sprintf("/api/entites/%v/partage", pj), map[string]any{"partage": true}, mj)
 		return pj
 	}
+	b.proxy("POST", "/api/pack/import", json.RawMessage(reglesEffets), mj)
 	pj, autre := creer("Aldric"), creer("Brune")
 	if _, err := reg.Creer("joueuse", "mot-de-passe-esueuoj", false); err != nil {
 		t.Fatal(err)
@@ -215,7 +217,7 @@ func TestPropositionsCompteJoueur(t *testing.T) {
 	if c != 200 || len(v["propositions"].([]any)) != 1 {
 		t.Fatalf("propositions du MJ : %d %v", c, v)
 	}
-	if c, v, _ = b.proxy("POST", fmt.Sprintf("/api/feuilles/%v/propositions/1/valider", pj), map[string]any{}, mj); c != 200 || v["pv_actuel"] != float64(7) {
+	if c, v, _ = b.proxy("POST", fmt.Sprintf("/api/feuilles/%v/propositions/1/valider", pj), map[string]any{}, mj); c != 200 || res(v, "pv", "actuel") != float64(7) {
 		t.Fatalf("validée : %d %v", c, v)
 	}
 }

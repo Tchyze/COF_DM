@@ -127,7 +127,8 @@ func (v *verif) element(data []byte) ([]byte, error) {
 	if err := json.Unmarshal(norm, &e); err != nil {
 		return nil, err
 	}
-	if _, err := v.p.AvecElements([]pack.Element{e}).VoiesAnciennes(); err != nil {
+	err = traduisible(v.p.AvecElements([]pack.Element{e}))
+	if err != nil {
 		return nil, invalide("%s", majusculeInitiale(err.Error()))
 	}
 	return norm, nil

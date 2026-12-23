@@ -3,28 +3,42 @@ package fiches
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
-	"github.com/Tchyze/cof_dm/internal/pack/ancien"
+	"github.com/Tchyze/cof_dm/internal/formules"
+	"github.com/Tchyze/cof_dm/internal/modele"
+	"github.com/Tchyze/cof_dm/internal/pack"
 )
 
-// Feuille de personnage d'un PJ : ses caractéristiques, ses ressources, ses attaques, ses voies.
-// Elle complète la fiche du PJ, qui garde son nom, son joueur, son peuple, son profil, son niveau
-// et ses textes : rien n'est saisi deux fois.
+// Feuille de personnage d'un PJ : ses caractéristiques, ses ressources, ses compétences, ses
+// attaques, ses voies. Elle complète la fiche du PJ, qui garde son nom, son joueur, son origine, son
+// métier, son niveau et ses textes : rien n'est saisi deux fois.
 //
-// Les bornes et les valeurs de départ viennent du fichier de règles de l'univers (ancien.Feuille) ;
-// sans lui, la feuille n'impose rien. Les valeurs dérivées (modificateurs, initiative, DEF, bonus
-// d'attaque) sont recalculées à chaque enregistrement.
+// Le pack système de l'univers dit quelles valeurs elle a, leurs bornes, leur départ et leurs
+// formules (derivees.go) ; ce qui se saisit est rangé dans des tables, par clé. Une clé que le pack ne
+// connaît plus est gardée. Sans pack, les chiffres rangés restent, sans se calculer.
 
-type Valeurs = Carac
+// Ressource : une jauge. Actuel nil : au maximum. Max : le maximum saisi, sans les bonus (0 quand le
+// pack le calcule) ; le total est dans Valeurs.
+type Ressource struct {
+	Actuel *int `json:"actuel"`
+	Max    int  `json:"max"`
+}
 
-type AttDivers struct {
-	C int `json:"C"`
-	D int `json:"D"`
-	M int `json:"M"`
+// Competence : ce que le joueur remplit d'une compétence du pack.
+type Competence struct {
+	Points int  `json:"points,omitempty"`
+	Coche  bool `json:"coche,omitempty"`
+}
+
+// CompetenceLibre : une compétence ajoutée sur la feuille ; Valeur est saisie.
+type CompetenceLibre struct {
+	Nom    string `json:"nom"`
+	Valeur int    `json:"valeur"`
 }
 
 type Voie struct {
@@ -42,37 +56,30 @@ type Bourse struct {
 }
 
 type Feuille struct {
-	Sexe           string    `json:"sexe"`
-	Age            string    `json:"age"`
-	TaillePhysique string    `json:"taille_physique"`
-	Poids          string    `json:"poids"`
-	Divinite       string    `json:"divinite"`
-	Langues        string    `json:"langues"`
-	Valeurs        Valeurs   `json:"valeurs"`
-	Carac          Carac     `json:"carac"` // modificateurs, dérivés des valeurs
-	Dv             string    `json:"dv"`
-	Pv             int       `json:"pv"`
-	PvActuel       *int      `json:"pv_actuel"`
-	Defense        int       `json:"defense"` // dérivée
-	Init           int       `json:"init"`    // dérivée
-	Rd             int       `json:"rd"`
-	Crit           int       `json:"crit"`
-	DefDivers      int       `json:"def_divers"`
-	InitDivers     int       `json:"init_divers"`
-	AttDivers      AttDivers `json:"att_divers"`
-	CaracMagie     string    `json:"carac_magie"`
-	Attaques       []Attaque `json:"attaques"`
-	Pc             int       `json:"pc"`
-	PcMax          int       `json:"pc_max"`
-	Pr             int       `json:"pr"`
-	PrMax          int       `json:"pr_max"`
-	Pm             int       `json:"pm"`
-	PmMax          int       `json:"pm_max"`
-	Voies          []Voie    `json:"voies"`
-	Capacites      string    `json:"capacites"`
-	Inventaire     []Objet   `json:"inventaire"` // inventaire.go
-	Bourse         Bourse    `json:"bourse"`
-	Notes          string    `json:"notes"` // notes du MJ : jamais montrées au joueur
+	Sexe           string `json:"sexe"`
+	Age            string `json:"age"`
+	TaillePhysique string `json:"taille_physique"`
+	Poids          string `json:"poids"`
+	Divinite       string `json:"divinite"`
+	Langues        string `json:"langues"`
+	// Carac, Ressources, Champs, Competences, Divers : ce qui se saisit, par clé du pack. Divers :
+	// ce que le MJ ajoute à une valeur dérivée.
+	Carac             Carac                 `json:"carac"`
+	Ressources        map[string]Ressource  `json:"ressources"`
+	Champs            map[string]any        `json:"champs"`
+	Competences       map[string]Competence `json:"competences,omitempty"`
+	CompetencesLibres []CompetenceLibre     `json:"competences_libres,omitempty"`
+	Divers            Table                 `json:"divers,omitempty"`
+	// Valeurs : tout ce qui se calcule, bonus compris, sous le nom que cela a dans une formule
+	// (derivees.go). Gardées avec la feuille pour se lire encore sans pack.
+	Valeurs    Table     `json:"valeurs,omitempty"`
+	Crit       int       `json:"crit"`
+	Attaques   []Attaque `json:"attaques"`
+	Voies      []Voie    `json:"voies"`
+	Capacites  string    `json:"capacites"`
+	Inventaire []Objet   `json:"inventaire"` // inventaire.go
+	Bourse     Bourse    `json:"bourse"`
+	Notes      string    `json:"notes"` // notes du MJ : jamais montrées au joueur
 	// Utilisations : ce qui a été utilisé des capacités à utilisations comptées (par jour, par repos,
 	// à remettre à zéro à la main ; celles « par combat » se comptent dans le combat), par CleCapacite.
 	Utilisations map[string]Utilisation `json:"utilisations,omitempty"`
@@ -93,9 +100,18 @@ type Feuille struct {
 	// Propositions : les utilisations proposées par le joueur, en attente du MJ ou tranchées.
 	Propositions []PropositionUsage `json:"propositions,omitempty"`
 
-	effets       []EffetVoie    // bonus des capacités atteintes, donnés par PrendreEffets
-	effetsConnus bool           // false : feuille relue sans la bibliothèque (synchronisation, restauration)
-	bonus        map[string]int // ce que les effets ajoutent, par clé de Effets.Base
+	// Erreurs : les formules qui n'ont pas pu se calculer (la valeur vaut 0), par valeur ; calculé.
+	Erreurs map[string]string `json:"erreurs,omitempty"`
+
+	apports       Apports
+	apportsConnus bool // false : feuille relue sans la bibliothèque (synchronisation, restauration)
+}
+
+// Apports : ce que les éléments de parcours du PJ donnent à sa feuille : les bonus des capacités
+// atteintes, et les valeurs que son métier ou son origine posent sur des champs.
+type Apports struct {
+	Effets []EffetVoie
+	Champs map[string]any
 }
 
 // Utilisation : combien de fois une capacité a servi depuis sa dernière remise à zéro, et quand
@@ -107,7 +123,7 @@ type Utilisation struct {
 
 // CleCapacite : la clé d'une capacité dans Utilisations, tirée du nom de sa voie et de son rang.
 func CleCapacite(voie string, rang int) string {
-	return ancien.Cle(voie) + "#" + strconv.Itoa(rang)
+	return pack.Cle(voie) + "#" + strconv.Itoa(rang)
 }
 
 // RemettreAZero oublie les utilisations dont la période est l'une de celles données.
@@ -122,15 +138,11 @@ func (f *Feuille) RemettreAZero(pars ...string) int {
 	return n
 }
 
-// EffetVoie : un bonus permanent d'une capacité que le PJ a atteinte, repris de la bibliothèque. Il
-// vaut Valeur (× Rang, le rang atteint dans la voie, si ParRang), + le niveau si Niveau, + le
-// modificateur de Carac.
+// EffetVoie : un bonus sur une cible. Il vient d'une capacité que le PJ a atteinte (sa formule, où
+// Rang est le rang atteint dans la voie), d'un objet porté ou d'un effet actif (Valeur).
 type EffetVoie struct {
 	Cible    string
 	Valeur   int
-	ParRang  bool
-	Niveau   bool
-	Carac    string
 	Rang     int
 	Capacite string
 	Voie     string
@@ -138,14 +150,17 @@ type EffetVoie struct {
 	Objet    string // ou : l'objet porté qui donne ce bonus (inventaire.go)
 	Actif    int    // ou : l'effet actif (temporaire) qui le donne, et son origine
 	Effet    string
+
+	formule *formules.Formule
 }
 
-// Effets : pour chaque valeur que les capacités changent (FOR…CHA, def, init, pv, pm, rd, att_C,
-// att_D, att_M), sa valeur sans elles (Base), ce qu'elles ajoutent (Bonus, non nul), et le détail.
+// Effets : pour chaque valeur calculée, ce qu'elle vaut sans les bonus (Base), ce qu'ils ajoutent
+// (Bonus, non nul), et le détail. Sources : les caractéristiques bonifiées dont dépend une valeur.
 type Effets struct {
-	Base   map[string]int `json:"base"`
-	Bonus  map[string]int `json:"bonus"`
-	Detail []EffetDetail  `json:"detail"`
+	Base    Table               `json:"base"`
+	Bonus   Table               `json:"bonus"`
+	Detail  []EffetDetail       `json:"detail"`
+	Sources map[string][]string `json:"sources,omitempty"`
 }
 
 type EffetDetail struct {
@@ -170,134 +185,259 @@ func dans(liste []string, v string) bool {
 	return false
 }
 
-// valeurNeutre : la valeur de caractéristique dont le modificateur est nul.
-const valeurNeutre = 10
-
-// FeuilleNeuve : une feuille vierge, avec les valeurs de départ que donnent les règles. Les
-// caractéristiques partent de la valeur neutre (modificateur nul), ramenée dans les bornes des règles.
-func FeuilleNeuve(rg *ancien.Feuille) *Feuille {
-	f := &Feuille{Pv: 1, Crit: 20, Attaques: []Attaque{}, Voies: []Voie{}, Inventaire: []Objet{}}
-	v := valeurNeutre
-	if rg != nil {
-		f.Dv, f.CaracMagie = rg.DeDeVie, rg.CaracMagie
-		f.PcMax, f.Pc, f.PrMax, f.Pr = rg.PcMax, rg.PcMax, rg.PrMax, rg.PrMax
-		v = max(v, rg.ValeurMin)
-		if rg.ValeurMax > 0 {
-			v = min(v, rg.ValeurMax)
+// FeuilleNeuve : une feuille vierge, avec les valeurs de départ que donne le pack. Une ressource part
+// pleine.
+func FeuilleNeuve(rg *Regles) *Feuille {
+	f := &Feuille{Crit: 20, Carac: Carac{}, Ressources: map[string]Ressource{}, Champs: map[string]any{},
+		Attaques: []Attaque{}, Voies: []Voie{}, Inventaire: []Objet{}}
+	if rg == nil {
+		return f
+	}
+	for _, x := range rg.Pack.Caracteristiques {
+		v := max(x.Defaut, x.Min)
+		if x.Max > 0 {
+			v = min(v, x.Max)
+		}
+		f.Carac[x.Cle] = v
+	}
+	for _, x := range rg.Pack.Ressources {
+		r := Ressource{Max: x.Defaut}
+		switch {
+		case x.Max != "":
+			r = Ressource{}
+			if x.Depart != "max" {
+				r.Actuel = new(int)
+			}
+		case x.Role == pack.RoleVie:
+			r.Max = max(1, x.Defaut)
+		default:
+			n := x.Defaut
+			r.Actuel = &n
+		}
+		f.Ressources[x.Cle] = r
+	}
+	for _, x := range rg.Pack.Champs {
+		if v := valeurChamp(x.Genre, x.Defaut); v != nil {
+			f.Champs[x.Cle] = v
 		}
 	}
-	f.Valeurs = Valeurs{v, v, v, v, v, v}
 	return f
 }
 
-// NormaliserFeuille valide une feuille et recalcule ses valeurs dérivées. niveau est celui de la
-// fiche du PJ ; rg, les règles de l'univers (nil : aucune borne).
-func NormaliserFeuille(raw []byte, niveau int, rg *ancien.Feuille) (*Feuille, error) {
-	return normaliser(raw, niveau, rg, nil, true)
+// NormaliserFeuille valide une feuille et recalcule ses valeurs. niveau est celui de la fiche du PJ ;
+// rg, les règles de l'univers (nil : aucune borne, rien ne se calcule) ; a, ce que donnent les
+// éléments de parcours du PJ.
+func NormaliserFeuille(raw []byte, niveau int, rg *Regles, a Apports) (*Feuille, error) {
+	f, err := lireFeuille(raw, rg)
+	if err != nil {
+		return nil, err
+	}
+	f.PrendreApports(a)
+	if err := f.verifierChiffres(rg); err != nil {
+		return nil, err
+	}
+	if err := f.verifier(rg, rg.emplacements()); err != nil {
+		return nil, err
+	}
+	f.Deriver(niveau, rg)
+	return f, nil
 }
 
-// NormaliserFeuilleAvec : de même, avec les bonus des capacités que le PJ a atteintes.
-func NormaliserFeuilleAvec(raw []byte, niveau int, rg *ancien.Feuille, effets []EffetVoie) (*Feuille, error) {
-	return normaliser(raw, niveau, rg, effets, true)
+// RelireFeuille : une feuille rangée, relue sans la contrôler contre le pack (les règles ont pu
+// changer depuis), ni connaître ce que ses voies lui donnent. rg nil : ses chiffres restent tels
+// qu'ils sont rangés.
+func RelireFeuille(raw []byte, niveau int, rg *Regles) (*Feuille, error) {
+	f, err := lireFeuille(raw, rg)
+	if err != nil {
+		return nil, err
+	}
+	if err := f.verifier(nil, nil); err != nil {
+		return nil, err
+	}
+	f.Deriver(niveau, rg)
+	return f, nil
 }
 
-// RelireFeuille : une feuille rangée, relue sans règles ni bibliothèque. Les PV et les PM actuels ne
-// sont pas ramenés sous leur maximum, que les bonus des capacités peuvent dépasser.
-func RelireFeuille(raw []byte, niveau int) (*Feuille, error) {
-	return normaliser(raw, niveau, nil, nil, false)
-}
-
-func normaliser(raw []byte, niveau int, rg *ancien.Feuille, effets []EffetVoie, connus bool) (*Feuille, error) {
+func lireFeuille(raw []byte, rg *Regles) (*Feuille, error) {
 	f := FeuilleNeuve(rg)
 	f.Inventaire = nil
 	if err := decoder(raw, f); err != nil {
 		return nil, err
 	}
-	f.reprendreEquipement(raw)
-	f.effets, f.effetsConnus = effets, connus
-	var emplacements []ancien.Emplacement // relue sans règles : ce qui est porté n'est pas contrôlé
-	if connus {
-		emplacements = rg.LesEmplacements()
+	if f.Carac == nil {
+		f.Carac = Carac{}
 	}
-	if rg == nil {
-		rg = &ancien.Feuille{}
+	if f.Ressources == nil {
+		f.Ressources = map[string]Ressource{}
 	}
-	for _, k := range Caracs {
-		if v := f.Valeurs.Get(k); v < rg.ValeurMin || (rg.ValeurMax > 0 && v > rg.ValeurMax) {
-			if rg.ValeurMax > 0 {
-				return nil, invalide("valeurs.%s : entre %d et %d.", k, rg.ValeurMin, rg.ValeurMax)
-			}
-			return nil, invalide("valeurs.%s : au moins %d.", k, rg.ValeurMin)
+	if f.Champs == nil {
+		f.Champs = map[string]any{}
+	}
+	return f, nil
+}
+
+// FigerChiffres : sans règles, les chiffres ne se saisissent pas : f garde ceux de la feuille d'avant.
+func (f *Feuille) FigerChiffres(avant *Feuille) {
+	if avant == nil {
+		avant = FeuilleNeuve(nil)
+	}
+	f.Carac, f.Ressources, f.Champs, f.Competences = avant.Carac, avant.Ressources, avant.Champs, avant.Competences
+	f.CompetencesLibres, f.Divers, f.Valeurs, f.Crit = avant.CompetencesLibres, avant.Divers, avant.Valeurs, avant.Crit
+	f.Attaques = sansAttaquesObjets(slices.Clone(avant.Attaques))
+}
+
+// verifierChiffres : les valeurs saisies, dans les bornes du pack. Une clé qu'il ne connaît pas est
+// gardée telle quelle.
+func (f *Feuille) verifierChiffres(rg *Regles) error {
+	if !rg.Chiffree() {
+		return nil
+	}
+	for _, x := range rg.Pack.Caracteristiques {
+		v := f.Carac[x.Cle]
+		switch {
+		case x.Max > 0 && (v < x.Min || v > x.Max):
+			return invalide("%s : entre %d et %d.", x.Nom, x.Min, x.Max)
+		case v < x.Min:
+			return invalide("%s : au moins %d.", x.Nom, x.Min)
 		}
 	}
-	f.Dv = strings.ToLower(strings.TrimSpace(f.Dv))
-	switch {
-	case len(rg.DesDeVie) > 0 && !dans(rg.DesDeVie, f.Dv):
-		return nil, invalide("dv : %s.", strings.Join(rg.DesDeVie, ", "))
-	case f.Dv != "" && !reDe.MatchString(f.Dv):
-		return nil, invalide("dv : un dé comme d8.")
+	for _, x := range rg.Pack.Ressources {
+		r := f.Ressources[x.Cle]
+		if x.Max != "" {
+			r.Max = 0 // calculé
+			f.Ressources[x.Cle] = r
+			continue
+		}
+		if x.Role == pack.RoleVie && r.Max < 1 {
+			return invalide("%s : au moins 1.", x.Nom)
+		}
+		if r.Max < 0 || (r.Actuel != nil && *r.Actuel < 0 && x.Role != pack.RoleVie) {
+			return invalide("%s : ne peut pas être négatif.", x.Nom)
+		}
 	}
-	switch {
-	case f.CaracMagie != "" && len(rg.CaracsMagie) > 0 && !dans(rg.CaracsMagie, f.CaracMagie): // vide : sans magie
-		return nil, invalide("carac_magie : %s.", strings.Join(rg.CaracsMagie, ", "))
-	case f.CaracMagie != "" && !dans(Caracs, f.CaracMagie):
-		return nil, invalide("carac_magie : %s.", strings.Join(Caracs, ", "))
+	for _, x := range rg.Pack.Champs {
+		v, present := f.Champs[x.Cle]
+		if !present || v == nil {
+			delete(f.Champs, x.Cle)
+			continue
+		}
+		if s, ok := v.(string); ok {
+			s = strings.TrimSpace(s)
+			if x.Genre == "de" {
+				s = strings.ToLower(s)
+			}
+			v = s
+		}
+		v = valeurChamp(x.Genre, v)
+		if err := f.verifierChamp(rg, x, v); err != nil {
+			return err
+		}
+		f.Champs[x.Cle] = v
 	}
-	if f.Pv < 1 {
-		return nil, invalide("pv : au moins 1.")
+	for _, x := range rg.Pack.Competences {
+		if n := f.Competences[x.Cle].Points; n < -9999 || n > 9999 {
+			return invalide("%s : entre −9999 et 9999.", x.Nom)
+		}
 	}
-	if f.Rd < 0 {
-		return nil, invalide("rd : ne peut pas être négative.")
+	return nil
+}
+
+func (f *Feuille) verifierChamp(rg *Regles, x pack.Champ, v any) error {
+	switch n := v.(type) {
+	case nil:
+		return invalide("%s : valeur de genre « %s » attendue.", x.Nom, x.Genre)
+	case int:
+		switch {
+		case x.Min != nil && n < *x.Min:
+			return invalide("%s : au moins %d.", x.Nom, *x.Min)
+		case x.Max != nil && n > *x.Max:
+			return invalide("%s : %d au plus.", x.Nom, *x.Max)
+		case n < -1_000_000 || n > 1_000_000:
+			return invalide("%s : nombre trop grand.", x.Nom)
+		}
+	case string:
+		connue := func() bool { _, ok := rg.place["carac."+n]; return ok }
+		switch {
+		case len([]rune(n)) > 2000:
+			return invalide("%s : texte trop long.", x.Nom)
+		case x.Genre == "texte" || (n == "" && (x.Genre != "de" || len(x.Options) == 0)):
+		case len(x.Options) > 0 && !dans(x.Options, n):
+			return invalide("%s : %s.", x.Nom, strings.Join(x.Options, ", "))
+		case x.Genre == "de" && !reDe.MatchString(n):
+			return invalide("%s : un dé comme d8.", x.Nom)
+		case x.Genre == "carac" && !connue():
+			return invalide("%s : une caractéristique du pack.", x.Nom)
+		}
+	}
+	return nil
+}
+
+// verifier : ce qui ne dépend pas des chiffres du pack. rg nil : la feuille est relue, ni ses types
+// d'attaque ni ses origines ne sont contrôlés ; emplacements nil : ni ce qui est porté.
+func (f *Feuille) verifier(rg *Regles, emplacements []pack.Emplacement) error {
+	for _, n := range []int{len(f.Carac), len(f.Ressources), len(f.Champs), len(f.Competences), len(f.Divers), len(f.CompetencesLibres)} {
+		if n > 2*pack.ClesMax {
+			return invalide("trop de valeurs.")
+		}
+	}
+	for _, cles := range [][]string{slices.Collect(maps.Keys(f.Carac)), slices.Collect(maps.Keys(f.Ressources)), slices.Collect(maps.Keys(f.Champs)),
+		slices.Collect(maps.Keys(f.Competences)), slices.Collect(maps.Keys(f.Divers))} {
+		for _, k := range cles {
+			if !modele.CleValide(k) {
+				return invalide("« %.40s » n'est pas une clé du pack (minuscules, chiffres et « _ »).", k)
+			}
+		}
+	}
+	for i := range f.CompetencesLibres {
+		c := &f.CompetencesLibres[i]
+		if c.Nom = strings.TrimSpace(c.Nom); c.Nom == "" || len([]rune(c.Nom)) > 120 || c.Valeur < -9999 || c.Valeur > 9999 {
+			return invalide("competences_libres.%d : un nom de 1 à 120 caractères et une valeur.", i)
+		}
 	}
 	if f.Crit < 2 || f.Crit > 20 {
-		return nil, invalide("crit : entre 2 et 20.")
+		return invalide("crit : entre 2 et 20.")
 	}
-	for _, v := range []int{f.Pc, f.PcMax, f.Pr, f.PrMax, f.Pm, f.PmMax, f.Bourse.Po, f.Bourse.Pa, f.Bourse.Pc} {
-		if v < 0 {
-			return nil, invalide("les ressources et la bourse ne peuvent pas être négatives.")
-		}
+	if f.Bourse.Po < 0 || f.Bourse.Pa < 0 || f.Bourse.Pc < 0 {
+		return invalide("la bourse ne peut pas être négative.")
 	}
 	if f.Attaques = sansAttaquesObjets(f.Attaques); f.Attaques == nil {
 		f.Attaques = []Attaque{}
 	}
-	if err := f.verifierInventaire(emplacements); err != nil {
-		return nil, err
+	if err := f.verifierInventaire(rg, emplacements); err != nil {
+		return err
 	}
 	if len(f.Attaques) > 40 || len(f.Voies) > 40 {
-		return nil, invalide("trop d'attaques ou de voies.")
+		return invalide("trop d'attaques ou de voies.")
 	}
 	for i := range f.Attaques {
 		a := &f.Attaques[i]
-		if a.Type == "" {
-			a.Type = "C"
-		}
-		if a.Type != "C" && a.Type != "D" && a.Type != "M" {
-			return nil, invalide("attaques.%d.type : C, D ou M.", i)
+		if err := rg.typeAttaque(&a.Type); err != nil {
+			return err
 		}
 		if strings.TrimSpace(a.Nom) == "" {
 			a.Nom = "Attaque"
 		}
 		if a.BonusDm < -20 || a.BonusDm > 20 {
-			return nil, invalide("attaques.%d.bonus_dm : de -20 à +20.", i)
+			return invalide("attaques.%d.bonus_dm : de -20 à +20.", i)
 		}
 	}
 	if f.Voies == nil {
 		f.Voies = []Voie{}
 	}
 	if err := f.verifierUsages(); err != nil {
-		return nil, err
+		return err
 	}
 	if err := f.verifierPropositions(); err != nil {
-		return nil, err
+		return err
 	}
 	if err := f.verifierEffetsActifs(); err != nil {
-		return nil, err
+		return err
 	}
 	if err := f.verifierNiveaux(); err != nil {
-		return nil, err
+		return err
 	}
 	if len(f.Utilisations) > 200 {
-		return nil, invalide("utilisations : trop de capacités.")
+		return invalide("utilisations : trop de capacités.")
 	}
 	for k, u := range f.Utilisations {
 		if u.N <= 0 || u.Par == "" || u.Par == "combat" {
@@ -305,7 +445,7 @@ func normaliser(raw []byte, niveau int, rg *ancien.Feuille, effets []EffetVoie, 
 			continue
 		}
 		if len(k) > 160 || len(u.Par) > 80 || u.N > 999 {
-			return nil, invalide("utilisations.%s : invalide.", k)
+			return invalide("utilisations.%s : invalide.", k)
 		}
 	}
 	if len(f.Utilisations) == 0 {
@@ -313,197 +453,83 @@ func normaliser(raw []byte, niveau int, rg *ancien.Feuille, effets []EffetVoie, 
 	}
 	for i := range f.Voies {
 		v := &f.Voies[i]
-		if len(rg.OriginesVoie) > 0 {
+		if rg != nil && len(rg.origines) > 0 {
 			if v.Origine == "" {
-				v.Origine = rg.OriginesVoie[0]
+				v.Origine = rg.origines[0]
 			}
-			if !dans(rg.OriginesVoie, v.Origine) {
-				return nil, invalide("voies.%d.origine : %s.", i, strings.Join(rg.OriginesVoie, ", "))
+			if !dans(rg.origines, v.Origine) {
+				return invalide("voies.%d.origine : %s.", i, strings.Join(rg.origines, ", "))
 			}
 		}
 		if len(v.Capacites) > 20 {
-			return nil, invalide("voies.%d : trop de capacités.", i)
+			return invalide("voies.%d : trop de capacités.", i)
 		}
-		rangMax := len(v.Capacites)
-		if rg.RangMax > 0 {
-			rangMax = rg.RangMax
-			for len(v.Capacites) < rg.RangMax { // une ligne par rang, même vide
+		rangMax, fixe := rg.rangMax(v.Origine)
+		if fixe { // une ligne par rang, même vide
+			for len(v.Capacites) < rangMax {
 				v.Capacites = append(v.Capacites, "")
 			}
-			v.Capacites = v.Capacites[:rg.RangMax]
+			v.Capacites = v.Capacites[:rangMax]
 		}
 		if v.Capacites == nil {
 			v.Capacites = []string{}
 		}
 		if v.Rang < 0 || v.Rang > rangMax {
-			return nil, invalide("voies.%d.rang : entre 0 et %d.", i, rangMax)
+			return invalide("voies.%d.rang : entre 0 et %d.", i, rangMax)
 		}
 	}
-	f.Deriver(niveau, rg)
-	return f, nil
+	return nil
 }
 
-// PrendreEffets donne à la feuille les bonus des capacités que le PJ a atteintes ; Deriver les
-// applique ensuite.
-func (f *Feuille) PrendreEffets(effets []EffetVoie) {
-	f.effets, f.effetsConnus = effets, true
+// typeAttaque : une attaque du pack ; vide, la première.
+func (rg *Regles) typeAttaque(t *string) error {
+	if !rg.Chiffree() || len(rg.Pack.Attaques) == 0 {
+		return nil
+	}
+	if *t == "" {
+		*t = rg.Pack.Attaques[0].Cle
+	}
+	if !modele.CleValide(*t) {
+		return invalide("« %.40s » n'est pas la clé d'une attaque.", *t)
+	}
+	if !rg.AttaqueConnue(*t) {
+		var l []string
+		for _, a := range rg.Pack.Attaques {
+			l = append(l, a.Cle)
+		}
+		return invalide("type d'attaque « %s » inconnu : %s.", *t, strings.Join(l, ", "))
+	}
+	return nil
 }
 
-// calcul : les valeurs dérivées d'une feuille, avec les bonus donnés (par clé de Effets.Base).
-type calcul struct {
-	valeurs    Valeurs
-	carac      Carac
-	def, init  int
-	pv, pm, rd int
-	attaque    map[string]int
+// PrendreApports donne à la feuille ce que lui valent les éléments de parcours du PJ ; Deriver
+// l'applique ensuite.
+func (f *Feuille) PrendreApports(a Apports) {
+	f.apports, f.apportsConnus = a, true
 }
 
-func (f *Feuille) calculer(niveau int, rg *ancien.Feuille, bonus map[string]int) calcul {
-	c := calcul{}
-	for _, k := range Caracs {
-		c.valeurs.Set(k, f.Valeurs.Get(k)+bonus[k])
-		c.carac.Set(k, Modificateur(c.valeurs.Get(k)))
-	}
-	c.init = c.valeurs.DEX + f.InitDivers + bonus["init"]
-	c.def = rg.DefenseBase + c.carac.DEX + f.DefDivers + bonus["def"]
-	c.pv, c.pm, c.rd = f.Pv+bonus["pv"], f.PmMax+bonus["pm"], f.Rd+bonus["rd"]
-	c.attaque = map[string]int{
-		"C": niveau + c.carac.FOR + f.AttDivers.C + bonus["att_C"],
-		"D": niveau + c.carac.DEX + f.AttDivers.D + bonus["att_D"],
-	}
-	if !f.SansMagie() {
-		c.attaque["M"] = niveau + c.carac.Get(f.CaracMagie) + f.AttDivers.M + bonus["att_M"]
-	}
-	return c
+// termeDm : ce qu'une attaque ajoute à ses DM, et le nom de la valeur lue (« » : une formule).
+type termeDm struct {
+	Valeur  int
+	Origine string
 }
 
-// carte : les valeurs que les capacités peuvent changer, par clé.
-func (c calcul) carte() map[string]int {
-	m := map[string]int{"def": c.def, "init": c.init, "pv": c.pv, "pm": c.pm, "rd": c.rd}
-	for _, k := range Caracs {
-		m[k] = c.valeurs.Get(k)
-	}
-	for t, v := range c.attaque {
-		m["att_"+t] = v
-	}
-	return m
-}
-
-// clesCible : les clés de Effets.Base qu'une cible d'effet augmente.
-func clesCible(cible string) []string {
-	switch cible {
-	case "att":
-		return []string{"att_C", "att_D", "att_M"}
-	case "att_c", "att_d", "att_m":
-		return []string{"att_" + strings.ToUpper(cible[4:])}
-	}
-	return []string{cible}
-}
-
-// resoudre : la valeur de chaque effet. Ceux qui changent une caractéristique d'abord, avec les
-// modificateurs sans effet ; les autres avec les caractéristiques changées.
-func (f *Feuille) resoudre(niveau int) (map[string]int, []EffetDetail) {
-	bonus, detail := map[string]int{}, []EffetDetail{}
-	valeur := func(e EffetVoie, carac Carac) int {
-		v := e.Valeur
-		if e.ParRang {
-			v *= e.Rang
-		}
-		if e.Niveau {
-			v += niveau
-		}
-		if e.Carac != "" {
-			v += carac.Get(e.Carac)
-		}
-		return v
-	}
-	var carac Carac
-	for _, k := range Caracs {
-		carac.Set(k, Modificateur(f.Valeurs.Get(k)))
-	}
-	tous := append(append(slices.Clone(f.effets), f.effetsObjets()...), f.effetsTemporaires()...)
-	for passe := range 2 {
-		for _, e := range tous {
-			if dans(Caracs, e.Cible) != (passe == 0) {
-				continue
-			}
-			v := valeur(e, carac)
-			for _, k := range clesCible(e.Cible) {
-				bonus[k] += v
-			}
-			detail = append(detail, EffetDetail{Cible: e.Cible, Valeur: v, Capacite: e.Capacite, Voie: e.Voie, Rang: e.RangCapa, Objet: e.Objet, Actif: e.Actif, Effet: e.Effet})
-		}
-		for _, k := range Caracs {
-			carac.Set(k, Modificateur(f.Valeurs.Get(k)+bonus[k]))
-		}
-	}
-	return bonus, detail
-}
-
-// Deriver recalcule modificateurs, initiative, DEF et bonus d'attaque, avec les bonus des
-// capacités, et borne les ressources. Les valeurs saisies (caractéristiques, PV max, PM max, RD)
-// ne changent pas : leurs totaux se lisent par PvMax, PmMaxTotal, RdTotal et ValeurTotale.
-func (f *Feuille) Deriver(niveau int, rg *ancien.Feuille) {
-	bonus, detail := f.resoudre(niveau)
-	t := f.calculer(niveau, rg, bonus)
-	f.Carac, f.Init, f.Defense = t.carac, t.init, t.def
-	f.Attaques = append(sansAttaquesObjets(f.Attaques), f.attaquesObjets()...)
-	for i := range f.Attaques {
-		a := &f.Attaques[i]
-		a.Bonus = t.attaque[a.Type] + a.Mod
-		if a.Type == "M" && f.SansMagie() {
-			a.Bonus = 0 // sans magie, pas d'attaque magique : la feuille l'affiche « – », le combat ne la propose pas
-		}
-		carac := rg.Degats[a.Type]
-		if a.Type == "M" && f.SansMagie() {
-			carac = ""
-		}
-		a.BonusTemp, a.DmTemp, a.Temp = 0, 0, nil
-		dmTemp := f.temporairesArme(a)
-		a.Bonus += a.BonusTemp
-		a.DmTotal, a.DmDetail = degats(a, carac, t.carac, dmTemp)
-	}
-	f.Effets, f.bonus = nil, map[string]int{}
-	if len(detail) > 0 {
-		base, total := f.calculer(niveau, rg, nil).carte(), t.carte()
-		for k, v := range total {
-			if d := v - base[k]; d != 0 {
-				f.bonus[k] = d
-			}
-		}
-		f.Effets = &Effets{Base: base, Bonus: f.bonus, Detail: detail}
-	}
-	// relue sans la bibliothèque, une feuille garde ses PV et ses PM actuels : ils peuvent dépasser
-	// le maximum saisi, grâce aux capacités
-	if f.PvActuel != nil {
-		v := max(0, *f.PvActuel)
-		if f.effetsConnus {
-			v = min(t.pv, v)
-		}
-		f.PvActuel = &v
-	}
-	if f.effetsConnus {
-		f.Pm = min(f.Pm, t.pm)
-	}
-	f.Pc, f.Pr = min(f.Pc, f.PcMax), min(f.Pr, f.PrMax)
-}
-
-// SansMagie : une feuille sans caractéristique de magie n'a pas d'attaque magique.
-func (f *Feuille) SansMagie() bool { return f.CaracMagie == "" }
-
-// degats : les DM d'une attaque, sa formule (Dm) augmentée du modificateur de la caractéristique
-// que les règles ajoutent à ce type d'attaque (carac, vide : aucune) et de son bonus de DM, et leur
-// détail (« 1d8 + FOR (+2) + 1 »). Sans formule, rien.
-func degats(a *Attaque, carac string, mods Carac, temp []BonusTemp) (string, string) {
+// degats : les DM d'une attaque, sa formule (Dm) augmentée de ce que le pack ajoute à ce type
+// d'attaque (plus, nil : rien), de son bonus de DM et des effets actifs, et leur détail
+// (« 1d8 + FOR (+2) + 1 »). Sans formule, rien.
+func degats(a *Attaque, plus *termeDm, temp []BonusTemp) (string, string) {
 	dm := strings.TrimSpace(a.Dm)
 	if dm == "" {
 		return "", ""
 	}
 	n, detail := a.BonusDm, dm
-	if carac != "" {
-		m := mods.Get(carac)
-		n += m
-		detail += fmt.Sprintf(" + %s (%s)", carac, strings.Replace(fmt.Sprintf("%+d", m), "-", "−", 1))
+	if plus != nil {
+		n += plus.Valeur
+		if v := strings.Replace(fmt.Sprintf("%+d", plus.Valeur), "-", "−", 1); plus.Origine != "" {
+			detail += fmt.Sprintf(" + %s (%s)", plus.Origine, v)
+		} else if plus.Valeur != 0 {
+			detail += " " + string([]rune(v)[0]) + " " + string([]rune(v)[1:])
+		}
 	}
 	if b := a.BonusDm; b > 0 {
 		detail += fmt.Sprintf(" + %d", b)
@@ -524,20 +550,46 @@ func degats(a *Attaque, carac string, mods Carac, temp []BonusTemp) (string, str
 	return total, detail
 }
 
-// PvMax, PmMaxTotal, RdTotal, ValeurTotale : les valeurs saisies, avec les bonus des capacités.
-func (f *Feuille) PvMax() int                { return f.Pv + f.bonus["pv"] }
-func (f *Feuille) PmMaxTotal() int           { return f.PmMax + f.bonus["pm"] }
-func (f *Feuille) RdTotal() int              { return f.Rd + f.bonus["rd"] }
-func (f *Feuille) ValeurTotale(k string) int { return f.Valeurs.Get(k) + f.bonus[k] }
+// MaxDe : le maximum d'une ressource, bonus compris.
+func (f *Feuille) MaxDe(cle string) int {
+	if n, ok := f.Valeurs["ressource."+cle+".max"]; ok {
+		return n
+	}
+	return f.Ressources[cle].Max
+}
+
+// ActuelDe : la valeur actuelle d'une ressource.
+func (f *Feuille) ActuelDe(cle string) int {
+	if a := f.Ressources[cle].Actuel; a != nil {
+		return *a
+	}
+	return f.MaxDe(cle)
+}
+
+// Changer ajoute v à la valeur actuelle d'une ressource, bornée de 0 à son maximum, et renvoie ce qui
+// a vraiment changé. La feuille est dérivée (maximums connus).
+func (f *Feuille) Changer(cle string, v int) int {
+	avant := f.ActuelDe(cle)
+	n := min(max(0, avant+v), f.MaxDe(cle))
+	f.Fixer(cle, &n)
+	return n - avant
+}
+
+// Fixer donne sa valeur actuelle à une ressource (nil : pleine).
+func (f *Feuille) Fixer(cle string, n *int) {
+	r := f.Ressources[cle]
+	r.Actuel = n
+	f.Ressources[cle] = r
+}
 
 // Stockage : la feuille telle qu'elle se range, sans ce que la bibliothèque et les objets portés y
 // ajoutent.
 func (f Feuille) Stockage() []byte {
-	f.Effets = nil
+	f.Effets, f.Erreurs = nil, nil
 	f.Attaques = sansAttaquesObjets(slices.Clone(f.Attaques))
 	for i := range f.Attaques {
 		a := &f.Attaques[i]
-		a.DmTotal, a.DmDetail, a.BonusTemp, a.DmTemp, a.Temp = "", "", 0, 0, nil
+		a.DmTotal, a.DmDetail, a.BonusTemp, a.DmTemp, a.Temp, a.Indisponible = "", "", 0, 0, nil, false
 	}
 	return f.JSON()
 }
@@ -545,6 +597,7 @@ func (f Feuille) Stockage() []byte {
 // PourJoueur renvoie la feuille telle que le joueur la voit : sans les notes du MJ.
 func (f Feuille) PourJoueur() Feuille {
 	f.Notes = ""
+	f.Ressources = maps.Clone(f.Ressources) // recalculée ensuite, sans toucher à l'originale
 	// un effet caché : ni son nom, ni d'où il vient, ni qui l'a posé (à recalculer ensuite pour les
 	// textes dérivés : détail des effets, attaques)
 	f.EffetsActifs = slices.Clone(f.EffetsActifs)

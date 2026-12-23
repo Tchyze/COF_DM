@@ -78,15 +78,18 @@ func texteRestantes(reste, max int, unite string) string {
 }
 
 // utilisables : les objets de l'inventaire qui ont une utilisation, puis les capacités de la
-// bibliothèque atteintes qui ont un effet.
-func (s *Serveur) utilisables(f *fiches.Feuille) []utilisable {
+// bibliothèque atteintes qui ont un effet. tus : ce que l'effet affiché ne montre pas (joueurs).
+func (s *Serveur) utilisables(f *fiches.Feuille, tus caches) []utilisable {
 	var out []utilisable
+	noms := modele.Noms(s.regles().NomCible)
 	for _, o := range f.Inventaire {
 		u := o.Utilisation
 		if u == nil {
 			continue
 		}
-		x := utilisable{Source: "ligne:" + strconv.Itoa(o.ID), Nom: o.Nom, Genre: "objet", Effet: u.Effet, Texte: u.Texte(),
+		vu := *u
+		vu.Effet = tus.effetVisible(u.Effet)
+		x := utilisable{Source: "ligne:" + strconv.Itoa(o.ID), Nom: o.Nom, Genre: "objet", Effet: vu.Effet, Texte: vu.Texte(noms),
 			ligne: o.ID, fiche: o.Fiche, util: u, rappel: o.Notes}
 		switch u.Conso {
 		case "charges":
@@ -112,8 +115,8 @@ func (s *Serveur) utilisables(f *fiches.Feuille) []utilisable {
 			if c.Effet == nil || c.Nom == "" {
 				continue
 			}
-			x := utilisable{Source: "capacite:" + fiches.CleCapacite(lib.Nom, r+1), Nom: c.Nom, Genre: "capacite", Effet: c.Effet,
-				Texte: c.Effet.Texte(), cle: fiches.CleCapacite(lib.Nom, r+1), rang: v.Rang, rappel: c.Texte}
+			x := utilisable{Source: "capacite:" + fiches.CleCapacite(lib.Nom, r+1), Nom: c.Nom, Genre: "capacite", Effet: tus.effetVisible(c.Effet),
+				Texte: tus.effetVisible(c.Effet).Texte(noms), cle: fiches.CleCapacite(lib.Nom, r+1), rang: v.Rang, rappel: c.Texte}
 			if u := c.Utilisations; u != nil && u.Par != "combat" {
 				x.fois, x.par = u.Fois, u.Par
 				deja := f.Utilisations[x.cle].N
@@ -175,12 +178,12 @@ func (s *Serveur) utiliser(w http.ResponseWriter, r *http.Request) {
 
 // preparer : l'effet temporaire que poserait l'utilisation u, figé sur les caractéristiques sans
 // les effets actifs, les conflits avec les effets déjà là, et si l'arme visée manque.
-func (s *Serveur) preparer(r *http.Request, e store.Entite, f *fiches.Feuille, u utilisable, arme *fiches.ArmeVisee) (actif *fiches.EffetActif, conflits []fiches.Conflit, armeManque bool) {
+func (s *Serveur) preparer(r *http.Request, e store.Entite, f *fiches.Feuille, u utilisable, arme *fiches.ArmeVisee) (actif *fiches.EffetActif, conflits []fiches.Conflit, armeManque bool, err error) {
 	eff := u.Effet
 	if eff == nil || (len(eff.Bonus) == 0 && eff.Recurrent == nil) || eff.Duree == nil {
-		return nil, nil, false
+		return nil, nil, false, nil
 	}
-	rg := orVide(s.reglesFeuille())
+	rg := s.regles()
 	a := fiches.EffetActif{Origine: u.Nom, Source: u.Source, Recurrent: eff.Recurrent, Duree: *eff.Duree, Par: auteurDe(r), Le: float64(time.Now().UnixMilli()) / 1000}
 	if u.fiche != 0 {
 		a.Source = "objet:" + strconv.FormatInt(u.fiche, 10)
@@ -194,34 +197,47 @@ func (s *Serveur) preparer(r *http.Request, e store.Entite, f *fiches.Feuille, u
 	}
 	actifs := f.EffetsActifs
 	f.EffetsActifs = nil
-	f.Deriver(niveauDe(e), rg)
-	a.Bonus = f.FigerBonus(eff.Bonus, niveauDe(e), u.rang)
+	s.deriver(e, f)
+	a.Bonus, err = f.FigerBonus(eff.Bonus, niveauDe(e), u.rang, rg)
 	f.EffetsActifs = actifs
-	f.Deriver(niveauDe(e), rg)
+	s.deriver(e, f)
+	if err != nil {
+		return nil, nil, false, err
+	}
 	if !armeManque {
 		conflits = f.Conflits(a)
 	}
-	return &a, conflits, armeManque
+	return &a, conflits, armeManque, nil
 }
 
 // faireUtiliser : l'utilisation demandée (ou son aperçu), sur la feuille f du PJ e. avant, s'il
 // est donné, change encore la feuille dans la même écriture (la proposition d'un joueur validée),
 // et renvoie la mention du journal.
 func (s *Serveur) faireUtiliser(w http.ResponseWriter, r *http.Request, e store.Entite, f *fiches.Feuille, in demandeUtiliser, avant func(*fiches.Feuille, fiches.Usage) string) {
-	l := s.utilisables(f)
+	l := s.utilisables(f, caches{})
 	i := slices.IndexFunc(l, func(u utilisable) bool { return u.Source == in.Source })
 	if i < 0 {
 		erreur(w, 404, "Rien à utiliser sous ce nom sur cette feuille.")
 		return
 	}
 	u := l[i]
-	rg := orVide(s.reglesFeuille())
-
-	actif, conflits, armeManque := s.preparer(r, e, f, u, in.Arme)
+	if err := ciblesConnues(s.regles(), u.Effet, nil); err != nil {
+		erreur(w, 422, "« "+u.Nom+" » : "+err.Error()+".")
+		return
+	}
+	if u.Effet != nil && !s.regles().Chiffree() {
+		erreur(w, 422, "Sans pack système, la feuille ne calcule rien : importez-en un pour utiliser un effet.")
+		return
+	}
+	actif, conflits, armeManque, err := s.preparer(r, e, f, u, in.Arme)
+	if err != nil {
+		erreurFiche(w, err)
+		return
+	}
 	if in.Essai {
 		repondre(w, 200, map[string]any{"source": u.Source, "nom": u.Nom, "genre": u.Genre, "rappel": s.rappelDe(u), "texte": u.Texte,
 			"reste": u.Reste, "epuise": u.Epuise, "des": u.Des, "arme": u.Arme, "conflits": conflits, "modes": fiches.ModesCumul,
-			"avertissements": f.Avertissements(u.Effet, actif, false)})
+			"avertissements": f.Avertissements(u.Effet, actif, false, s.regles())})
 		return
 	}
 	switch {
@@ -314,7 +330,7 @@ func (s *Serveur) faireUtiliser(w http.ResponseWriter, r *http.Request, e store.
 			textes = append(textes, "effet plus faible que ceux déjà actifs : non posé")
 		}
 	}
-	f.Deriver(niveauDe(e), rg)
+	s.deriver(e, f)
 	// les effets immédiats, avec les jets saisis
 	if u.Effet != nil {
 		k := 0
@@ -327,13 +343,12 @@ func (s *Serveur) faireUtiliser(w http.ResponseWriter, r *http.Request, e store.
 			if x.Perte {
 				v = -v
 			}
-			d := appliquerImmediat(f, x.Cible, v)
-			if x.Cible == "pm" {
-				usage.PM += d
-			} else {
-				usage.PV += d
+			d := f.Changer(x.Cible, v)
+			if usage.Change == nil {
+				usage.Change = map[string]int{}
 			}
-			textes = append(textes, fmt.Sprintf("%s %+d", strings.ToUpper(x.Cible), d))
+			usage.Change[x.Cible] += d
+			textes = append(textes, fmt.Sprintf("%s %+d", s.regles().NomCible(x.Cible), d))
 		}
 	}
 	usage.Texte = strings.Join(textes, " ; ")
@@ -342,7 +357,7 @@ func (s *Serveur) faireUtiliser(w http.ResponseWriter, r *http.Request, e store.
 	if avant != nil {
 		mention = avant(f, usage)
 	}
-	f.Deriver(niveauDe(e), rg)
+	s.deriver(e, f)
 	modifie, err := s.store.EcrireFeuilleNotee(e.ID, f.Stockage(), in.Modifie, "utilisation", u.Nom+" : "+usage.Texte+mention, auteurDe(r))
 	if err != nil {
 		erreurStore(w, err)
@@ -387,23 +402,6 @@ func copieLigne(o fiches.Objet) fiches.Objet {
 		o.Utilisation = &u
 	}
 	return o
-}
-
-// appliquerImmediat ajoute v aux PV ou aux PM actuels (bornés de 0 au maximum) et renvoie ce qui a
-// vraiment changé. La feuille est dérivée (maximums connus).
-func appliquerImmediat(f *fiches.Feuille, cible string, v int) int {
-	if cible == "pm" {
-		avant := f.Pm
-		f.Pm = min(max(0, f.Pm+v), f.PmMaxTotal())
-		return f.Pm - avant
-	}
-	avant := f.PvMax()
-	if f.PvActuel != nil {
-		avant = *f.PvActuel
-	}
-	n := min(max(0, avant+v), f.PvMax())
-	f.PvActuel = &n
-	return n - avant
 }
 
 // chargesObjet change les charges rangées sur la fiche d'un objet du monde (sa ligne d'inventaire
@@ -529,15 +527,11 @@ func (s *Serveur) annulerUsage(w http.ResponseWriter, r *http.Request) {
 		f.ArreterPose(u.Effet, u.EffetLe)
 	}
 	f.Remettre(u.Remplaces)
-	rg := orVide(s.reglesFeuille())
-	f.Deriver(niveauDe(e), rg)
-	if u.PV != 0 {
-		appliquerImmediat(f, "pv", -u.PV)
+	s.deriver(e, f)
+	for k, v := range u.Change {
+		f.Changer(k, -v)
 	}
-	if u.PM != 0 {
-		appliquerImmediat(f, "pm", -u.PM)
-	}
-	f.Deriver(niveauDe(e), rg)
+	s.deriver(e, f)
 	modifie, err := s.store.EcrireFeuilleNotee(e.ID, f.Stockage(), in.Modifie, "utilisation annulée", u.Nom+" : "+u.Texte, auteurDe(r))
 	if err != nil {
 		erreurStore(w, err)

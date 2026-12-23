@@ -2,26 +2,43 @@ package fiches
 
 import (
 	"fmt"
-	"strconv"
+	"slices"
 	"strings"
 
-	"github.com/Tchyze/cof_dm/internal/pack/ancien"
+	"github.com/Tchyze/cof_dm/internal/pack"
 )
 
 // Montée de niveau. Le niveau reste sur la fiche du PJ ; la feuille garde l'historique des montées
-// (Niveaux), assez précis pour défaire la dernière : PV gagnés, rangs pris, points gardés avant.
+// (Niveaux), assez précis pour défaire la dernière : gains, rangs pris, points gardés avant.
 
 // Montee : une ligne de l'historique des niveaux.
 type Montee struct {
 	Niveau int          `json:"niveau"` // le niveau atteint
 	Quand  float64      `json:"quand"`
-	Pv     int          `json:"pv"`               // PV max gagnés
-	Jet    string       `json:"jet,omitempty"`    // le détail des PV (« d8[5] + 2 (CON) ») ; vide : PV saisis
-	Pm     int          `json:"pm,omitempty"`     // PM max gagnés
+	Gains  []GainPris   `json:"gains,omitempty"`  // ce que gagne le maximum des ressources
 	Rangs  []RangPris   `json:"rangs,omitempty"`  // rangs pris dans les voies de la feuille
 	Points int          `json:"points,omitempty"` // points de capacité dépensés
 	Reste  int          `json:"reste,omitempty"`  // points de capacité gardés avant cette montée
 	Etapes []EtapeFaite `json:"etapes,omitempty"` // ce que le joueur a noté aux étapes en plus
+}
+
+// GainPris : ce qu'a gagné le maximum d'une ressource, et son détail (« d8[5] + 2 (CON) » ; vide :
+// saisi).
+type GainPris struct {
+	Ressource string `json:"ressource"`
+	Valeur    int    `json:"valeur"`
+	Jet       string `json:"jet,omitempty"`
+}
+
+// Gain : ce que la montée a donné à cette ressource.
+func (m *Montee) Gain(ressource string) int {
+	n := 0
+	for _, g := range m.Gains {
+		if g.Ressource == ressource {
+			n += g.Valeur
+		}
+	}
+	return n
 }
 
 // EtapeFaite : une étape en plus de la montée et ce que le joueur y a noté (ajouté aux capacités).
@@ -31,12 +48,12 @@ type EtapeFaite struct {
 	Texte   string `json:"texte"`
 }
 
-// ChoixMontee : ce que le joueur (ou le MJ) choisit en passant un niveau : les dés de vie lancés en
-// vrai (Des), ou les PV gagnés quand les règles n'en donnent pas la formule (Pv), les rangs pris,
-// et ce qu'il note aux étapes en plus (par clé d'étape).
+// ChoixMontee : ce que le joueur (ou le MJ) choisit en passant un niveau : les dés lancés en vrai
+// (Des, un par gain qui en demande, dans l'ordre du pack), ou ce que gagne la ressource de vie quand
+// le pack ne donne aucun gain (Vie), les rangs pris, et ce qu'il note aux étapes en plus (par clé).
 type ChoixMontee struct {
 	Des    []int             `json:"des"`
-	Pv     *int              `json:"pv"`
+	Vie    *int              `json:"vie"`
 	Rangs  []ChoixRang       `json:"rangs"`
 	Etapes map[string]string `json:"etapes"`
 }
@@ -57,59 +74,178 @@ type ChoixRang struct {
 	Rang int `json:"rang"`
 }
 
-// rangMaxMontee : le rang qu'une voie peut atteindre (règles, sinon une borne large).
-func rangMaxMontee(rg *ancien.Feuille) int {
-	if rg.RangMax > 0 {
-		return rg.RangMax
-	}
-	return 20
+// GainPrevu : un gain de la prochaine montée ; De : le dé à lancer (« » : aucun). Sans dé, Valeur
+// est ce qu'il donnera.
+type GainPrevu struct {
+	Ressource string `json:"ressource"`
+	Nom       string `json:"nom"`
+	Formule   string `json:"formule"`
+	De        string `json:"de,omitempty"`
+	Demande   bool   `json:"demande_de"` // un dé est attendu, même si la feuille n'a pas encore le sien
+	Min       int    `json:"min,omitempty"`
+	Valeur    int    `json:"valeur"`
 }
 
-// pvGagnes : les PV d'une montée au niveau donné, selon la formule des règles et les dés saisis,
-// avec leur détail ; sans formule, ceux saisis.
-func (f *Feuille) pvGagnes(m *ancien.Montee, niveau int, c ChoixMontee) (int, string, error) {
-	if !m.Formule() {
-		if c.Pv == nil || *c.Pv < 0 || *c.Pv > 999 {
-			return 0, "", invalide("PV gagnés : entre 0 et 999.")
+// RangPrevu : ce que coûte un rang, et le niveau qu'il demande (0 : aucun niveau ne le permet).
+type RangPrevu struct {
+	Rang   int  `json:"rang"`
+	Cout   int  `json:"cout"`
+	Permis bool `json:"permis"`
+	Niveau int  `json:"niveau,omitempty"`
+}
+
+// MonteePrevue : ce que l'écran de montée montre avant le choix. Rangs : ceux de chaque voie de la
+// feuille au-dessus de son rang actuel.
+type MonteePrevue struct {
+	Niveau int           `json:"niveau"`
+	Gains  []GainPrevu   `json:"gains"`
+	Rangs  [][]RangPrevu `json:"rangs"`
+	Points int           `json:"points"` // à dépenser, points gardés compris
+}
+
+func (rg *Regles) progression() *pack.Progression {
+	if rg == nil || rg.Pack.Progression == nil {
+		return &pack.Progression{}
+	}
+	return rg.Pack.Progression
+}
+
+// contexteAu : les valeurs de la feuille, bonus compris, comme si le PJ était à ce niveau.
+func (f *Feuille) contexteAu(niveau int, rg *Regles) contexte {
+	bonus, _ := f.resoudre(niveau, rg)
+	c, _ := f.calculer(niveau, rg, bonus)
+	return c
+}
+
+// coutRang : ce que coûte ce rang d'une voie de cette origine, et s'il est permis à ce niveau.
+func (rg *Regles) coutRang(c contexte, niveau int, origine string, rang int) (cout int, permis bool, err error) {
+	cout, permis = 1, true
+	p := rg.progression()
+	if p.CoutRang == "" && p.RangPermis == "" {
+		return cout, permis, nil
+	}
+	x := contexte{}
+	for k, v := range c {
+		x[k] = v
+	}
+	x["niveau"], x["rang"], x["origine"] = niveau, rang, origine
+	if p.CoutRang != "" {
+		if cout, err = rg.prog.Formule("progression.cout_rang").Entier(x.evaluer()); err != nil {
+			return 0, false, err
 		}
-		return *c.Pv, "", nil
+		cout = max(0, cout)
 	}
-	if len(c.Des) != m.NbDes() {
-		return 0, "", invalide("Dés de vie : %d résultat%s attendu%s.", m.NbDes(), pluriel(m.NbDes()), pluriel(m.NbDes()))
+	if p.RangPermis != "" {
+		permis, err = rg.prog.Formule("progression.rang_permis").Booleen(x.evaluer())
 	}
-	faces := 0
-	if m.NbDes() > 0 {
-		if !reDe.MatchString(f.Dv) {
-			return 0, "", invalide("La feuille n'a pas de dé de vie : choisissez-le d'abord.")
+	return cout, permis, err
+}
+
+// niveauPour : le premier niveau, à partir de celui donné, qui permet ce rang (0 : aucun).
+func (rg *Regles) niveauPour(c contexte, niveau int, origine string, rang int) int {
+	haut := rg.NiveauMax()
+	if haut == 0 {
+		haut = niveau + 100
+	}
+	for n := niveau; n <= haut; n++ {
+		if _, ok, err := rg.coutRang(c, n, origine, rang); err == nil && ok {
+			return n
 		}
-		faces, _ = strconv.Atoi(f.Dv[1:])
 	}
-	total, termes, de := 0, []string{}, 0
-	for _, t := range m.Pv {
-		switch t {
-		case "dv":
-			v := c.Des[de]
-			de++
-			if v < 1 || v > faces {
-				return 0, "", invalide("Dé de vie (%s) : entre 1 et %d.", f.Dv, faces)
+	return 0
+}
+
+// Prevoir : ce que donnera la montée à ce niveau (nil sans règles chiffrées).
+func (f *Feuille) Prevoir(niveau int, rg *Regles) *MonteePrevue {
+	if !rg.Chiffree() {
+		return nil
+	}
+	p, c := rg.progression(), f.contexteAu(niveau, rg)
+	m := &MonteePrevue{Niveau: niveau, Gains: []GainPrevu{}, Rangs: [][]RangPrevu{}}
+	if p.Points > 0 {
+		m.Points = p.Points + f.PointsCapacite
+	}
+	for i, g := range p.Gains {
+		cle, _ := ressourceDe(g.Cible)
+		x := GainPrevu{Ressource: cle, Nom: rg.NomCible(cle), Formule: g.Formule, Min: g.Min, Demande: g.De != ""}
+		if g.De != "" {
+			x.De = f.texteChamp(rg, g.De)
+		} else {
+			x.Valeur = max(0, g.Min, c.entier(rg.prog.Formule(fmt.Sprintf("progression.gains.%d.formule", i)), "", nil))
+		}
+		m.Gains = append(m.Gains, x)
+	}
+	for _, v := range f.Voies {
+		l := []RangPrevu{}
+		haut, _ := rg.rangMax(v.Origine)
+		for r := v.Rang + 1; r <= haut; r++ {
+			cout, permis, err := rg.coutRang(c, niveau, v.Origine, r)
+			x := RangPrevu{Rang: r, Cout: cout, Permis: permis && err == nil, Niveau: niveau}
+			if !x.Permis {
+				x.Niveau = rg.niveauPour(c, niveau, v.Origine, r)
 			}
-			total += v
-			termes = append(termes, fmt.Sprintf("%s[%d]", f.Dv, v))
-		case "con":
-			total += f.Carac.CON
-			termes = append(termes, fmt.Sprintf("%+d (CON)", f.Carac.CON))
-		case "niveau":
-			total += niveau
-			termes = append(termes, fmt.Sprintf("%+d (niveau)", niveau))
+			l = append(l, x)
+		}
+		m.Rangs = append(m.Rangs, l)
+	}
+	return m
+}
+
+// gains : ce que la montée au niveau donné ajoute au maximum des ressources, selon les formules du
+// pack et les dés saisis ; sans formule, ce qui est saisi pour la ressource de vie.
+func (f *Feuille) gains(c contexte, rg *Regles, choix ChoixMontee) ([]GainPris, error) {
+	p := rg.progression()
+	if len(p.Gains) == 0 {
+		vie := rg.Vie()
+		if vie == "" || rg.Pack.Ressources[rg.place["ressource."+vie]].Max != "" {
+			return nil, nil
+		}
+		if choix.Vie == nil || *choix.Vie < 0 || *choix.Vie > 999 {
+			return nil, invalide("%s gagnés : entre 0 et 999.", rg.NomCible(vie))
+		}
+		return []GainPris{{Ressource: vie, Valeur: *choix.Vie}}, nil
+	}
+	attendus := 0
+	for _, g := range p.Gains {
+		if g.De != "" {
+			attendus++
 		}
 	}
-	if m.PvFixe != 0 {
-		total += m.PvFixe
-		termes = append(termes, fmt.Sprintf("%+d", m.PvFixe))
+	if len(choix.Des) != attendus {
+		return nil, invalide("Dés : %d résultat%s attendu%s.", attendus, pluriel(attendus), pluriel(attendus))
 	}
-	detail := strings.TrimPrefix(strings.Join(termes, " "), "+")
-	detail = strings.NewReplacer(" +", " + ", " -", " − ").Replace(detail)
-	return max(0, total, m.PvMin), detail, nil
+	var out []GainPris
+	for i, g := range p.Gains {
+		cle, _ := ressourceDe(g.Cible)
+		formule, de := rg.prog.Formule(fmt.Sprintf("progression.gains.%d.formule", i)), ""
+		if g.De != "" {
+			de = f.texteChamp(rg, g.De)
+			n := faces(de)
+			if n == 0 {
+				return nil, invalide("%s : choisissez d'abord un dé sur la feuille.", rg.NomCible(g.De))
+			}
+			v := choix.Des[0]
+			choix.Des = choix.Des[1:]
+			if v < 1 || v > n {
+				return nil, invalide("%s (%s) : entre 1 et %d.", rg.NomCible(g.De), de, n)
+			}
+			c["de_saisi"] = v
+		}
+		v, err := formule.Entier(c.evaluer())
+		if err != nil {
+			return nil, invalide("%s : %v.", rg.NomCible(cle), err)
+		}
+		if v = max(0, v, g.Min); v == 0 && g.De == "" {
+			continue // cette montée ne lui donne rien
+		}
+		x := GainPris{Ressource: cle, Valeur: v}
+		if g.De != "" {
+			x.Jet = rg.detailSomme(formule, c, "de_saisi", de)
+			delete(c, "de_saisi")
+		}
+		out = append(out, x)
+	}
+	return out, nil
 }
 
 // ligneEtape : la ligne qu'une étape ajoute aux capacités de la feuille.
@@ -117,26 +253,29 @@ func ligneEtape(e EtapeFaite, niveau int) string {
 	return fmt.Sprintf("%s (niveau %d) : %s", e.Libelle, niveau, e.Texte)
 }
 
-// Monter fait passer la feuille au niveau donné (le nouveau), d'un PJ de ce profil : PV gagnés (dés
-// saisis ou PV saisis), PM du profil, rangs choisis dans ses voies au prix que disent les règles,
-// étapes en plus. Elle renvoie la ligne ajoutée à l'historique ; en cas d'erreur, la feuille n'a
-// pas changé.
-func (f *Feuille) Monter(niveau int, c ChoixMontee, profil string, rg *ancien.Feuille, quand float64) (*Montee, error) {
-	if rg == nil {
-		rg = &ancien.Feuille{}
+// Monter fait passer la feuille au niveau donné (le nouveau) : gains des ressources (dés saisis), rangs
+// choisis dans ses voies au prix que disent les règles, étapes en plus. Elle renvoie la ligne ajoutée
+// à l'historique ; en cas d'erreur, la feuille n'a pas changé.
+func (f *Feuille) Monter(niveau int, c ChoixMontee, rg *Regles, quand float64) (*Montee, error) {
+	p, ctx := rg.progression(), contexte{}
+	var gains []GainPris
+	if rg.Chiffree() {
+		ctx = f.contexteAu(niveau, rg)
+		var err error
+		if gains, err = f.gains(ctx, rg, c); err != nil {
+			return nil, err
+		}
 	}
-	m := rg.Montee
-	pv, jet, err := f.pvGagnes(m, niveau, c)
-	if err != nil {
-		return nil, err
-	}
-	ligne := &Montee{Niveau: niveau, Quand: quand, Pv: pv, Jet: jet, Pm: m.GainPmDe(profil), Reste: f.PointsCapacite}
-	for _, e := range m.EtapesDu(niveau) {
+	ligne := &Montee{Niveau: niveau, Quand: quand, Gains: gains, Reste: f.PointsCapacite}
+	for _, e := range p.Etapes {
+		if !slices.Contains(e.Niveaux, niveau) {
+			continue
+		}
 		t := strings.Join(strings.Fields(c.Etapes[e.Cle]), " ")
 		if t == "" || len([]rune(t)) > 200 {
-			return nil, invalide("%s : à noter (200 caractères au plus).", e.Libelle)
+			return nil, invalide("%s : à noter (200 caractères au plus).", e.Nom)
 		}
-		ligne.Etapes = append(ligne.Etapes, EtapeFaite{Cle: e.Cle, Libelle: e.Libelle, Texte: t})
+		ligne.Etapes = append(ligne.Etapes, EtapeFaite{Cle: e.Cle, Libelle: e.Nom, Texte: t})
 	}
 	vues := map[int]bool{}
 	cout := 0
@@ -149,29 +288,36 @@ func (f *Feuille) Monter(niveau int, c ChoixMontee, profil string, rg *ancien.Fe
 		if ch.Rang <= v.Rang {
 			return nil, invalide("%s : déjà au rang %d.", v.Nom, v.Rang)
 		}
-		if haut := rangMaxMontee(rg); ch.Rang > haut {
+		if haut, _ := rg.rangMax(v.Origine); ch.Rang > haut {
 			return nil, invalide("%s : rang %d au plus.", v.Nom, haut)
 		}
 		pris := RangPris{Voie: v.Nom, Ref: v.Ref, De: v.Rang, A: ch.Rang}
 		for r := v.Rang + 1; r <= ch.Rang; r++ {
-			if n := m.NiveauPour(r); n > niveau {
-				return nil, invalide("%s : le rang %d demande le niveau %d.", v.Nom, r, n)
+			prix, permis, err := rg.coutRang(ctx, niveau, v.Origine, r)
+			switch {
+			case err != nil:
+				return nil, invalide("%s, rang %d : %v.", v.Nom, r, err)
+			case !permis:
+				if n := rg.niveauPour(ctx, niveau, v.Origine, r); n > 0 {
+					return nil, invalide("%s : le rang %d demande le niveau %d.", v.Nom, r, n)
+				}
+				return nil, invalide("%s : le rang %d n'est pas permis.", v.Nom, r)
 			}
-			cout += m.Cout(v.Origine, r)
+			cout += prix
 			if r <= len(v.Capacites) && strings.TrimSpace(v.Capacites[r-1]) != "" {
 				pris.Capacites = append(pris.Capacites, v.Capacites[r-1])
 			}
 		}
 		ligne.Rangs = append(ligne.Rangs, pris)
 	}
-	if m != nil && m.Points > 0 {
-		dispo := m.Points + f.PointsCapacite
+	if p.Points > 0 {
+		dispo := p.Points + f.PointsCapacite
 		if cout > dispo {
 			return nil, invalide("Rangs : %d point%s de capacité, il y en a %d.", cout, pluriel(cout), dispo)
 		}
 		ligne.Points = cout
 		f.PointsCapacite = 0
-		if m.Report {
+		if p.Report {
 			f.PointsCapacite = dispo - cout
 		}
 	}
@@ -182,12 +328,9 @@ func (f *Feuille) Monter(niveau int, c ChoixMontee, profil string, rg *ancien.Fe
 		}
 		v.Rang = ch.Rang
 	}
-	f.Pv += pv
-	if f.PvActuel != nil {
-		*f.PvActuel += pv
+	for _, g := range ligne.Gains {
+		f.gagner(g.Ressource, g.Valeur)
 	}
-	f.PmMax += ligne.Pm
-	f.Pm += ligne.Pm
 	for _, e := range ligne.Etapes {
 		if f.Capacites != "" {
 			f.Capacites += "\n"
@@ -199,9 +342,20 @@ func (f *Feuille) Monter(niveau int, c ChoixMontee, profil string, rg *ancien.Fe
 	return ligne, nil
 }
 
+// gagner ajoute v (négatif : retire) au maximum saisi d'une ressource, et à sa valeur actuelle.
+func (f *Feuille) gagner(cle string, v int) {
+	x := f.Ressources[cle]
+	x.Max += v
+	if x.Actuel != nil {
+		n := max(0, *x.Actuel+v)
+		x.Actuel = &n
+	}
+	f.Ressources[cle] = x
+}
+
 // Annuler défait la dernière montée, si la fiche est encore au niveau qu'elle avait atteint et
 // si ses voies n'ont pas bougé depuis. Elle renvoie la ligne retirée de l'historique.
-func (f *Feuille) Annuler(niveau int) (*Montee, error) {
+func (f *Feuille) Annuler(niveau int, rg *Regles) (*Montee, error) {
 	if len(f.Niveaux) == 0 {
 		return nil, invalide("Aucune montée de niveau à annuler.")
 	}
@@ -209,14 +363,20 @@ func (f *Feuille) Annuler(niveau int) (*Montee, error) {
 	if m.Niveau != niveau {
 		return nil, invalide("La dernière montée menait au niveau %d, la fiche est au niveau %d : corrigez à la main.", m.Niveau, niveau)
 	}
-	if f.Pv-m.Pv < 1 || f.PmMax-m.Pm < 0 {
-		return nil, invalide("Les PV ou les PM max ont changé depuis la montée : corrigez à la main.")
+	for _, g := range m.Gains {
+		bas := 0
+		if g.Ressource == rg.Vie() {
+			bas = 1
+		}
+		if f.Ressources[g.Ressource].Max-m.Gain(g.Ressource) < bas {
+			return nil, invalide("%s : le maximum a changé depuis la montée, corrigez à la main.", rg.NomCible(g.Ressource))
+		}
 	}
 	idx := make([]int, len(m.Rangs))
 	for i, r := range m.Rangs {
 		idx[i] = -1
 		for j, v := range f.Voies {
-			if (r.Ref != "" && v.Ref == r.Ref) || (r.Ref == "" && ancien.Cle(v.Nom) == ancien.Cle(r.Voie)) {
+			if (r.Ref != "" && v.Ref == r.Ref) || (r.Ref == "" && pack.Cle(v.Nom) == pack.Cle(r.Voie)) {
 				idx[i] = j
 				break
 			}
@@ -228,13 +388,9 @@ func (f *Feuille) Annuler(niveau int) (*Montee, error) {
 	for i, r := range m.Rangs {
 		f.Voies[idx[i]].Rang = r.De
 	}
-	f.Pv -= m.Pv
-	if f.PvActuel != nil {
-		v := max(0, *f.PvActuel-m.Pv)
-		f.PvActuel = &v
+	for _, g := range m.Gains {
+		f.gagner(g.Ressource, -g.Valeur)
 	}
-	f.PmMax -= m.Pm
-	f.Pm = max(0, f.Pm-m.Pm)
 	// les lignes que ses étapes ont ajoutées aux capacités, si elles y sont encore
 	for i := len(m.Etapes) - 1; i >= 0; i-- {
 		l := ligneEtape(m.Etapes[i], m.Niveau)
@@ -262,8 +418,13 @@ func (f *Feuille) verifierNiveaux() error {
 		return invalide("niveaux : cent montées au plus.")
 	}
 	for i, m := range f.Niveaux {
-		if m.Niveau < 1 || m.Pv < 0 || m.Pm < 0 || m.Points < 0 || m.Reste < 0 || len(m.Jet) > 200 || len(m.Rangs) > 40 || len(m.Etapes) > 12 {
+		if m.Niveau < 1 || len(m.Gains) > pack.ClesMax || m.Points < 0 || m.Reste < 0 || len(m.Rangs) > 40 || len(m.Etapes) > 12 {
 			return invalide("niveaux.%d : invalide.", i)
+		}
+		for _, g := range m.Gains {
+			if g.Valeur < 0 || len(g.Jet) > 2000 || len(g.Ressource) > 60 {
+				return invalide("niveaux.%d.gains : invalide.", i)
+			}
 		}
 		for _, r := range m.Rangs {
 			if r.De < 0 || r.A < r.De || len(r.Voie) > 200 || len(r.Capacites) > 20 {

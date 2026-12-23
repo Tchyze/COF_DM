@@ -5,11 +5,9 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
-	"strings"
 
 	"github.com/Tchyze/cof_dm/internal/fiches"
 	"github.com/Tchyze/cof_dm/internal/pack"
-	"github.com/Tchyze/cof_dm/internal/pack/ancien"
 	"github.com/Tchyze/cof_dm/internal/store"
 )
 
@@ -50,6 +48,9 @@ func (c caches) cite(formules ...string) bool {
 
 func champsCaches(p *pack.Pack) caches {
 	c := caches{champs: map[string]bool{}, derivees: map[string]bool{}}
+	if p == nil {
+		return c
+	}
 	for _, x := range p.Champs {
 		if x.MJ {
 			c.champs[x.Cle] = true
@@ -105,9 +106,52 @@ func packPourJoueurs(p *pack.Pack) *pack.Pack {
 		}
 		out.Attaques = append(out.Attaques, x)
 	}
+	for _, x := range p.Groupes {
+		if x.Cibles = slices.DeleteFunc(slices.Clone(x.Cibles), c.tue); len(x.Cibles) > 0 {
+			out.Groupes = append(out.Groupes, x)
+		}
+	}
+	for _, x := range p.Repos {
+		x.Cout, x.Rend = c.formules(x.Cout), c.formules(x.Rend)
+		if c.tue(x.De) {
+			x.De = ""
+		}
+		out.Repos = append(out.Repos, x)
+	}
+	if p.Progression != nil {
+		x := *p.Progression
+		x.Gains = slices.DeleteFunc(slices.Clone(x.Gains), func(g pack.Gain) bool { return c.cite(g.Formule) && g.De == "" })
+		for i := range x.Gains {
+			if c.cite(x.Gains[i].Formule) {
+				x.Gains[i].Formule = ""
+			}
+		}
+		if c.cite(x.CoutRang) {
+			x.CoutRang = ""
+		}
+		if c.cite(x.RangPermis) {
+			x.RangPermis = ""
+		}
+		out.Progression = &x
+	}
 	out.Feuille = c.feuille(p.Feuille)
 	if p.Parcours != nil && len(p.Parcours.Types) > 0 {
 		out.Parcours = &pack.Parcours{Types: p.Parcours.Types}
+	}
+	return out
+}
+
+// formules : ces formules, vides pour celles qui lisent une valeur réservée.
+func (c caches) formules(t map[string]string) map[string]string {
+	if len(t) == 0 || len(c.champs) == 0 {
+		return t
+	}
+	out := map[string]string{}
+	for k, f := range t {
+		if c.cite(f) {
+			f = ""
+		}
+		out[k] = f
 	}
 	return out
 }
@@ -156,7 +200,7 @@ func (c caches) element(e pack.Element) pack.Element {
 	}
 	bonus := func(l []pack.Bonus) []pack.Bonus {
 		return slices.DeleteFunc(l, func(b pack.Bonus) bool {
-			return c.champs[strings.TrimPrefix(b.Cible, "champ.")] || c.derivees[b.Cible] || c.cite(b.Cible, b.Valeur)
+			return c.tue(b.Cible) || c.cite(b.Cible, b.Valeur)
 		})
 	}
 	for i := range x.Rangs {
@@ -181,30 +225,17 @@ func (c caches) element(e pack.Element) pack.Element {
 	return x
 }
 
-// reglesPourJoueur : les règles de la feuille telles qu'un joueur les reçoit : sans le tableau des
-// PM gagnés par métier (le sien lui est annoncé par sa feuille).
-func reglesPourJoueur(f *ancien.Feuille) *ancien.Feuille {
-	if f == nil || f.Montee == nil {
-		return f
-	}
-	out, m := *f, *f.Montee
-	m.Pm = nil
-	out.Montee = &m
-	return &out
-}
-
-// gainCache : le champ qui dit les PM gagnés par métier est réservé au MJ.
-func gainCache(p *pack.Pack) bool {
-	return p != nil && slices.ContainsFunc(p.Champs, func(c pack.Champ) bool { return c.Cle == "gain_pm" && c.MJ })
-}
-
 // vueFeuilleJoueur : la feuille telle qu'elle part chez un joueur (compte ou page des joueurs).
 func (s *Serveur) vueFeuilleJoueur(e store.Entite, f fiches.Feuille, modifie float64, existe bool) map[string]any {
 	m := s.vueFeuille(e, f, modifie, existe)
-	lu := s.store.Pack()
-	m["regles"] = reglesPourJoueur(orVide(lu.Personnage))
-	if gainCache(lu.Pack) {
-		delete(m, "montee_pm")
+	p := s.store.Pack().Pack
+	if p == nil {
+		return m
+	}
+	m["regles"] = packPourJoueurs(p)
+	if c := champsCaches(p); len(c.champs) > 0 {
+		c.joueur(m, &f, p)
+		m["utilisables"] = s.utilisables(&f, c)
 	}
 	return m
 }

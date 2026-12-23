@@ -35,9 +35,8 @@ type Usage struct {
 	Effet     int          `json:"effet,omitempty"`
 	EffetLe   float64      `json:"effet_le,omitempty"`
 	Remplaces []EffetActif `json:"remplaces,omitempty"`
-	// PV, PM : ce qui a vraiment changé (après les bornes), retiré à l'annulation.
-	PV int `json:"pv,omitempty"`
-	PM int `json:"pm,omitempty"`
+	// Change : ce qui a vraiment changé, par ressource (après les bornes), retiré à l'annulation.
+	Change map[string]int `json:"change,omitempty"`
 }
 
 // Noter range une utilisation et lui donne son identifiant ; seules les usagesMax dernières restent.
@@ -171,7 +170,7 @@ func cibleEgale(a EffetActif, ca string, b EffetActif, cb string) bool {
 	if ca != cb {
 		return false
 	}
-	return !strings.HasPrefix(ca, "arme_") || armeEgale(a.Arme, b.Arme)
+	return !strings.HasPrefix(ca, "arme.") || armeEgale(a.Arme, b.Arme)
 }
 
 // Conflits : les valeurs que le nouvel effet changerait alors que d'autres effets (pas le même,
@@ -180,7 +179,7 @@ func (f *Feuille) Conflits(e EffetActif) []Conflit {
 	meme := f.indexMeme(e)
 	var out []Conflit
 	for _, b := range e.Bonus {
-		c := Conflit{Cible: b.Cible, Libelle: LibelleCible(b.Cible), Nouveau: b.Valeur}
+		c := Conflit{Cible: b.Cible, Libelle: b.EnClair(), Nouveau: b.Valeur}
 		for i, x := range f.EffetsActifs {
 			if i == meme {
 				continue

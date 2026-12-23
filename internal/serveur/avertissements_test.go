@@ -60,7 +60,7 @@ func TestUtiliserAvertissements(t *testing.T) {
 	}
 	// la capacité (PM 2 / 6 rendus, INIT jusqu'au Nouveau jour) : utile, mais déjà active
 	if c, v := b.local("POST", fmt.Sprintf("/api/feuilles/%v/effets", pj), map[string]any{"origine": "Sève vive",
-		"effet": map[string]any{"bonus": []any{map[string]any{"cible": "init", "valeur": 1}}, "duree": map[string]any{"genre": "jour"}}}); c != 200 {
+		"effet": map[string]any{"bonus": []any{map[string]any{"cible": "v.initiative", "valeur": 1}}, "duree": map[string]any{"genre": "jour"}}}); c != 200 {
 		t.Fatalf("effet à la main : %d %v", c, v)
 	}
 	if a := avert(map[string]any{"source": "capacite:voie du saule#1", "essai": true}); len(a) != 0 {
@@ -121,10 +121,10 @@ func TestUtiliserAvertissements(t *testing.T) {
 
 	// un effet sur l'arme choisie : « déjà actif » pour cette arme seulement
 	_, v = b.local("GET", u, nil)
-	v["attaques"] = append(v["attaques"].([]any), map[string]any{"nom": "Dague", "type": "C", "dm": "1d4"})
+	v["attaques"] = append(v["attaques"].([]any), map[string]any{"nom": "Dague", "type": "contact", "dm": "1d4"})
 	v["inventaire"] = append(v["inventaire"].([]any), map[string]any{"nom": "Huile de lame", "quantite": 1, "utilisation": map[string]any{
 		"conso": "charges", "charges": map[string]any{"restantes": 2, "max": 3},
-		"effet": map[string]any{"bonus": []any{map[string]any{"cible": "arme_dm", "valeur": 1}}, "duree": map[string]any{"genre": "combat"}}}})
+		"effet": map[string]any{"bonus": []any{map[string]any{"cible": "arme.degats", "valeur": 1}}, "duree": map[string]any{"genre": "combat"}}}})
 	if c, v = b.local("PUT", u, v); c != 200 {
 		t.Fatalf("huile : %d %v", c, v)
 	}

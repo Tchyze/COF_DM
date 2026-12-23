@@ -25,14 +25,14 @@ type Effet struct {
 	Duree     *DureeEffet  `json:"duree,omitempty"`
 }
 
-// Immediat : des PV ou des PM rendus (ou perdus), une valeur fixe ou une formule de dés.
+// Immediat : une ressource rendue (ou perdue), une valeur fixe ou une formule de dés.
 type Immediat struct {
-	Cible   string `json:"cible"`   // pv ou pm
+	Cible   string `json:"cible"`   // clé d'une ressource
 	Formule string `json:"formule"` // « 5 », « 1d8+3 »
 	Perte   bool   `json:"perte,omitempty"`
 }
 
-// Recurrent : des PV ou des PM rendus (ou perdus) à chaque tour du porteur, tant que l'effet dure.
+// Recurrent : une ressource rendue (ou perdue) à chaque tour du porteur, tant que l'effet dure.
 type Recurrent = Immediat
 
 // BonusEffet : un bonus (ou un malus) temporaire. Il vaut Valeur, × le rang atteint dans la voie si
@@ -44,6 +44,8 @@ type BonusEffet struct {
 	ParRang bool   `json:"par_rang,omitempty"`
 	Niveau  bool   `json:"niveau,omitempty"`
 	Carac   string `json:"carac,omitempty"`
+	// Formule : remplace tout ce qui précède, pour une capacité du pack qu'ils ne savent pas dire.
+	Formule string `json:"formule,omitempty"`
 }
 
 // DureeEffet : combien de temps dure un effet. Genre : rounds (Rounds rounds, en combat), combat
@@ -58,13 +60,32 @@ type DureeEffet struct {
 // Les genres de durée.
 var GenresDuree = []string{"rounds", "combat", "repos", "jour", "main"}
 
-// CiblesEffet : ce qu'un bonus temporaire change. Les valeurs de la feuille (CiblesBonus) ; les DM
-// d'une famille d'attaques (dm : toutes, dm_c, dm_d, dm_m) ; l'arme choisie au moment de
-// l'utilisation (arme_att : son attaque, arme_dm : ses DM).
-var CiblesEffet = append(slices.Clone(CiblesBonus), "dm", "dm_c", "dm_d", "dm_m", "arme_att", "arme_dm")
+// Une cible désigne une valeur de la feuille par la clé que lui donne le pack système. Ce paquet n'en
+// vérifie que la forme, car il ne connaît pas l'univers : la couche serveur dit si le pack la connaît.
+//
+// Bonus d'un objet porté : une caractéristique (carac.x), une valeur dérivée (v.x), une compétence
+// (comp.x), un champ nombre (champ.x), un groupe déclaré par le pack (groupe.x) ou le maximum d'une
+// ressource (ressource.x.max). Un effet temporaire vise aussi les dégâts (degats : tous ; degats.x :
+// ceux d'un type d'attaque) et l'arme choisie au moment de l'utilisation (arme.attaque, arme.degats).
+var (
+	reCle        = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)
+	reCibleBonus = regexp.MustCompile(`^(?:(?:carac|v|comp|champ|groupe)\.[a-z][a-z0-9_]{0,39}|ressource\.[a-z][a-z0-9_]{0,39}\.max)$`)
+	reCibleEffet = regexp.MustCompile(`^(?:degats(?:\.[a-z][a-z0-9_]{0,39})?|arme\.(?:attaque|degats))$`)
+)
 
-// CiblesImmediat : ce qu'un effet immédiat ou récurrent rend ou retire.
-var CiblesImmediat = []string{"pv", "pm"}
+// CleValide : s a la forme d'une clé de pack.
+func CleValide(s string) bool { return reCle.MatchString(s) }
+
+// CibleBonus : s a la forme d'une cible de bonus permanent.
+func CibleBonus(s string) bool { return reCibleBonus.MatchString(s) }
+
+// CibleEffet : s a la forme d'une cible d'effet temporaire.
+func CibleEffet(s string) bool { return CibleBonus(s) || reCibleEffet.MatchString(s) }
+
+const formeCible = "carac.x, v.x, comp.x, champ.x, groupe.x ou ressource.x.max"
+
+// formuleBonusMax : la longueur d'une formule de bonus (en octets), avant sa compilation.
+const formuleBonusMax = 1200
 
 // Consommations d'un objet : un exemplaire en moins, une charge en moins, ou rien.
 var Consommations = []string{"exemplaire", "charges", "illimite"}
@@ -88,9 +109,6 @@ type Charges struct {
 
 // ChargesMax : le plus de charges qu'un objet peut avoir.
 const ChargesMax = 999
-
-// caracsEffet : les caractéristiques dont un bonus peut ajouter le modificateur.
-var caracsEffet = []string{"FOR", "DEX", "CON", "INT", "SAG", "CHA"}
 
 var reValeurFixe = regexp.MustCompile(`^\d{1,4}$`)
 
@@ -133,8 +151,8 @@ func immediat(v any) (Immediat, error) {
 	m, _ := v.(map[string]any)
 	var x Immediat
 	x.Cible, _ = m["cible"].(string)
-	if !slices.Contains(CiblesImmediat, x.Cible) {
-		return x, fmt.Errorf("cible : pv ou pm")
+	if !CleValide(x.Cible) {
+		return x, fmt.Errorf("cible : la clé d'une ressource")
 	}
 	f, err := formuleEffet(m["formule"])
 	if err != nil {
@@ -152,7 +170,7 @@ func NormaliserEffet(v any) (*Effet, error) {
 	}
 	m, ok := v.(map[string]any)
 	if !ok {
-		return nil, fmt.Errorf(`effet attendu : {"immediat":[{"cible":"pv","formule":"1d8+3"}],"bonus":[{"cible":"FOR","valeur":2}],"duree":{"genre":"repos"}}`)
+		return nil, fmt.Errorf(`effet attendu : {"immediat":[{"cible":"pv","formule":"1d8+3"}],"bonus":[{"cible":"v.defense","valeur":2}],"duree":{"genre":"repos"}}`)
 	}
 	e := &Effet{}
 	imm, _ := m["immediat"].([]any)
@@ -175,15 +193,22 @@ func NormaliserEffet(v any) (*Effet, error) {
 		var y BonusEffet
 		y.Cible, _ = b["cible"].(string)
 		n, ok := entierDe(b["valeur"], -20, 20)
-		if !ok || !slices.Contains(CiblesEffet, y.Cible) {
-			return nil, fmt.Errorf("bonus : de -20 à +20 sur %s", strings.Join(CiblesEffet, ", "))
+		if !ok || !CibleEffet(y.Cible) {
+			return nil, fmt.Errorf("bonus : de -20 à +20 sur %s, degats, degats.x, arme.attaque ou arme.degats", formeCible)
+		}
+		if y.Formule, _ = b["formule"].(string); y.Formule != "" {
+			if len(y.Formule) > formuleBonusMax {
+				return nil, fmt.Errorf("bonus : formule trop longue")
+			}
+			e.Bonus = append(e.Bonus, BonusEffet{Cible: y.Cible, Formule: y.Formule})
+			continue
 		}
 		y.Valeur = n
 		y.ParRang, _ = b["par_rang"].(bool)
 		y.Niveau, _ = b["niveau"].(bool)
 		y.Carac, _ = b["carac"].(string)
-		if y.Carac != "" && !slices.Contains(caracsEffet, y.Carac) {
-			return nil, fmt.Errorf("bonus : caractéristique %s", strings.Join(caracsEffet, ", "))
+		if y.Carac != "" && !CleValide(y.Carac) {
+			return nil, fmt.Errorf("bonus : la clé d'une caractéristique")
 		}
 		if y.Valeur == 0 && !y.Niveau && y.Carac == "" {
 			continue
@@ -326,38 +351,65 @@ func versCarte(v any) any {
 	return m
 }
 
-// libellesEffet : le nom d'une cible, en clair.
-var libellesEffet = map[string]string{"def": "DEF", "init": "Init", "rd": "RD", "pv": "PV max", "pm": "PM max", "att": "ATK",
-	"att_c": "ATK contact", "att_d": "ATK distance", "att_m": "ATK magique", "dm": "DM", "dm_c": "DM contact", "dm_d": "DM distance",
-	"dm_m": "DM magique", "arme_att": "ATK de l'arme choisie", "arme_dm": "DM de l'arme choisie"}
+// Noms rend le nom d'une cible (ou d'une ressource) en clair ; le pack le donne.
+type Noms func(cible string) string
 
-// LibelleEffet : le nom d'une cible d'effet, en clair (« DM contact »).
-func LibelleEffet(c string) string {
-	if l, ok := libellesEffet[c]; ok {
-		return l
+// NomSans : le nom d'une cible sans pack pour la nommer, tiré de sa clé.
+func NomSans(c string) string {
+	switch c {
+	case "degats", "arme.degats":
+		return "DM"
+	case "arme.attaque":
+		return "ATK"
 	}
-	return c
+	if r, ok := strings.CutPrefix(c, "ressource."); ok {
+		return strings.ToUpper(strings.TrimSuffix(r, ".max")) + " max"
+	}
+	genre, cle, ok := strings.Cut(c, ".")
+	if !ok {
+		cle = c
+	}
+	cle = strings.ToUpper(strings.ReplaceAll(cle, "_", " "))
+	if genre == "degats" {
+		return "DM " + strings.ToLower(cle)
+	}
+	return cle
+}
+
+func (n Noms) de(c string) string {
+	if n == nil {
+		return NomSans(c)
+	}
+	return n(c)
 }
 
 // Texte : un effet en clair, sans le nom des repos (« rend 1d8+3 PV ; FOR +2, jusqu'au prochain
 // repos »).
-func (e *Effet) Texte() string {
+func (e *Effet) Texte(noms Noms) string {
 	if e == nil {
 		return ""
 	}
 	var l []string
 	sens := func(i Immediat) string {
 		if i.Perte {
-			return "retire " + i.Formule + " " + strings.ToUpper(i.Cible)
+			return "retire " + i.Formule + " " + noms.de(i.Cible)
 		}
-		return "rend " + i.Formule + " " + strings.ToUpper(i.Cible)
+		return "rend " + i.Formule + " " + noms.de(i.Cible)
 	}
 	for _, i := range e.Immediat {
 		l = append(l, sens(i))
 	}
 	var b []string
 	for _, x := range e.Bonus {
-		v := fmt.Sprintf("%s %+d", LibelleEffet(x.Cible), x.Valeur)
+		nom := noms.de(x.Cible)
+		if strings.HasPrefix(x.Cible, "arme.") {
+			nom += " de l'arme choisie"
+		}
+		if x.Formule != "" {
+			b = append(b, nom+" + ("+x.Formule+")")
+			continue
+		}
+		v := fmt.Sprintf("%s %+d", nom, x.Valeur)
 		if x.ParRang {
 			v += " × rang"
 		}
@@ -365,7 +417,7 @@ func (e *Effet) Texte() string {
 			v += " + niveau"
 		}
 		if x.Carac != "" {
-			v += " + mod. " + x.Carac
+			v += " + mod. " + noms.de("carac."+x.Carac)
 		}
 		b = append(b, v)
 	}
@@ -397,7 +449,7 @@ func (d DureeEffet) Texte() string {
 }
 
 // Texte : la consommation d'un objet en clair (« charges : 2 / 5, rechargées au Nouveau jour »).
-func (u *UtilisationObjet) Texte() string {
+func (u *UtilisationObjet) Texte(noms Noms) string {
 	if u == nil {
 		return ""
 	}
@@ -415,7 +467,7 @@ func (u *UtilisationObjet) Texte() string {
 			conso += ", reste vide à la fin"
 		}
 	}
-	if t := u.Effet.Texte(); t != "" {
+	if t := u.Effet.Texte(noms); t != "" {
 		return t + " (" + conso + ")"
 	}
 	return conso

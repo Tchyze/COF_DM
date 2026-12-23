@@ -74,8 +74,11 @@ func nouveauBancDirect(t *testing.T) *bancDirect {
 // pjPret : la feuille qu'il faut à un PJ pour combattre.
 func (d *bancDirect) pjPret(pj int64) {
 	d.t.Helper()
-	if c, v := d.b.local("PUT", fmt.Sprintf("/api/entites/%d/feuille", pj), map[string]any{"pv": 20, "pv_actuel": 20,
-		"valeurs": map[string]any{"FOR": 16, "DEX": 14}, "attaques": []any{map[string]any{"nom": "Épée", "type": "C", "dm": "1d8"}}}); c != 200 {
+	if c, v := d.b.local("POST", "/api/pack/import", json.RawMessage(packEssai())); c != 200 {
+		d.t.Fatalf("pack : %d %v", c, v)
+	}
+	if c, v := d.b.local("PUT", fmt.Sprintf("/api/entites/%d/feuille", pj), map[string]any{"ressources": vie(20, 20),
+		"carac": map[string]any{"for": 16, "dex": 14}, "attaques": []any{map[string]any{"nom": "Épée", "type": "contact", "dm": "1d8"}}}); c != 200 {
 		d.t.Fatalf("feuille : %d %v", c, v)
 	}
 }

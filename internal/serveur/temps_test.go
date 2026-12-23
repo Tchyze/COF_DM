@@ -59,7 +59,7 @@ func TestAvancerTemps(t *testing.T) {
 	b.fiche("pj", "Dame sans feuille", map[string]any{"campagne": camp})
 	loin := b.fiche("pj", "Erwan", map[string]any{"campagne": autre})
 	for _, id := range []float64{aelis, bran, mort, loin} {
-		if c, v := b.local("PUT", fmt.Sprintf("/api/entites/%v/feuille", id), map[string]any{"pv": 10}); c != 200 {
+		if c, v := b.local("PUT", fmt.Sprintf("/api/entites/%v/feuille", id), map[string]any{"ressources": vie(10)}); c != 200 {
 			t.Fatalf("feuille : %d %v", c, v)
 		}
 	}
@@ -237,7 +237,7 @@ func TestAvancerTempsPageLibre(t *testing.T) {
 // pris dans « tous » : une liste gardée par l'écran du temps peut être périmée.
 func TestNouveauJourHorsJeu(t *testing.T) {
 	b := nouveau(t)
-	usee := map[string]any{"pv": 10, "utilisations": map[string]any{"halte": map[string]any{"n": 1, "par": "jour"}}}
+	usee := map[string]any{"ressources": vie(10), "utilisations": map[string]any{"halte": map[string]any{"n": 1, "par": "jour"}}}
 	ids := map[string]float64{}
 	for nom, statut := range map[string]string{"Aelis": "actif", "Milo": "mort", "Nora": "parti", "Olan": "actif"} {
 		ids[nom] = b.fiche("pj", nom, map[string]any{"statut": statut})

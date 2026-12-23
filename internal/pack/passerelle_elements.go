@@ -5,7 +5,6 @@ package pack
 // code ne sait pas calculer à l'identique : une erreur claire, jamais un chiffre faux.
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/expr-lang/expr/ast"
@@ -14,43 +13,45 @@ import (
 	"github.com/Tchyze/cof_dm/internal/pack/ancien"
 )
 
-// Traduction : ce que la feuille, le combat et le serveur lisent d'un pack.
+// Traduction : ce que le combat et le serveur lisent d'un pack.
 type Traduction struct {
-	Personnage *ancien.Feuille // nil : le pack ne décrit pas de feuille
-	Combat     *ancien.Combat  // nil : sans section « combat »
-	Voies      []ancien.Voie
+	Combat *ancien.Combat // nil : sans section « combat », ou combat refusé
+	Voies  []ancien.Voie
+	// CombatRefuse : pourquoi l'application ne sait pas encore mener les combats de ce système (nil :
+	// elle le sait). Sa feuille, elle, marche.
+	CombatRefuse error
 }
 
-// aUneFeuille : le pack décrit une feuille chiffrée (sans cela, elle se saisit librement).
-func (p *Pack) aUneFeuille() bool {
-	return len(p.Caracteristiques)+len(p.Ressources)+len(p.Competences)+len(p.Champs)+len(p.Derivees)+
-		len(p.Attaques)+len(p.Repos) > 0 || p.Progression != nil
+// AUneFeuille : le pack décrit une feuille chiffrée ; sans cela, la feuille n'a que ses textes, son
+// inventaire et sa bourse.
+func (p *Pack) AUneFeuille() bool {
+	return p != nil && len(p.Caracteristiques)+len(p.Ressources)+len(p.Competences)+len(p.Champs)+len(p.Derivees)+len(p.Attaques) > 0
 }
 
 // Traduire traduit tout le pack, éléments de parcours compris.
 func (p *Pack) Traduire() (Traduction, error) {
 	var t Traduction
+	if t.Combat, t.CombatRefuse = p.CombatAncien(); t.CombatRefuse == nil && p.AUneFeuille() {
+		t.CombatRefuse = p.famille()
+	}
 	var err error
-	switch {
-	case p.aUneFeuille():
-		if t.Personnage, err = p.FeuilleAncienne(); err != nil {
-			return Traduction{}, err
+	if t.Voies, err = p.voies(&t.CombatRefuse); err != nil {
+		return Traduction{}, err
+	}
+	if t.CombatRefuse != nil {
+		t.Combat = nil
+		for i := range t.Voies {
+			for j := range t.Voies[i].Rangs {
+				t.Voies[i].Rangs[j].Action = nil
+			}
 		}
-	case len(p.Emplacements) > 0 || len(p.Textes) > 0:
-		t.Personnage = &ancien.Feuille{Emplacements: slices.Clone(p.Emplacements), Textes: p.Textes}
-	}
-	if t.Combat, err = p.CombatAncien(); err != nil {
-		return Traduction{}, err
-	}
-	if t.Voies, err = p.VoiesAnciennes(); err != nil {
-		return Traduction{}, err
 	}
 	return t, nil
 }
 
-// VoiesAnciennes : les éléments des types qui ne remplissent aucun champ de la fiche. Les autres
-// (origines, métiers) ne portent rien qui se calcule : un rang qui ferait quelque chose y est refusé.
-func (p *Pack) VoiesAnciennes() ([]ancien.Voie, error) {
+// voies : les éléments des types qui ne remplissent aucun champ de la fiche. Une action que le
+// combat ne sait pas mener se note dans refus.
+func (p *Pack) voies(refus *error) ([]ancien.Voie, error) {
 	champs := map[string]string{}
 	if p.Parcours != nil {
 		for _, t := range p.Parcours.Types {
@@ -58,7 +59,7 @@ func (p *Pack) VoiesAnciennes() ([]ancien.Voie, error) {
 		}
 	}
 	out := []ancien.Voie{}
-	for _, e := range p.Elements() {
+	for n, e := range p.Elements() {
 		ou := e.Type + " « " + e.Nom + " »"
 		champ, connu := champs[e.Type]
 		if !connu {
@@ -72,9 +73,9 @@ func (p *Pack) VoiesAnciennes() ([]ancien.Voie, error) {
 			}
 			continue
 		}
-		v := ancien.Voie{ID: e.ID, Ref: e.Ref, Nom: e.Nom, Type: e.Type, Rangs: make([]ancien.Capacite, len(e.Rangs))}
+		v := ancien.Voie{ID: e.ID, Ref: e.Ref, Nom: e.Nom, Type: e.Type, Element: n, Rangs: make([]ancien.Capacite, len(e.Rangs))}
 		for i, r := range e.Rangs {
-			c, err := p.capaciteAncienne(joindre(ou+", rang", i+1), r)
+			c, err := p.capacite(joindre(ou+", rang", i+1), r, refus)
 			if err != nil {
 				return nil, err
 			}
@@ -85,20 +86,12 @@ func (p *Pack) VoiesAnciennes() ([]ancien.Voie, error) {
 	return out, nil
 }
 
-func (p *Pack) capaciteAncienne(ou string, r Rang) (ancien.Capacite, error) {
+func (p *Pack) capacite(ou string, r Rang, refus *error) (ancien.Capacite, error) {
 	c := ancien.Capacite{Nom: r.Nom, Texte: r.Texte, Limitee: r.Limitee, Sort: r.Sort}
-	for _, b := range r.Bonus {
-		x, err := bonusAncien(ou, b, ciblesPermanentes, 100)
-		if err != nil {
-			return c, err
-		}
-		c.Bonus = append(c.Bonus, x)
-	}
-	c.Bonus = reunirAttaques(c.Bonus)
-	if a := r.Action; a != nil {
+	if a := r.Action; a != nil && *refus == nil {
 		x, err := p.actionAncienne(ou+".action", a)
 		if err != nil {
-			return c, err
+			*refus = err
 		}
 		c.Action = x
 	}
@@ -106,7 +99,7 @@ func (p *Pack) capaciteAncienne(ou string, r Rang) (ancien.Capacite, error) {
 		c.Utilisations = &ancien.Utilisations{Fois: u.Fois, Par: u.Par}
 	}
 	if r.Effet != nil {
-		x, err := effetAncien(ou+".effet", r.Effet)
+		x, err := effetDe(ou+".effet", r.Effet)
 		if err != nil {
 			return c, err
 		}
@@ -115,39 +108,11 @@ func (p *Pack) capaciteAncienne(ou string, r Rang) (ancien.Capacite, error) {
 	return c, nil
 }
 
-// Les cibles d'un bonus du pack et leur nom ancien : permanent (capacité), puis temporaire (effet),
-// qui peut en plus viser les dégâts et l'arme choisie.
-var ciblesPermanentes = map[string]string{
-	"ressource.pv.max": "pv", "ressource.pm.max": "pm", "v.defense": "def", "v.initiative": "init",
-	"v.att_contact": "att_c", "v.att_distance": "att_d", "v.att_magie": "att_m", "champ.rd": "rd",
-}
-
-var ciblesTemporaires = map[string]string{
-	"degats": "dm", "degats.contact": "dm_c", "degats.distance": "dm_d", "degats.magie": "dm_m",
-	"arme.attaque": "arme_att", "arme.degats": "arme_dm",
-}
-
-func cibleAncienne(cible string, table map[string]string) (string, bool) {
-	if c, ok := table[cible]; ok {
-		return c, true
-	}
-	if k, ok := strings.CutPrefix(cible, "carac."); ok && slices.Contains(caracsCOF, k) {
-		return strings.ToUpper(k), true
-	}
-	return "", false
-}
-
-// bonusAncien lit « [k | k * rang] + niveau + mod.x », chaque partie facultative.
-func bonusAncien(ou string, b Bonus, table map[string]string, borne int) (ancien.Bonus, error) {
-	var x ancien.Bonus
-	cible, ok := cibleAncienne(b.Cible, table)
-	if !ok {
-		return x, horsFamille(ou+".bonus", "cible « %s » que la feuille ne calcule pas", b.Cible)
-	}
-	x.Cible = cible
-	refus := func() (ancien.Bonus, error) {
-		return ancien.Bonus{}, horsFamille(ou+".bonus", "« %s » : la formule accepte seulement un nombre ou un nombre × rang (« 2 * rang ») pour l'instant, avec au besoin « + niveau » ou « + mod.<caractéristique> »", b.Valeur)
-	}
+// bonusEffet : un bonus temporaire, en « [k | k * rang] + niveau + mod.x » quand sa formule s'y
+// prête (il se lit alors en clair), sinon avec sa formule.
+func bonusEffet(b Bonus) modele.BonusEffet {
+	x := modele.BonusEffet{Cible: b.Cible}
+	formule := modele.BonusEffet{Cible: b.Cible, Formule: b.Valeur}
 	var fixe, parRang int
 	var rang, constante bool
 	var lire func(n ast.Node, signe int) bool
@@ -169,10 +134,10 @@ func bonusAncien(ou string, b Bonus, table map[string]string, borne int) (ancien
 			return true
 		case *ast.MemberNode:
 			k, ok := strings.CutPrefix(y.String(), "mod.")
-			if !ok || signe != 1 || x.Carac != "" || !slices.Contains(caracsCOF, k) {
+			if !ok || signe != 1 || x.Carac != "" {
 				return false
 			}
-			x.Carac = strings.ToUpper(k)
+			x.Carac = k
 			return true
 		case *ast.BinaryNode:
 			switch y.Operator {
@@ -195,16 +160,16 @@ func bonusAncien(ou string, b Bonus, table map[string]string, borne int) (ancien
 	}
 	n := arbre(b.Valeur)
 	if n == nil || !lire(n, 1) || (rang && constante) {
-		return refus()
+		return formule
 	}
 	x.Valeur = fixe
 	if rang {
 		x.Valeur, x.ParRang = parRang, true
 	}
-	if x.Valeur < -borne || x.Valeur > borne {
-		return ancien.Bonus{}, horsFamille(ou+".bonus", "valeur entre −%d et %d", borne, borne)
+	if x.Valeur < -20 || x.Valeur > 20 {
+		return formule
 	}
-	return x, nil
+	return x
 }
 
 func entierDe(n ast.Node) (int, bool) {
@@ -217,25 +182,6 @@ func entierDe(n ast.Node) (int, bool) {
 		}
 	}
 	return 0, false
-}
-
-// reunirAttaques : trois bonus identiques au contact, à distance et en magie sont le bonus « att ».
-func reunirAttaques(l []ancien.Bonus) []ancien.Bonus {
-	for i, b := range l {
-		if b.Cible != "att_c" {
-			continue
-		}
-		d, m := b, b
-		d.Cible, m.Cible = "att_d", "att_m"
-		id, im := slices.Index(l, d), slices.Index(l, m)
-		if id < 0 || im < 0 {
-			continue
-		}
-		l = slices.Clone(l)
-		l[i].Cible = "att"
-		return slices.DeleteFunc(l, func(x ancien.Bonus) bool { return x == d || x == m })
-	}
-	return l
 }
 
 func (p *Pack) actionAncienne(ou string, a *Action) (*ancien.Action, error) {
@@ -271,45 +217,17 @@ func (p *Pack) actionAncienne(ou string, a *Action) (*ancien.Action, error) {
 	return x, nil
 }
 
-func effetAncien(ou string, e *Effet) (*modele.Effet, error) {
+// effetDe : l'effet d'une capacité, sous la forme que partagent les objets du monde.
+func effetDe(ou string, e *Effet) (*modele.Effet, error) {
 	x := &modele.Effet{}
-	immediat := func(m Immediat) (modele.Immediat, error) {
-		if m.Cible != "pv" && m.Cible != "pm" {
-			return modele.Immediat{}, horsFamille(ou, "seuls les PV et les PM se rendent ou se perdent")
-		}
-		return modele.Immediat{Cible: m.Cible, Formule: m.Formule, Perte: m.Perte}, nil
-	}
 	for _, m := range e.Immediat {
-		y, err := immediat(m)
-		if err != nil {
-			return nil, err
-		}
-		x.Immediat = append(x.Immediat, y)
+		x.Immediat = append(x.Immediat, modele.Immediat{Cible: m.Cible, Formule: m.Formule, Perte: m.Perte})
 	}
-	table := map[string]string{}
-	for k, v := range ciblesPermanentes {
-		table[k] = v
-	}
-	for k, v := range ciblesTemporaires {
-		table[k] = v
-	}
-	var bonus []ancien.Bonus
 	for _, b := range e.Bonus {
-		y, err := bonusAncien(ou, b, table, 20)
-		if err != nil {
-			return nil, err
-		}
-		bonus = append(bonus, y)
+		x.Bonus = append(x.Bonus, bonusEffet(b))
 	}
-	for _, b := range reunirAttaques(bonus) {
-		x.Bonus = append(x.Bonus, modele.BonusEffet{Cible: b.Cible, Valeur: b.Valeur, ParRang: b.ParRang, Niveau: b.Niveau, Carac: b.Carac})
-	}
-	if e.Recurrent != nil {
-		y, err := immediat(*e.Recurrent)
-		if err != nil {
-			return nil, err
-		}
-		x.Recurrent = &y
+	if m := e.Recurrent; m != nil {
+		x.Recurrent = &modele.Recurrent{Cible: m.Cible, Formule: m.Formule, Perte: m.Perte}
 	}
 	if d := e.Duree; d != nil {
 		x.Duree = &modele.DureeEffet{Genre: d.Genre, Rounds: d.Rounds, Repos: d.Repos}

@@ -46,6 +46,7 @@ type Pack struct {
 	CompetencesLibres bool              `json:"competences_libres,omitempty"`
 	Champs            []Champ           `json:"champs,omitempty"`
 	Derivees          []Derivee         `json:"derivees,omitempty"`
+	Groupes           []GroupeCibles    `json:"groupes,omitempty"`
 	Attaques          []Attaque         `json:"attaques,omitempty"`
 	Jets              []Jet             `json:"jets,omitempty"`
 	Parcours          *Parcours         `json:"parcours,omitempty"`
@@ -73,6 +74,19 @@ type Caracteristique struct {
 	Defaut int    `json:"defaut,omitempty"`
 	Mod    string `json:"mod,omitempty"`
 }
+
+// court : le nom abrégé, sinon le nom.
+func court(abrege, nom string) string {
+	if abrege != "" {
+		return abrege
+	}
+	return nom
+}
+
+// Court : le nom court d'une caractéristique, d'une ressource, d'une valeur dérivée.
+func (c Caracteristique) Court() string { return court(c.Abrege, c.Nom) }
+func (r Ressource) Court() string       { return court(r.Abrege, r.Nom) }
+func (d Derivee) Court() string         { return court(d.Abrege, d.Nom) }
 
 // RoleVie : le seul rôle de ressource que le code connaît.
 const RoleVie = "vie"
@@ -108,6 +122,9 @@ type Champ struct {
 	Vide    string   `json:"vide,omitempty"`   // libellé du choix vide
 	Defaut  any      `json:"defaut,omitempty"` // nombre, texte ou booléen selon le genre
 	MJ      bool     `json:"mj,omitempty"`
+	// Min et Max bornent la saisie d'un champ de genre nombre ; absents : aucune borne.
+	Min *int `json:"min,omitempty"`
+	Max *int `json:"max,omitempty"`
 }
 
 // Derivee : une valeur calculée ; Si la fait disparaître quand la condition est fausse.
@@ -118,6 +135,14 @@ type Derivee struct {
 	Formule string `json:"formule"`
 	Si      string `json:"si,omitempty"`
 	Divers  bool   `json:"divers,omitempty"`
+}
+
+// GroupeCibles : plusieurs valeurs qu'un seul bonus change d'un coup (« groupe.<clé> »), avec une
+// seule ligne de détail. Cibles : des valeurs dérivées (v.x) ou des compétences (comp.x).
+type GroupeCibles struct {
+	Cle    string   `json:"cle"`
+	Nom    string   `json:"nom"`
+	Cibles []string `json:"cibles"`
 }
 
 // Attaque : un type d'attaque.

@@ -31,15 +31,8 @@ func attaque(t *testing.T, st *Etat, a, c *Combattant, idx, nat int) *Resultat {
 
 func TestInitiativeEgalites(t *testing.T) {
 	// égalité → PJ avant PNJ ; entre deux PJ, la plus haute SAG
-	sag := func(v int) *struct {
-		SAG int `json:"SAG"`
-	} {
-		return &struct {
-			SAG int `json:"SAG"`
-		}{v}
-	}
-	a := DepuisFiche(FicheCombat{Nom: "Aldo", Init: 12, Pv: 5, Valeurs: sag(10)}, "pj", "", "pj")
-	b := DepuisFiche(FicheCombat{Nom: "Zora", Init: 12, Pv: 5, Valeurs: sag(15)}, "pj", "", "pj")
+	a := DepuisFiche(FicheCombat{Nom: "Aldo", Init: 12, Pv: 5, Sag: 10}, "pj", "", "pj")
+	b := DepuisFiche(FicheCombat{Nom: "Zora", Init: 12, Pv: 5, Sag: 15}, "pj", "", "pj")
 	o := DepuisFiche(FicheCombat{Nom: "Brigand", Init: 12, Pv: 5}, "ennemi", "", "")
 	st := Nouveau("Égalités", []*Combattant{o, a, b}, essai)
 	if st.Cbts[st.Ordre[0]].Nom != "Zora" || st.Cbts[st.Ordre[1]].Nom != "Aldo" || st.Cbts[st.Ordre[2]].Nom != "Brigand" {

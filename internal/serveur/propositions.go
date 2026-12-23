@@ -88,7 +88,7 @@ func (s *Serveur) proposerUtilisation(pj func(http.ResponseWriter, *http.Request
 			erreur(w, 404, "Ce personnage n'a pas encore de feuille.")
 			return
 		}
-		l := s.utilisables(f)
+		l := s.utilisables(f, champsCaches(s.store.Pack().Pack))
 		i := slices.IndexFunc(l, func(u utilisable) bool { return u.Source == in.Source })
 		if i < 0 {
 			erreur(w, 404, "Rien à utiliser sous ce nom sur cette feuille.")
@@ -96,10 +96,10 @@ func (s *Serveur) proposerUtilisation(pj func(http.ResponseWriter, *http.Request
 		}
 		u := l[i]
 		if in.Essai {
-			actif, _, _ := s.preparer(r, e, f, u, in.Arme)
+			actif, _, _, _ := s.preparer(r, e, f, u, in.Arme)
 			repondre(w, 200, map[string]any{"source": u.Source, "nom": u.Nom, "genre": u.Genre, "rappel": s.rappelJoueur(u),
 				"texte": u.Texte, "reste": u.Reste, "epuise": u.Epuise, "des": u.Des, "arme": u.Arme,
-				"avertissements": f.Avertissements(u.Effet, actif, true)})
+				"avertissements": f.Avertissements(u.Effet, actif, true, s.regles())})
 			return
 		}
 		switch {
@@ -131,7 +131,7 @@ func (s *Serveur) proposerUtilisation(pj func(http.ResponseWriter, *http.Request
 			erreurFiche(w, err)
 			return
 		}
-		f.Deriver(niveauDe(e), orVide(s.reglesFeuille()))
+		s.deriver(e, f)
 		modifie, err = s.store.EcrireFeuilleNotee(e.ID, f.Stockage(), modifie, "utilisation proposée", p.Nom+texteJets(p.Jets), par)
 		if err != nil {
 			erreurStore(w, err)
@@ -178,7 +178,7 @@ func (s *Serveur) retirerProposition(pj func(http.ResponseWriter, *http.Request)
 			return
 		}
 		f.Trancher(n, "", "", 0)
-		f.Deriver(niveauDe(e), orVide(s.reglesFeuille()))
+		s.deriver(e, f)
 		par := "joueur de " + e.Nom
 		modifie, err = s.store.EcrireFeuilleNotee(e.ID, f.Stockage(), modifie, "proposition retirée", p.Nom, par)
 		if err != nil {
@@ -231,7 +231,7 @@ func (s *Serveur) listerPropositions(w http.ResponseWriter, r *http.Request) {
 		if err != nil || !existe {
 			continue
 		}
-		l := s.utilisables(f)
+		l := s.utilisables(f, caches{})
 		for _, p := range f.Propositions {
 			if p.Statut != "" {
 				continue
@@ -249,8 +249,8 @@ func (s *Serveur) listerPropositions(w http.ResponseWriter, r *http.Request) {
 			u := l[i]
 			v.Genre, v.Rappel, v.Resume, v.Reste, v.Epuise, v.Des, v.VeutArme = u.Genre, s.rappelDe(u), u.Texte, u.Reste, u.Epuise, u.Des, u.Arme
 			var actif *fiches.EffetActif
-			actif, v.Conflits, _ = s.preparer(r, e, f, u, p.Arme)
-			v.Avertissements = f.Avertissements(u.Effet, actif, false)
+			actif, v.Conflits, _, _ = s.preparer(r, e, f, u, p.Arme)
+			v.Avertissements = f.Avertissements(u.Effet, actif, false, s.regles())
 			out = append(out, v)
 		}
 	}
@@ -349,7 +349,7 @@ func (s *Serveur) refuserProposition(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f.Trancher(p.ID, "refusee", strings.TrimSpace(in.Motif), 0)
-	f.Deriver(niveauDe(e), orVide(s.reglesFeuille()))
+	s.deriver(e, f)
 	detail := p.Nom + " (proposée par le " + p.Par + ")"
 	if m := strings.TrimSpace(in.Motif); m != "" {
 		detail += " : " + m

@@ -41,15 +41,15 @@ func TestCumuler(t *testing.T) {
 	jour := modele.DureeEffet{Genre: "jour"}
 	base := func() *Feuille {
 		return &Feuille{EffetsActifs: []EffetActif{
-			{ID: 1, Origine: "a", Bonus: []BonusActif{{Cible: "def", Valeur: 2}, {Cible: "FOR", Valeur: 1}}, Duree: jour, Le: 1},
-			{ID: 2, Origine: "b", Bonus: []BonusActif{{Cible: "init", Valeur: 1}}, Duree: jour, Le: 2},
+			{ID: 1, Origine: "a", Bonus: []BonusActif{{Cible: cible("def"), Valeur: 2}, {Cible: cible("FOR"), Valeur: 1}}, Duree: jour, Le: 1},
+			{ID: 2, Origine: "b", Bonus: []BonusActif{{Cible: cible("init"), Valeur: 1}}, Duree: jour, Le: 2},
 		}}
 	}
 	nouveau := func(v int) EffetActif {
-		return EffetActif{Origine: "n", Source: "ligne:9", Bonus: []BonusActif{{Cible: "def", Valeur: v}, {Cible: "rd", Valeur: 1}}, Duree: jour}
+		return EffetActif{Origine: "n", Source: "ligne:9", Bonus: []BonusActif{{Cible: cible("def"), Valeur: v}, {Cible: cible("rd"), Valeur: 1}}, Duree: jour}
 	}
 	f := base()
-	if c := f.Conflits(nouveau(3)); len(c) != 1 || c[0].Cible != "def" || c[0].Actuels[0].Origine != "a" || c[0].Oppose {
+	if c := f.Conflits(nouveau(3)); len(c) != 1 || c[0].Cible != "v.defense" || c[0].Actuels[0].Origine != "a" || c[0].Oppose {
 		t.Fatalf("conflits : %+v", c)
 	}
 	// un malus face à un bonus : signalé (la fenêtre propose « cumuler »), « cumuler » est le premier mode
@@ -68,11 +68,11 @@ func TestCumuler(t *testing.T) {
 	}
 	// plus fort, à égalité : l'ancien reste, le nouveau perd sa DEF
 	e = nouveau(-2)
-	if f.Cumuler(&e, "fort"); len(e.Bonus) != 1 || e.Bonus[0].Cible != "rd" || len(f.EffetsActifs[0].Bonus) != 2 {
+	if f.Cumuler(&e, "fort"); len(e.Bonus) != 1 || e.Bonus[0].Cible != "champ.rd" || len(f.EffetsActifs[0].Bonus) != 2 {
 		t.Fatalf("fort (ancien) : %+v %+v", e.Bonus, f.EffetsActifs)
 	}
 	// remplacer : un effet qui n'a plus rien est retiré, et revient
-	f = &Feuille{EffetsActifs: []EffetActif{{ID: 1, Origine: "a", Bonus: []BonusActif{{Cible: "def", Valeur: 5}}, Duree: jour, Le: 1}}}
+	f = &Feuille{EffetsActifs: []EffetActif{{ID: 1, Origine: "a", Bonus: []BonusActif{{Cible: cible("def"), Valeur: 5}}, Duree: jour, Le: 1}}}
 	e = nouveau(1)
 	avant = f.Cumuler(&e, "remplacer")
 	if len(f.EffetsActifs) != 0 || len(e.Bonus) != 2 {
@@ -88,8 +88,8 @@ func TestCumuler(t *testing.T) {
 		t.Fatalf("cumuler : %+v", f.EffetsActifs)
 	}
 	// l'arme choisie : un conflit seulement sur la même arme
-	f = &Feuille{EffetsActifs: []EffetActif{{ID: 1, Origine: "a", Arme: &ArmeVisee{Nom: "Épée"}, Bonus: []BonusActif{{Cible: "arme_dm", Valeur: 1}}, Duree: jour}}}
-	if c := f.Conflits(EffetActif{Origine: "n", Arme: &ArmeVisee{Nom: "Arc"}, Bonus: []BonusActif{{Cible: "arme_dm", Valeur: 1}}, Duree: jour}); len(c) != 0 {
+	f = &Feuille{EffetsActifs: []EffetActif{{ID: 1, Origine: "a", Arme: &ArmeVisee{Nom: "Épée"}, Bonus: []BonusActif{{Cible: cible("arme_dm"), Valeur: 1}}, Duree: jour}}}
+	if c := f.Conflits(EffetActif{Origine: "n", Arme: &ArmeVisee{Nom: "Arc"}, Bonus: []BonusActif{{Cible: cible("arme_dm"), Valeur: 1}}, Duree: jour}); len(c) != 0 {
 		t.Fatalf("autre arme : %+v", c)
 	}
 }

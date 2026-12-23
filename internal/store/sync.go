@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -206,7 +207,13 @@ func aplatir(q execer) (champs map[string]string, masques map[string]bool, err e
 		var d map[string]any
 		_ = json.Unmarshal([]byte(data), &d)
 		for k, v := range d {
-			mettre(ObjFeuille, id, "data."+k, canonique(v))
+			if table, ok := v.(map[string]any); ok && slices.Contains(tablesFeuille, k) {
+				for cle, x := range table {
+					mettre(ObjFeuille, id, "data."+k+"."+cle, canonique(x))
+				}
+			} else if k != "valeurs" { // calculées : chaque côté a les siennes
+				mettre(ObjFeuille, id, "data."+k, canonique(v))
+			}
 		}
 	}
 	rows.Close()
@@ -234,6 +241,10 @@ func aplatir(q execer) (champs map[string]string, masques map[string]bool, err e
 	}
 	return champs, masques, nil
 }
+
+// tablesFeuille : les tables d'une feuille, qui voyagent une clé à la fois (« data.carac.for ») : deux
+// copies qui changent deux valeurs différentes ne sont pas en conflit.
+var tablesFeuille = []string{"carac", "ressources", "champs", "competences", "divers"}
 
 // ligneSync : une ligne du journal, telle qu'elle voyage.
 type ligneSync struct {
@@ -1046,6 +1057,26 @@ func ecrireFeuille(tx execer, o *objetRecu) error {
 		case champ == ChampExiste:
 		case strings.HasPrefix(champ, "data."):
 			k := strings.TrimPrefix(champ, "data.")
+			if table, cle, ok := strings.Cut(k, "."); ok {
+				if !slices.Contains(tablesFeuille, table) {
+					return invalide("champ de feuille inconnu %q", champ)
+				}
+				t, _ := d[table].(map[string]any)
+				if t == nil {
+					t = map[string]any{}
+				}
+				if c.Supprime() {
+					delete(t, cle)
+				} else {
+					var v any
+					if err := valeurRecue(c, &v); err != nil {
+						return err
+					}
+					t[cle] = v
+				}
+				d[table] = t
+				continue
+			}
 			if c.Supprime() {
 				delete(d, k)
 				continue
@@ -1064,12 +1095,12 @@ func ecrireFeuille(tx execer, o *objetRecu) error {
 		niveau = int(n)
 	}
 	brut, _ := json.Marshal(d)
-	f, err := fiches.RelireFeuille(brut, niveau)
+	f, err := fiches.RelireFeuille(brut, niveau, nil)
 	if err != nil {
 		return invalide("feuille de la fiche n°%d : %v", id, err)
 	}
 	_, err = tx.Exec(`INSERT INTO feuilles (entite, data, modifie) VALUES (?,?,?)
-		ON CONFLICT(entite) DO UPDATE SET data=excluded.data, modifie=excluded.modifie`, id, string(f.JSON()), maintenant())
+		ON CONFLICT(entite) DO UPDATE SET data=excluded.data, modifie=excluded.modifie`, id, string(f.Stockage()), maintenant())
 	return err
 }
 

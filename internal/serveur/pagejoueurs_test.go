@@ -211,7 +211,7 @@ func TestPageJoueursCompte(t *testing.T) {
 		return v["id"].(float64)
 	}
 	feuille := func(id float64) {
-		if c, v, _ := b.proxy("PUT", fmt.Sprintf("/api/entites/%v/feuille", id), map[string]any{"pv": 12, "notes": "SECRET-MJ"}, mj); c != 200 {
+		if c, v, _ := b.proxy("PUT", fmt.Sprintf("/api/entites/%v/feuille", id), map[string]any{"ressources": vie(12), "notes": "SECRET-MJ"}, mj); c != 200 {
 			t.Fatalf("feuille : %d %v", c, v)
 		}
 	}

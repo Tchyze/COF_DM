@@ -488,11 +488,11 @@ func (s *Store) restaurer(x Export, auteur string) error {
 		if presentes[f.Entite] != "pj" {
 			continue
 		}
-		fe, err := fiches.RelireFeuille(f.Data, niveaux[f.Entite])
+		fe, err := fiches.RelireFeuille(f.Data, niveaux[f.Entite], nil)
 		if err != nil {
 			return invalide("Feuille de la fiche n°%d : %v", f.Entite, err)
 		}
-		if _, err := tx.Exec(`INSERT INTO feuilles (entite, data, modifie) VALUES (?,?,?)`, f.Entite, string(fe.JSON()), f.Modifie); err != nil {
+		if _, err := tx.Exec(`INSERT INTO feuilles (entite, data, modifie) VALUES (?,?,?)`, f.Entite, string(fe.Stockage()), f.Modifie); err != nil {
 			return fmt.Errorf("feuille de la fiche n°%d : %w", f.Entite, err)
 		}
 	}

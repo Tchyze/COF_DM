@@ -6,8 +6,8 @@ package serveur
 // les références se rangent dans ce dossier, jamais dans le dépôt. « -maj » les régénère. Données du
 // dépôt inventées.
 //
-// Les repos ne sont pas ici : ce qu'ils coûtent et rendent est calculé par l'écran
-// (frontend/js/views/feuille.js, reposer).
+// Les noms des chiffres sont ceux d'avant la refonte (FOR, def, att_C…) : seule la projection les
+// traduit depuis les clés du pack. Les repos ont leur propre référence (reference_repos_test.go).
 
 import (
 	"bytes"
@@ -32,17 +32,22 @@ var majReference = flag.Bool("maj", false, "régénérer les fichiers de référ
 
 type chiffres = map[string]any
 
+// nomsAvant : les cibles du pack d'essai, sous le nom qu'elles avaient dans les références.
+var nomsAvant = map[string]string{"v.defense": "def", "v.initiative": "init", "v.att_contact": "att_C", "v.att_distance": "att_D", "v.att_magie": "att_M",
+	"ressource.pv.max": "pv", "ressource.pm.max": "pm", "champ.rd": "rd", "degats": "dm", "degats.contact": "dm_c", "degats.distance": "dm_d", "degats.magie": "dm_m",
+	"arme.attaque": "arme_att", "arme.degats": "arme_dm", "carac.for": "FOR", "carac.dex": "DEX", "carac.con": "CON", "carac.int": "INT", "carac.sag": "SAG", "carac.cha": "CHA"}
+
 // projeter : la seule fonction qui lit les structures du jeu.
 func projeter(t chiffres, p string, v any) {
 	switch x := v.(type) {
 	case *fiches.Feuille:
-		t[p+"def"], t[p+"init"], t[p+"rd"], t[p+"crit"] = x.Defense, x.Init, x.RdTotal(), x.Crit
-		t[p+"pv_max"], t[p+"pm"], t[p+"pm_max"], t[p+"pc"], t[p+"pr"] = x.PvMax(), x.Pm, x.PmMaxTotal(), x.Pc, x.Pr
-		if x.PvActuel != nil {
-			t[p+"pv_actuel"] = *x.PvActuel
+		t[p+"def"], t[p+"init"], t[p+"rd"], t[p+"crit"] = x.Valeurs["v.defense"], x.Valeurs["v.initiative"], x.Valeurs["champ.rd"], x.Crit
+		t[p+"pv_max"], t[p+"pm"], t[p+"pm_max"], t[p+"pc"], t[p+"pr"] = x.MaxDe("pv"), x.ActuelDe("pm"), x.MaxDe("pm"), x.ActuelDe("pc"), x.ActuelDe("pr")
+		if a := x.Ressources["pv"].Actuel; a != nil {
+			t[p+"pv_actuel"] = *a
 		}
 		for _, k := range []string{"FOR", "DEX", "CON", "INT", "SAG", "CHA"} {
-			t[p+"val."+k], t[p+"mod."+k], t[p+"tot."+k] = x.Valeurs.Get(k), x.Carac.Get(k), x.ValeurTotale(k)
+			t[p+"val."+k], t[p+"mod."+k], t[p+"tot."+k] = x.Carac[strings.ToLower(k)], x.Valeurs["mod."+strings.ToLower(k)], x.Valeurs["carac."+strings.ToLower(k)]
 		}
 		for i, a := range x.Attaques {
 			q := fmt.Sprintf("%satt.%d.%s.", p, i, a.Nom)
@@ -50,6 +55,9 @@ func projeter(t chiffres, p string, v any) {
 		}
 		if e := x.Effets; e != nil {
 			for k, n := range e.Bonus {
+				if nom, ok := nomsAvant[k]; ok {
+					k = nom
+				}
 				t[p+"bonus."+k] = n
 			}
 		}
@@ -59,13 +67,13 @@ func projeter(t chiffres, p string, v any) {
 		if x.PvActuel != nil {
 			t[p+"pv_actuel"] = *x.PvActuel
 		}
-		if x.Valeurs != nil {
-			t[p+"depart_init"] = x.Valeurs.SAG
+		if !strings.HasPrefix(p, "monstre.") {
+			t[p+"depart_init"] = x.Sag
 		}
 		for _, k := range []string{"FOR", "DEX", "CON", "INT", "SAG", "CHA"} {
-			t[p+"mod."+k] = x.Carac.Get(k)
+			t[p+"mod."+k] = x.Carac[strings.ToLower(k)]
 		}
-		t[p+"superieures"] = strings.Join(x.Superieures, ",")
+		t[p+"superieures"] = strings.ToUpper(strings.Join(x.Superieures, ","))
 		for i, a := range x.Attaques {
 			t[fmt.Sprintf("%satt.%d.%s", p, i, a.Nom)] = fmt.Sprintf("%s %+d %s", a.Type, a.Bonus, a.Dm)
 		}
@@ -128,24 +136,33 @@ func comparerChiffres(t *testing.T, chemin string, obtenu chiffres, creer bool) 
 	}
 }
 
+// reglesReference : DEF de base et caractéristiques des DM de la référence.
+const reglesReference = `{"champs":[{"cle":"carac_magie","nom":"Magie","genre":"carac"},{"cle":"rd","nom":"RD","genre":"nombre","min":0}],
+ "derivees":[{"cle":"defense","nom":"DEF","formule":"9 + mod.dex","divers":true},{"cle":"initiative","nom":"Init","formule":"carac.dex","divers":true},
+  {"cle":"att_contact","nom":"Contact","formule":"niveau + mod.for","divers":true},{"cle":"att_distance","nom":"Distance","formule":"niveau + mod.dex","divers":true},
+  {"cle":"att_magie","nom":"Magie","si":"champ.carac_magie != ''","formule":"niveau + mod_de(champ.carac_magie)","divers":true}],
+ "attaques":[{"cle":"contact","nom":"Contact","jet":"attaque","bonus":"v.att_contact","degats_plus":"mod.for"},{"cle":"distance","nom":"Distance","jet":"attaque","bonus":"v.att_distance","degats_plus":"mod.dex"},
+  {"cle":"magie","nom":"Magie","jet":"attaque","bonus":"v.att_magie"}]}`
+
 func TestReferenceFichesDeCombat(t *testing.T) {
-	s := nouveau(t).s
-	rg := &ancien.Feuille{DefenseBase: 9, Degats: map[string]string{"C": "FOR", "D": "DEX"}}
+	b := nouveau(t)
+	poserPack(t, b, reglesReference)
+	s := b.s
 	sortie := chiffres{}
-	for nom, magie := range map[string]string{"avec_magie": "INT", "sans_magie": ""} {
-		fe, err := fiches.NormaliserFeuille([]byte(`{"valeurs":{"FOR":15,"DEX":13,"CON":8,"INT":17,"SAG":12,"CHA":9},"pv":19,"pv_actuel":11,"rd":1,"crit":19,"pc":2,"pc_max":3,
-			"pm":4,"pm_max":7,"carac_magie":"`+magie+`",
-			"attaques":[{"nom":"Gourdin","type":"C","dm":"1d6","mod":1,"bonus_dm":2},{"nom":"Étincelle","type":"M","dm":"2d4"},{"nom":"Cri","type":"C"}],
-			"inventaire":[{"nom":"Cape d'essai","porte":true,"emplacement":"epaules","bonus":[{"cible":"pv","valeur":3},{"cible":"SAG","valeur":2},{"cible":"rd","valeur":1},{"cible":"pm","valeur":2}]},
-				{"nom":"Fronde d'essai","porte":true,"emplacement":"mains","arme":{"type":"D","dm":"1d4","mod":2}}],
-			"effets_actifs":[{"id":1,"origine":"Onguent","duree":{"genre":"combat"},"bonus":[{"cible":"def","valeur":2},{"cible":"dm","valeur":1}]}]}`), 3, rg)
+	for nom, magie := range map[string]string{"avec_magie": "int", "sans_magie": ""} {
+		fe, err := fiches.NormaliserFeuille([]byte(`{"carac":{"for":15,"dex":13,"con":8,"int":17,"sag":12,"cha":9},"crit":19,
+			"ressources":{"pv":{"actuel":11,"max":19},"pc":{"actuel":2,"max":3},"pm":{"actuel":4,"max":7}},"champs":{"rd":1,"carac_magie":"`+magie+`"},
+			"attaques":[{"nom":"Gourdin","type":"contact","dm":"1d6","mod":1,"bonus_dm":2},{"nom":"Étincelle","type":"magie","dm":"2d4"},{"nom":"Cri","type":"contact"}],
+			"inventaire":[{"nom":"Cape d'essai","porte":true,"emplacement":"epaules","bonus":[{"cible":"ressource.pv.max","valeur":3},{"cible":"carac.sag","valeur":2},{"cible":"champ.rd","valeur":1},{"cible":"ressource.pm.max","valeur":2}]},
+				{"nom":"Fronde d'essai","porte":true,"emplacement":"mains","arme":{"type":"distance","dm":"1d4","mod":2}}],
+			"effets_actifs":[{"id":1,"origine":"Onguent","duree":{"genre":"combat"},"bonus":[{"cible":"v.defense","valeur":2},{"cible":"degats","valeur":1}]}]}`), 3, s.regles(), fiches.Apports{})
 		if err != nil {
 			t.Fatal(err)
 		}
 		projeter(sortie, nom+".", s.ficheDePJ(store.Entite{ID: 1, Nom: "Aldo"}, fe))
 	}
-	m, err := fiches.NormaliserMonstre([]byte(`{"nom":"Bête d'essai","defense":13,"pv":21,"init":12,"rd":2,"crit":19,"carac":{"FOR":3,"DEX":-1,"CON":2,"INT":-3,"SAG":0,"CHA":-2},
-		"superieures":["FOR"],"attaques":[{"nom":"Croc","type":"C","bonus":5,"dm":"1d8+3"}]}`))
+	m, err := fiches.NormaliserMonstre([]byte(`{"nom":"Bête d'essai","defense":13,"pv":21,"init":12,"rd":2,"crit":19,"carac":{"for":3,"dex":-1,"con":2,"int":-3,"sag":0,"cha":-2},
+		"superieures":["for"],"attaques":[{"nom":"Croc","type":"C","bonus":5,"dm":"1d8+3"}]}`))
 	if err != nil {
 		t.Fatal(err)
 	}

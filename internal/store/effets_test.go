@@ -18,13 +18,13 @@ func TestSynchronisationEffets(t *testing.T) {
 	})
 	objet := creer(t, p.copie, "objet", "Baguette de saule", map[string]any{"equipement": map[string]any{"utilisation": map[string]any{
 		"conso": "charges", "charges": map[string]any{"restantes": 2.0, "max": 5.0, "recharge": "jour"},
-		"effet": map[string]any{"bonus": []any{map[string]any{"cible": "def", "valeur": 1.0}}, "duree": map[string]any{"genre": "rounds", "rounds": 3.0}}}}})
+		"effet": map[string]any{"bonus": []any{map[string]any{"cible": "v.defense", "valeur": 1.0}}, "duree": map[string]any{"genre": "rounds", "rounds": 3.0}}}}})
 	voie := `{"type":"voie","nom":"Voie du saule","rangs":[{"nom":"Écorce","effet":{"bonus":[{"cible":"degats","valeur":"1"}],"duree":{"genre":"combat"}}}]}`
 	id, _, err := p.copie.CreerElement([]byte(voie), "copie")
 	if err != nil {
 		t.Fatal(err)
 	}
-	feuille := `{"pv":10,"effets_actifs":[{"id":1,"origine":"Écorce","source":"capacite:voie-du-saule#1","bonus":[{"cible":"rd","valeur":1}],"duree":{"genre":"combat"}}],"usages":[{"id":4,"source":"ligne:2","nom":"Fiole d'ambre","conso":"exemplaire","ligne":{"id":2,"nom":"Fiole d'ambre","quantite":1},"pv":5}],"propositions":[{"id":2,"source":"ligne:2","nom":"Fiole d'ambre","jets":[6],"par":"joueur de Brune"}]}`
+	feuille := `{"ressources":{"pv":{"max":10}},"effets_actifs":[{"id":1,"origine":"Écorce","source":"capacite:voie-du-saule#1","bonus":[{"cible":"champ.rd","valeur":1}],"duree":{"genre":"combat"}}],"usages":[{"id":4,"source":"ligne:2","nom":"Fiole d'ambre","conso":"exemplaire","ligne":{"id":2,"nom":"Fiole d'ambre","quantite":1},"change":{"pv":5}}],"propositions":[{"id":2,"source":"ligne:2","nom":"Fiole d'ambre","jets":[6],"par":"joueur de Brune"}]}`
 	if _, err := p.copie.EcrireFeuille(pj.ID, []byte(feuille), 0, "copie"); err != nil {
 		t.Fatal(err)
 	}
@@ -34,7 +34,7 @@ func TestSynchronisationEffets(t *testing.T) {
 		t.Fatalf("utilisation de l'objet : %s", b)
 	}
 	raw, _, err := p.serveur.LireFeuille(pj.ID)
-	if err != nil || !strings.Contains(string(raw), `"origine":"Écorce"`) || !strings.Contains(string(raw), `"genre":"combat"`) || !strings.Contains(string(raw), `"nom":"Fiole d'ambre"`) || !strings.Contains(string(raw), `"pv":5`) || !strings.Contains(string(raw), `"par":"joueur de Brune"`) {
+	if err != nil || !strings.Contains(string(raw), `"origine":"Écorce"`) || !strings.Contains(string(raw), `"genre":"combat"`) || !strings.Contains(string(raw), `"nom":"Fiole d'ambre"`) || !strings.Contains(string(raw), `"change":{"pv":5}`) || !strings.Contains(string(raw), `"par":"joueur de Brune"`) {
 		t.Fatalf("effets actifs et utilisations de la feuille : %v %s", err, raw)
 	}
 	doc, err := p.serveur.LireDoc(CollParcours, id)

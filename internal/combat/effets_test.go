@@ -25,20 +25,20 @@ func TestEffetsCombat(t *testing.T) {
 		return st.Appliquer(Action{Type: "effet", ID: id, Pose: &e})
 	}
 	// sur un PJ relié : par sa feuille
-	if err := poser(h.ID, fiches.EffetActif{Origine: "Givre", Bonus: []fiches.BonusActif{{Cible: "def", Valeur: -2}}, Duree: modele.DureeEffet{Genre: "rounds", Rounds: 2}}); err == nil {
+	if err := poser(h.ID, fiches.EffetActif{Origine: "Givre", Bonus: []fiches.BonusActif{bonus("def", -2)}, Duree: modele.DureeEffet{Genre: "rounds", Rounds: 2}}); err == nil {
 		t.Fatal("effet posé par le combat sur un PJ relié")
 	}
 	// refus : caractéristique, durée hors combat, arme absente
 	for _, e := range []fiches.EffetActif{
-		{Origine: "Force", Bonus: []fiches.BonusActif{{Cible: "FOR", Valeur: 2}}, Duree: modele.DureeEffet{Genre: "combat"}},
-		{Origine: "Jour", Bonus: []fiches.BonusActif{{Cible: "def", Valeur: 2}}, Duree: modele.DureeEffet{Genre: "jour"}},
-		{Origine: "Croc", Bonus: []fiches.BonusActif{{Cible: "arme_dm", Valeur: 2}}, Arme: &fiches.ArmeVisee{Nom: "Griffe"}, Duree: modele.DureeEffet{Genre: "combat"}},
+		{Origine: "Force", Bonus: []fiches.BonusActif{bonus("FOR", 2)}, Duree: modele.DureeEffet{Genre: "combat"}},
+		{Origine: "Jour", Bonus: []fiches.BonusActif{bonus("def", 2)}, Duree: modele.DureeEffet{Genre: "jour"}},
+		{Origine: "Croc", Bonus: []fiches.BonusActif{bonus("arme_dm", 2)}, Arme: &fiches.ArmeVisee{Nom: "Griffe"}, Duree: modele.DureeEffet{Genre: "combat"}},
 	} {
 		if err := poser(l.ID, e); err == nil {
 			t.Fatalf("effet accepté : %+v", e)
 		}
 	}
-	givre := fiches.EffetActif{Origine: "Givre", Bonus: []fiches.BonusActif{{Cible: "def", Valeur: -2}, {Cible: "dm_c", Valeur: 2}, {Cible: "pv", Valeur: 5}},
+	givre := fiches.EffetActif{Origine: "Givre", Bonus: []fiches.BonusActif{bonus("def", -2), bonus("dm_c", 2), bonus("pv", 5)},
 		Recurrent: &modele.Recurrent{Cible: "pv", Formule: "3", Perte: true}, Duree: modele.DureeEffet{Genre: "rounds", Rounds: 2}}
 	if err := poser(l.ID, givre); err != nil {
 		t.Fatal(err)
@@ -65,13 +65,13 @@ func TestEffetsCombat(t *testing.T) {
 		t.Fatalf("expiré : PV %d/%d, DEF %d, DM %q, %+v", l.Pv, l.PvMax, l.Defense, l.Attaques[0].Dm, l.Effets)
 	}
 	// le MJ a réécrit la formule entre-temps : le retrait ne touche que son terme
-	st.Appliquer(Action{Type: "effet", ID: l.ID, Pose: &fiches.EffetActif{Origine: "Croc", Bonus: []fiches.BonusActif{{Cible: "arme_dm", Valeur: 1}}, Arme: &fiches.ArmeVisee{Nom: "Morsure"}, Duree: modele.DureeEffet{Genre: "main"}}})
+	st.Appliquer(Action{Type: "effet", ID: l.ID, Pose: &fiches.EffetActif{Origine: "Croc", Bonus: []fiches.BonusActif{bonus("arme_dm", 1)}, Arme: &fiches.ArmeVisee{Nom: "Morsure"}, Duree: modele.DureeEffet{Genre: "main"}}})
 	l.Attaques[0].Dm = "1d6+1+12"
 	if err := st.Appliquer(Action{Type: "arreter_effet", ID: l.ID, Valeur: valeur(l.Effets[0].ID)}); err != nil || l.Attaques[0].Dm != "1d6+12" {
 		t.Fatalf("arrêté : %v, DM %q", err, l.Attaques[0].Dm)
 	}
 	// fin du combat : les effets que le combat porte s'en vont
-	st.Appliquer(Action{Type: "effet", ID: l.ID, Pose: &fiches.EffetActif{Origine: "Rage", Bonus: []fiches.BonusActif{{Cible: "att", Valeur: 2}}, Duree: modele.DureeEffet{Genre: "combat"}}})
+	st.Appliquer(Action{Type: "effet", ID: l.ID, Pose: &fiches.EffetActif{Origine: "Rage", Bonus: []fiches.BonusActif{bonus("att", 2)}, Duree: modele.DureeEffet{Genre: "combat"}}})
 	if l.Attaques[0].Bonus != 5 || l.Attaques[1].Bonus != 3 {
 		t.Fatalf("attaque +2 : %+v", l.Attaques)
 	}
@@ -134,7 +134,7 @@ func TestEffetsCombatBornes(t *testing.T) {
 	loup := FicheCombat{Nom: "Loup", Init: 12, Defense: 12, Pv: 3, Rd: 1, Attaques: []fiches.Attaque{{Nom: "Morsure", Type: "C", Bonus: 3, Dm: "1d6"}, {Nom: "Griffe", Type: "C", Bonus: 2}}}
 	l := DepuisFiche(loup, "ennemi", "", "monstre")
 	st := Nouveau("Essai", []*Combattant{l}, essai)
-	e := fiches.EffetActif{Origine: "Fange", Bonus: []fiches.BonusActif{{Cible: "pv", Valeur: -5}, {Cible: "pm", Valeur: -2}, {Cible: "rd", Valeur: -4}, {Cible: "dm", Valeur: 2}}, Duree: modele.DureeEffet{Genre: "main"}}
+	e := fiches.EffetActif{Origine: "Fange", Bonus: []fiches.BonusActif{bonus("pv", -5), bonus("pm", -2), bonus("rd", -4), bonus("dm", 2)}, Duree: modele.DureeEffet{Genre: "main"}}
 	if err := st.Appliquer(Action{Type: "effet", ID: l.ID, Pose: &e}); err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +146,7 @@ func TestEffetsCombatBornes(t *testing.T) {
 		t.Fatalf("arrêté : PV %d, PM %d, RD %d, %+v", l.PvMax, l.PmMax, l.Rd, l.Attaques)
 	}
 	for _, arme := range []string{"Morsure", "Griffe", "Morsure"} {
-		b := fiches.EffetActif{Origine: "Aiguisé", Bonus: []fiches.BonusActif{{Cible: "arme_att", Valeur: 1}}, Arme: &fiches.ArmeVisee{Nom: arme}, Duree: modele.DureeEffet{Genre: "combat"}}
+		b := fiches.EffetActif{Origine: "Aiguisé", Bonus: []fiches.BonusActif{bonus("arme_att", 1)}, Arme: &fiches.ArmeVisee{Nom: arme}, Duree: modele.DureeEffet{Genre: "combat"}}
 		st.Appliquer(Action{Type: "effet", ID: l.ID, Pose: &b})
 	}
 	if len(l.Effets) != 2 || l.Attaques[0].Bonus != 4 || l.Attaques[1].Bonus != 3 {

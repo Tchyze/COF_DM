@@ -31,7 +31,7 @@ func TestPackChampsMJDesJoueurs(t *testing.T) {
 					t.Fatalf("%s (mj=%v) : %s montré : %s", qui, mj, x, tout)
 				}
 			}
-			if mj == strings.Contains(parcours, `"gain_pm"`) || mj == strings.Contains(feuille, `"montee_pm":7`) {
+			if mj == strings.Contains(parcours, `"gain_pm"`) || mj == (pmPrevus(feuille) == float64(7)) {
 				t.Fatalf("%s (mj=%v) : %s %s", qui, mj, parcours, feuille)
 			}
 		}
@@ -43,7 +43,7 @@ func TestPackChampsMJDesJoueurs(t *testing.T) {
 		}
 		pj := b.fiche("pj", "Aldric", data)
 		b.local("POST", fmt.Sprintf("/api/entites/%v/partage", pj), map[string]any{"partage": true})
-		b.local("PUT", fmt.Sprintf("/api/entites/%v/feuille", pj), map[string]any{"pv": 10})
+		b.local("PUT", fmt.Sprintf("/api/entites/%v/feuille", pj), map[string]any{"ressources": vie(10)})
 		b.local("POST", "/api/acces/joueurs", map[string]any{"active": true})
 		c1, parcours := b.joueurLibre("GET", fmt.Sprintf("/api/pack/parcours?pj=%v", pj), nil, false)
 		c2, feuille := b.joueurLibre("GET", fmt.Sprintf("/api/entites/%v/feuille", pj), nil, false)
@@ -58,7 +58,7 @@ func TestPackChampsMJDesJoueurs(t *testing.T) {
 		_, v, _ := s.proxy("POST", "/api/entites", map[string]any{"type": "pj", "nom": "Aldric", "data": data}, m)
 		id := v["id"].(float64)
 		s.proxy("POST", fmt.Sprintf("/api/entites/%v/partage", id), map[string]any{"partage": true}, m)
-		s.proxy("PUT", fmt.Sprintf("/api/entites/%v/feuille", id), map[string]any{"pv": 10}, m)
+		s.proxy("PUT", fmt.Sprintf("/api/entites/%v/feuille", id), map[string]any{"ressources": vie(10)}, m)
 		reg.Creer("joueuse", "mot-de-passe-esueuoj", false)
 		reg.Modifier("joueuse", func(c *comptes.Compte) error {
 			c.Admis = append(c.Admis, s.s.store.ID())
@@ -79,6 +79,13 @@ func TestPackChampsMJDesJoueurs(t *testing.T) {
 	}
 }
 
+// pmPrevus : les PM qu'annonce la montée prévue d'une feuille reçue (nil : aucun).
+func pmPrevus(feuille string) any {
+	var f map[string]any
+	_ = json.Unmarshal([]byte(feuille), &f)
+	return gain(f["montee_prevue"], "pm")["valeur"]
+}
+
 // Ce qui cite un champ « mj » est retiré de la mise en page, des formules et des bonus, sans toucher
 // au pack gardé en mémoire.
 func TestMasquePackMJ(t *testing.T) {
@@ -95,7 +102,7 @@ func TestMasquePackMJ(t *testing.T) {
 		t.Fatalf("%s %v", out, err)
 	}
 	e := pack.Element{Nom: "V", Champs: map[string]any{"secret": 1.0, "libre": 2.0}, Rangs: []pack.Rang{{
-		Bonus: []pack.Bonus{{Cible: "a", Valeur: "1"}, {Cible: "c", Valeur: "champ.secret"}, {Cible: "c", Valeur: "2"}}}}}
+		Bonus: []pack.Bonus{{Cible: "v.a", Valeur: "1"}, {Cible: "v.c", Valeur: "champ.secret"}, {Cible: "v.c", Valeur: "2"}}}}}
 	x := champsCaches(p).element(e)
 	if len(x.Champs) != 1 || len(x.Rangs[0].Bonus) != 1 || len(e.Champs) != 2 || len(e.Rangs[0].Bonus) != 3 || p.Ressources[0].Max == "" {
 		t.Fatalf("%+v %+v", x, e)
@@ -107,7 +114,7 @@ func TestPackEtatsDesJoueurs(t *testing.T) {
 	complet := packEssai(`{"combat":{"etats":[{"cle":"brume","nom":"Embrumé"},{"cle":"givre","nom":"SECRET-GIVRE"}]},
 		"parcours":{` + typesEssai + `,"elements":[{"type":"voie","nom":"Voie des brumes","rangs":[{"nom":"Voile","action":{"genre":"etat","etat":"brume"}}]},
 		{"type":"voie","nom":"SECRET-VOIE","rangs":[{"nom":"Gel","action":{"genre":"etat","etat":"givre"}}]}]}}`)
-	feuille := map[string]any{"pv": 10, "voies": []any{map[string]any{"nom": "Voie des brumes", "rang": 1}}}
+	feuille := map[string]any{"ressources": vie(10), "voies": []any{map[string]any{"nom": "Voie des brumes", "rang": 1}}}
 	data := map[string]any{"statut": "actif"}
 	verifier := func(qui, corps string) {
 		t.Helper()

@@ -73,6 +73,7 @@ func (s *Serveur) routesPageJoueurs() {
 	l.HandleFunc("GET /api/entites/{id}/feuille", s.feuilleLireLibre)
 	l.HandleFunc("PUT /api/entites/{id}/feuille", s.feuilleEcrireLibre)
 	l.HandleFunc("POST /api/joueur/pj/{id}/niveau", s.monterNiveauJoueur(s.pjLibre)) // le niveau accordé par le MJ
+	l.HandleFunc("POST /api/joueur/pj/{id}/repos", s.reposerJoueur(s.pjLibre))       // un repos, quand sa feuille est déverrouillée
 	s.routesPropositionsJoueur(l, s.pjLibre)                                         // proposer d'utiliser un objet ou une capacité ; le MJ valide
 	l.HandleFunc("GET /api/pack", s.packJoueur)                                      // ce qui décrit une feuille
 	l.HandleFunc("GET /api/pack/parcours", s.parcoursJoueur(s.pjLibre))              // ?pj= : les voies, le profil et le peuple de ce PJ

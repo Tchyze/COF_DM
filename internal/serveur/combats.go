@@ -268,9 +268,27 @@ func (s *Serveur) reporterSurFeuilles(st *combat.Etat, deja map[int64]string) {
 			continue
 		}
 		deja[c.Ref.ID] = valeurs
-		pv, avecPv := m["pv_actuel"].(float64)
-		pc, _ := m["pc"].(float64)
-		pm, _ := m["pm"].(float64)
+		// PROVISOIRE (lot 3 de l'ADR 0001) : le combat ne connaît que ces trois ressources
+		tenues := map[string]int{"pv": c.Pv, "pc": c.Pc}
+		if c.PmMax > 0 { // un PJ sans mana garde sa feuille telle quelle
+			tenues["pm"] = c.Pm
+		}
+		ressources, _ := m["ressources"].(map[string]any)
+		if ressources == nil {
+			ressources = map[string]any{}
+		}
+		changeRessources := false
+		for k, n := range tenues {
+			x, _ := ressources[k].(map[string]any)
+			if a, ok := x["actuel"].(float64); ok && int(a) == n || x == nil && k != "pv" && n == 0 {
+				continue
+			}
+			if x == nil {
+				x = map[string]any{}
+				ressources[k] = x
+			}
+			x["actuel"], changeRessources = n, true
+		}
 		ancien, _ := m["utilisations"].(map[string]any)
 		if ancien == nil {
 			ancien = map[string]any{}
@@ -286,13 +304,10 @@ func (s *Serveur) reporterSurFeuilles(st *combat.Etat, deja map[int64]string) {
 				ancien[k], changeUsages = map[string]any{"par": x.Par, "n": x.N}, true
 			}
 		}
-		if avecPv && int(pv) == c.Pv && int(pc) == c.Pc && (c.PmMax == 0 || int(pm) == c.Pm) && !changeUsages {
+		if !changeRessources && !changeUsages {
 			continue // la feuille est déjà à jour
 		}
-		m["pv_actuel"], m["pc"] = c.Pv, c.Pc
-		if c.PmMax > 0 { // un PJ sans mana garde sa feuille telle quelle
-			m["pm"] = c.Pm
-		}
+		m["ressources"] = ressources
 		if len(ancien) > 0 {
 			m["utilisations"] = ancien
 		} else {
@@ -382,14 +397,16 @@ func ficheDeMonstre(id int64, m *fiches.Monstre) combat.FicheCombat {
 }
 
 // attaquesCombat : les attaques d'un PJ en combat, avec leurs DM entiers (la caractéristique que
-// les règles y ajoutent et le bonus de DM de l'arme) ; sans caractéristique de magie, aucune
-// attaque magique.
+// les règles y ajoutent et le bonus de DM de l'arme) ; celles qui ne s'emploient pas (magie sans
+// caractéristique de magie) n'y sont pas.
 func attaquesCombat(fe *fiches.Feuille) []fiches.Attaque {
 	out := []fiches.Attaque{}
 	for _, a := range fe.Attaques {
-		if a.Type == "M" && fe.SansMagie() {
+		typ, ok := combat.TypesAttaque[a.Type]
+		if !ok || a.Indisponible {
 			continue
 		}
+		a.Type = typ
 		if a.DmTotal != "" {
 			a.Dm = a.DmTotal
 		}
@@ -439,15 +456,19 @@ func (s *Serveur) ficheCombat(kind string, id int64) (*combat.FicheCombat, error
 }
 
 // ficheDePJ : ce qu'il faut pour combattre d'après la feuille fe du PJ e, avec les bonus des
-// capacités atteintes et des effets actifs.
+// capacités atteintes et des effets actifs. PROVISOIRE (lot 3 de l'ADR 0001) : le combat ne lit que
+// les valeurs de la famille COF, prises ici sous leurs clés du pack.
 func (s *Serveur) ficheDePJ(e store.Entite, fe *fiches.Feuille) combat.FicheCombat {
-	f := combat.FicheCombat{ID: e.ID, Nom: e.Nom, Init: fe.Init, Defense: fe.Defense, Pv: fe.PvMax(), PvActuel: fe.PvActuel,
-		Rd: fe.RdTotal(), Crit: fe.Crit, Pc: fe.Pc, Pm: fe.Pm, PmMax: fe.PmMaxTotal(), Attaques: attaquesCombat(fe), Capacites: fe.Capacites,
-		Voies: capacitesAcquises(fe.Voies), Carac: fe.Carac, Actives: s.capacitesActives(fe), Effets: fe.EffetsActifs}
-	f.Valeurs = &struct {
-		SAG int `json:"SAG"`
-	}{fe.ValeurTotale("SAG")}
-	return f
+	carac := fiches.Carac{}
+	for k, v := range fe.Valeurs {
+		if c, ok := strings.CutPrefix(k, "mod."); ok {
+			carac[c] = v
+		}
+	}
+	return combat.FicheCombat{ID: e.ID, Nom: e.Nom, Init: fe.Valeurs["v.initiative"], Defense: fe.Valeurs["v.defense"],
+		Pv: fe.MaxDe("pv"), PvActuel: fe.Ressources["pv"].Actuel, Rd: fe.Valeurs["champ.rd"], Crit: fe.Crit, Pc: fe.ActuelDe("pc"),
+		Pm: fe.ActuelDe("pm"), PmMax: fe.MaxDe("pm"), Attaques: attaquesCombat(fe), Capacites: fe.Capacites, Voies: capacitesAcquises(fe.Voies),
+		Carac: carac, Sag: fe.Valeurs["carac.sag"], Actives: s.capacitesActives(fe), Effets: fe.EffetsActifs}
 }
 
 // capacitesAcquises : les capacités des voies d'un PJ jusqu'à son rang dans chacune.
@@ -543,6 +564,9 @@ func (s *Serveur) listeCombats(r *http.Request) ([]resumeCombat, error) {
 	return out, nil
 }
 
+// msgCombatRefuse : suivi de ce que le pack n'a pas (provisoire : lot 3 de l'ADR 0001).
+const msgCombatRefuse = "COF DM ne sait pas encore mener les combats de ce système : "
+
 // combatCreer lance un combat. Avec « rencontre » : ses créatures, ses PNJ présents qui ont un
 // profil de combat, et les PJ en jeu de sa campagne (ou ceux de « pj »). Sans rencontre : les PJ
 // de « pj », ou un combat vide à remplir. Il est rattaché à la séance de la campagne que montre
@@ -556,6 +580,11 @@ func (s *Serveur) combatCreer(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := lireJSON(r, &in); err != nil {
 		erreurStore(w, err)
+		return
+	}
+	// un système qui a sa feuille, mais dont l'application ne sait pas mener les combats
+	if lu := s.store.Pack(); lu.CombatRefuse != nil && lu.Regles.Chiffree() {
+		erreur(w, 422, msgCombatRefuse+lu.CombatRefuse.Error()+".")
 		return
 	}
 	nom := strings.TrimSpace(in.Nom)

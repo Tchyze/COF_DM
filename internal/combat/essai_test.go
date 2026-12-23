@@ -32,6 +32,7 @@ var essai = func() *ancien.Combat {
 	if err := d.Decode(&r); err != nil {
 		panic(err)
 	}
+	r.Combat.Caracs = caracsEssai
 	return r.Combat
 }()
 
@@ -82,7 +83,7 @@ func TestCombatMinimal(t *testing.T) {
 		t.Fatalf("retrait : %v %v", err, orc.Etats)
 	}
 	// un test de caractéristique : ni réussite ni échec critique
-	if err := st.Appliquer(Action{Type: "test", ID: pj.ID, Carac: "FOR", Difficulte: 15, Nat: ptr(20)}); err != nil || !st.Test.Reussi || st.Test.Jet.Critique != "" {
+	if err := st.Appliquer(Action{Type: "test", ID: pj.ID, Carac: "for", Difficulte: 15, Nat: ptr(20)}); err != nil || !st.Test.Reussi || st.Test.Jet.Critique != "" {
 		t.Fatalf("test : %v %+v", err, st.Test)
 	}
 }

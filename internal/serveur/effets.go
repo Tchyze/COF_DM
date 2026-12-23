@@ -10,7 +10,7 @@ import (
 
 	"github.com/Tchyze/cof_dm/internal/fiches"
 	"github.com/Tchyze/cof_dm/internal/modele"
-	"github.com/Tchyze/cof_dm/internal/pack/ancien"
+	"github.com/Tchyze/cof_dm/internal/pack"
 	"github.com/Tchyze/cof_dm/internal/store"
 )
 
@@ -63,7 +63,7 @@ type refusEffet string
 func (r refusEffet) Error() string { return string(r) }
 
 // poserSurFeuille pose sur la feuille f du PJ e l'effet décrit (la forme de modele.Effet), ses
-// bonus figés au rang donné ; arme : l'attaque visée (exigée par arme_att et arme_dm). La feuille
+// bonus figés au rang donné ; arme : l'attaque visée (exigée par arme.attaque et arme.degats). La feuille
 // n'est pas écrite. Erreur refusEffet : l'effet est refusé.
 func (s *Serveur) poserSurFeuille(e store.Entite, f *fiches.Feuille, origine string, effet map[string]any, arme *fiches.ArmeVisee, rang int, cache bool, par string) (fiches.EffetActif, error) {
 	eff, err := modele.NormaliserEffet(effet)
@@ -72,6 +72,12 @@ func (s *Serveur) poserSurFeuille(e store.Entite, f *fiches.Feuille, origine str
 	}
 	if eff == nil || (len(eff.Bonus) == 0 && eff.Recurrent == nil) {
 		return fiches.EffetActif{}, refusEffet("Cet effet ne change rien sur la durée : un bonus, un malus ou un effet récurrent est attendu.")
+	}
+	if !s.regles().Chiffree() {
+		return fiches.EffetActif{}, refusEffet("Sans pack système, la feuille ne calcule rien : importez-en un pour poser un effet.")
+	}
+	if err := ciblesConnues(s.regles(), eff, nil); err != nil {
+		return fiches.EffetActif{}, refusEffet("Effet : " + err.Error() + ".")
 	}
 	actif := fiches.EffetActif{Origine: origine, Recurrent: eff.Recurrent, Duree: *eff.Duree, Par: par, Le: float64(time.Now().UnixMilli()) / 1000, Cache: cache}
 	if fiches.VeutArme(eff.Bonus) {
@@ -88,9 +94,12 @@ func (s *Serveur) poserSurFeuille(e store.Entite, f *fiches.Feuille, origine str
 	// lui-même la caractéristique dont il dépend ne le gonfle pas
 	actifs := f.EffetsActifs
 	f.EffetsActifs = nil
-	f.Deriver(niveauDe(e), orVide(s.reglesFeuille()))
-	actif.Bonus = f.FigerBonus(eff.Bonus, niveauDe(e), rang)
+	s.deriver(e, f)
+	actif.Bonus, err = f.FigerBonus(eff.Bonus, niveauDe(e), rang, s.regles())
 	f.EffetsActifs = actifs
+	if err != nil {
+		return fiches.EffetActif{}, err
+	}
 	return f.Poser(actif)
 }
 
@@ -123,7 +132,7 @@ func (s *Serveur) arreterEffet(w http.ResponseWriter, r *http.Request) {
 // ecrireEffets : la feuille dont les effets actifs viennent de changer, recalculée (PV et PM
 // plafonnés au nouveau maximum, jamais remontés), enregistrée avec sa ligne au journal.
 func (s *Serveur) ecrireEffets(w http.ResponseWriter, r *http.Request, e store.Entite, f *fiches.Feuille, attendu float64, action, detail string) {
-	f.Deriver(niveauDe(e), orVide(s.reglesFeuille()))
+	s.deriver(e, f)
 	modifie, err := s.store.EcrireFeuilleNotee(e.ID, f.Stockage(), attendu, action, detail, auteurDe(r))
 	if err != nil {
 		erreurStore(w, err)
@@ -141,19 +150,19 @@ func (s *Serveur) texteEffet(a fiches.EffetActif) string {
 
 // nomRepos : le libellé d'un repos des règles (sa clé s'il n'y est plus).
 func (s *Serveur) nomRepos(cle string) string {
-	if r := reposDe(s.reglesFeuille(), cle); r != nil {
-		return r.Libelle
+	if r := reposDe(s.store.Pack().Pack, cle); r != nil {
+		return r.Nom
 	}
 	return cle
 }
 
-func reposDe(rg *ancien.Feuille, cle string) *ancien.Repos {
-	if rg == nil {
+func reposDe(p *pack.Pack, cle string) *pack.Repos {
+	if p == nil {
 		return nil
 	}
-	for i, x := range rg.Repos {
+	for i, x := range p.Repos {
 		if x.Cle == cle {
-			return &rg.Repos[i]
+			return &p.Repos[i]
 		}
 	}
 	return nil
@@ -182,7 +191,7 @@ func (s *Serveur) expirerA(f *fiches.Feuille, evenement string, benefiquesSeuls 
 // un Nouveau jour ?
 func (s *Serveur) evenementConnu(evenement string) (nouveauJour, ok bool) {
 	if cle, ok := strings.CutPrefix(evenement, "repos:"); ok {
-		r := reposDe(s.reglesFeuille(), cle)
+		r := reposDe(s.store.Pack().Pack, cle)
 		if r == nil {
 			return false, false
 		}

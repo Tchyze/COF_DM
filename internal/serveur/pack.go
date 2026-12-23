@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 
+	"github.com/Tchyze/cof_dm/internal/fiches"
 	"github.com/Tchyze/cof_dm/internal/modele"
 	"github.com/Tchyze/cof_dm/internal/pack"
 	"github.com/Tchyze/cof_dm/internal/pack/ancien"
@@ -32,30 +34,28 @@ func (s *Serveur) routesPack() {
 	m.HandleFunc("GET /api/emplacements", s.emplacementsLire)
 }
 
-// reglesFeuille : ce que le pack dit de la feuille (nil : saisie libre).
-func (s *Serveur) reglesFeuille() *ancien.Feuille { return s.store.Pack().Personnage }
+// regles : le pack, tel que la feuille le lit (nil : pas de pack).
+func (s *Serveur) regles() *fiches.Regles { return s.store.Pack().Regles }
 
 // reglesCombat : ce que le pack dit du combat (nil : combat minimal).
 func (s *Serveur) reglesCombat() *ancien.Combat { return s.store.Pack().Combat }
 
-// orVide : des règles de feuille sans aucune borne quand l'univers n'en a pas.
-func orVide(f *ancien.Feuille) *ancien.Feuille {
-	if f == nil {
-		return &ancien.Feuille{}
-	}
-	return f
-}
-
-// manquesFeuille : ce que le pack ne définit pas pour la feuille ; rien sans pack (saisie libre). Un
-// pack illisible s'annonce ici.
+// manquesFeuille : ce que l'application ne tire pas du pack, et ce qu'elle fait sans. Rien sans pack.
 func manquesFeuille(lu store.PackLu) []ancien.Manque {
-	if lu.Err != nil {
-		return []ancien.Manque{{Cle: "pack", Texte: "pack système illisible, la feuille est en saisie libre : " + lu.Err.Error()}}
-	}
-	if lu.Pack == nil {
+	switch {
+	case lu.Err != nil:
+		return []ancien.Manque{{Cle: "pack", Texte: "pack système illisible, les chiffres de la feuille restent ceux qui sont rangés : " + lu.Err.Error()}}
+	case lu.Pack == nil:
 		return nil
 	}
-	return lu.Personnage.Manques()
+	var l []ancien.Manque
+	if !lu.Regles.Chiffree() {
+		l = append(l, ancien.Manque{Cle: "feuille", Texte: "le pack ne décrit pas de feuille : ses chiffres restent ceux qui sont rangés"})
+	}
+	if lu.CombatRefuse != nil {
+		l = append(l, ancien.Manque{Cle: "combat", Texte: msgCombatRefuse + lu.CombatRefuse.Error()})
+	}
+	return l
 }
 
 // listes : les choix des champs « Liste » des fiches, déduits du pack. Peuples et profils : les
@@ -132,7 +132,7 @@ func (s *Serveur) typesDeLUnivers() []modele.Type {
 // emplacementsLire : où se portent les objets (ceux du pack, sinon ceux par défaut), pour les
 // chiffres d'une fiche « Objet ».
 func (s *Serveur) emplacementsLire(w http.ResponseWriter, r *http.Request) {
-	repondre(w, 200, s.reglesFeuille().LesEmplacements())
+	repondre(w, 200, s.store.Pack().Pack.LesEmplacements())
 }
 
 // packLire : le pack sans ses éléments, avec ce que les écrans en lisent.
@@ -146,8 +146,8 @@ func (s *Serveur) packLire(w http.ResponseWriter, r *http.Request) {
 	if manque == nil {
 		manque = []ancien.Manque{}
 	}
-	out := map[string]any{"pack": p, "personnage": lu.Personnage, "combat": lu.Combat, "listes": listes(lu.Pack),
-		"personnage_manque": manque, "total": totalElements(lu.Pack)}
+	out := map[string]any{"pack": p, "combat": lu.Combat, "listes": listes(lu.Pack),
+		"manque": manque, "total": totalElements(lu.Pack)}
 	if lu.Err != nil {
 		out["erreur"] = lu.Err.Error()
 	}
@@ -157,8 +157,7 @@ func (s *Serveur) packLire(w http.ResponseWriter, r *http.Request) {
 // packJoueur : GET /api/pack pour un joueur (compte joueur, ou page des joueurs à la maison).
 func (s *Serveur) packJoueur(w http.ResponseWriter, r *http.Request) {
 	lu := s.store.Pack()
-	repondre(w, 200, map[string]any{"pack": packPourJoueurs(lu.Pack), "personnage": reglesPourJoueur(lu.Personnage),
-		"etats": s.etatsDesPJ(r)})
+	repondre(w, 200, map[string]any{"pack": packPourJoueurs(lu.Pack), "etats": s.etatsDesPJ(r)})
 }
 
 // fichierPack : le pack entier en un fichier, sans les identifiants de l'univers ; nil sans pack.
@@ -240,7 +239,7 @@ func (s *Serveur) packImporter(w http.ResponseWriter, r *http.Request) {
 	if manque == nil {
 		manque = []ancien.Manque{}
 	}
-	repondre(w, 200, map[string]any{"bilan": bilan, "cle": n.Cle, "titre": n.Titre, "total": totalElements(lu.Pack), "personnage_manque": manque})
+	repondre(w, 200, map[string]any{"bilan": bilan, "cle": n.Cle, "titre": n.Titre, "total": totalElements(lu.Pack), "manque": manque})
 }
 
 // packVider retire le pack : les fiches et les feuilles gardent leurs valeurs, leurs champs se
@@ -296,10 +295,6 @@ func champPJ(p *pack.Pack, typ string) string {
 	return ""
 }
 
-// champFiche : le champ de la fiche PJ qui porte le nom d'un élément de ce champ du pack (les champs
-// de la fiche ne changent de nom qu'avec les caractéristiques en table).
-var champFiche = map[string]string{"origine": "peuple", "metier": "profil"}
-
 // parcoursDuPJ : ce que le joueur d'un PJ lit des parcours : les voies de sa feuille, son profil et
 // son peuple, rien d'autre.
 func (s *Serveur) parcoursDuPJ(e store.Entite) (map[string]any, error) {
@@ -312,8 +307,7 @@ func (s *Serveur) parcoursDuPJ(e store.Entite) (map[string]any, error) {
 	if p != nil {
 		for _, x := range p.Elements() {
 			if champ := champPJ(p, x.Type); champ != "" {
-				v, _ := e.Data[champFiche[champ]].(string)
-				if pack.Cle(v) != "" && pack.Cle(v) == pack.Cle(x.Nom) {
+				if designeParFiche(p, x, e) {
 					out = append(out, x)
 				}
 				continue
@@ -458,7 +452,7 @@ func (s *Serveur) elementModifier(w http.ResponseWriter, r *http.Request) {
 				erreurStore(w, fmt.Errorf("utilisations de la voie : %w", err))
 				return
 			}
-			out["avertissements"] = avertissementsDivers(v, par)
+			out["avertissements"] = avertissementsDivers(s.regles(), v, par)
 		}
 	}
 	repondre(w, 200, out)
@@ -471,9 +465,9 @@ type avertissementDivers struct {
 	Champ    string `json:"champ"`
 }
 
-// avertissementsDivers : pour chaque PJ qui a atteint le rang d'une capacité à bonus de DEF,
-// d'initiative ou d'attaque, et dont le « divers » de ce champ n'est pas nul.
-func avertissementsDivers(v ancien.Voie, par []store.Utilisation) []avertissementDivers {
+// avertissementsDivers : pour chaque PJ qui a atteint le rang d'une capacité dont un bonus change une
+// valeur dérivée, et dont le « divers » de cette valeur n'est pas nul.
+func avertissementsDivers(rg *fiches.Regles, v ancien.Voie, par []store.Utilisation) []avertissementDivers {
 	out := []avertissementDivers{}
 	for _, u := range par {
 		vus := map[string]bool{}
@@ -481,25 +475,13 @@ func avertissementsDivers(v ancien.Voie, par []store.Utilisation) []avertissemen
 			if r >= u.Rang {
 				break
 			}
-			for _, b := range c.Bonus {
-				var champ string
-				switch {
-				case b.Cible == "def" && u.DefDivers != 0:
-					champ = "DEF, divers"
-				case b.Cible == "init" && u.InitDivers != 0:
-					champ = "Init, divers"
-				case b.Cible == "att" && (u.AttDivers["C"] != 0 || u.AttDivers["D"] != 0 || u.AttDivers["M"] != 0):
-					champ = "Attaques, divers"
-				case b.Cible == "att_c" && u.AttDivers["C"] != 0:
-					champ = "Contact, divers"
-				case b.Cible == "att_d" && u.AttDivers["D"] != 0:
-					champ = "Distance, divers"
-				case b.Cible == "att_m" && u.AttDivers["M"] != 0:
-					champ = "Magique, divers"
-				}
-				if champ != "" && !vus[champ] {
-					vus[champ] = true
-					out = append(out, avertissementDivers{ID: u.ID, Nom: u.Nom, Capacite: c.Nom, Champ: champ})
+			for _, b := range rg.BonusDuRang(v.Element, r) {
+				for _, cible := range rg.Cibles(b.Cible) {
+					k, ok := strings.CutPrefix(cible, "v.")
+					if ok && u.Divers[k] != 0 && !vus[k] {
+						vus[k] = true
+						out = append(out, avertissementDivers{ID: u.ID, Nom: u.Nom, Capacite: c.Nom, Champ: rg.NomCible(cible) + ", divers"})
+					}
 				}
 			}
 		}

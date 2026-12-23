@@ -170,7 +170,7 @@ func TestPackChangementDeSysteme(t *testing.T) {
 	for nom, occuper := range map[string]func(s *Store){
 		"feuille": func(s *Store) {
 			pj := creer(t, s, "pj", "Aldric", nil)
-			if _, err := s.EcrireFeuille(pj.ID, []byte(`{"pv":7}`), 0, "t"); err != nil {
+			if _, err := s.EcrireFeuille(pj.ID, []byte(`{"ressources":{"pv":{"max":7}}}`), 0, "t"); err != nil {
 				t.Fatal(err)
 			}
 		},
@@ -254,6 +254,7 @@ func TestPackSynchro(t *testing.T) {
 func TestUniversAncienRefuse(t *testing.T) {
 	for nom, vieillir := range map[string][]string{
 		"version 7":       {`UPDATE meta SET valeur='7' WHERE cle='version_donnees'`},
+		"version 8":       {`UPDATE meta SET valeur='8' WHERE cle='version_donnees'`},
 		"sans version":    {`DELETE FROM meta WHERE cle='version_donnees'`},
 		"sans marque":     {`UPDATE meta SET valeur='4' WHERE cle='version_donnees'`, `PRAGMA application_id=0`},
 		"vieux et ancien": {`UPDATE meta SET valeur='2' WHERE cle='version_donnees'`, `DROP TABLE feuilles`},
@@ -288,7 +289,7 @@ func TestUniversAncienRefuse(t *testing.T) {
 	}
 	// un univers neuf est à la version 8
 	s := ouvrir(t)
-	if v, _ := s.Meta("version_donnees"); v != "8" {
+	if v, _ := s.Meta("version_donnees"); v != versionDonnees {
 		t.Fatalf("univers neuf : version %q", v)
 	}
 	// et un export d'avant est refusé
