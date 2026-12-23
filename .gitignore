@@ -21,6 +21,21 @@
 .env
 .env.*
 *.mdp
+*.p12
+*.pfx
+*.gpg
+*.asc
+*.kdbx
+id_rsa
+id_ed25519
+
+# comptes et réglages d'une installation, où qu'ils soient copiés
+comptes.json
+reglages.json
+config.json
+
+# livres du jeu : jamais dans le dépôt
+*.pdf
 
 # Python
 __pycache__/

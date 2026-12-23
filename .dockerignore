@@ -15,3 +15,23 @@ LOCAL.md
 .env
 .env.*
 *.mdp
+# à toute profondeur (un motif sans **/ ne vaut qu'à la racine)
+**/*.pem
+**/*.key
+**/.env
+**/.env.*
+**/*.mdp
+**/*.db
+**/*.cofdm
+**/*.log
+**/*.p12
+**/*.pfx
+**/*.gpg
+**/*.asc
+**/*.kdbx
+**/id_rsa
+**/id_ed25519
+**/comptes.json
+**/reglages.json
+**/config.json
+**/*.pdf
