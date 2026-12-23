@@ -238,9 +238,20 @@ func TestParcours(t *testing.T) {
 		t.Fatalf("feuille : %v", f)
 	}
 	b.outil("modifier_feuille", map[string]any{"id": idPj, "champs": map[string]any{"niveau": 5}}, true)
-	// montée de niveau en saisie libre (pas de règles), puis son annulation
+	// un pack avec une feuille : une ressource changée laisse les autres ; le repos passe par le serveur
+	importerFeuilleEssai(t, b)
+	f = b.json("modifier_feuille", map[string]any{"id": idPj, "champs": map[string]any{"ressources": map[string]any{"pv": map[string]any{"max": 9, "actuel": 2}, "pr": map[string]any{"max": 3, "actuel": 3}}}})
+	f = b.json("modifier_feuille", map[string]any{"id": idPj, "champs": map[string]any{"ressources": map[string]any{"pr": map[string]any{"actuel": 1}}}})
+	if toJSON(f["ressources"]) != `{"pr":{"actuel":1,"max":3},"pv":{"actuel":2,"max":9}}` {
+		t.Fatalf("modifier_feuille, ressources : %v", f["ressources"])
+	}
+	if f = b.json("reposer", map[string]any{"id": idPj, "cle": "halte", "de": 4}); toJSON(f["ressources"]) != `{"pr":{"actuel":0,"max":3},"pv":{"actuel":6,"max":9}}` {
+		t.Fatalf("reposer : %v", f["ressources"])
+	}
+	b.outil("reposer", map[string]any{"id": idPj, "cle": "halte", "de": 4}, true) // plus de quoi le payer
+	// montée de niveau sans formule de points de vie, puis son annulation
 	b.outil("monter_niveau", map[string]any{"id": idPj}, true)
-	if m := b.json("monter_niveau", map[string]any{"id": idPj, "pv": 3}); m["niveau"] != float64(3) || m["montee"].(map[string]any)["pv"] != float64(3) {
+	if m := b.json("monter_niveau", map[string]any{"id": idPj, "vie": 3}); m["niveau"] != float64(3) || toJSON(m["montee"].(map[string]any)["gains"]) != `[{"ressource":"pv","valeur":3}]` {
 		t.Fatalf("monter_niveau : %v", m)
 	}
 	if m := b.json("annuler_montee", map[string]any{"id": idPj}); m["niveau"] != float64(2) {
@@ -452,11 +463,12 @@ func TestAvancerTemps(t *testing.T) {
 // les feuilles.
 func TestEffetsOutils(t *testing.T) {
 	b := nouveau(t)
+	importerFeuilleEssai(t, b)
 	pj := b.json("creer_fiche", map[string]any{"type": "pj", "nom": "Aldric"})["id"]
-	b.json("modifier_feuille", map[string]any{"id": pj, "champs": map[string]any{"pv": 20, "inventaire": []any{map[string]any{"nom": "Fiole d'ambre", "quantite": 2,
+	b.json("modifier_feuille", map[string]any{"id": pj, "champs": map[string]any{"ressources": map[string]any{"pv": map[string]any{"actuel": nil, "max": 20}}, "inventaire": []any{map[string]any{"nom": "Fiole d'ambre", "quantite": 2,
 		"utilisation": map[string]any{"conso": "exemplaire", "effet": map[string]any{"immediat": []any{map[string]any{"cible": "pv", "formule": "1d4"}}}}}}}})
 	f := b.json("poser_effet", map[string]any{"id": pj, "origine": "Sève claire",
-		"effet": map[string]any{"bonus": []any{map[string]any{"cible": "def", "valeur": 2}}, "duree": map[string]any{"genre": "jour"}}})
+		"effet": map[string]any{"bonus": []any{map[string]any{"cible": "v.garde", "valeur": 2}}, "duree": map[string]any{"genre": "jour"}}})
 	if l, _ := f["effets_actifs"].([]any); len(l) != 1 {
 		t.Fatalf("poser_effet : %v", f["effets_actifs"])
 	}
@@ -508,6 +520,28 @@ func TestEffetsOutils(t *testing.T) {
 		if nom := x.(map[string]any)["name"].(string); nom == "effets_actifs" || nom == "poser_effet" || nom == "arreter_effet" || nom == "propositions_en_attente" {
 			t.Fatalf("outil %s proposé, feuilles coupées", nom)
 		}
+	}
+}
+
+func toJSON(v any) string {
+	b, _ := json.Marshal(v)
+	return string(b)
+}
+
+// importerFeuilleEssai : un pack inventé avec une petite feuille.
+func importerFeuilleEssai(t *testing.T, b *banc) {
+	t.Helper()
+	p, err := pack.Lire([]byte(`{"format":"cof-dm-pack","version":1,"cle":"essai","titre":"Essai",
+		"caracteristiques":[{"cle":"vif","nom":"Vif"}],
+		"ressources":[{"cle":"pv","nom":"PV","role":"vie","max_saisi":true},{"cle":"pr","nom":"PR","max_saisi":true}],
+		"champs":[{"cle":"dv","nom":"Dé","genre":"de","defaut":"d6"}],
+		"derivees":[{"cle":"garde","nom":"Garde","formule":"carac.vif"}],
+		"repos":[{"cle":"halte","nom":"Halte","cout":{"pr":"1"},"rend":{"pv":"de_lance"},"de":"champ.dv"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.st.ImporterPack(p, true, "test"); err != nil {
+		t.Fatal(err)
 	}
 }
 
