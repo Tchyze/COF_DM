@@ -151,8 +151,9 @@ func TestFeuilleChampMJSansFuite(t *testing.T) {
 	 "derivees":[{"cle":"defense","nom":"DEF","formule":"10 + mod.dex","divers":true},{"cle":"initiative","nom":"Init","formule":"carac.dex","divers":true},
 	  {"cle":"att_contact","nom":"Contact","formule":"niveau + mod.for","divers":true},{"cle":"att_distance","nom":"Distance","formule":"niveau + mod.dex","divers":true},
 	  {"cle":"att_magie","nom":"Magie","formule":"niveau","divers":true},{"cle":"secrete","nom":"SECRET-DERIVEE","formule":"champ.ombre + 1"}],
+	 "competences":[{"cle":"flair","nom":"SECRET-FLAIR","carac":"sag","base":"champ.ombre * 2"},{"cle":"guet","nom":"Guet","carac":"sag","base":"mod.sag"}],
 	 "groupes":[{"cle":"melange","nom":"Mélange","cibles":["v.secrete","v.defense"]}],
-	 "repos":[{"cle":"halte","nom":"Halte","cout":{"pr":"1"},"rend":{"pv":"de_lance + champ.ombre"},"de":"champ.dv"}],
+	 "repos":[{"cle":"halte","nom":"Halte","cout":{"pr":"1"},"rend":{"pv":"de_lance + champ.ombre"},"de":"champ.dv"},{"cle":"cher","nom":"Cher","cout":{"pr":"champ.ombre"}}],
 	 "progression":{"niveau_max":9,"gains":[{"cible":"ressource.pv.max","formule":"1 + champ.ombre"}]}}`)
 	b, reg := bancServeur(t)
 	mj := b.connecter("meneur")
@@ -178,7 +179,7 @@ func TestFeuilleChampMJSansFuite(t *testing.T) {
 	}
 	joueuse := joueurDe(t, b, reg, pj)
 	b.proxy("PUT", "/api/joueurs/edition", map[string]any{"active": true}, mj)
-	fuite := regexp.MustCompile(`SECRET-OMBRE|SECRET-DERIVEE|\bombre\b|\bsecrete\b`)
+	fuite := regexp.MustCompile(`SECRET-|\bombre\b|\bsecrete\b|\bflair\b|"reserve"`)
 	lire := func(quoi, methode, url string, corps any) map[string]any {
 		t.Helper()
 		c, v, _ := b.proxy(methode, url, corps, joueuse)
@@ -217,6 +218,119 @@ func TestFeuilleChampMJSansFuite(t *testing.T) {
 	b.proxy("POST", fmt.Sprintf("/api/feuilles/%v/niveau/accorder", pj), map[string]any{"accorde": true}, mj)
 	lire("niveau accordé", "POST", fmt.Sprintf("/api/joueur/pj/%v/niveau", pj), map[string]any{})
 	garde("après le repos et la montée")
+
+	// les textes rangés d'une utilisation, faite par le MJ ou proposée par la joueuse puis validée
+	src := map[string]any{"source": fmt.Sprintf("ligne:%v", ligne)}
+	if c, v, _ := b.proxy("POST", fmt.Sprintf("/api/feuilles/%v/utiliser", pj), map[string]any{"source": src["source"], "cumul": "cumuler"}, mj); c != 200 || !strings.Contains(toJSON(v["usages"]), "SECRET-OMBRE") {
+		t.Fatalf("utilisation du MJ : %d %v", c, v["usages"])
+	}
+	lire("feuille après une utilisation", "GET", u, nil)
+	p := lire("proposition", "POST", fmt.Sprintf("/api/joueur/pj/%v/utiliser", pj), src)["propositions"].([]any)
+	n := p[len(p)-1].(map[string]any)["id"]
+	if c, v, _ := b.proxy("POST", fmt.Sprintf("/api/feuilles/%v/propositions/%v/valider", pj, n), map[string]any{"cumul": "cumuler"}, mj); c != 200 {
+		t.Fatalf("validation : %d %v", c, v)
+	}
+	lire("feuille après une proposition validée", "GET", u, nil)
+	// un effet sur un groupe qui mêle une valeur réservée et une autre
+	if c, v, _ := b.proxy("POST", fmt.Sprintf("/api/feuilles/%v/effets", pj), map[string]any{"origine": "Halo",
+		"effet": map[string]any{"bonus": []any{map[string]any{"cible": "groupe.melange", "valeur": 1}}, "duree": map[string]any{"genre": "main"}}}, mj); c != 200 {
+		t.Fatalf("effet de groupe : %d %v", c, v)
+	}
+	if x := toJSON(lire("feuille après un effet de groupe", "GET", u, nil)["effets_actifs"]); !strings.Contains(x, "groupe.melange") {
+		t.Fatalf("l'effet de groupe doit rester visible : %s", x)
+	}
+	// un refus ne dit rien non plus
+	if c, v, _ := b.proxy("POST", fmt.Sprintf("/api/joueur/pj/%v/repos", pj), map[string]any{"cle": "cher"}, joueuse); c != 422 || v["detail"] != msgReserve {
+		t.Fatalf("repos trop cher : %d %v", c, v)
+	}
+	// le pack resserre les bornes du champ : la joueuse écrit toujours sa feuille
+	if c, v, _ := b.proxy("POST", "/api/pack/import", json.RawMessage(strings.Replace(regles, `"mj":true`, `"mj":true,"max":5`, 1)), mj); c != 200 {
+		t.Fatalf("pack resserré : %d %v", c, v)
+	}
+	lire("feuille écrite, bornes resserrées", "PUT", u, lire("feuille lue", "GET", u, nil))
+	garde("après un pack resserré")
+	// pack remplacé, puis retiré : les valeurs restent rangées, et restent cachées
+	autre := packEssai(`{"cle":"autre_jeu","titre":"Autre jeu"}`)
+	if c, v, _ := b.proxy("POST", "/api/pack/import?confirmer=1", json.RawMessage(autre), mj); c != 200 {
+		t.Fatalf("autre pack : %d %v", c, v)
+	}
+	lire("feuille écrite, pack remplacé", "PUT", u, lire("feuille, pack remplacé", "GET", u, nil))
+	garde("après un pack remplacé")
+	if c, v, _ := b.proxy("DELETE", "/api/pack?confirmer=1", nil, mj); c != 200 {
+		t.Fatalf("pack retiré : %d %v", c, v)
+	}
+	lire("feuille écrite, pack retiré", "PUT", u, lire("feuille, pack retiré", "GET", u, nil))
+	garde("après un pack retiré")
+}
+
+// L'export Obsidian « joueurs » ne cite ni un champ réservé, ni ce qui en dépend.
+func TestObsidianChampMJ(t *testing.T) {
+	b := nouveau(t)
+	poserPack(t, b, `{"champs":[{"cle":"dv","nom":"Dé","genre":"de"},{"cle":"carac_magie","nom":"Magie","genre":"carac"},{"cle":"ombre","nom":"SECRET-OMBRE","genre":"nombre","mj":true}]}`,
+		`{"derivees":[{"cle":"defense","nom":"DEF","formule":"10 + mod.dex"},{"cle":"initiative","nom":"Init","formule":"carac.dex"},{"cle":"att_contact","nom":"Contact","formule":"niveau"},
+		 {"cle":"att_distance","nom":"Distance","formule":"niveau"},{"cle":"att_magie","nom":"Magie","formule":"niveau"},{"cle":"secrete","nom":"SECRET-DERIVEE","formule":"champ.ombre + 1"}]}`)
+	bonus := []any{map[string]any{"cible": "v.secrete", "valeur": 1}, map[string]any{"cible": "champ.ombre", "valeur": 1}, map[string]any{"cible": "v.defense", "valeur": 2}}
+	o := b.fiche("objet", "Bague du passeur", map[string]any{"equipement": map[string]any{"emplacement": "anneau", "bonus": bonus,
+		"utilisation": map[string]any{"conso": "illimite", "effet": map[string]any{"bonus": bonus, "duree": map[string]any{"genre": "main"}}}}})
+	b.local("POST", fmt.Sprintf("/api/entites/%v/partage", o), map[string]any{"partage": true})
+	lire := func(secrets string) string {
+		t.Helper()
+		return fmt.Sprint(zipObsidian(t, b, "/api/export/obsidian?secrets="+secrets))
+	}
+	if x := lire("1"); !strings.Contains(x, "SECRET-DERIVEE") || !strings.Contains(x, "SECRET-OMBRE") {
+		t.Fatalf("export du MJ : %s", x)
+	}
+	if x := lire("0"); !strings.Contains(x, "Bague du passeur") || strings.Contains(x, "SECRET-") {
+		t.Fatalf("export des joueurs : %s", x)
+	}
+}
+
+// Le joueur lance ce dé : un pack ne peut pas le prendre dans un champ réservé au MJ.
+func TestPackDeReserve(t *testing.T) {
+	b := nouveau(t)
+	c, v := b.local("POST", "/api/pack/import", strings.Replace(reglesHalte, `"genre":"de"`, `"genre":"de","mj":true`, 1))
+	if c != 422 || !strings.Contains(fmt.Sprint(v), "réservé au MJ") {
+		t.Fatalf("dé réservé : %d %v", c, v)
+	}
+}
+
+// Le pack change en plein combat pour un système que le combat ne sait pas mener : aucun combattant
+// n'entre, et rien d'étranger ne s'écrit sur la feuille.
+func TestCombatPackChange(t *testing.T) {
+	b := nouveau(t)
+	poserPack(t, b)
+	pj, renfort := b.fiche("pj", "Aldric", map[string]any{"statut": "actif"}), b.fiche("pj", "Brune", map[string]any{"statut": "actif"})
+	c, v := b.local("POST", "/api/combats", map[string]any{"nom": "Au gué", "pj": []any{pj}})
+	if c != 201 {
+		t.Fatalf("combat : %d %v", c, v)
+	}
+	if c, x := b.local("POST", "/api/pack/import?confirmer=1", packEssai(`{"cle":"autre_jeu","caracteristiques":[{"cle":"force","nom":"Force"}],"champs":[],"derivees":[],"attaques":[],"jets":[],
+		"ressources":[{"cle":"sang","nom":"Sang","role":"vie","defaut":5}]}`)); c != 200 {
+		t.Fatalf("autre pack : %d %v", c, x)
+	}
+	c, x := b.local("POST", fmt.Sprintf("/api/combats/%v/actions", v["combat"].(map[string]any)["id"]), map[string]any{"type": "ajouter", "kind": "pj", "ref_id": renfort})
+	if c != 422 || !strings.Contains(fmt.Sprint(x["detail"]), "ne sait pas encore mener") {
+		t.Fatalf("renfort : %d %v", c, x)
+	}
+	if _, f := b.local("GET", fmt.Sprintf("/api/entites/%v/feuille", renfort), nil); f["existe"] == true {
+		t.Fatalf("feuille écrite : %v", f)
+	}
+}
+
+// Un champ qui a un défaut : ce que pose le métier passe devant, même une fois la feuille écrite.
+func TestFeuilleDefautEtMetier(t *testing.T) {
+	b := nouveau(t)
+	poserPack(t, b, `{"champs":[{"cle":"dv","nom":"Dé","genre":"de"},{"cle":"carac_magie","nom":"Magie","genre":"carac"},{"cle":"souffle","nom":"Souffle","genre":"nombre","defaut":3}],"parcours":{"types":[{"cle":"metier","nom":"Métier","champ_pj":"metier"}]}}`)
+	if c, v := b.local("POST", "/api/pack/parcours", map[string]any{"type": "metier", "nom": "Passeur", "champs": map[string]any{"souffle": 7}}); c != 201 {
+		t.Fatalf("métier : %d %v", c, v)
+	}
+	pj := b.fiche("pj", "Aldric", map[string]any{"profil": "Passeur"})
+	u := fmt.Sprintf("/api/entites/%v/feuille", pj)
+	b.local("PUT", u, map[string]any{"ressources": vie(10)})
+	_, v := b.local("GET", u, nil)
+	if x := v["champs_effectifs"].(map[string]any)["souffle"]; x != float64(7) {
+		t.Fatalf("souffle : %v", x)
+	}
 }
 
 // Les compétences du pack et celles ajoutées sur la feuille se rangent ; la valeur se calcule, un

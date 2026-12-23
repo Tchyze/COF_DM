@@ -1,8 +1,10 @@
 package serveur
 
 import (
+	"errors"
 	"fmt"
 	"maps"
+	"net/http"
 	"slices"
 	"strings"
 
@@ -63,8 +65,10 @@ func (s *Serveur) deriver(e store.Entite, f *fiches.Feuille) {
 }
 
 // normaliser valide une feuille reçue ou changée. voies : les siennes.
-func (s *Serveur) normaliser(e store.Entite, raw []byte, voies []fiches.Voie) (*fiches.Feuille, error) {
-	return fiches.NormaliserFeuille(raw, niveauDe(e), s.regles(), s.apportsDe(e, voies))
+func (s *Serveur) normaliser(e store.Entite, raw []byte, voies []fiches.Voie, garder func(*fiches.Feuille)) (*fiches.Feuille, error) {
+	a := s.apportsDe(e, voies)
+	a.Garder = garder
+	return fiches.NormaliserFeuille(raw, niveauDe(e), s.regles(), a)
 }
 
 // ciblesConnues refuse un effet qui vise une valeur ou une ressource que le pack n'a pas ; sans pack,
@@ -153,12 +157,10 @@ func reglesDeFeuille(p *pack.Pack) *pack.Pack {
 	return &x
 }
 
-// joueur retire de la vue m de la feuille f tout ce qui montre un champ réservé au MJ, ou une valeur
-// dérivée qui en dépend : sa valeur, ses bonus, ses textes, et le détail des valeurs qui le lisent.
-func (c caches) joueur(m map[string]any, f *fiches.Feuille, p *pack.Pack) {
-	if len(c.champs) == 0 {
-		return
-	}
+// joueur retire de la vue m d'une feuille tout ce qui montre un champ réservé au MJ, ou une valeur
+// qui en dépend : sa valeur, ses bonus, ses textes, et le détail des valeurs qui le lisent. p nil : le
+// pack a été retiré.
+func (c caches) joueur(m map[string]any, p *pack.Pack) {
 	table := func(v any, prefixe string) {
 		t, _ := v.(map[string]any)
 		for k := range t {
@@ -170,8 +172,12 @@ func (c caches) joueur(m map[string]any, f *fiches.Feuille, p *pack.Pack) {
 	table(m["champs"], "champ.")
 	table(m["champs_effectifs"], "champ.")
 	table(m["divers"], "v.")
+	table(m["competences"], "comp.")
 	table(m["valeurs"], "")
 	table(m["erreurs"], "")
+	if t, _ := m["erreurs"].(map[string]any); t != nil {
+		maps.DeleteFunc(t, func(_ string, v any) bool { x, _ := v.(string); return c.nomme(x) || c.cite(x) })
+	}
 	if l, ok := m["inconnues"].([]string); ok {
 		m["inconnues"] = slices.DeleteFunc(l, c.tue)
 	}
@@ -180,7 +186,14 @@ func (c caches) joueur(m map[string]any, f *fiches.Feuille, p *pack.Pack) {
 		return slices.DeleteFunc(l, func(x any) bool {
 			b, _ := x.(map[string]any)
 			s, _ := b["cible"].(string)
-			return c.tue(s)
+			t, _ := b["formule"].(string)
+			if c.tue(s) || c.cite(t) {
+				return true
+			}
+			if l, _ := b["vise"].([]any); l != nil {
+				b["vise"] = slices.DeleteFunc(l, func(k any) bool { x, _ := k.(string); return c.tue(x) })
+			}
+			return false
 		})
 	}
 	bonus := func(v any) {
@@ -208,7 +221,17 @@ func (c caches) joueur(m map[string]any, f *fiches.Feuille, p *pack.Pack) {
 	}
 	lignes(m["inventaire"], func(o map[string]any) { bonus(o); effetDe(o) })
 	lignes(m["effets_actifs"], func(o map[string]any) { bonus(o) })
+	// un texte rangé peut nommer ce qui est réservé, ou l'a été avec un autre pack
+	taire := func(o map[string]any, cle string) {
+		x, _ := o[cle].(string)
+		if r, _ := o["reserve"].(bool); r || c.nomme(x) {
+			delete(o, cle)
+		}
+		delete(o, "reserve")
+	}
+	lignes(m["propositions"], func(o map[string]any) { taire(o, "texte") })
 	lignes(m["usages"], func(o map[string]any) {
+		taire(o, "texte")
 		if x, _ := o["ligne"].(map[string]any); x != nil {
 			bonus(x)
 			effetDe(x)
@@ -216,12 +239,14 @@ func (c caches) joueur(m map[string]any, f *fiches.Feuille, p *pack.Pack) {
 		lignes(o["remplaces"], func(y map[string]any) { bonus(y) })
 	})
 	// le détail des DM nomme la valeur qu'ajoute le type d'attaque
-	muets := map[string]bool{}
-	for _, a := range p.Attaques {
-		muets[a.Cle] = c.cite(a.DegatsPlus)
+	parlants := map[string]bool{}
+	if p != nil {
+		for _, a := range p.Attaques {
+			parlants[a.Cle] = !c.cite(a.DegatsPlus)
+		}
 	}
 	lignes(m["attaques"], func(a map[string]any) {
-		if t, _ := a["type"].(string); muets[t] {
+		if t, _ := a["type"].(string); !parlants[t] {
 			delete(a, "dm_detail")
 		}
 	})
@@ -232,6 +257,7 @@ func (c caches) joueur(m map[string]any, f *fiches.Feuille, p *pack.Pack) {
 			if k, _ := g["ressource"].(string); secrets[k] {
 				delete(g, "jet")
 			}
+			taire(g, "jet")
 		})
 	})
 	if x, ok := m["montee_prevue"].(*fiches.MonteePrevue); ok && x != nil {
@@ -266,15 +292,9 @@ func (c caches) gains(p *pack.Pack) map[string]bool {
 	return out
 }
 
-// tue : cette valeur (« champ.x », « v.x ») n'est pas montrée aux joueurs.
-func (c caches) tue(cible string) bool {
-	genre, cle, _ := strings.Cut(cible, ".")
-	return (genre == "champ" && c.champs[cle]) || (genre == "v" && c.derivees[cle])
-}
-
 // effetVisible : l'effet sans ses bonus sur une valeur réservée (eff ne change pas).
 func (c caches) effetVisible(eff *modele.Effet) *modele.Effet {
-	if eff == nil || len(c.champs) == 0 || !slices.ContainsFunc(eff.Bonus, func(b modele.BonusEffet) bool { return c.tue(b.Cible) || c.cite(b.Formule) }) {
+	if eff == nil || !slices.ContainsFunc(eff.Bonus, func(b modele.BonusEffet) bool { return c.tue(b.Cible) || c.cite(b.Formule) }) {
 		return eff
 	}
 	x := *eff
@@ -283,25 +303,41 @@ func (c caches) effetVisible(eff *modele.Effet) *modele.Effet {
 }
 
 // garderReserves : ce qu'un joueur ne voit pas de sa feuille y reste tel qu'avant quand il l'écrit.
-func (c caches) garderReserves(f, avant *fiches.Feuille, neuve *fiches.Feuille) {
+func (c caches) garderReserves(f, avant *fiches.Feuille) {
 	if avant == nil {
-		avant = neuve
+		avant = fiches.FeuilleNeuve(nil)
 	}
-	for k := range c.champs {
-		if v, ok := avant.Champs[k]; ok {
-			f.Champs[k] = v
-		} else {
-			delete(f.Champs, k)
+	f.Champs = garder(c, "champ.", f.Champs, avant.Champs)
+	f.Divers = garder(c, "v.", f.Divers, avant.Divers)
+	f.Competences = garder(c, "comp.", f.Competences, avant.Competences)
+}
+
+// garder : la table reçue, où les clés non montrées ont leur valeur d'avant.
+func garder[M ~map[string]V, V any](c caches, genre string, recue, avant M) M {
+	out := M{}
+	for k, v := range recue {
+		if !c.tue(genre + k) {
+			out[k] = v
 		}
 	}
-	for k := range c.derivees {
-		if v, ok := avant.Divers[k]; ok {
-			if f.Divers == nil {
-				f.Divers = fiches.Table{}
-			}
-			f.Divers[k] = v
-		} else {
-			delete(f.Divers, k)
+	for k, v := range avant {
+		if c.tue(genre + k) {
+			out[k] = v
 		}
 	}
+	return out
+}
+
+// msgReserve remplace un refus qui citerait une valeur réservée au MJ.
+const msgReserve = "Ce n'est pas possible avec cette feuille : voyez avec le MJ."
+
+// erreurJoueur : un refus de la feuille répondu à un joueur, sans rien de réservé. tait : ce que le
+// refus chiffre dépend d'une valeur réservée.
+func (s *Serveur) erreurJoueur(w http.ResponseWriter, err error, tait bool) {
+	var ev fiches.ErrValidation
+	if c := champsCaches(s.store.Pack().Pack); errors.As(err, &ev) && (tait || c.nomme(ev.Error()) || c.cite(ev.Error())) {
+		erreur(w, 422, msgReserve)
+		return
+	}
+	erreurFiche(w, err)
 }

@@ -28,6 +28,7 @@ type GainPris struct {
 	Ressource string `json:"ressource"`
 	Valeur    int    `json:"valeur"`
 	Jet       string `json:"jet,omitempty"`
+	Reserve   bool   `json:"reserve,omitempty"` // le jet cite une valeur réservée au MJ
 }
 
 // Gain : ce que la montée a donné à cette ressource.

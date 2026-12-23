@@ -416,7 +416,7 @@ func (s *Serveur) changerFeuille(pj store.Entite, auteur string, changer func(*f
 	if err := s.lierInventaire(f); err != nil {
 		return store.ErrValidation{Msg: err.Error()}
 	}
-	if f, err = s.normaliser(pj, f.JSON(), f.Voies); err != nil {
+	if f, err = s.normaliser(pj, f.JSON(), f.Voies, nil); err != nil {
 		return err
 	}
 	if _, err := s.store.EcrireFeuille(pj.ID, f.Stockage(), modifie, auteur); err != nil {

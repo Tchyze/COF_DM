@@ -52,7 +52,7 @@ func TestFeuille(t *testing.T) {
 	b.local("POST", "/api/pack/import", reglesFeuille)
 	autre := b.fiche("pj", "Bérénice", map[string]any{"niveau": 2})
 	ua := "/api/entites/" + strconv.Itoa(int(autre)) + "/feuille"
-	if _, v := b.local("GET", ua, nil); v["chiffree"] != true || v["champs"].(map[string]any)["dv"] != "d9" || v["champs"].(map[string]any)["carac_magie"] != "sag" ||
+	if _, v := b.local("GET", ua, nil); v["chiffree"] != true || v["champs_effectifs"].(map[string]any)["dv"] != "d9" || v["champs_effectifs"].(map[string]any)["carac_magie"] != "sag" ||
 		res(v, "pc", "max") != float64(2) || res(v, "pr", "actuel") != float64(4) || v["carac"].(map[string]any)["for"] != float64(10) {
 		t.Fatalf("feuille vierge avec règles : %v", v)
 	}

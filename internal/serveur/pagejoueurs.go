@@ -55,6 +55,7 @@ func (s *Serveur) routesPageJoueurs() {
 	s.mux.HandleFunc("PUT /api/joueurs/edition", s.reglerEditionJoueurs)
 	s.mux.HandleFunc("POST /api/acces/joueurs", s.changerPageJoueurs)
 	s.mux.HandleFunc("POST /api/joueur/pj/{id}/niveau", s.monterNiveauJoueur(s.pjLibre))
+	s.mux.HandleFunc("POST /api/joueur/pj/{id}/repos", s.reposerJoueur(s.pjLibre))
 	s.routesPropositionsJoueur(s.mux, s.pjLibre)
 	l := http.NewServeMux()
 	l.HandleFunc("GET /api/joueur/etat", s.joueurEtat)

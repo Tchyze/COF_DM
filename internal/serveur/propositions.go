@@ -177,7 +177,7 @@ func (s *Serveur) retirerProposition(pj func(http.ResponseWriter, *http.Request)
 			erreur(w, 404, "Cette proposition n'attend plus le MJ.")
 			return
 		}
-		f.Trancher(n, "", "", 0)
+		f.Trancher(n, "", "", 0, false)
 		s.deriver(e, f)
 		par := "joueur de " + e.Nom
 		modifie, err = s.store.EcrireFeuilleNotee(e.ID, f.Stockage(), modifie, "proposition retirée", p.Nom, par)
@@ -322,7 +322,7 @@ func (s *Serveur) validerProposition(w http.ResponseWriter, r *http.Request) {
 		d.Arme = in.Arme
 	}
 	s.faireUtiliser(w, r, e, f, d, func(f *fiches.Feuille, u fiches.Usage) string {
-		f.Trancher(p.ID, "validee", u.Texte, u.ID)
+		f.Trancher(p.ID, "validee", u.Texte, u.ID, u.Reserve)
 		return " (proposée par le " + p.Par + ")"
 	})
 	s.mj.propositions() // les autres écrans du MJ la retirent
@@ -348,7 +348,7 @@ func (s *Serveur) refuserProposition(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	f.Trancher(p.ID, "refusee", strings.TrimSpace(in.Motif), 0)
+	f.Trancher(p.ID, "refusee", strings.TrimSpace(in.Motif), 0, false)
 	s.deriver(e, f)
 	detail := p.Nom + " (proposée par le " + p.Par + ")"
 	if m := strings.TrimSpace(in.Motif); m != "" {

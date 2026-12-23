@@ -587,6 +587,8 @@ func (v *validation) champDe(chemin, ref string) {
 	j, connu := v.champs[cle]
 	if !ok || !connu || v.p.Champs[j].Genre != "de" {
 		v.echec(chemin, "« champ.<clé> » désignant un champ de genre « de » attendu")
+	} else if v.p.Champs[j].MJ {
+		v.echec(chemin, "le joueur lance ce dé : son champ ne peut pas être réservé au MJ")
 	}
 }
 

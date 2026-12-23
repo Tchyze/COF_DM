@@ -278,7 +278,11 @@ func (s *Serveur) reporterSurFeuilles(st *combat.Etat, deja map[int64]string) {
 			ressources = map[string]any{}
 		}
 		changeRessources := false
+		rg := s.regles()
 		for k, n := range tenues {
+			if rg.Chiffree() && !rg.RessourceConnue(k) {
+				continue // le pack a changé en plein combat
+			}
 			x, _ := ressources[k].(map[string]any)
 			if a, ok := x["actuel"].(float64); ok && int(a) == n || x == nil && k != "pv" && n == 0 {
 				continue
@@ -497,6 +501,9 @@ func (s *Serveur) preparerAction(a *combat.Action) error {
 	}
 	if a.Type != "ajouter" {
 		return nil
+	}
+	if lu := s.store.Pack(); lu.CombatRefuse != nil && lu.Regles.Chiffree() { // le pack a changé en plein combat
+		return combat.ErrAction(msgCombatRefuse + lu.CombatRefuse.Error() + ".")
 	}
 	switch a.Kind {
 	case "monstre", "pnj", "pj":

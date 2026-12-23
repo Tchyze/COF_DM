@@ -29,7 +29,8 @@ func (s *Serveur) exporterObsidian(w http.ResponseWriter, r *http.Request) {
 		erreurStore(w, err)
 		return
 	}
-	u := obsidian.Univers{Calendrier: x.Calendrier, MJ: mj, Monstres: map[int64]string{}, Noms: s.regles().NomCible, Tue: s.regles().CibleMJ}
+	tus := champsCaches(s.store.Pack().Pack)
+	u := obsidian.Univers{Calendrier: x.Calendrier, MJ: mj, Monstres: map[int64]string{}, Noms: s.regles().NomCible, Tue: tus.tue, Cite: func(f string) bool { return tus.cite(f) }}
 	if mj {
 		u.Fiches, u.Relations, u.Medias = x.Entites, x.Relations, x.Medias
 		for _, d := range x.Documents {

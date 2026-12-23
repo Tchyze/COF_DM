@@ -306,17 +306,24 @@ func (s *Serveur) enregistrerFeuille(w http.ResponseWriter, r *http.Request, e s
 		Voies []fiches.Voie `json:"voies"`
 	}
 	_ = json.Unmarshal(corps, &recue)
-	f, err := s.normaliser(e, corps, recue.Voies)
+	// un joueur ne touche pas à ce qu'il ne voit pas
+	lu := s.store.Pack()
+	var garder func(*fiches.Feuille)
+	refus := func(err error) { erreurFiche(w, err) }
+	if garderNotes {
+		refus = func(err error) { s.erreurJoueur(w, err, false) }
+		if lu.Regles.Chiffree() {
+			c := champsCaches(lu.Pack)
+			garder = func(f *fiches.Feuille) { c.garderReserves(f, ancienne) }
+		}
+	}
+	f, err := s.normaliser(e, corps, recue.Voies, garder)
 	if err != nil {
-		erreurFiche(w, err)
+		refus(err)
 		return
 	}
-	lu := s.store.Pack()
-	switch {
-	case !lu.Regles.Chiffree():
+	if !lu.Regles.Chiffree() {
 		f.FigerChiffres(ancienne) // sans règles, les chiffres ne se saisissent pas
-	case garderNotes:
-		champsCaches(lu.Pack).garderReserves(f, ancienne, fiches.FeuilleNeuve(lu.Regles))
 	}
 	if garderNotes && f.LiesAjoutes(ancienne) {
 		erreur(w, 403, "Seul le MJ lie un objet du monde à une feuille.")
@@ -337,8 +344,8 @@ func (s *Serveur) enregistrerFeuille(w http.ResponseWriter, r *http.Request, e s
 		erreur(w, 422, err.Error())
 		return
 	}
-	if f, err = s.normaliser(e, f.JSON(), f.Voies); err != nil {
-		erreurFiche(w, err)
+	if f, err = s.normaliser(e, f.JSON(), f.Voies, garder); err != nil {
+		refus(err)
 		return
 	}
 	if garderNotes {
@@ -522,8 +529,17 @@ func (s *Serveur) monter(w http.ResponseWriter, r *http.Request, e store.Entite,
 	}
 	ligne, err := f.Monter(niveau, in.ChoixMontee, rg, float64(time.Now().UnixMilli())/1000)
 	if err != nil {
-		erreurFiche(w, err)
+		if joueur {
+			s.erreurJoueur(w, err, false)
+		} else {
+			erreurFiche(w, err)
+		}
 		return
+	}
+	p := s.store.Pack().Pack
+	secrets := champsCaches(p).gains(p)
+	for i := range ligne.Gains {
+		ligne.Gains[i].Reserve = ligne.Gains[i].Jet != "" && secrets[ligne.Gains[i].Ressource]
 	}
 	f.PrendreApports(s.apportsDe(e, f.Voies))
 	f.Deriver(niveau, rg)
@@ -558,16 +574,11 @@ func (s *Serveur) monter(w http.ResponseWriter, r *http.Request, e store.Entite,
 		out = s.vueFeuilleJoueur(e, vue, modifie, true)
 	}
 	if joueur {
-		p := s.store.Pack().Pack
-		secrets := map[string]bool{}
-		if p != nil {
-			secrets = champsCaches(p).gains(p)
-		}
 		vu := *ligne
 		vu.Gains = slices.Clone(ligne.Gains)
 		for i := range vu.Gains {
-			if secrets[vu.Gains[i].Ressource] {
-				vu.Gains[i].Jet = ""
+			if vu.Gains[i].Reserve {
+				vu.Gains[i].Jet, vu.Gains[i].Reserve = "", false
 			}
 		}
 		ligne = &vu

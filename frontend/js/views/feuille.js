@@ -256,6 +256,8 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
       ${inventaire().length || bourse ? `<h3 style="margin-top:12px">Inventaire</h3>${inventaireHTML()}${bourse ? `<p class="hint">Bourse : ${esc(bourse)}</p>` : ""}` : ""}
       ${identite.length ? `<dl class="proprietes" style="margin-top:12px">${identite.map(([n, v]) => `<div><dt>${n}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>` : ""}
       ${!joueur && F.notes ? `<h3 style="margin-top:12px">Notes du MJ</h3><div class="bst-texte">${esc(F.notes)}</div>` : ""}`;
+    const chiffres = $(".bloc-combat", box);
+    chiffres.hidden = !chiffres.textContent.trim(); // sans pack ni chiffre rangé : pas de cadre vide
     armerBulles(F.voies);
     // montée de niveau et annulation : le niveau de la fiche change, toute la fiche se repeint
     const change = r => { F = r; if (apres) apres(); else lire(); };

@@ -143,15 +143,6 @@ func (rg *Regles) CibleConnue(c string) bool {
 	return ok && !strings.HasPrefix(c, "ressource.") && !strings.HasPrefix(c, "attaque.")
 }
 
-// CibleMJ : la cible est un champ réservé au MJ : un joueur n'en lit rien.
-func (rg *Regles) CibleMJ(c string) bool {
-	if rg == nil {
-		return false
-	}
-	i, ok := rg.place[c]
-	return ok && strings.HasPrefix(c, "champ.") && rg.Pack.Champs[i].MJ
-}
-
 // RessourceConnue : le pack a cette ressource.
 func (rg *Regles) RessourceConnue(k string) bool {
 	if rg == nil {
@@ -500,11 +491,11 @@ func (f *Feuille) Deriver(niveau int, rg *Regles) {
 	bonus, detail := f.resoudre(niveau, rg)
 	c, erreurs := f.calculer(niveau, rg, bonus)
 	f.Valeurs = c.table()
+	for i := range f.Attaques {
+		f.attaque(&f.Attaques[i], rg, c, erreurs)
+	}
 	if len(erreurs) > 0 {
 		f.Erreurs = erreurs
-	}
-	for i := range f.Attaques {
-		f.attaque(&f.Attaques[i], rg, c)
 	}
 	if len(detail) > 0 {
 		sans, _ := f.calculer(niveau, rg, nil)
@@ -535,7 +526,7 @@ func (f *Feuille) Deriver(niveau int, rg *Regles) {
 
 // attaque calcule une ligne d'attaque : son bonus, ses DM et leur détail. Un type dont une valeur
 // est absente (magie sans caractéristique de magie) ne s'emploie pas.
-func (f *Feuille) attaque(a *Attaque, rg *Regles, c contexte) {
+func (f *Feuille) attaque(a *Attaque, rg *Regles, c contexte, erreurs map[string]string) {
 	a.Bonus, a.BonusTemp, a.DmTemp, a.Temp, a.Indisponible = 0, 0, 0, nil, false
 	var plus *termeDm
 	if i, ok := rg.place["attaque."+a.Type]; ok {
@@ -544,9 +535,9 @@ func (f *Feuille) attaque(a *Attaque, rg *Regles, c contexte) {
 			a.Indisponible = slices.ContainsFunc(b.Noms(), c.absente)
 		}
 		if !a.Indisponible {
-			a.Bonus = c.entier(b, "attaque."+a.Type, f.Erreurs) + a.Mod
+			a.Bonus = c.entier(b, "attaque."+a.Type, erreurs) + a.Mod
 			if d := rg.prog.Formule(fmt.Sprintf("attaques.%d.degats_plus", i)); d != nil {
-				plus = &termeDm{Valeur: c.entier(d, "attaque."+a.Type, f.Erreurs)}
+				plus = &termeDm{Valeur: c.entier(d, "attaque."+a.Type, erreurs)}
 				if n := d.Noms(); len(n) == 1 && strings.TrimSpace(d.Texte()) == n[0] {
 					plus.Origine = rg.NomCible(n[0])
 				}

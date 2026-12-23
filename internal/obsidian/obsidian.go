@@ -46,7 +46,9 @@ type Univers struct {
 	MJ bool
 	// Noms : le nom d'une valeur du pack (nil : tiré de sa clé). Tue : cette valeur est réservée au MJ.
 	Noms modele.Noms
+	// Cite : cette formule lit une valeur réservée.
 	Tue  func(cible string) bool
+	Cite func(formule string) bool
 }
 
 // Fichier : une note ou une image, à son chemin dans le vault.
@@ -874,7 +876,9 @@ func (e *exporteur) chiffres(v any) string {
 	}
 	if u := c.Utilisation; u != nil && u.Effet != nil {
 		eff := *u.Effet
-		eff.Bonus = slices.DeleteFunc(slices.Clone(eff.Bonus), func(b modele.BonusEffet) bool { return tue(b.Cible) })
+		eff.Bonus = slices.DeleteFunc(slices.Clone(eff.Bonus), func(b modele.BonusEffet) bool {
+			return tue(b.Cible) || !e.u.MJ && e.u.Cite != nil && e.u.Cite(b.Formule)
+		})
 		u.Effet = &eff
 	}
 	if t := c.Utilisation.Texte(nom); t != "" {

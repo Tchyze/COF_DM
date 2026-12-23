@@ -198,7 +198,7 @@ func (s *Serveur) changerInventaire(pj int64, auteur string, changer func(*fiche
 	}
 	avant := f.Stockage()
 	changer(f)
-	f, err = s.normaliser(e, f.JSON(), f.Voies)
+	f, err = s.normaliser(e, f.JSON(), f.Voies, nil)
 	if err != nil {
 		log.Printf("inventaire du PJ n°%d : %v", pj, err)
 		return

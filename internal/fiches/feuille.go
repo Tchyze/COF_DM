@@ -112,6 +112,9 @@ type Feuille struct {
 type Apports struct {
 	Effets []EffetVoie
 	Champs map[string]any
+	// Garder remet dans une feuille reçue d'un joueur ce qu'il n'en voit pas, sans le contrôler :
+	// appelée entre le contrôle des valeurs reçues et le calcul (nil : rien à remettre).
+	Garder func(*Feuille)
 }
 
 // Utilisation : combien de fois une capacité a servi depuis sa dernière remise à zéro, et quand
@@ -216,11 +219,7 @@ func FeuilleNeuve(rg *Regles) *Feuille {
 		}
 		f.Ressources[x.Cle] = r
 	}
-	for _, x := range rg.Pack.Champs {
-		if v := valeurChamp(x.Genre, x.Defaut); v != nil {
-			f.Champs[x.Cle] = v
-		}
-	}
+	// le défaut d'un champ ne se range pas : il passerait avant ce que donnent le métier ou l'origine
 	return f
 }
 
@@ -233,8 +232,18 @@ func NormaliserFeuille(raw []byte, niveau int, rg *Regles, a Apports) (*Feuille,
 		return nil, err
 	}
 	f.PrendreApports(a)
+	if a.Garder != nil && rg.Chiffree() {
+		for _, x := range rg.Pack.Champs {
+			if x.MJ {
+				delete(f.Champs, x.Cle)
+			}
+		}
+	}
 	if err := f.verifierChiffres(rg); err != nil {
 		return nil, err
+	}
+	if a.Garder != nil {
+		a.Garder(f)
 	}
 	if err := f.verifier(rg, rg.emplacements()); err != nil {
 		return nil, err

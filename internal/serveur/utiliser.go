@@ -352,6 +352,7 @@ func (s *Serveur) faireUtiliser(w http.ResponseWriter, r *http.Request, e store.
 		}
 	}
 	usage.Texte = strings.Join(textes, " ; ")
+	usage.Reserve = champsCaches(s.store.Pack().Pack).nomme(usage.Texte)
 	usage = f.Noter(usage)
 	mention := ""
 	if avant != nil {
