@@ -156,6 +156,18 @@ type Attaque struct {
 	// Contre : la valeur de la cible que vise l'attaque (« cible.v.x ») ; le jet la lit sous le nom
 	// « defense ».
 	Contre string `json:"contre,omitempty"`
+	// DegatsJet : formule ajoutée aux dégâts de la part principale, après le facteur du palier ; elle
+	// lit rang_jet, total, et marge et ecart si le jet a un seuil.
+	DegatsJet string `json:"degats_jet,omitempty"`
+	// Defenses : ce que le défenseur oppose, au choix du MJ ; le jet de l'attaque a une opposition.
+	Defenses []Defense `json:"defenses,omitempty"`
+}
+
+// Defense : un jet opposé à une attaque. Valeur est évaluée sur la cible (« cible.… »).
+type Defense struct {
+	Cle    string `json:"cle"`
+	Nom    string `json:"nom"`
+	Valeur string `json:"valeur"`
 }
 
 // ---------------------------------------------------------------- jets
@@ -177,6 +189,21 @@ type Jet struct {
 	Variantes    []Variante  `json:"variantes,omitempty"`
 	Depenses     []Depense   `json:"depenses,omitempty"`
 	Saisie       string      `json:"saisie,omitempty"` // garde (défaut), total, valeur, chaque
+	// Localisation : où porte une réussite, seulement affichée.
+	Localisation *Localisation `json:"localisation,omitempty"`
+}
+
+// Localisation : une formule du contexte du jet, et des zones par plage de valeurs.
+type Localisation struct {
+	Formule string `json:"formule"`
+	Zones   []Zone `json:"zones"`
+}
+
+// Zone : de a a (inclus) ; sans trou ni chevauchement.
+type Zone struct {
+	De  int    `json:"de"`
+	A   int    `json:"a"`
+	Nom string `json:"nom"`
 }
 
 // De : un groupe de dés.
@@ -245,6 +272,8 @@ type Variante struct {
 	Marge        string   `json:"marge,omitempty"`
 	Paliers      []Palier `json:"paliers,omitempty"`
 	Saisie       string   `json:"saisie,omitempty"`
+	// Annule : les variantes du même jet qu'elle annule (pas elle-même) ; il suffit de le dire d'un côté.
+	Annule []string `json:"annule,omitempty"`
 }
 
 // Depense : après le jet, payer une ressource. Genre : ajouter (Valeur au total), relancer, ou
@@ -338,13 +367,37 @@ type Combat struct {
 	Egalite    []string   `json:"egalite,omitempty"` // « camp » ou une formule
 	Budget     [][]string `json:"budget,omitempty"`  // attaque, mouvement, limitee ; absent : libre
 	Reduction  string     `json:"reduction,omitempty"`
-	Etats      []Etat     `json:"etats,omitempty"`
+	// ReductionSansJet : remplace Reduction pour des dégâts sans jet d'attaque ; absente : aucune.
+	ReductionSansJet string `json:"reduction_sans_jet,omitempty"`
+	// Sauvegardes : jets demandés par le MJ à des combattants, avec une difficulté.
+	Sauvegardes []Sauvegarde `json:"sauvegardes,omitempty"`
+	// Pertes : jets qui font perdre une ressource selon leur verdict.
+	Pertes []Perte `json:"pertes,omitempty"`
+	Etats  []Etat  `json:"etats,omitempty"`
 	// Test : le test de caractéristique ; absent : aucun.
 	Test *TestCarac `json:"test,omitempty"`
 	// Ressources : celles que le combat montre et dépense, en plus de la vie ; absent : toutes, vide :
 	// aucune. Afficheur : celles que la télé de la table montre pour les PJ ; absent : la vie seule.
 	Ressources []string `json:"ressources,omitzero"`
 	Afficheur  []string `json:"afficheur,omitempty"`
+}
+
+// Sauvegarde : un jet que lit « bonus » (formule du contexte d'un combattant), « divers » et « difficulte ».
+type Sauvegarde struct {
+	Cle   string `json:"cle"`
+	Nom   string `json:"nom"`
+	Jet   string `json:"jet"`
+	Bonus string `json:"bonus,omitempty"`
+}
+
+// Perte : un jet qui fait perdre une ressource ; Valeur (formule du contexte du combattant) est lue
+// par le jet sous « valeur » et « bonus ».
+type Perte struct {
+	Cle       string `json:"cle"`
+	Nom       string `json:"nom"`
+	Ressource string `json:"ressource"`
+	Jet       string `json:"jet"`
+	Valeur    string `json:"valeur"`
 }
 
 // TestCarac : le jet d'un test de caractéristique. Il lit « valeur » (la caractéristique), « bonus »

@@ -87,13 +87,12 @@ func TestCasDeLADR(t *testing.T) {
 			if cas.Variante != "" {
 				d.Variantes = []string{cas.Variante}
 			}
-			if cas.Dizaines != nil { // lot 5
-				if _, err := j.Lancer(d); err == nil {
-					t.Errorf("%s, cas %d : les dizaines en plus ne sont pas encore gérées", b[2], i+1)
-				}
-				continue
+			// un chiffre de dizaine se lance au d10 : 0 est la face « 10 »
+			chiffres := []int{}
+			for _, c := range cas.Dizaines {
+				chiffres = append(chiffres, (c+9)%10+1)
 			}
-			finir := file(t, slices.Concat(slices.Concat(cas.Des...), cas.Suite)...)
+			finir := file(t, slices.Concat(cas.Des[0], chiffres, slices.Concat(cas.Des[1:]...), cas.Suite)...)
 			r, err := j.Lancer(d)
 			finir()
 			if err != nil || r.Total != cas.Total || r.Verdict.Cle != cas.Palier || (cas.Marge != nil && r.Marge != *cas.Marge) {
@@ -265,5 +264,112 @@ func TestRelancesBornees(t *testing.T) {
 		if err != nil || r.Total != attendu {
 			t.Errorf("%s : %d %v, attendu %d", mode, r.Total, err, attendu)
 		}
+	}
+}
+
+func TestDizaines(t *testing.T) {
+	j := preparer(t, `[
+	 {"cle":"bas","des":[{"nombre":"1","faces":"100","dizaines":{"plus":"bonus_des","garder":"bas"}}],"seuil":"valeur","sens":"au_plus",
+	  "paliers":[{"cle":"ok","si":"reussi","reussite":true,"rang":1},{"cle":"non","si":"true","reussite":false,"rang":0}],
+	  "localisation":{"formule":"unite * 10 + dizaine","zones":[{"de":0,"a":49,"nom":"Haut"},{"de":50,"a":99,"nom":"Bas"}]}},
+	 {"cle":"haut","des":[{"nombre":"1","faces":"100","dizaines":{"plus":"bonus_des","garder":"haut"}}],"saisie":"chaque"}]`)
+	lire := func(cle string, plus int, saisie []int, des ...int) Resultat {
+		t.Helper()
+		finir := file(t, des...)
+		r, err := j[cle].Lancer(Demande{Valeurs: map[string]any{"bonus_des": plus, "valeur": 60}, Saisie: saisie})
+		finir()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	// d100 = 74, dizaines 8 (face 8) et 0 (face 10) : 84 et « 04 » ; on garde la plus basse
+	if r := lire("bas", 2, nil, 74, 8, 10); r.Total != 4 || r.Nat != 4 || r.Verdict.Cle != "ok" || r.Localisation != "Haut" {
+		t.Errorf("bas : %+v", r)
+	}
+	// 00 avec l'unité 0 vaut 100 : jamais la plus basse
+	if r := lire("bas", 1, nil, 30, 10); r.Total != 30 {
+		t.Errorf("0 + unité 0 : %+v", r)
+	}
+	if r := lire("haut", 1, []int{50, 0}); r.Total != 100 {
+		t.Errorf("« 00 » le plus haut : %+v", r)
+	}
+	// l'échec ne localise pas
+	if r := lire("bas", 0, nil, 71); r.Total != 71 || r.Verdict.Reussite || r.Localisation != "" {
+		t.Errorf("sans dizaine, échec : %+v", r)
+	}
+	// dizaine et unité se lisent sur le dé gardé ; un 100 se lit 0 et 0
+	if r := lire("bas", 1, nil, 100, 10); r.Total != 100 {
+		t.Errorf("100 : %+v", r)
+	}
+	// saisie « chaque » : le d100, puis le chiffre de chaque dizaine
+	if r := lire("haut", 2, []int{34, 9, 2}); r.Total != 94 {
+		t.Errorf("chaque : %+v", r)
+	}
+	for _, mal := range [][]int{{34, 9}, {34, 10, 2}, {34, 9, 2, 1}} {
+		if _, err := j["haut"].Lancer(Demande{Valeurs: map[string]any{"bonus_des": 2}, Saisie: mal}); err == nil {
+			t.Errorf("saisie %v acceptée", mal)
+		}
+	}
+	// saisie « garde » : le résultat gardé, sans chiffres
+	if r := lire("bas", 2, []int{24}); r.Total != 24 {
+		t.Errorf("garde : %+v", r)
+	}
+	if _, err := j["bas"].Lancer(Demande{Valeurs: map[string]any{"bonus_des": 11, "valeur": 60}}); err == nil {
+		t.Error("trop de dizaines")
+	}
+}
+
+func TestOpposition(t *testing.T) {
+	j := preparer(t, `[{"cle":"a","des":[{"nombre":"1","faces":"100"}],"seuil":"valeur","sens":"au_plus",
+	 "opposition":{"jet":"a","compare":["rang","marge","total"]}},
+	 {"cle":"b","des":[{"nombre":"1","faces":"20"}],"seuil":"valeur","opposition":{"jet":"b","compare":["total"],"egalite":"attaquant"}},
+	 {"cle":"c","des":[{"nombre":"1","faces":"20"}]}]`)
+	r := func(rang, marge, total int) Resultat {
+		return Resultat{Verdict: Verdict{Rang: rang}, Marge: marge, Total: total}
+	}
+	for _, c := range []struct {
+		jet     string
+		a, d    Resultat
+		gagnant string
+		ecart   int
+	}{
+		{"a", r(2, 1, 10), r(1, 9, 10), "attaquant", -8},
+		{"a", r(1, 5, 10), r(1, 3, 10), "attaquant", 2},
+		{"a", r(1, 3, 20), r(1, 3, 10), "defenseur", 0}, // au_plus : le plus petit total
+		{"a", r(1, 3, 10), r(1, 3, 10), "defenseur", 0}, // égalité : défenseur
+		{"b", r(0, 0, 12), r(0, 0, 9), "attaquant", 0},
+		{"b", r(0, 0, 9), r(0, 0, 12), "defenseur", 0},
+		{"b", r(0, 0, 9), r(0, 0, 9), "attaquant", 0}, // égalité : l'attaquant
+	} {
+		o, err := j[c.jet].Opposer(c.a, c.d)
+		if err != nil || o.Gagnant != c.gagnant || o.Ecart != c.ecart {
+			t.Errorf("%s %+v contre %+v : %+v %v", c.jet, c.a, c.d, o, err)
+		}
+	}
+	if _, err := j["c"].Opposer(r(0, 0, 0), r(0, 0, 0)); err == nil {
+		t.Error("jet sans opposition")
+	}
+}
+
+func TestVariantesQuiSAnnulent(t *testing.T) {
+	j := preparer(t, `[{"cle":"a","des":[{"nombre":"1","faces":"20"}],"variantes":[
+	 {"cle":"avantage","annule":["desavantage"]},{"cle":"desavantage"},{"cle":"bonus"}]}]`)["a"]
+	for _, c := range []struct {
+		choisies          []string
+		appliquees, annul string
+	}{
+		{nil, "[]", "[]"},
+		{[]string{"desavantage"}, "[desavantage]", "[]"},
+		{[]string{"desavantage", "bonus", "avantage"}, "[bonus]", "[avantage desavantage]"},
+		{[]string{"bonus", "bonus", "avantage"}, "[avantage bonus]", "[]"},
+	} {
+		a, n, err := j.Resoudre(c.choisies)
+		if sa, sn := fmt.Sprint(a), fmt.Sprint(n); err != nil || sa != c.appliquees || sn != c.annul {
+			t.Errorf("%v : %s %s %v", c.choisies, sa, sn, err)
+		}
+	}
+	if _, _, err := j.Resoudre([]string{"inconnue"}); err == nil {
+		t.Error("variante inconnue acceptée")
 	}
 }

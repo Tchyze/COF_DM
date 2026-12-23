@@ -24,11 +24,37 @@ func fautifs() map[string]func(p map[string]any) {
 		"formule": func(p map[string]any) {
 			p["derivees"].([]any)[0].(map[string]any)["formule"] = "v.initiative + v.defense"
 		},
-		"trop lourd":  func(p map[string]any) { p["titre"] = strings.Repeat("a", pack.TailleMax) },
-		"profondeur":  func(p map[string]any) { p["textes"] = map[string]any{"a": profond(200)} },
-		"énumération": func(p map[string]any) { p["ressources"] = grandeListe(5000) },
+		// lot 5 : chaque nouveau chemin du format
+		"dizaines hors d100": func(p map[string]any) {
+			jet(p)["des"].([]any)[0].(map[string]any)["dizaines"] = map[string]any{"plus": "1", "garder": "bas"}
+		},
+		"localisation en trou": func(p map[string]any) {
+			jet(p)["localisation"] = map[string]any{"formule": "nat", "zones": []any{
+				map[string]any{"de": 1, "a": 10, "nom": "A"}, map[string]any{"de": 12, "a": 20, "nom": "B"}}}
+		},
+		"variante qui annule l'inconnue": func(p map[string]any) {
+			jet(p)["variantes"] = []any{map[string]any{"cle": "aide", "annule": []any{"nulle"}}}
+		},
+		"degats_jet inconnue": func(p map[string]any) {
+			p["attaques"].([]any)[0].(map[string]any)["degats_jet"] = "ecart + inconnu"
+		},
+		"défense sans opposition": func(p map[string]any) {
+			p["attaques"].([]any)[0].(map[string]any)["defenses"] = []any{map[string]any{"cle": "parade", "nom": "P", "valeur": "cible.v.defense"}}
+		},
+		"sauvegarde inconnue": func(p map[string]any) {
+			p["combat"].(map[string]any)["sauvegardes"] = []any{map[string]any{"cle": "s", "nom": "S", "jet": "nul"}}
+		},
+		"perte inconnue": func(p map[string]any) {
+			p["combat"].(map[string]any)["pertes"] = []any{map[string]any{"cle": "e", "nom": "E", "ressource": "nulle", "jet": "attaque", "valeur": "1"}}
+		},
+		"réduction sans jet": func(p map[string]any) { p["combat"].(map[string]any)["reduction_sans_jet"] = "degats - nul" },
+		"trop lourd":         func(p map[string]any) { p["titre"] = strings.Repeat("a", pack.TailleMax) },
+		"profondeur":         func(p map[string]any) { p["textes"] = map[string]any{"a": profond(200)} },
+		"énumération":        func(p map[string]any) { p["ressources"] = grandeListe(5000) },
 	}
 }
+
+func jet(p map[string]any) map[string]any { return p["jets"].([]any)[0].(map[string]any) }
 
 func grosTextes(octets int) map[string]any {
 	m := map[string]any{}

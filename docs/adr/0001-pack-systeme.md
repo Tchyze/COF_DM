@@ -241,7 +241,7 @@ Un paquet, `internal/jets`, et **un seul pipeline** :
 - Saisie `garde` : les dés gardés, dans l'ordre des groupes ; `chaque` : tous les dés dans l'ordre où ils sont lancés, relances comprises.
 - Dans `depenses[].si`, `reussi` est le **verdict** du jet, pas la seule comparaison au seuil. Chaque dépense sert une fois par jet, et le seuil reste celui du jet.
 - Une dépense `ajouter` est refusée par le code quand l'échec ne tient qu'aux dés : ni son palier ni ceux d'avant ne lisent `total`, `marge` ou `reussi` (décision du MJ).
-- Des dizaines en plus sont refusées au lancer jusqu'au lot 5.
+- Des dizaines en plus se lancent depuis le lot 5 (voir « Format de la bêta 2 ») : au plus 10, un dé réduit par un état qui n'est plus un d100 n'en lance pas.
 
 ### Couverture vérifiée
 

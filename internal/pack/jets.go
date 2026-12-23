@@ -24,7 +24,7 @@ func (v *validation) porteesJet(seuil bool) porteesJet {
 	}
 	x := porteesJet{avant: v.jet}
 	x.de = avec(v.jet, formules.Nombre, "de", "faces")
-	x.total = avec(v.jet, formules.Nombre, "total", "brut", "nat", "faces")
+	x.total = avec(v.jet, formules.Nombre, "total", "brut", "nat", "faces", "dizaine", "unite")
 	x.classement = x.total
 	if seuil {
 		x.total = avec(x.total, formules.Nombre, "seuil")
@@ -57,15 +57,25 @@ func (v *validation) unJet(ou string, j *Jet) {
 	s := v.portee(seuil)
 	v.corpsJet(ou, s, seuil, j.Des, j.Garder, j.Vaut, j.Modificateur, j.Seuil, j.Marge, j.Paliers)
 
-	v.section(ou+".variantes", len(j.Variantes), func(i int) string { return j.Variantes[i].Cle })
+	cles := v.section(ou+".variantes", len(j.Variantes), func(i int) string { return j.Variantes[i].Cle })
 	for i := range j.Variantes {
 		x, o := &j.Variantes[i], joindre(ou+".variantes", i)
 		v.court(o+".nom", x.Nom)
+		v.taille(o+".annule", len(x.Annule), ClesMax)
+		for k, a := range x.Annule {
+			c := joindre(o+".annule", k)
+			v.connu(c, a, cles, "variante")
+			if a == x.Cle {
+				v.echec(c, "une variante ne s'annule pas elle-même")
+			}
+		}
 		v.choix(o+".sens", x.Sens, "", "au_moins", "au_plus")
 		v.choix(o+".saisie", x.Saisie, "", "garde", "total", "valeur", "chaque")
 		avec := seuil || x.Seuil != ""
 		v.corpsJet(o, v.portee(avec), avec, x.Des, x.Garder, x.Vaut, x.Modificateur, x.Seuil, x.Marge, x.Paliers)
 	}
+
+	v.localisation(ou+".localisation", j.Localisation, s.classement)
 
 	paliers := map[string]int{}
 	for i, p := range j.Paliers {
@@ -185,4 +195,48 @@ func (v *validation) garder(ou string, g *Garder, portee formules.Portee) {
 	v.choix(ou+".quoi", g.Quoi, "haut", "bas")
 	v.obligatoire(ou+".nombre", g.Nombre)
 	v.nombre(ou+".nombre", g.Nombre, portee)
+}
+
+// zonesMax : zones d'une localisation ; bornes : de -100 000 à 100 000.
+const (
+	zonesMax  = 50
+	bornesMax = 100000
+)
+
+// localisation : une formule du jet et des zones par plage, sans trou ni chevauchement.
+func (v *validation) localisation(ou string, l *Localisation, portee formules.Portee) {
+	if l == nil {
+		return
+	}
+	v.obligatoire(ou+".formule", l.Formule)
+	v.nombre(ou+".formule", l.Formule, portee)
+	v.taille(ou+".zones", len(l.Zones), zonesMax)
+	if len(l.Zones) == 0 {
+		v.echec(ou+".zones", "au moins une zone")
+	}
+	if len(l.Zones) > zonesMax {
+		return
+	}
+	ordre := make([]int, len(l.Zones))
+	for i, z := range l.Zones {
+		ordre[i] = i
+		o := joindre(ou+".zones", i)
+		v.nom(o+".nom", &l.Zones[i].Nom)
+		if z.De < -bornesMax || z.A > bornesMax {
+			v.echec(o, "bornes de %d à %d", -bornesMax, bornesMax)
+		}
+		if z.De > z.A {
+			v.echec(o, "« de » ne dépasse pas « a »")
+		}
+	}
+	slices.SortFunc(ordre, func(a, b int) int { return l.Zones[a].De - l.Zones[b].De })
+	for k := 1; k < len(ordre); k++ {
+		avant, z := l.Zones[ordre[k-1]], l.Zones[ordre[k]]
+		switch {
+		case z.De <= avant.A:
+			v.echec(joindre(ou+".zones", ordre[k]), "chevauche une autre zone")
+		case z.De > avant.A+1:
+			v.echec(joindre(ou+".zones", ordre[k]), "trou entre les zones (%d à %d)", avant.A+1, z.De-1)
+		}
+	}
 }

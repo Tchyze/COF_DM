@@ -562,6 +562,7 @@ func (v *validation) attaquesEtJets() {
 		v.nombre(ou+".bonus", a.Bonus, v.combat)
 		v.nombre(ou+".degats_plus", a.DegatsPlus, v.combat)
 		v.nombre(ou+".contre", a.Contre, v.combat)
+		v.attaqueNeuve(ou, a)
 	}
 	for i := range p.Jets {
 		v.unJet(joindre("jets", i), &p.Jets[i])
@@ -573,6 +574,45 @@ func (v *validation) attaquesEtJets() {
 		if a.Jet != "" && a.Contre == "" && v.lit(v.jets[a.Jet], "defense") {
 			v.echec(joindre("attaques", i)+".contre", "ce que vise l'attaque manque (« cible.v.… ») : son jet lit « defense »")
 		}
+	}
+}
+
+// attaqueNeuve : dégâts selon le jet et défenses opposées d'une attaque (lot 5).
+func (v *validation) attaqueNeuve(ou string, a *Attaque) {
+	j, aJet := v.jets[a.Jet]
+	if a.Jet == "" {
+		aJet = false
+	}
+	if a.DegatsJet != "" {
+		if !aJet {
+			v.echec(ou+".degats_jet", "l'attaque n'a pas de jet")
+		}
+		portee := maps.Clone(v.combat)
+		portee["rang_jet"], portee["total"] = formules.Nombre, formules.Nombre
+		seuil := aJet && v.p.Jets[j].Seuil != ""
+		complete := maps.Clone(portee)
+		complete["marge"], complete["ecart"] = formules.Nombre, formules.Nombre
+		if seuil {
+			portee = complete
+		} else if f, err := formules.Compiler(a.DegatsJet, complete); err == nil &&
+			slices.ContainsFunc(f.Noms(), func(n string) bool { return n == "marge" || n == "ecart" }) {
+			v.echec(ou+".degats_jet", "sans seuil, ni « marge » ni « ecart »")
+		}
+		v.nombre(ou+".degats_jet", a.DegatsJet, portee)
+	}
+	v.taille(ou+".defenses", len(a.Defenses), ClesMax)
+	if len(a.Defenses) == 0 {
+		return
+	}
+	if !aJet || v.p.Jets[j].Opposition == nil {
+		v.echec(ou+".defenses", "le jet de l'attaque doit avoir une « opposition »")
+	}
+	v.section(ou+".defenses", len(a.Defenses), func(i int) string { return a.Defenses[i].Cle })
+	for i := range a.Defenses {
+		d, o := &a.Defenses[i], joindre(ou+".defenses", i)
+		v.nom(o+".nom", &d.Nom)
+		v.obligatoire(o+".valeur", d.Valeur)
+		v.nombre(o+".valeur", d.Valeur, v.combat)
 	}
 }
 
@@ -626,6 +666,10 @@ func (v *validation) cible(ou, c string) string {
 		return genre
 	}
 	switch genre {
+	case "crit":
+		if cle != "" {
+			v.echec(ou, "cible inconnue")
+		}
 	case "degats":
 		if cle != "" {
 			v.echec(ou, "cible inconnue")
@@ -885,6 +929,8 @@ func (v *validation) combats() {
 	reduction := maps.Clone(v.combat)
 	reduction["degats"] = formules.Nombre
 	v.nombre("combat.reduction", c.Reduction, reduction)
+	v.nombre("combat.reduction_sans_jet", c.ReductionSansJet, reduction)
+	v.sauvegardesEtPertes(c)
 	for i := range c.Etats {
 		e, ou := &c.Etats[i], joindre("combat.etats", i)
 		v.nom(ou+".nom", &e.Nom)
@@ -903,6 +949,37 @@ func (v *validation) combats() {
 				!slices.ContainsFunc(v.p.Jets[j].Variantes, func(y Variante) bool { return y.Cle == x.Variante }) {
 				v.echec(o+".variante", "variante « %.40s » inconnue", x.Variante)
 			}
+		}
+	}
+}
+
+// sauvegardesEtPertes : les jets que le MJ demande à des combattants (lot 5).
+func (v *validation) sauvegardesEtPertes(c *Combat) {
+	v.section("combat.sauvegardes", len(c.Sauvegardes), func(i int) string { return c.Sauvegardes[i].Cle })
+	for i := range c.Sauvegardes {
+		x, ou := &c.Sauvegardes[i], joindre("combat.sauvegardes", i)
+		v.nom(ou+".nom", &x.Nom)
+		v.connu(ou+".jet", x.Jet, v.jets, "jet")
+		v.nombre(ou+".bonus", x.Bonus, v.fiche)
+		if j, ok := v.jets[x.Jet]; ok {
+			if v.p.Jets[j].Seuil == "" {
+				v.echec(ou+".jet", "un jet qui a un seuil est attendu (la difficulté)")
+			}
+			if v.lit(j, "defense") {
+				v.echec(ou+".jet", "une sauvegarde n'a pas de « defense » : son jet lit « difficulte »")
+			}
+		}
+	}
+	v.section("combat.pertes", len(c.Pertes), func(i int) string { return c.Pertes[i].Cle })
+	for i := range c.Pertes {
+		x, ou := &c.Pertes[i], joindre("combat.pertes", i)
+		v.nom(ou+".nom", &x.Nom)
+		v.connu(ou+".ressource", x.Ressource, v.ressources, "ressource")
+		v.connu(ou+".jet", x.Jet, v.jets, "jet")
+		v.obligatoire(ou+".valeur", x.Valeur)
+		v.nombre(ou+".valeur", x.Valeur, v.fiche)
+		if j, ok := v.jets[x.Jet]; ok && v.lit(j, "defense") {
+			v.echec(ou+".jet", "une perte n'a pas de « defense »")
 		}
 	}
 }

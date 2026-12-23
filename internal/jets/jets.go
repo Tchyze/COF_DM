@@ -2,7 +2,7 @@
 // exploser, garder, valoir, sommer, modifier, comparer au seuil, classer en palier), réglé par la
 // section « jets » du pack. Aucune règle d'un jeu n'y est écrite. Voir docs/adr/0001-pack-systeme.md.
 //
-// Les dizaines en plus et l'opposition déclarées par un pack attendent le lot 5 de l'ADR.
+// Les dizaines en plus d'un d100, la localisation et l'opposition sont décrites dans le lot 5 de l'ADR.
 package jets
 
 import (
@@ -26,6 +26,28 @@ func refus(format string, a ...any) error { return Erreur(fmt.Sprintf(format, a.
 // relancesMax : relances ou explosions d'un même dé, ou dés ajoutés à un groupe.
 const relancesMax = 20
 
+// dizainesMax : dizaines lancées en plus d'un d100.
+const dizainesMax = 10
+
+// dizaines : un d100 (1 à 100) auquel on ajoute « plus » dizaines, chacune avec la même unité ; on
+// garde la valeur finale la plus haute ou la plus basse. « 00 » avec l'unité 0 vaut 100.
+func dizaines(v, plus int, haut bool, chiffre func() int) int {
+	if plus <= 0 {
+		return v
+	}
+	unite, garde := v%10, v
+	for range plus {
+		x := chiffre()*10 + unite
+		if x == 0 {
+			x = 100
+		}
+		if haut && x > garde || !haut && x < garde {
+			garde = x
+		}
+	}
+	return garde
+}
+
 // Jet : un jet du pack, prêt à être lancé. Il ne change plus et sert à plusieurs goroutines.
 type Jet struct {
 	Cle, Nom  string
@@ -33,7 +55,16 @@ type Jet struct {
 	variantes map[string]corps
 	noms      map[string]string // variante → son nom
 	ordre     []string          // les variantes, dans l'ordre du pack
+	annule    map[string][]string
 	depenses  []Depense
+	oppose    *pack.Opposition
+	locale    *localisation
+}
+
+// localisation : où porte une réussite, d'après un nombre du jet.
+type localisation struct {
+	formule *formules.Formule
+	zones   []pack.Zone
 }
 
 // corps : ce qu'une variante peut remplacer.
@@ -49,6 +80,7 @@ type groupe struct {
 	nombre, faces, dizaines *formules.Formule
 	relance, explose        *relance
 	garder                  *garde
+	dizainesGarde           bool // dizaines en plus : garder la plus haute (sinon la plus basse)
 }
 
 type relance struct {
@@ -84,6 +116,16 @@ func Preparer(p *pack.Pack, prog *pack.Programmes) map[string]*Jet {
 			j.variantes[v.Cle] = lireCorps(prog, ou+".variantes."+strconv.Itoa(k), v.Des, v.Garder, v.Paliers, v.Sens, v.Saisie)
 			j.noms[v.Cle] = v.Nom
 			j.ordre = append(j.ordre, v.Cle)
+			if len(v.Annule) > 0 {
+				if j.annule == nil {
+					j.annule = map[string][]string{}
+				}
+				j.annule[v.Cle] = v.Annule
+			}
+		}
+		j.oppose = d.Opposition
+		if d.Localisation != nil {
+			j.locale = &localisation{formule: prog.Formule(ou + ".localisation.formule"), zones: d.Localisation.Zones}
 		}
 		for k, x := range d.Depenses {
 			o := ou + ".depenses." + strconv.Itoa(k)
@@ -118,7 +160,8 @@ func lireCorps(prog *pack.Programmes, ou string, l []pack.De, g *pack.Garder, pa
 		seuil: prog.Formule(ou + ".seuil"), marge: prog.Formule(ou + ".marge"), sens: sens, saisie: saisie}
 	for i, d := range l {
 		o := ou + ".des." + strconv.Itoa(i)
-		c.des = append(c.des, groupe{nombre: prog.Formule(o + ".nombre"), faces: prog.Formule(o + ".faces"), dizaines: prog.Formule(o + ".dizaines.plus"),
+		garderDizaine := d.Dizaines != nil && d.Dizaines.Garder == "haut"
+		c.des = append(c.des, groupe{nombre: prog.Formule(o + ".nombre"), faces: prog.Formule(o + ".faces"), dizaines: prog.Formule(o + ".dizaines.plus"), dizainesGarde: garderDizaine,
 			relance: relancer(o+".relance", d.Relance, "remplace"), explose: relancer(o+".explose", d.Explose, "cumule"), garder: garder(o, d.Garder)})
 	}
 	for i, p := range paliers {
@@ -186,7 +229,7 @@ func (j *Jet) EnCombat() string {
 			return "ce jet n'a pas de seuil"
 		case c.saisie == "total" || c.saisie == "valeur" || c.saisie == "chaque":
 			return "ses dés ne se saisissent pas un par un"
-		case len(c.des) != 1 || c.des[0].dizaines != nil || c.gardes() != 1:
+		case len(c.des) != 1 || c.gardes() != 1:
 			return "il ne garde pas un seul dé"
 		}
 	}
@@ -283,6 +326,8 @@ type Resultat struct {
 	Marge        int      `json:"marge"`
 	Verdict      Verdict  `json:"verdict"`
 	Depenses     []string `json:"depenses,omitempty"`
+	// Localisation : la zone touchée, seulement après une réussite.
+	Localisation string `json:"localisation,omitempty"`
 }
 
 // Lancer lance le jet, ou lit les vrais dés saisis, puis le classe.
@@ -309,7 +354,9 @@ func (j *Jet) Lancer(d Demande) (Resultat, error) {
 		}
 		r.Seuil = &n
 	}
-	err = c.classer(d, &r)
+	if err = c.classer(d, &r); err == nil {
+		err = j.localiser(d, &r)
+	}
 	return r, err
 }
 
@@ -319,7 +366,7 @@ func (c *corps) tirer(d Demande, r *Resultat) error {
 	type tirage struct {
 		g           *groupe
 		n, f, garde int // garde : dés gardés du groupe
-		debut       int
+		debut, plus int // plus : dizaines lancées en plus de chaque d100
 	}
 	var l []tirage
 	total := 0
@@ -339,15 +386,17 @@ func (c *corps) tirer(d Demande, r *Resultat) error {
 		if n = max(0, n); f < 2 || f > des.FacesMax || total+n > des.DesMax {
 			return refus("Ce jet lance %dd%d : de 0 à %d dés, de 2 à %d faces.", n, f, des.DesMax, des.FacesMax)
 		}
-		if g.dizaines != nil {
-			if plus, err := g.dizaines.Entier(avant); err != nil {
+		plus := 0
+		if g.dizaines != nil && f == 100 { // un dé réduit par un état n'est plus un d100
+			if plus, err = g.dizaines.Entier(avant); err != nil {
 				return err
-			} else if plus != 0 {
-				return refus("L'application ne sait pas encore lancer des dizaines en plus.")
+			}
+			if plus = max(0, plus); plus > dizainesMax {
+				return refus("Ce jet lance %d dizaines en plus : %d au plus.", plus, dizainesMax)
 			}
 		}
 		total += n
-		t := tirage{g: g, n: n, f: f, garde: n}
+		t := tirage{g: g, n: n, f: f, garde: n, plus: plus}
 		if g.garder != nil {
 			k, err := g.garder.nombre.Entier(avant)
 			if err != nil {
@@ -410,6 +459,18 @@ func (c *corps) tirer(d Demande, r *Resultat) error {
 
 	// Vrais dés un par un : ils se lisent dans l'ordre où l'application les aurait lancés.
 	reste, manque := d.Saisie, false
+	chiffre := func() int { // le chiffre d'une dizaine : 0 à 9 (une face « 10 » du dé vaut 0)
+		if d.Saisie == nil {
+			return des.De(10) % 10
+		}
+		if len(reste) == 0 || reste[0] < 0 || reste[0] > 9 {
+			manque = true
+			return 0
+		}
+		v := reste[0]
+		reste = reste[1:]
+		return v
+	}
 	de := func(f int) int {
 		if d.Saisie == nil {
 			return des.De(f)
@@ -425,10 +486,13 @@ func (c *corps) tirer(d Demande, r *Resultat) error {
 	for i := range l {
 		t := &l[i]
 		t.debut = len(r.Des)
-		if err := t.g.lancer(d, t.n, t.f, de, r); err != nil {
+		if err := t.g.lancer(d, t.n, t.f, t.plus, de, chiffre, r); err != nil {
 			return err
 		}
 		if manque {
+			if t.plus > 0 {
+				return refus("Saisissez chaque dé lancé à la table, dans l'ordre : le d100, puis le chiffre (0 à 9) de chaque dizaine en plus.")
+			}
 			return refus("Saisissez chaque dé lancé à la table, dans l'ordre, relances comprises.")
 		}
 		lances := r.Des[t.debut:]
@@ -469,7 +533,8 @@ func marquer(l []De, n int, haut bool) {
 
 // lancer : n dés à f faces, avec leurs relances et leurs explosions. Un dé ajouté passe à la suite,
 // et peut à son tour en ajouter un.
-func (g *groupe) lancer(d Demande, n, f int, de func(int) int, r *Resultat) error {
+func (g *groupe) lancer(d Demande, n, f, plus int, tirage func(int) int, chiffre func() int, r *Resultat) error {
+	de := func(f int) int { return dizaines(tirage(f), plus, g.dizainesGarde, chiffre) }
 	vrai := func(x *relance, v int) (bool, error) {
 		return x.si.Booleen(d.contexte(map[string]any{"de": v, "faces": f}, nil))
 	}
@@ -547,7 +612,8 @@ func (c *corps) compter(d Demande, r *Resultat) error {
 // ---------------------------------------------------------------- classer
 
 func (r *Resultat) contexte(d Demande) formules.Contexte {
-	return d.contexte(map[string]any{"total": r.Total, "brut": r.Brut, "nat": r.Nat, "faces": r.Faces}, func(n int) int {
+	return d.contexte(map[string]any{"total": r.Total, "brut": r.Brut, "nat": r.Nat, "faces": r.Faces,
+		"dizaine": r.Nat % 100 / 10, "unite": r.Nat % 10}, func(n int) int {
 		k := 0
 		for _, x := range r.Des {
 			if x.Garde && x.Naturel == n {
@@ -691,11 +757,116 @@ func (j *Jet) Depenser(cle string, d Demande, r Resultat) (Resultat, error) {
 		for _, p := range c.paliers {
 			if p.Cle == x.Palier {
 				r.Verdict = p.verdict()
-				return r, nil
+				return r, j.localiser(d, &r)
 			}
 		}
 		return r, refus("Ce jet n'a plus ce palier.")
 	}
-	err = c.classer(d, &r)
+	if err = c.classer(d, &r); err == nil {
+		err = j.localiser(d, &r)
+	}
 	return r, err
+}
+
+// ---------------------------------------------------------------- localisation
+
+// localiser : la zone que le jet désigne, si le jet a une localisation et que le verdict est une
+// réussite. Un nombre qui tombe hors de toute zone ne dit rien.
+func (j *Jet) localiser(d Demande, r *Resultat) error {
+	r.Localisation = ""
+	if j.locale == nil || !r.Verdict.Reussite {
+		return nil
+	}
+	n, err := j.locale.formule.Entier(r.complet(d))
+	if err != nil {
+		return err
+	}
+	for _, z := range j.locale.zones {
+		if n >= z.De && n <= z.A {
+			r.Localisation = z.Nom
+			break
+		}
+	}
+	return nil
+}
+
+// ---------------------------------------------------------------- opposition
+
+// Issue : qui l'emporte dans un jet opposé.
+type Issue struct {
+	Gagnant string `json:"gagnant"` // « attaquant » ou « defenseur »
+	Ecart   int    `json:"ecart"`   // la marge de l'attaquant moins celle du défenseur
+}
+
+// Opposer tranche le jet de l'attaquant (celui-ci) contre celui du défenseur, comparaison après
+// comparaison dans l'ordre de « opposition.compare » : le rang et la marge, le plus grand l'emporte ;
+// le total, le plus grand en « au_moins », le plus petit en « au_plus » (selon le sens de ce jet).
+// À égalité sur toutes : « opposition.egalite », le défenseur par défaut. Le verdict de chacun
+// (réussite ou échec) n'est pas jugé ici.
+func (j *Jet) Opposer(attaquant, defenseur Resultat) (Issue, error) {
+	if j.oppose == nil {
+		return Issue{}, refus("Ce jet n'a pas d'opposition.")
+	}
+	sortie := Issue{Ecart: attaquant.Marge - defenseur.Marge}
+	for _, c := range j.oppose.Compare {
+		a, d := 0, 0
+		switch c {
+		case "rang":
+			a, d = attaquant.Verdict.Rang, defenseur.Verdict.Rang
+		case "marge":
+			a, d = attaquant.Marge, defenseur.Marge
+		case "total":
+			a, d = attaquant.Total, defenseur.Total
+			if j.base.sens == "au_plus" {
+				a, d = -a, -d
+			}
+		default:
+			return Issue{}, refus("Comparaison « %s » inconnue.", c)
+		}
+		switch {
+		case a > d:
+			sortie.Gagnant = "attaquant"
+			return sortie, nil
+		case a < d:
+			sortie.Gagnant = "defenseur"
+			return sortie, nil
+		}
+	}
+	sortie.Gagnant = "defenseur"
+	if j.oppose.Egalite == "attaquant" {
+		sortie.Gagnant = "attaquant"
+	}
+	return sortie, nil
+}
+
+// ---------------------------------------------------------------- variantes qui s'annulent
+
+// Resoudre : les variantes choisies (clés) qui s'appliquent, dans l'ordre du pack, et celles que
+// retire une annulation. Deux variantes dont l'une annule l'autre disparaissent ensemble (il suffit
+// que le pack le dise d'un côté) ; une clé inconnue du jet est refusée, une clé répétée compte une fois.
+func (j *Jet) Resoudre(choisies []string) (appliquees, annulees []string, err error) {
+	choix := map[string]bool{}
+	for _, k := range choisies {
+		if _, ok := j.variantes[k]; !ok {
+			return nil, nil, refus("Ce jet n'a pas de variante « %s ».", k)
+		}
+		choix[k] = true
+	}
+	retirees := map[string]bool{}
+	for a, l := range j.annule {
+		for _, b := range l {
+			if choix[a] && choix[b] {
+				retirees[a], retirees[b] = true, true
+			}
+		}
+	}
+	for _, k := range j.ordre {
+		switch {
+		case retirees[k]:
+			annulees = append(annulees, k)
+		case choix[k]:
+			appliquees = append(appliquees, k)
+		}
+	}
+	return appliquees, annulees, nil
 }
