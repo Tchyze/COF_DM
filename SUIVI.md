@@ -185,6 +185,12 @@ Méthode : la capacité magique qui prépare une attaque de contact se corrige d
 
 **Reste pour le lot 5** : le « critique sur » d'une feuille de PJ est borné à 20 et vaut 20 par défaut (`internal/fiches/feuille.go`) ; avec un d100, un jet qui lit `crit` serait critique dès 20. Les monstres ont déjà 0 = maximum du dé. À reprendre avec une hausse de version.
 
+### Bêta 1.8.0 (décisions du MJ, 23 décembre 2026)
+
+- **Bêta 1** : `1.8.0-test.N`, publiée sur le canal Test depuis `feat/mode-libre` (lots 3, 4 et sécurité), sans fusion ni image Docker. Le MJ fait ses essais (liste ci-dessous) sur cette bêta, avec des copies converties.
+- **Pendant la bêta 1** : retours du MJ, `outils/essais/comparer_univers` (feuilles et monstres comparés à la 1.7.1), tests automatiques de bout en bout, relecture des dernières corrections de sécurité.
+- **Bêta 2** : lot 5 (d100, degrés, opposition, sauvegardes en combat, choix de l'avantage).
+
 ### À essayer par le MJ avant conversion
 
 Une seule série d'essais, à la fin du lot 3, avant de convertir les univers (décision du MJ, 23 décembre 2026). Une ligne par geste ; chaque lot complète la liste.
@@ -291,7 +297,7 @@ python3 -I outils/convertir_pack.py <univers.cofdm> --regles <regles.json> --pro
 ## Façon de travailler (consignes du MJ)
 
 - **Une branche par lot**, PR vers `main`. **Ne pas fusionner avant que le MJ l'ait essayée** (chantier « ouvrir à d'autres jeux » : essais en une fois à la fin du lot 3, voir « Décisions du MJ (lot 2) » ; pour fusionner le lot 3, demander au MJ). Plusieurs lots d'un même chantier : PR empilées, chacune sur la précédente.
-- **Faire essayer** : `gh workflow run release.yml --ref <branche> -f canal=test` ; la préversion `X.Y.(Z+1)-test.N` arrive dans l'application de qui suit le canal Test.
+- **Faire essayer** : `gh workflow run release.yml --ref <branche> -f canal=test` (`-f base=1.8.0` pour viser une version : `1.8.0-test.N`) ; la préversion `X.Y.(Z+1)-test.N` arrive dans l'application de qui suit le canal Test.
 - **PR empilées** : une branche fusionnée est supprimée d'office sur GitHub (réglage du dépôt, depuis le 2 novembre 2026) ; avant de fusionner celle du dessous, reporter celle du dessus sur `main` par l'API REST (`gh api -X PATCH repos/Tchyze/COF_DM/pulls/<n> -f base=main` ; `gh pr edit --base` échoue). Sinon GitHub ferme la PR du dessus.
 - **Version stable** : seulement à la demande du MJ, par un tag `vX.Y.Z` (trois nombres : `internal/majour` et le workflow *Release* ne lisent rien d'autre ; « 1.2.2.1 » a été écarté pour cette raison). En tête des notes de version, un résumé « Nouveautés » en français, ajouté à la main.
 - **SUIVI.md** : commit direct sur `main`, sans PR. Le tenir à jour à la fin de chaque lot.

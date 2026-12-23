@@ -2,7 +2,8 @@ name: Release
 
 # Lanceurs sans installation, sur un tag vX.Y.Z (publiés dans une Release, canal stable) ou à la
 # demande (onglet Actions → Release → Run workflow) : canal « aucun » pour de simples artefacts,
-# canal « test » pour publier une préversion vX.Y.Z-test.N de la branche choisie (une PR à essayer),
+# canal « test » pour publier une préversion vX.Y.Z-test.N de la branche choisie (une PR à essayer ;
+# « base » choisit X.Y.Z, sinon la suivante de la dernière stable),
 # que l'application propose à qui suit le canal Test.
 # - Windows : COF-DM.exe (aussi en zip), qui s'installe seul au premier lancement pour l'utilisateur ;
 #   WebView2 est déjà présent sous Windows 10 et 11.
@@ -39,6 +40,10 @@ on:
         type: choice
         options: [aucun, test]
         default: aucun
+      base:
+        description: "Canal test : version visée (X.Y.Z), pour publier X.Y.Z-test.N ; vide : la suivante de la dernière stable"
+        type: string
+        default: ""
       docker:
         description: "Republier sur Docker Hub l'image d'une version stable déjà publiée (X.Y.Z, depuis son tag) ; vide : rien"
         type: string
@@ -65,7 +70,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           CANAL: ${{ inputs.canal }}
+          BASE: ${{ inputs.base }}
         run: |
+          if [[ -n "$BASE" && ( "$GITHUB_REF" == refs/tags/v* || "$CANAL" != test ) ]]; then
+            echo "::error::« base » ne sert qu'avec canal=test, sur une branche"; exit 1
+          fi
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             V="${GITHUB_REF_NAME#v}"
           elif [[ "$CANAL" == test ]]; then
@@ -73,7 +82,16 @@ jobs:
             D=$(gh release list --exclude-pre-releases --limit 1 --json tagName -q '.[0].tagName')
             D="${D#v}"; D="${D:-0.0.0}"
             IFS=. read -r MA MI CO <<< "$D"
-            V="$MA.$MI.$((CO + 1))-test.$GITHUB_RUN_NUMBER"
+            if [[ -n "$BASE" ]]; then
+              # version visée : trois nombres sans zéro en tête, plus récente que la dernière stable
+              N='(0|[1-9][0-9]{0,3})'
+              [[ "$BASE" =~ ^$N\.$N\.$N$ ]] || { echo "::error::base : X.Y.Z attendu"; exit 1; }
+              [[ "$BASE" != "$D" && "$(printf '%s\n%s\n' "$D" "$BASE" | sort -V | tail -1)" == "$BASE" ]] ||
+                { echo "::error::base : plus récente que $D attendue"; exit 1; }
+              V="$BASE-test.$GITHUB_RUN_NUMBER"
+            else
+              V="$MA.$MI.$((CO + 1))-test.$GITHUB_RUN_NUMBER"
+            fi
           else
             V="0.0.0-git${GITHUB_SHA::7}"
           fi
@@ -282,6 +300,10 @@ jobs:
           files: dist/*
           body: |
             Version d'**essai** de la branche `${{ github.ref_name }}` (${{ github.sha }}), avant sa fusion. Elle est proposée par l'application à qui suit le canal **Test** (Paramètres → Mises à jour).
+
+            **Univers à convertir** : une version à packs système (1.8.0 et ses essais) refuse un univers de la 1.7, sans le modifier. `outils/convertir_pack.py` en écrit une copie convertie (Python 3, voir `SUIVI.md`, « Script de conversion »). **Gardez l'original** : la 1.7 n'ouvre pas la copie.
+            **Bureau relié à un serveur** : les deux doivent avoir la même version. Ne reliez pas cet essai à un serveur en 1.7.
+            **Docker** : pas d'image pour une version d'essai.
       - name: Version stable
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
