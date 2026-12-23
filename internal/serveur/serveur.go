@@ -345,7 +345,9 @@ func servirInterface(frontend fs.FS, surServeur bool, w http.ResponseWriter, r *
 		w.Header().Set("Content-Type", "application/manifest+json")
 	}
 	w.Header().Set("Cache-Control", "no-cache")
-	w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"+socketsDeLaPage(r))
+	// aucune balise <style> : seulement les feuilles de l'interface et les attributs style="…" (style-src
+	// reste pour un moteur trop vieux pour connaître les deux autres)
+	w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; style-src-elem 'self'; style-src-attr 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"+socketsDeLaPage(r))
 	http.FileServer(http.FS(frontend)).ServeHTTP(w, r)
 }
 

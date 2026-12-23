@@ -181,6 +181,15 @@ func TestPolitiqueDeLaPage(t *testing.T) {
 	if !strings.Contains(p, "default-src 'self'") || !strings.HasSuffix(p, "; connect-src 'self' ws://127.0.0.1:8100 wss://127.0.0.1:8100") || strings.Contains(p, "frame-src") {
 		t.Fatalf("politique de la page : %q", p)
 	}
+	// ni balise <style> ni script dans la page ; les attributs style="…" restent
+	for _, x := range []string{"; style-src-elem 'self';", "; style-src-attr 'unsafe-inline';"} {
+		if !strings.Contains(p, x) {
+			t.Errorf("politique sans %s : %q", x, p)
+		}
+	}
+	if strings.Contains(p, "script-src") || strings.Contains(p, "'unsafe-eval'") {
+		t.Errorf("politique des scripts assouplie : %q", p)
+	}
 	if p := socketsDeLaPage(&http.Request{Host: "pc; script-src *"}); p != "" {
 		t.Fatalf("hôte recopié sans contrôle : %q", p)
 	}
