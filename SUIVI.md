@@ -96,13 +96,13 @@ Points connus du lot 2 :
 | 3 | Format du pack : `combat.test`, `attaques[].contre`, ressources suivies et montrées, mini-pack (`internal/pack/minimal.json`), script de conversion | **faite** (écrit et validé ; le combat lit encore la passerelle) |
 | 4 | Moteur de combat par clés du pack | **faite** (`internal/combat` seul : références inchangées ; `internal/serveur` ne compile pas encore, commit « WIP ») |
 | 5 | Serveur et monstres par clés, versions (modèle 18, données 10), script (monstres, combats, `--bestiaire`), suppression de la passerelle | **faite** (références inchangées ; les écrans lisent encore l'ancienne forme) |
-| 6 | Écrans : combat, afficheur, bestiaire, créateur, rencontre ; bouton des dés à 390 px | **faite** (vérifiée au Brave isolé à 1300 et 390 px, avec un pack façon COF, un pack étranger et sans pack). Reste, à part : la capacité qui prépare la mauvaise attaque (un chiffre change : attend l'accord du MJ, voir plus bas) |
+| 6 | Écrans : combat, afficheur, bestiaire, créateur, rencontre ; bouton des dés à 390 px | **faite** (vérifiée au Brave isolé à 1300 et 390 px, avec un pack façon COF, un pack étranger et sans pack). La capacité qui préparait la mauvaise attaque est corrigée à part |
 | 7 | Pack inventé hors famille COF : combat complet, non-fuite | **faite** (`TestCombatHorsCOF`, pack `internal/serveur/testdata/etincelles.json` : d20, aucune clé commune avec COF, réduction en pourcentage, critique sur les seuls dés ; page des joueurs et afficheur vérifiés) |
-| 8 | Clôture : `rg`, suite complète, écrans, docs, relecture, PR (sans fusion) | **faite** (PR 97, non fusionnée). **La suite** : réponses du MJ (capacité et comportements figés, ci-dessous), puis ses essais et son accord pour fusionner |
+| 8 | Clôture : `rg`, suite complète, écrans, docs, relecture, PR (sans fusion) | **faite** (PR 97, non fusionnée). **La suite** : essais du MJ, sa réponse sur la réduction d'une capacité sans jet (ci-dessous), puis son accord pour fusionner |
 
 Depuis l'étape 1, `git diff` sur `internal/*/testdata/reference` doit rester **vide** : la projection des tests se réécrit, jamais leurs JSON. `-maj` n'est plus permis.
 
-**Capacité qui prépare une attaque (attend l'accord du MJ)** : toucher une capacité à jet d'attaque choisit toujours la **première** attaque du PJ, quel que soit le type que dit la capacité (`ouvrirCapa`, `frontend/js/views/combat.js` : `ui.atk = 0`). Correction proposée : prendre la première attaque du bon type. Le bonus du jet change alors. Exemple d'essai, capacité de contact d'un PJ qui a « Trait (Magie +6) » puis « Dague (Contact +2) » : avant, d20 +6 ; après, d20 +2. Coût et dégâts ne bougent pas.
+**Capacité qui prépare une attaque** (corrigé avec l'accord du MJ, 23 décembre 2026) : elle choisit la première attaque du type qu'elle dit ; si le PJ n'en a aucune, rien n'est choisi, l'écran le dit et l'attaque ne part pas.
 
 Corrigé en passant : entre 1181 et 1280 px, le journal passait sous le combat et laissait une colonne vide ; « Poser un effet » ne reconnaissait plus les cibles « arme choisie » depuis le lot 2.
 
@@ -126,16 +126,20 @@ Précisions prises à l'étape 5 :
 
 Méthode : la capacité magique qui prépare une attaque de contact se corrige dans un commit à part (si un chiffre change, montrer l'avant / après et attendre l'accord du MJ) ; aux étapes 4 et 5, un commit « WIP » qui ne compile pas peut être poussé sur la branche ; la PR ne s'ouvre qu'au vert ; finir et pousser une étape avant la suivante.
 
-### Comportements figés, à trancher par le MJ à la fin du lot 3
+### Comportements relevés à l'étape 1, tranchés par le MJ (23 décembre 2026)
 
-Relevés à l'étape 1, figés tels quels par les références, **non corrigés** :
+**Corrigés**, un commit chacun ; seules références régénérées : `opposition.json` et `chance.json`, pour ces seuls cas.
 
-- **Échec naturel de l'opposant** : dans un test opposé, on compare quand même les totaux ; celui qui fait l'échec naturel peut donc gagner. Un échec naturel de celui qui teste, lui, perd toujours (`opposition.json`).
-- **Critique d'office et échec naturel** : contre une cible dont l'état donne un critique d'office, un 1 naturel reste un critique, et un point de chance peut encore s'y ajouter (`chance.json`, `vrais_des.json`).
-- **Point de chance sur une attaque déjà réussie** : accepté, et les dés de dégâts sont relancés (`chance.json`). Sur un test, il est refusé.
-- **Point de chance d'un PJ à 0 PV** : accepté sur son attaque encore affichée (`chance.json`).
-- **Dégâts d'une capacité sans jet d'attaque** : la réduction de la cible ne s'applique pas (`magie.json`).
-- **Dégâts d'une attaque sans formule, avec de vrais dés** : ils se saisissent quand même (`vrais_des.json`).
+- **Échec naturel de l'opposant** : il perd le test opposé. Deux échecs naturels : les totaux départagent (égalité : le défenseur).
+- **Point de chance sur une attaque déjà réussie** : refusé, rien n'est dépensé, les dégâts ne sont pas relancés. C'est une condition du pack (`"si": "!reussi"`), écrite par `outils/convertir_pack.py` : un pack converti avant ce jour l'accepte encore, le reconvertir. Vaut aussi pour un critique d'office.
+
+**Voulus, à garder** (ne pas « corriger ») :
+
+- **Critique d'office et 1 naturel** : contre une cible dont l'état donne un critique d'office, un 1 naturel reste un critique.
+- **Point de chance d'un PJ à 0 PV** : accepté sur son attaque ratée encore affichée.
+- **Dégâts d'une attaque sans formule, avec de vrais dés** : ils se saisissent quand même.
+
+**En attente** : les dégâts d'une capacité sans jet d'attaque ignorent la réduction de la cible (`magie.json`). Le MJ vérifie la règle dans le livre ; ne rien changer d'ici là.
 
 **Reste pour le lot 5** : le « critique sur » d'une feuille de PJ est borné à 20 et vaut 20 par défaut (`internal/fiches/feuille.go`) ; avec un d100, un jet qui lit `crit` serait critique dès 20. Les monstres ont déjà 0 = maximum du dé. À reprendre avec une hausse de version.
 
@@ -167,6 +171,10 @@ Une seule série d'essais, à la fin du lot 3, avant de convertir les univers (d
 | 3 | Convertir un univers qui a un combat en cours | Le script liste tous les combats en cours et s'arrête sans rien écrire |
 | 3 | Rejouer un même combat en 1.7.1 et sur la copie convertie, avec les mêmes dés réels (touché, raté, critique, capacité à mana) | Mêmes totaux, mêmes verdicts, mêmes dégâts |
 | 3 | Rater d'un point, puis dépenser un point de chance ; faire un 1 naturel | Le raté est rattrapé ; sur le 1, la dépense n'est pas proposée |
+| 3 | Toucher une capacité à attaque d'un PJ qui a plusieurs types d'attaque | L'attaque du bon type est choisie, avec son bonus ; coût et DM de la capacité |
+| 3 | La même, pour un PJ sans attaque de ce type | « Aucune : à choisir » et un message ; rien ne part tant qu'une attaque n'est pas choisie |
+| 3 | Test opposé avec des dés réels : 1 naturel de l'opposant, puis 1 des deux côtés | L'opposant perd, même avec un plus grand total ; sur deux 1, le plus grand total gagne |
+| 3 | Réussir une attaque avec un PJ qui a des points de chance | Aucune dépense proposée ; chance et dégâts inchangés |
 | 3 | Poser un état du pack, un état libre et un effet sur l'arme choisie, puis passer les tours | Bonus et malus comptés, durées qui baissent ; l'état libre reste une note |
 | 3 | Menu du combat → Rappel des règles appliquées | Règles conformes au livre : le texte est écrit d'après le pack |
 | 3 | Terminer le combat, lire le bilan, rouvrir les feuilles | PV, mana et chance restants sur les feuilles |
