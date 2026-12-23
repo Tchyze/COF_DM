@@ -49,3 +49,33 @@ func TestSansCombat(t *testing.T) {
 		t.Fatal("combat absent mal annoncé")
 	}
 }
+
+// Opposition : l'échec naturel fait perdre des deux côtés ; s'il est double, les totaux départagent.
+func TestOppositionEchecNaturel(t *testing.T) {
+	for _, x := range []struct {
+		id, contre  string
+		nat, natOpp int
+		reussi      bool
+	}{
+		{"Rat", "Brute", 4, 1, true},   // 4 − 3 = 1 contre 1 + 4 = 5
+		{"Brute", "Rat", 1, 4, false},  // 5 contre 1
+		{"Brute", "Rat", 1, 1, true},   // 5 contre −2
+		{"Rat", "Brute", 1, 1, false},  // −2 contre 5
+		{"Aldo", "Aldo2", 1, 1, false}, // égalité : le défenseur
+	} {
+		l := troupe("Aldo", "Brute", "Rat")
+		double := *l[0]
+		double.ID, double.Nom = "Aldo2", "Aldo2"
+		st := &Etat{rg: reglesReference(), Cbts: map[string]*Combattant{"Aldo2": &double}, Round: 1}
+		for _, c := range l {
+			st.Cbts[c.ID] = c
+		}
+		nat, opp := x.nat, x.natOpp
+		if err := st.test(Action{ID: x.id, Opposant: x.contre, Carac: "for", Nat: &nat, NatOpp: &opp}); err != nil {
+			t.Fatal(err)
+		}
+		if st.Test.Reussi != x.reussi {
+			t.Errorf("%s (%d) contre %s (%d) : %v, %s", x.id, nat, x.contre, opp, st.Test.Reussi, st.Test.Explication)
+		}
+	}
+}

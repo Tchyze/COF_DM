@@ -161,7 +161,8 @@ func (st *Etat) test(p Action) error {
 }
 
 // trancherTest : test simple (le verdict du jet), ou en opposition : une réussite qui ne tient qu'au dé
-// l'emporte si l'autre n'en a pas, un échec qui ne tient qu'au dé perd, sinon le plus grand total ;
+// l'emporte si l'autre n'en a pas, un échec qui ne tient qu'au dé perd si l'autre n'en a pas, d'un côté
+// comme de l'autre ; sinon le plus grand total ;
 // égalité : le défenseur. (L'opposition que décrit un pack attend le lot 5 de l'ADR 0001.)
 func (st *Etat) trancherTest() {
 	r := st.Test
@@ -184,8 +185,10 @@ func (st *Etat) trancherTest() {
 			r.Reussi, r.Explication = true, "Réussite critique : remporte l'opposition."
 		case o.Critique == "reussite" && j.Critique != "reussite":
 			r.Reussi, r.Explication = false, o.Nom+" obtient une réussite critique et l'emporte."
-		case j.Critique == "echec":
+		case j.Critique == "echec" && o.Critique != "echec":
 			r.Reussi, r.Explication = false, fmt.Sprintf("Échec critique (%d naturel).", j.Nat)
+		case o.Critique == "echec" && j.Critique != "echec":
+			r.Reussi, r.Explication = true, fmt.Sprintf("%s fait un échec critique (%d naturel) et perd l'opposition.", o.Nom, o.Nat)
 		case j.Total > o.Total:
 			r.Reussi, r.Explication = true, fmt.Sprintf("%d contre %d.", j.Total, o.Total)
 		case j.Total == o.Total:

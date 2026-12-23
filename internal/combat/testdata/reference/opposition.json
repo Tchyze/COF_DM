@@ -106,7 +106,7 @@
    "test.opp.qui": "Brute",
    "test.opp.total": 5,
    "test.qui": "Rat",
-   "test.reussi": false,
+   "test.reussi": true,
    "test.total": 1
   },
   "pas": "01 opposant_un_naturel_total_superieur"
@@ -123,7 +123,6 @@
   "change": {
    "test.des": "[9]",
    "test.nat": 9,
-   "test.reussi": true,
    "test.total": 6
   },
   "pas": "03 opposant_un_naturel_total_inferieur"
@@ -138,7 +137,6 @@
    "test.opp.qui": "Rat",
    "test.opp.total": -2,
    "test.qui": "Brute",
-   "test.reussi": false,
    "test.total": 5
   },
   "pas": "04 deux_un_naturels"
@@ -148,7 +146,6 @@
    "test.critique": "reussite",
    "test.des": "[20]",
    "test.nat": 20,
-   "test.reussi": true,
    "test.total": 24
   },
   "pas": "05 vingt_contre_un"
