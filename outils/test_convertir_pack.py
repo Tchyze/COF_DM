@@ -76,6 +76,7 @@ VOIES = [{"ref": "v1", "nom": "Voie des nœuds", "etiquette": "officielle", "typ
 SCHEMA = """
 CREATE TABLE meta (cle TEXT PRIMARY KEY, valeur TEXT);
 CREATE TABLE documents (id INTEGER PRIMARY KEY AUTOINCREMENT, coll TEXT, data TEXT, cree REAL, modifie REAL);
+CREATE TABLE entites (id INTEGER PRIMARY KEY, type TEXT, data TEXT, modifie REAL);
 CREATE TABLE feuilles (entite INTEGER PRIMARY KEY, data TEXT, modifie REAL);
 CREATE TABLE journal (id INTEGER PRIMARY KEY, quand REAL, action TEXT, entite INTEGER, nom TEXT, detail TEXT, auteur TEXT);
 CREATE TABLE sync_etat (objet TEXT, cle TEXT, champ TEXT, valeur TEXT, seq INTEGER);
@@ -83,7 +84,27 @@ CREATE TABLE sync_conflits (id INTEGER PRIMARY KEY);
 CREATE TABLE sync_recus (objet TEXT);
 """
 PLAGE = 1 << 40
-FEUILLE = json.dumps({"voies": [{"nom": "Voie des nœuds", "origine": "profil", "rang": 1}]})
+FEUILLE = {
+    "voies": [{"nom": "Voie des nœuds", "origine": "profil", "rang": 1}], "notes": "à garder", "crit": 19,
+    "valeurs": {"FOR": 13, "SAG": 15}, "carac": {"FOR": 1}, "dv": "d6", "pv": 21, "pv_actuel": 8, "rd": 1, "defense": 12, "init": 10,
+    "def_divers": 2, "init_divers": 0, "att_divers": {"C": 0, "D": 1, "M": 0}, "carac_magie": "SAG",
+    "pc": 1, "pc_max": 2, "pr": 0, "pr_max": 4, "pm": 3, "pm_max": 5,
+    "attaques": [{"nom": "Gaule", "type": "C", "dm": "1d6"}, {"nom": "Lueur", "type": "M"}],
+    "inventaire": [{"id": 1, "nom": "Fronde", "porte": True, "bonus": [{"cible": "att", "valeur": 1}, {"cible": "pv", "valeur": 3}],
+                    "arme": {"type": "D", "dm": "1d4"},
+                    "utilisation": {"effet": {"immediat": [{"cible": "pv", "formule": "1d4"}], "bonus": [{"cible": "DEX", "valeur": 1, "carac": "SAG"}],
+                                              "duree": {"genre": "repos", "repos": "grand-somme"}},
+                                    "conso": "charges", "charges": {"max": 2, "recharge": "repos:grand-somme"}}}],
+    "effets_actifs": [{"id": 1, "origine": "Brume", "duree": {"genre": "combat"}, "bonus": [{"cible": "att", "valeur": -1}, {"cible": "arme_dm", "valeur": 2}]}],
+    "utilisations": {"voie|1": {"par": "repos:grand-somme", "n": 1}},
+    "usages": [{"id": 1, "nom": "Fiole", "pv": 4}],
+    "niveaux": [{"niveau": 2, "quand": 5, "pv": 6, "jet": "d6[4] + 2", "pm": 2}]}
+FEUILLE_AVANT_INVENTAIRE = {"pv": 9, "pv_actuel": None, "equipement": "- 3 torches\nCorde x2\n\nLanterne", "armure": {"nom": "", "bonus": 2},
+                            "bouclier": {"nom": "", "bonus": 0}}
+OBJET = {"resume": "Un anneau.", "equipement": {"bonus": [{"cible": "def", "valeur": 1}], "arme": {"type": "M", "dm": "1d4"}}}
+MONSTRE = {"nom": "Bête", "pv": 9, "carac": {"FOR": 2, "DEX": -1}, "superieures": ["FOR"], "attaques": [{"nom": "Croc", "type": "C"}]}
+COMBAT = {"nom": "Halte", "cbts": {"a": {"nom": "Ida", "sag": 12, "carac": {"FOR": 1}, "attaques": [{"type": "D"}],
+                                         "effets": [{"id": 1, "bonus": [{"cible": "def", "valeur": 1}]}]}}}
 
 
 def fabriquer(chemin, **metas):
@@ -93,11 +114,12 @@ def fabriquer(chemin, **metas):
             "regles": json.dumps(UNIVERS_REGLES), "sync_curseur": "9", "sync_envoye": "1", "sync_seq": "2", **metas}
     db.executemany("INSERT INTO meta VALUES (?,?)", base.items())
     i = PLAGE
-    for coll, liste in (("profils", PROFILS), ("peuples", PEUPLES), ("voies", VOIES), ("monstres", [{"nom": "Bête"}])):
+    for coll, liste in (("profils", PROFILS), ("peuples", PEUPLES), ("voies", VOIES), ("monstres", [MONSTRE]), ("combats", [COMBAT])):
         for x in liste:
             i += 1
             db.execute("INSERT INTO documents VALUES (?,?,?,1,1)", (i, coll, json.dumps(x)))
-    db.execute("INSERT INTO feuilles VALUES (1, ?, 1)", (FEUILLE,))
+    db.executemany("INSERT INTO feuilles VALUES (?,?,1)", [(1, json.dumps(FEUILLE)), (2, json.dumps(FEUILLE_AVANT_INVENTAIRE))])
+    db.executemany("INSERT INTO entites VALUES (?,?,?,1)", [(1, "pj", json.dumps({"niveau": 2})), (3, "objet", json.dumps(OBJET))])
     db.execute("INSERT INTO sync_etat VALUES ('entite','1','nom','\"x\"',2)")
     db.commit()
     db.close()
@@ -140,18 +162,61 @@ class Conversion(unittest.TestCase):
         _, pack, db = self.convertir()
         metas = dict(db.execute("SELECT cle, valeur FROM meta"))
         self.assertNotIn("regles", metas)
-        self.assertEqual(("8", "16", "abc"), (metas["version_donnees"], metas["version_modele"], metas["univers_id"]))
+        self.assertEqual(("9", "17", "abc"), (metas["version_donnees"], metas["version_modele"], metas["univers_id"]))
         range_ = json.loads(metas["pack"])
         self.assertNotIn("elements", range_["parcours"])
         self.assertEqual(range_["parcours"]["types"], pack["parcours"]["types"])
         docs = list(db.execute("SELECT id, coll, data FROM documents ORDER BY id"))
-        self.assertEqual({"parcours", "monstres"}, {c for _, c, _ in docs})
+        self.assertEqual({"parcours", "monstres", "combats"}, {c for _, c, _ in docs})
         elements = [json.loads(d) for _, c, d in docs if c == "parcours"]
         self.assertEqual(len(elements), len(pack["parcours"]["elements"]))
         self.assertTrue(all(e["type"] and "id" not in e for e in elements))
         # les éléments repris gardent leur identifiant ; les nouveaux, eux, sont numérotés hors de l'ancienne copie
         self.assertEqual([PLAGE + 1, PLAGE + 2, PLAGE + 3], [i for i, c, _ in docs if c == "parcours" and i > PLAGE])
-        self.assertEqual(FEUILLE, db.execute("SELECT data FROM feuilles").fetchone()[0])
+
+    def test_feuilles_sous_les_cles_du_pack(self):
+        rapport, pack, db = self.convertir()
+        f, avant = (json.loads(d) for (d,) in db.execute("SELECT data FROM feuilles ORDER BY entite"))
+        self.assertEqual({"for": 13, "dex": 0, "con": 0, "int": 0, "sag": 15, "cha": 0}, f["carac"])
+        self.assertEqual({"pv": {"actuel": 8, "max": 21}, "pm": {"actuel": 3, "max": 5}, "pc": {"actuel": 1, "max": 2},
+                          "pr": {"actuel": 0, "max": 4}}, f["ressources"])
+        self.assertEqual({"dv": "d6", "carac_magie": "sag", "rd": 1}, f["champs"])
+        self.assertEqual({"defense": 2, "att_distance": 1}, f["divers"])
+        self.assertEqual(["contact", "magie"], [a["type"] for a in f["attaques"]])
+        self.assertEqual((19, "à garder", FEUILLE["voies"]), (f["crit"], f["notes"], f["voies"]))
+        objet = f["inventaire"][0]
+        self.assertEqual(["groupe.attaques", "ressource.pv.max"], [b["cible"] for b in objet["bonus"]])
+        self.assertEqual("distance", objet["arme"]["type"])
+        effet = objet["utilisation"]["effet"]
+        self.assertEqual(([{"cible": "pv", "formule": "1d4"}], [{"cible": "carac.dex", "valeur": 1, "carac": "sag"}], "grand_somme"),
+                         (effet["immediat"], effet["bonus"], effet["duree"]["repos"]))
+        self.assertEqual("repos:grand_somme", objet["utilisation"]["charges"]["recharge"])
+        self.assertEqual("repos:grand_somme", f["utilisations"]["voie|1"]["par"])
+        self.assertEqual([{"cible": "groupe.attaques", "valeur": -1, "nom": "ATK", "vise": ["v.att_contact", "v.att_distance", "v.att_magie"]},
+                          {"cible": "arme.degats", "valeur": 2, "nom": "DM de l'arme choisie"}], f["effets_actifs"][0]["bonus"])
+        self.assertEqual({"pv": 4}, f["usages"][0]["change"])
+        self.assertEqual([{"ressource": "pv", "valeur": 6, "jet": "d6[4] + 2"}, {"ressource": "pm", "valeur": 2}], f["niveaux"][0]["gains"])
+        # rien ne reste sous un ancien nom
+        for x in (f, avant):
+            self.assertFalse(set(x) & {"valeurs", "pv", "pv_actuel", "pm", "pm_max", "pc", "pc_max", "pr", "pr_max", "dv", "rd", "defense",
+                                       "init", "def_divers", "init_divers", "att_divers", "carac_magie", "armure", "bouclier", "equipement"})
+        self.assertEqual([(1, "Armure", 1), (2, "torches", 3), (3, "Corde", 2), (4, "Lanterne", 1)],
+                         [(o["id"], o["nom"], o["quantite"]) for o in avant["inventaire"]])
+        self.assertEqual([{"cible": "v.defense", "valeur": 2}], avant["inventaire"][0]["bonus"])
+        self.assertIsNone(avant["ressources"]["pv"]["actuel"])
+        self.assertIn("2 feuilles sous les clés du pack", rapport.comptes)
+        self.assertEqual([cp.GROUPE_ATTAQUES], pack["groupes"])
+
+    def test_objets_monstres_et_combats(self):
+        _, _, db = self.convertir()
+        o = json.loads(db.execute("SELECT data FROM entites WHERE type='objet'").fetchone()[0])
+        self.assertEqual({"bonus": [{"cible": "v.defense", "valeur": 1}], "arme": {"type": "magie", "dm": "1d4"}}, o["equipement"])
+        m, c = (json.loads(db.execute("SELECT data FROM documents WHERE coll=?", (x,)).fetchone()[0]) for x in ("monstres", "combats"))
+        # au combat, les types d'attaque attendent le lot 3
+        self.assertEqual(({"for": 2, "dex": -1}, ["for"], "C", 9), (m["carac"], m["superieures"], m["attaques"][0]["type"], m["pv"]))
+        ida = c["cbts"]["a"]
+        self.assertEqual(({"for": 1}, "D", 12), (ida["carac"], ida["attaques"][0]["type"], ida["sag"]))
+        self.assertEqual([{"cible": "v.defense", "valeur": 1, "nom": "DEF"}], ida["effets"][0]["bonus"])
 
     def test_liaison_retiree(self):
         rapport, _, db = self.convertir()
@@ -215,8 +280,8 @@ class Conversion(unittest.TestCase):
         self.assertEqual(["metier:Tisseur"], voie["liens"])
         self.assertEqual(4, len(voie["rangs"]))  # rang_max : le cinquième, vide, est retiré
         rang = voie["rangs"][0]
-        self.assertEqual(["v.att_contact", "v.att_distance", "v.att_magie", "v.defense"], [b["cible"] for b in rang["bonus"]])
-        self.assertEqual("-2 + niveau + mod.sag", rang["bonus"][3]["valeur"])
+        self.assertEqual(["groupe.attaques", "v.defense"], [b["cible"] for b in rang["bonus"]])
+        self.assertEqual("-2 + niveau + mod.sag", rang["bonus"][1]["valeur"])
         self.assertEqual({"genre": "attaque", "attaque": "magie", "cout": {"pm": 2}, "etat": "ebloui"}, rang["action"])
         self.assertEqual("repos:grand_somme", rang["utilisations"]["par"])
         self.assertEqual(["degats.contact", "arme.attaque"], [b["cible"] for b in rang["effet"]["bonus"]])

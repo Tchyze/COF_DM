@@ -33,18 +33,21 @@ from pathlib import Path
 from urllib.parse import quote
 
 VERSION_DONNEES_LUE = 7
-VERSION_DONNEES = 8
+VERSION_DONNEES = 9
 VERSION_MODELE_LUE = 15
-VERSION_MODELE = 16
+VERSION_MODELE = 17
 
 # Structure d'une feuille de la famille COF : ce que la passerelle de internal/pack attend.
 CARACS = [("for", "Force"), ("dex", "Dextérité"), ("con", "Constitution"),
           ("int", "Intelligence"), ("sag", "Sagesse"), ("cha", "Charisme")]
 ATTAQUES = [("contact", "Contact", "C"), ("distance", "Distance", "D"), ("magie", "Magie", "M")]
 TYPES_ATTAQUE = {lettre: cle for cle, _, lettre in ATTAQUES}
+# Le bonus « à toutes les attaques » vise ce groupe du pack.
+GROUPE_ATTAQUES = {"cle": "attaques", "nom": "ATK", "cibles": ["v.att_" + c for c, _, _ in ATTAQUES]}
+NOMS_ATTAQUE = {"contact": "ATK contact", "distance": "ATK distance", "magie": "ATK magique"}
 CIBLES = {"pv": "ressource.pv.max", "pm": "ressource.pm.max", "def": "v.defense",
           "init": "v.initiative", "rd": "champ.rd", "att_c": "v.att_contact",
-          "att_d": "v.att_distance", "att_m": "v.att_magie",
+          "att_d": "v.att_distance", "att_m": "v.att_magie", "att": "groupe.attaques",
           **{c.upper(): "carac." + c for c, _ in CARACS}}
 # En plus, pour les bonus temporaires d'un effet : les dégâts d'une attaque et l'arme choisie.
 CIBLES_EFFET = {"dm": "degats", "dm_c": "degats.contact", "dm_d": "degats.distance", "dm_m": "degats.magie",
@@ -62,6 +65,7 @@ class Rapport:
     def __init__(self):
         self.sources, self.comptes, self.pertes, self.notes = [], [], [], []
         self.en_cause, self.sujet = {}, None  # sujet : l'élément en cours de conversion
+        self.repos, self.emplacements = {}, {}  # ancienne clé : clé du pack
 
     def perte(self, message, *noms):
         if message not in self.pertes:
@@ -356,7 +360,10 @@ def feuille(p, rapport, pack):
                "carac_magie", "defense_base", "degats", "pc_max", "pr_max", "rang_max", "origines_voie",
                "repos", "montee", "emplacements", "textes"), "personnage", rapport)
     bornes = sans_vides({"min": p.get("valeur_min"), "max": p.get("valeur_max")})
-    pack["caracteristiques"] = [{"cle": c, "nom": n, "abrege": c.upper(), **bornes, "mod": "div(valeur - 10, 2)"}
+    neutre = max(10, p.get("valeur_min") or 0)  # la valeur d'une feuille neuve
+    if p.get("valeur_max"):
+        neutre = min(neutre, p["valeur_max"])
+    pack["caracteristiques"] = [{"cle": c, "nom": n, "abrege": c.upper(), **bornes, "defaut": neutre, "mod": "div(valeur - 10, 2)"}
                                 for c, n in CARACS]
     pack["ressources"] = [
         {"cle": "pv", "nom": "Points de vie", "abrege": "PV", "role": "vie", "max_saisi": True},
@@ -378,7 +385,7 @@ def feuille(p, rapport, pack):
         {"cle": "dv", "nom": "Dé de vie", "genre": "de", **sans_vides({"options": des, "defaut": de})},
         {"cle": "carac_magie", "nom": "Caractéristique de magie", "genre": "carac", "vide": "sans magie",
          **sans_vides({"options": magies, "defaut": magie})},
-        {"cle": "rd", "nom": "RD", "genre": "nombre"},
+        {"cle": "rd", "nom": "RD", "genre": "nombre", "min": 0},
         {"cle": "gain_pm", "nom": "PM par niveau", "genre": "nombre"},
     ]
     base = p.get("defense_base") or 0
@@ -391,11 +398,12 @@ def feuille(p, rapport, pack):
     pack["derivees"] = [
         derivee("defense", "Défense", "DEF", f"{base} + mod.dex"),
         derivee("initiative", "Initiative", "Init", "carac.dex"),
-        derivee("att_contact", "Attaque au contact", "Contact", "niveau + mod.for"),
-        derivee("att_distance", "Attaque à distance", "Distance", "niveau + mod.dex"),
-        derivee("att_magie", "Attaque magique", "Magie", "niveau + mod_de(champ.carac_magie)",
+        derivee("att_contact", "Attaque au contact", NOMS_ATTAQUE["contact"], "niveau + mod.for"),
+        derivee("att_distance", "Attaque à distance", NOMS_ATTAQUE["distance"], "niveau + mod.dex"),
+        derivee("att_magie", "Attaque magique", NOMS_ATTAQUE["magie"], "niveau + mod_de(champ.carac_magie)",
                 si="champ.carac_magie != ''"),
     ]
+    pack["groupes"] = [GROUPE_ATTAQUES]
     degats = p.get("degats") or {}
     for t in degats:
         if t not in TYPES_ATTAQUE and degats[t]:
@@ -419,8 +427,6 @@ def emplacements(liste, rapport, pack):
     for e in liste:
         rapport.sujet = e.get("nom") or e.get("cle")
         k = cle_unique(e["cle"], prises)
-        if k != e["cle"].strip():
-            rapport.perte("un emplacement change de clé : l'inventaire des feuilles garde l'ancienne")
         noms[e["cle"].strip()] = k
         out.append({"cle": k, "nom": e["nom"].strip(), **sans_vides({"nombre": e.get("nombre"), "occupe": e.get("occupe")})})
         rester(e, ("cle", "nom", "nombre", "occupe"), "personnage.emplacements", rapport)
@@ -430,6 +436,7 @@ def emplacements(liste, rapport, pack):
     rapport.sujet = None
     if out:
         pack["emplacements"] = out
+    rapport.emplacements = noms
 
 
 def repos(p, rapport, pack):
@@ -441,8 +448,6 @@ def repos(p, rapport, pack):
                "personnage.repos", rapport)
         ancienne = (r.get("cle") or "").strip()
         k = cle_unique(ancienne or r.get("libelle", "repos"), prises)
-        if ancienne and k != ancienne:
-            rapport.perte("un repos change de clé : les utilisations « par ce repos » des feuilles gardent l'ancienne")
         cles[ancienne] = k
         x = {"cle": k, "nom": r["libelle"].strip(), **sans_vides({"aide": r.get("aide"), "nouveau_jour": r.get("nouveau_jour")})}
         if r.get("cout_pr"):
@@ -467,6 +472,7 @@ def repos(p, rapport, pack):
     rapport.sujet = None
     if out:
         pack["repos"] = out
+    rapport.repos = cles
     return cles
 
 
@@ -596,13 +602,10 @@ class Capacites:
         out = []
         for b in liste or []:
             cible = b.get("cible", "")
-            if cible == "att":
-                cibles = ["v.att_" + c for c, _, _ in ATTAQUES]
+            if cible in table:
+                out.append({"cible": table[cible], "valeur": self.formule(b)})
             else:
-                cibles = [table[cible]] if cible in table else []
-            if not cibles:
                 reste.append({"bonus": b})
-            out += [{"cible": c, "valeur": self.formule(b)} for c in cibles]
         return out
 
     def duree(self, d):
@@ -1029,20 +1032,180 @@ def compact(x):
     return json.dumps(x, ensure_ascii=False, separators=(",", ":"))
 
 
+# ---------------------------------------------------------------- feuilles, objets, monstres, combats
+
+def nom_cible(cible):
+    """Le nom qu'un bonus figé garde de sa cible (journal, combat)."""
+    table, _, cle = cible.partition(".")
+    cle = cle.removesuffix(".max")
+    if table == "carac":
+        return cle.upper()
+    if table == "ressource":
+        return cle.upper() + " max"
+    return {"v.defense": "DEF", "v.initiative": "Init", "champ.rd": "RD", "groupe.attaques": GROUPE_ATTAQUES["nom"],
+            "degats": "DM", "arme.attaque": "ATK de l'arme choisie", "arme.degats": "DM de l'arme choisie",
+            **{"v.att_" + c: n for c, n in NOMS_ATTAQUE.items()},
+            **{"degats." + c: "DM" + n[3:] for c, n in NOMS_ATTAQUE.items()}}[cible]
+
+
+class Feuilles:
+    """Traduit ce que les feuilles, les objets, les monstres et les combats rangent sous les anciens noms."""
+
+    def __init__(self, rapport):
+        self.rapport = rapport
+
+    def bonus(self, liste, fige=False):
+        for b in liste or []:
+            cible = {**CIBLES, **CIBLES_EFFET}.get(b.get("cible"))
+            if cible is None:
+                self.rapport.perte("un bonus vise une valeur inconnue : gardé tel quel, sans effet", str(b.get("cible")))
+                continue
+            b["cible"] = cible
+            if b.get("carac"):
+                b["carac"] = b["carac"].lower()
+            if fige:
+                b["nom"] = nom_cible(cible)
+                if cible == "groupe.attaques":
+                    b["vise"] = list(GROUPE_ATTAQUES["cibles"])
+
+    def quand(self, par):
+        """« repos:<clé> », sous la clé que ce repos a dans le pack."""
+        if isinstance(par, str) and par.startswith("repos:"):
+            return "repos:" + self.rapport.repos.get(par[6:], par[6:])
+        return par
+
+    def effet(self, e, fige=False):
+        self.bonus(e.get("bonus"), fige)
+        if (d := e.get("duree")) and d.get("repos"):
+            d["repos"] = self.rapport.repos.get(d["repos"], d["repos"])
+
+    def chiffres(self, o):
+        """Une ligne d'inventaire, ou les chiffres d'une fiche « Objet »."""
+        if o.get("emplacement"):
+            o["emplacement"] = self.rapport.emplacements.get(o["emplacement"], o["emplacement"])
+        self.bonus(o.get("bonus"))
+        if a := o.get("arme"):
+            a["type"] = TYPES_ATTAQUE.get(a.get("type") or "C", a.get("type"))
+        u = o.get("utilisation") or {}
+        if u.get("effet"):
+            self.effet(u["effet"])
+        if (c := u.get("charges")) and c.get("recharge"):
+            c["recharge"] = self.quand(c["recharge"])
+
+    def feuille(self, f):
+        self.reprendre_equipement(f)
+        valeurs = f.pop("valeurs", None) or {}
+        f["carac"] = {c: valeurs.get(c.upper()) or 0 for c, _ in CARACS}
+        f["ressources"] = {"pv": {"actuel": f.pop("pv_actuel", None), "max": f.pop("pv", None) or 0},
+                           **{k: {"actuel": f.pop(k, None) or 0, "max": f.pop(k + "_max", None) or 0}
+                              for k in ("pm", "pc", "pr")}}
+        f["champs"] = {"dv": f.pop("dv", None) or "", "carac_magie": (f.pop("carac_magie", None) or "").lower(),
+                       "rd": f.pop("rd", None) or 0}
+        attaques = f.pop("att_divers", None) or {}
+        f["divers"] = sans_vides({"defense": f.pop("def_divers", None), "initiative": f.pop("init_divers", None),
+                                  **{"att_" + c: attaques.get(lettre) for c, _, lettre in ATTAQUES}})
+        for k in ("defense", "init", "effets"):
+            f.pop(k, None)
+        for a in f.get("attaques") or []:
+            a["type"] = TYPES_ATTAQUE.get(a.get("type") or "C", a.get("type"))
+        for o in f.get("inventaire") or []:
+            self.chiffres(o)
+        for e in f.get("effets_actifs") or []:
+            self.effet(e, fige=True)
+        for u in (f.get("utilisations") or {}).values():
+            u["par"] = self.quand(u.get("par"))
+        for u in f.get("usages") or []:
+            if change := sans_vides({k: u.pop(k, None) for k in ("pv", "pm")}):
+                u["change"] = change
+            if u.get("ligne"):
+                self.chiffres(u["ligne"])
+            for e in u.get("remplaces") or []:
+                self.effet(e, fige=True)
+        for m in f.get("niveaux") or []:
+            pv, jet, pm = m.pop("pv", None) or 0, m.pop("jet", None), m.pop("pm", None)
+            m["gains"] = [{"ressource": "pv", "valeur": pv, **sans_vides({"jet": jet})}]
+            if pm:
+                m["gains"].append({"ressource": "pm", "valeur": pm})
+
+    def reprendre_equipement(self, f):
+        """Avant l'inventaire (modèle 5 et avant) : un texte d'équipement, une armure et un bouclier."""
+        texte, armure, bouclier = (f.pop(k, None) for k in ("equipement", "armure", "bouclier"))
+        if "inventaire" in f:
+            return
+        lignes = []
+        for p, nom, place in ((armure, "Armure", "corps"), (bouclier, "Bouclier", "main_secondaire")):
+            if p and ((p.get("nom") or "").strip() or p.get("bonus")):
+                o = {"nom": (p.get("nom") or "").strip() or nom, "quantite": 1, "porte": True, "emplacement": place}
+                if p.get("bonus"):
+                    o["bonus"] = [{"cible": "def", "valeur": min(20, max(-20, p["bonus"]))}]
+                lignes.append(o)
+        for ligne in (texte or "").split("\n"):
+            ligne = re.sub(r"^[-*•·]\s*", "", ligne.strip()).strip()
+            if not ligne:
+                continue
+            nom, quantite = ligne, 1
+            if m := re.match(r"^([0-9]{1,4})\s*[x×]?\s+(.+)$", ligne):
+                quantite, nom = int(m[1]), m[2]
+            elif m := re.match(r"^(.+?)\s*\(?[x×]\s*([0-9]{1,4})\)?$", ligne):
+                nom, quantite = m[1], int(m[2])
+            o = {"nom": nom[:120], "quantite": quantite}
+            if len(nom) > 120:
+                o["notes"] = ligne
+            lignes.append(o)
+        f["inventaire"] = [{"id": i, **o} for i, o in enumerate(lignes, 1)]
+
+    def creature(self, m):
+        """Un monstre du bestiaire, ou un combattant : ses caractéristiques, le reste au lot 3."""
+        if isinstance(m.get("carac"), dict):
+            m["carac"] = {k.lower(): v for k, v in m["carac"].items()}
+        if m.get("superieures"):
+            m["superieures"] = [k.lower() for k in m["superieures"]]
+
+    def combat(self, st):
+        for c in (st.get("cbts") or {}).values():
+            self.creature(c)
+            for a in c.get("actives") or []:
+                if a.get("par"):
+                    a["par"] = self.quand(a["par"])
+            for e in c.get("effets") or []:
+                self.effet(e, fige=True)
+
+
+def reecrire(db, table, cle, changer, ou="", *valeurs):
+    """Repasse chaque JSON « data » de la table par changer ; rend leur nombre."""
+    lignes = db.execute(f"SELECT {cle}, data FROM {table} {ou}", valeurs).fetchall()
+    for i, data in lignes:
+        x = json.loads(data)
+        changer(x)
+        db.execute(f"UPDATE {table} SET data=? WHERE {cle}=?", (compact(x), i))
+    return len(lignes)
+
+
 def convertir_feuilles(db, pack, rapport):
-    """Les feuilles restent telles quelles : leur conversion viendra ici avec les lots 2 et 3 (tables de
-    caractéristiques et de ressources, parcours, bonus des objets). On signale seulement ce qui les touche."""
-    if not table_existe(db, "feuilles"):
-        return
-    origines = {t["cle"] for t in pack["parcours"]["types"] if not t.get("champ_pj")}
-    imposees = any(t.get("origine") for t in pack["parcours"]["types"])
-    n, inconnues = 0, []
-    for (data,) in db.execute("SELECT data FROM feuilles"):
-        n += 1
-        for v in json.loads(data).get("voies") or []:
+    """Feuilles, fiches « Objet », monstres et combats : les anciens noms deviennent les clés du pack."""
+    t = Feuilles(rapport)
+    origines = {x["cle"] for x in pack["parcours"]["types"] if not x.get("champ_pj")}
+    imposees = any(x.get("origine") for x in pack["parcours"]["types"])
+    inconnues = []
+
+    def feuille(f):
+        for v in f.get("voies") or []:
             if imposees and v.get("origine") and v["origine"] not in origines:
                 inconnues.append(v.get("nom") or v["origine"])
-    rapport.comptes.append(f"{n} feuilles laissées telles quelles (conversion aux lots 2 et 3)")
+        t.feuille(f)
+
+    def objet(data):
+        if isinstance(data.get("equipement"), dict):
+            t.chiffres(data["equipement"])
+
+    comptes = []
+    if table_existe(db, "feuilles"):
+        comptes.append((reecrire(db, "feuilles", "entite", feuille), "feuilles"))
+    if table_existe(db, "entites"):
+        comptes.append((reecrire(db, "entites", "id", objet, "WHERE type='objet'"), "objets"))
+    comptes.append((reecrire(db, "documents", "id", t.creature, "WHERE coll=?", "monstres"), "monstres"))
+    comptes.append((reecrire(db, "documents", "id", t.combat, "WHERE coll=?", "combats"), "combats"))
+    rapport.comptes += [f"{n} {quoi} sous les clés du pack" for n, quoi in comptes]
     if inconnues:
         rapport.perte(f"{len(inconnues)} voies de feuilles ont une origine absente du pack", *inconnues)
 
