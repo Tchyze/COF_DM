@@ -53,3 +53,23 @@ func TestInvisibles(t *testing.T) {
 		t.Errorf("élément rangé : %v %v", x, err)
 	}
 }
+
+func TestClesReservees(t *testing.T) {
+	for _, cle := range []string{"constructor", "prototype", "__proto__"} {
+		for _, chemin := range []string{"cle", "caracteristiques.0.cle", "ressources.0.cle", "champs.0.cle", "competences.0.cle", "derivees.0.cle", "attaques.0.cle",
+			"jets.0.cle", "jets.0.paliers.0.cle", "parcours.types.0.cle", "combat.etats.0.cle", "repos.0.cle", "progression.etapes.0.cle", "emplacements.0.cle",
+			"monnaies.0.cle", "creatures.tailles.0.cle", "rencontre.conditions.0.cle", "rencontre.verdicts.0.cle"} {
+			if _, err := Lire(modifier(t, chemin, cle)); err == nil || !strings.Contains(err.Error(), "clé") {
+				t.Errorf("%s = %s : %v", chemin, cle, err)
+			}
+		}
+		for _, chemin := range []string{"textes", "listes", "termes"} {
+			if _, err := Lire(modifier(t, chemin, map[string]any{cle: "x"})); err == nil || !strings.Contains(err.Error(), "réservés") {
+				t.Errorf("%s.%s : %v", chemin, cle, err)
+			}
+		}
+	}
+	if _, err := Lire(modifier(t, "caracteristiques.0.nom", "constructor")); err != nil {
+		t.Errorf("un nom n'est pas une clé : %v", err)
+	}
+}

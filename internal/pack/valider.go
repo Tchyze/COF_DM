@@ -95,8 +95,8 @@ func (v *validation) entete() {
 	if p.Version != Version {
 		v.echec("version", "version %d attendue", Version)
 	}
-	if !reCle.MatchString(p.Cle) {
-		v.echec("cle", "clé attendue (minuscules, chiffres et « _ », 40 au plus, commençant par une lettre)")
+	if !cleValide(p.Cle) {
+		v.echec("cle", "clé attendue (minuscules, chiffres et « _ », 40 au plus, commençant par une lettre ; ni « constructor » ni « prototype »)")
 	}
 	v.nom("titre", &p.Titre)
 	v.court("revision", p.Revision)
@@ -146,8 +146,8 @@ func (v *validation) section(chemin string, n int, cle func(int) string) map[str
 	for i := range min(n, ClesMax) {
 		k := cle(i)
 		ou := joindre(joindre(chemin, i), "cle")
-		if !reCle.MatchString(k) {
-			v.echec(ou, "clé attendue (minuscules, chiffres et « _ », 40 au plus, commençant par une lettre)")
+		if !cleValide(k) {
+			v.echec(ou, "clé attendue (minuscules, chiffres et « _ », 40 au plus, commençant par une lettre ; ni « constructor » ni « prototype »)")
 		}
 		if _, vu := out[k]; vu {
 			v.echec(ou, "clé « %.40s » en double", k)

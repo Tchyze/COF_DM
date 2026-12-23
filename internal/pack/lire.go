@@ -172,7 +172,7 @@ func generique(data []byte, nettoyer bool) (any, []byte, error) {
 				return nil, erreur(chemin, "JSON illisible")
 			}
 			if !nomDeChamp(cle) {
-				return nil, erreur(chemin, "champ %.40q : minuscules, chiffres et « _ » seulement", cle)
+				return nil, erreur(chemin, "champ %.40q : minuscules, chiffres et « _ » seulement (« constructor » et « prototype » sont réservés)", cle)
 			}
 			if _, vu := objet[cle]; vu {
 				return nil, erreur(joindre(chemin, cle), "champ en double")
@@ -206,8 +206,14 @@ func generique(data []byte, nettoyer bool) (any, []byte, error) {
 	return v, data, nil
 }
 
+// clesReservees : des noms que tout objet JavaScript porte déjà ; un écran les confondrait avec une clé
+// du pack.
+var clesReservees = []string{"constructor", "prototype", "__proto__"}
+
+func cleValide(s string) bool { return reCle.MatchString(s) && !slices.Contains(clesReservees, s) }
+
 func nomDeChamp(s string) bool {
-	if s == "" || len(s) > 40 {
+	if s == "" || len(s) > 40 || slices.Contains(clesReservees, s) {
 		return false
 	}
 	for _, r := range s {
