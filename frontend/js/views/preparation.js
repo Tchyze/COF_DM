@@ -28,8 +28,11 @@ export async function mount(el, id) {
     ensemble.push(t("situation", `Le groupe est ${p.lieu_groupe ? "à " + fiche(p.lieu_groupe) : "quelque part"}${p.date ? `, le ${esc(p.date)}` : ""}.`));
   }
   if (p.pj.length) {
-    md.pj = `**PJ** : ${p.pj.map(x => lien(x.fiche.nom) + (x.statut === "absent" ? " (absent)" : "") + (x.vie ? ` ${x.vie.pv}/${x.vie.pv_max} PV` : "")).join(", ")}`;
-    ensemble.push(t("pj", `PJ : ${p.pj.map(x => `${fiche(x.fiche)}${x.statut === "absent" ? ` <span class="hint">(absent)</span>` : ""}${x.vie ? ` <span class="hint">${x.vie.pv}/${x.vie.pv_max} PV${x.vie.pm_max ? ` · ${x.vie.pm}/${x.vie.pm_max} PM` : ""}</span>` : ""}`).join(", ")}`));
+    // la vie, puis les jauges qui ont un maximum
+    const jauge = x => x.vie?.ressources?.find(r => r.role === "vie");
+    const jauges = x => (x.vie?.ressources || []).filter(r => r.role === "vie" || r.max).map(r => `${r.actuel}/${r.max} ${r.nom}`).join(" · ");
+    md.pj = `**PJ** : ${p.pj.map(x => lien(x.fiche.nom) + (x.statut === "absent" ? " (absent)" : "") + (jauge(x) ? ` ${jauge(x).actuel}/${jauge(x).max} ${jauge(x).nom}` : "")).join(", ")}`;
+    ensemble.push(t("pj", `PJ : ${p.pj.map(x => `${fiche(x.fiche)}${x.statut === "absent" ? ` <span class="hint">(absent)</span>` : ""}${jauges(x) ? ` <span class="hint">${esc(jauges(x))}</span>` : ""}`).join(", ")}`));
   }
   if (p.fils_rouges) {
     md.fils = `**Fils rouges** : ${court(p.fils_rouges, 400)}`;

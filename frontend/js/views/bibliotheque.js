@@ -1,5 +1,6 @@
 // Paramètres → Bestiaire et règles : le pack système de l'univers (règles, profils, peuples, voies)
 // et la reprise de la bibliothèque (bestiaire et pack) d'un autre univers.
+import { oublierPack } from "../regles.js";
 import { $, esc, api, toast, armer, lien, dialogue } from "../ui.js";
 
 /** Lit un fichier JSON choisi par l'utilisateur ; null (avec un message) s'il est illisible. */
@@ -58,7 +59,7 @@ export async function panneauBibliotheque(box, { peutReprendre }) {
   const parties = `<ul class="acces-etat">
       ${partie(nbListes > 0, `Listes de choix des fiches${nbListes ? ` : ${listes.peuples?.length || 0} peuples, ${listes.profils?.length || 0} profils, ${listes.tailles?.length || 0} tailles, ${listes.categories?.length || 0} catégories` : ""}`)}
       ${partie(!!pack?.creatures?.modeles?.length, `Créateur de monstre`)}
-      ${partie(!!P.personnage, `Feuille de personnage${P.personnage?.repos?.length ? ` : bornes, ${P.personnage.repos.length} repos` : ""}`)}
+      ${partie(!!(pack?.caracteristiques?.length || pack?.ressources?.length), `Feuille de personnage${pack?.repos?.length ? ` : bornes, ${pack.repos.length} repos` : ""}`)}
       ${partie(!!pack?.rencontre, `Difficulté des rencontres`)}
       ${partie(!!P.combat, `Combat${P.combat ? ` : ${etats} état${etats > 1 ? "s" : ""}` : ""}`)}
     </ul>`;
@@ -74,7 +75,7 @@ export async function panneauBibliotheque(box, { peutReprendre }) {
       : "aucun. Sans lui, peuples, profils, tailles et catégories se saisissent librement, le créateur de monstre et la difficulté des rencontres ne sont pas proposés, et le combat est minimal."}</p>
     ${P.erreur ? `<div class="alerte">${esc(P.erreur)}</div>` : ""}
     ${pack ? parties : ""}
-    ${manques(P.personnage_manque)}
+    ${manques(P.manque)}
     <p class="hint">Le pack ne crée aucune fiche : la liste <a href="#/t/regle">Règles</a> du menu contient des fiches d'aide-mémoire, qui s'importent par « Importer des fiches », sur cette page. Les monstres s'importent depuis le <a href="#/bestiaire">bestiaire</a>.</p>
     <div class="ligne"><a href="#/voies"><button>✎ ${lecture ? "Consulter" : "Modifier"} les voies, profils et peuples</button></a></div>
     ${lecture ? "" : `
@@ -95,7 +96,7 @@ export async function panneauBibliotheque(box, { peutReprendre }) {
     </div>`}
     <div id="bib-msg" class="alerte" hidden></div>`;
   if (lecture) return;
-  const maj = () => panneauBibliotheque(box, { peutReprendre });
+  const maj = () => { oublierPack(); return panneauBibliotheque(box, { peutReprendre }); };
   const dire = async html => { await maj(); const m = $("#bib-msg", box); m.hidden = false; m.innerHTML = html; };
   const problemes = b => b?.problemes?.length ? `<br>${b.problemes.length} problème${b.problemes.length > 1 ? "s" : ""} :<br>${b.problemes.slice(0, 10).map(esc).join("<br>")}` : "";
   // les noms des types viennent du pack reçu : l'univers n'en avait peut-être pas avant la reprise
@@ -119,14 +120,14 @@ export async function panneauBibliotheque(box, { peutReprendre }) {
       const n = d.bilan;
       dire(`Pack système importé : « ${esc(d.titre || d.cle)} » (système « ${esc(d.cle)} »).<br>` +
         (Object.keys(d.total || {}).length ? `Éléments : ${compte(d.total, t)} (${n.nouveaux} nouveaux, ${n.mis_a_jour} mis à jour).` : "Aucun élément de parcours.") +
-        problemes(n) + (d.personnage_manque?.length ? `<br>Il manque à la feuille :<br>${d.personnage_manque.map(m => esc(m.texte)).join("<br>")}` : "") +
+        problemes(n) + (d.manque?.length ? `<br>Il manque à la feuille :<br>${d.manque.map(m => esc(m.texte)).join("<br>")}` : "") +
         "<br>Rechargez la page pour retrouver ses listes dans les formulaires.");
     } catch (err) { refus(err); }
   };
   const vider = $("#bib-vider", box);
   if (vider) armer(vider, "Confirmer", async () => {
     try { if (await avecConfirmation("DELETE", "/api/pack", undefined,
-      "Sans le pack, la DEF, les attaques et les DM des feuilles se calculeront sans les règles. Tout revient en réimportant le pack.")) { toast("Pack système retiré."); maj(); } }
+      "Sans le pack, les chiffres des feuilles restent ceux qui sont rangés : ils ne se calculent ni ne se saisissent. Tout revient en réimportant le pack.")) { toast("Pack système retiré."); maj(); } }
     catch (err) { toast(err.message, true); }
   });
   $("#bib-imp", box).onclick = () => $("#bib-imp-f", box).click();

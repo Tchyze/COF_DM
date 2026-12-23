@@ -2,32 +2,19 @@
 // bonus ou malus temporaires, effet récurrent, durée), celle de l'utilisation d'un objet
 // (consommation, charges), et leur texte en clair. Aucune valeur du jeu n'est écrite ici : les
 // repos viennent du pack système de l'univers, tout le reste est saisi par le MJ.
-import { $, $$, esc, api } from "./ui.js";
+import { $, $$, esc } from "./ui.js";
+import { lirePack, packLu, cibles, nomCible, court } from "./regles.js";
 
-const CARACS = ["FOR", "DEX", "CON", "INT", "SAG", "CHA"];
-
-/** Ce qu'un bonus temporaire change, et son nom à l'écran. */
-export const CIBLES_EFFET = {
-  FOR: "FOR", DEX: "DEX", CON: "CON", INT: "INT", SAG: "SAG", CHA: "CHA",
-  def: "DEF", init: "Init", pv: "PV max", pm: "PM max", rd: "RD",
-  att: "ATK (toutes)", att_c: "ATK contact", att_d: "ATK distance", att_m: "ATK magique",
-  dm: "DM (toutes)", dm_c: "DM contact", dm_d: "DM distance", dm_m: "DM magique",
-  arme_att: "ATK de l'arme choisie", arme_dm: "DM de l'arme choisie",
-};
 const DUREES = { rounds: "rounds", combat: "jusqu'à la fin du combat", repos: "jusqu'au prochain repos", jour: "jusqu'au Nouveau jour", main: "jusqu'à ce que le MJ l'arrête" };
 const CONSOS = { exemplaire: "Un exemplaire en moins", charges: "Une charge en moins", illimite: "Sans limite" };
 
 const signe = n => (n >= 0 ? "+" : "−") + Math.abs(n);
 const opts = (liste, v) => liste.map(([k, n]) => `<option value="${esc(k)}"${k === v ? " selected" : ""}>${esc(n)}</option>`).join("");
 
-let reposCache = null, reposLus = [];
 /** Les repos des règles de l'univers ([] sans règles) ; une fois lus, les textes s'en servent. */
-export function reposDesRegles() {
-  reposCache ??= api("GET", "/api/pack").then(r => (reposLus = r.personnage?.repos || []), () => []);
-  return reposCache;
-}
+export const reposDesRegles = () => lirePack().then(p => p?.repos || []);
 
-const nomRepos = (cle, repos) => (repos || reposLus).find(r => r.cle === cle)?.libelle || cle;
+const nomRepos = (cle, repos) => (repos || packLu()?.repos || []).find(r => r.cle === cle)?.nom || cle;
 
 /** Une durée en clair (« 3 rounds », « jusqu'au repos « Halte » »). restant : rounds restants. */
 export function texteDuree(d, repos, restant) {
@@ -37,12 +24,12 @@ export function texteDuree(d, repos, restant) {
   return DUREES[d.genre] || d.genre;
 }
 
-const texteImmediat = i => `${i.perte ? "retire" : "rend"} ${i.formule} ${i.cible.toUpperCase()}`;
+const texteImmediat = i => `${i.perte ? "retire" : "rend"} ${i.formule} ${nomCible(i.cible)}`;
 
 /** Un bonus en clair (« FOR +2 », « DEF +1 × rang + niveau »). */
 export function texteBonus(b) {
-  if (b.formule != null) return `${CIBLES_EFFET[b.cible] || b.cible} ${b.formule}`;
-  return `${CIBLES_EFFET[b.cible] || b.cible} ${signe(b.valeur || 0)}${b.par_rang ? " × rang" : ""}${b.niveau ? " + niveau" : ""}${b.carac ? ` + mod. ${b.carac}` : ""}`;
+  if (b.formule != null) return `${nomCible(b.cible)} ${b.formule}`;
+  return `${nomCible(b.cible)} ${signe(b.valeur || 0)}${b.par_rang ? " × rang" : ""}${b.niveau ? " + niveau" : ""}${b.carac ? ` + mod. ${nomCible("carac." + b.carac)}` : ""}`;
 }
 
 /** Un effet en clair (« rend 1d8+3 PV ; FOR +2, jusqu'au prochain repos »). */
@@ -73,7 +60,7 @@ export function texteUtilisation(u, repos) {
 
 /** Un effet actif (sur la feuille) en clair : ses bonus figés, l'arme visée, l'effet récurrent. */
 export function texteActif(a) {
-  const l = (a.bonus || []).map(b => `${CIBLES_EFFET[b.cible]?.replace(" de l'arme choisie", "") || b.cible} ${signe(b.valeur)}${b.cible.startsWith("arme_") && a.arme ? ` (${a.arme.nom})` : ""}`);
+  const l = (a.bonus || []).map(b => `${b.cible.startsWith("arme.") && a.arme ? (b.cible === "arme.attaque" ? "ATK" : "DM") : b.nom || nomCible(b.cible)} ${signe(b.valeur)}${b.cible.startsWith("arme.") && a.arme ? ` (${a.arme.nom})` : ""}`);
   if (a.recurrent) l.push(texteImmediat(a.recurrent) + " à chaque tour");
   return l.join(", ");
 }
@@ -88,25 +75,37 @@ export function texteActif(a) {
  */
 export function editeurEffet(conteneur, valeur, { capacite = false, immediat = true, fixe = false, durees = null, auChangement } = {}) {
   const v = valeur || {};
-  const ligneImm = (i = { cible: "pv", formule: "", perte: false }) => `<div class="ef-imm ligne">
+  // les cibles viennent du pack : la cible déjà choisie reste proposée même s'il ne la connaît pas
+  const choixCibles = () => cibles({ effet: true, fixe });
+  const choixRessources = () => (packLu()?.ressources || []).map(x => [x.cle, court(x)]);
+  const vie = () => { const l = packLu()?.ressources || []; return (l.find(x => x.role === "vie") || l[0])?.cle || ""; };
+  const avec = (liste, k) => (!k || liste.some(([x]) => x === k) ? liste : [...liste, [k, nomCible(k)]]);
+  const caracs = k => avec([["", "+ mod. : aucun"], ...(packLu()?.caracteristiques || []).map(c => [c.cle, `+ mod. ${court(c)}`])], k);
+  const selCible = (attr, label, liste, k) => `<select ${attr} aria-label="${label}">${opts(avec(liste, k), k)}</select>`;
+  const ligneImm = (i = { cible: vie(), formule: "", perte: false }) => `<div class="ef-imm ligne">
       <select data-i="perte" aria-label="Rendre ou retirer">${opts([["", "Rend"], ["1", "Retire"]], i.perte ? "1" : "")}</select>
       <input data-i="formule" value="${esc(i.formule || "")}" placeholder="5 ou 1d8+3" aria-label="Valeur ou formule de dés" style="width:9em">
-      <select data-i="cible" aria-label="PV ou PM">${opts([["pv", "PV"], ["pm", "PM"]], i.cible)}</select>
+      ${selCible('data-i="cible"', "Ressource", choixRessources(), i.cible)}
       <button type="button" class="ghost petit" data-retirer aria-label="Retirer">✕</button></div>`;
-  const cibles = Object.entries(CIBLES_EFFET).filter(([k]) => !fixe || !CARACS.includes(k));
-  const ligneBonus = (b = { cible: fixe ? "def" : "FOR", valeur: 1 }) => b.formule != null ? `<div class="ef-bonus ligne">
-      <select data-b="cible" aria-label="Ce qui change">${opts(cibles.some(([k]) => k === b.cible) ? cibles : [...cibles, [b.cible, b.cible]], b.cible)}</select>
+  const ligneBonus = (b = { cible: choixCibles()[0]?.[0] || "", valeur: 1 }) => b.formule != null ? `<div class="ef-bonus ligne">
+      ${selCible('data-b="cible"', "Ce qui change", choixCibles(), b.cible)}
       <input data-b="formule" value="${esc(b.formule)}" aria-label="Formule du bonus" style="width:14em">
       <button type="button" class="ghost petit" data-retirer aria-label="Retirer">✕</button></div>` : `<div class="ef-bonus ligne">
-      <select data-b="cible" aria-label="Ce qui change">${opts(cibles, b.cible)}</select>
+      ${selCible('data-b="cible"', "Ce qui change", choixCibles(), b.cible)}
       <input data-b="valeur" type="number" min="-20" max="20" value="${esc(b.valeur ?? 0)}" aria-label="Bonus (négatif : malus)" style="width:5em">
       ${capacite ? `<label class="hint"><input type="checkbox" data-b="par_rang"${b.par_rang ? " checked" : ""}> × rang</label>` : ""}
       ${fixe ? "" : `<label class="hint"><input type="checkbox" data-b="niveau"${b.niveau ? " checked" : ""}> + niveau</label>
-      <select data-b="carac" aria-label="Plus le modificateur de">${opts([["", "+ mod. : aucun"], ...CARACS.map(c => [c, `+ mod. ${c}`])], b.carac || "")}</select>`}
+      <select data-b="carac" aria-label="Plus le modificateur de">${opts(caracs(b.carac), b.carac || "")}</select>`}
       <button type="button" class="ghost petit" data-retirer aria-label="Retirer">✕</button></div>`;
+  // les listes déjà dessinées, remplies une fois le pack lu (la valeur choisie reste)
+  const remplir = () => {
+    for (const [sel, liste, defaut] of [["[data-i=cible], [data-r=cible]", choixRessources(), vie()], ["[data-b=cible]", choixCibles(), choixCibles()[0]?.[0]]])
+      $$(sel, conteneur).forEach(s => { const k = s.value || defaut || ""; s.innerHTML = opts(avec(liste, k), k); });
+    $$("[data-b=carac]", conteneur).forEach(s => { const k = s.value; s.innerHTML = opts(caracs(k), k); });
+  };
   const r = v.recurrent, d = v.duree || { genre: "combat" };
   conteneur.innerHTML = `<div class="colonne ef-editeur" style="gap:6px">
-      ${immediat ? `<div><b class="hint">Tout de suite</b> <span class="hint">PV ou PM rendus (soin) ou retirés</span></div>
+      ${immediat ? `<div><b class="hint">Tout de suite</b> <span class="hint">ressource rendue (soin) ou retirée</span></div>
       <div class="colonne" data-liste="imm" style="gap:4px">${(v.immediat || []).map(ligneImm).join("")}</div>
       <div><button type="button" class="petit" data-ajout="imm">＋ Effet immédiat</button></div>` : ""}
       <div><b class="hint">Pendant un temps</b> <span class="hint">bonus ou malus (valeur négative) ; l'arme se choisit à l'utilisation</span></div>
@@ -115,7 +114,7 @@ export function editeurEffet(conteneur, valeur, { capacite = false, immediat = t
       <div class="ligne ef-rec"><label class="t-coche"><input type="checkbox" data-r="on"${r ? " checked" : ""}> À chaque tour du porteur</label>
         <select data-r="perte" aria-label="Rendre ou retirer">${opts([["", "rend"], ["1", "retire"]], r?.perte ? "1" : "")}</select>
         <input data-r="formule" value="${esc(r?.formule || "")}" placeholder="1d4" aria-label="Valeur ou formule de dés" style="width:7em">
-        <select data-r="cible" aria-label="PV ou PM">${opts([["pv", "PV"], ["pm", "PM"]], r?.cible || "pv")}</select></div>
+        ${selCible('data-r="cible"', "Ressource", choixRessources(), r?.cible || vie())}</div>
       <div class="ligne ef-duree"><label class="champ"><span>Durée</span><select data-d="genre">${opts(Object.entries(DUREES).filter(([k]) => !durees || durees.includes(k)).map(([k, n]) => [k, k === "rounds" ? "un nombre de rounds" : n]), d.genre)}</select></label>
         <label class="champ" data-si="rounds"><span>Rounds</span><input data-d="rounds" type="number" min="1" max="999" value="${esc(d.rounds || 3)}" style="width:6em"></label>
         <label class="champ" data-si="repos"><span>Repos</span><select data-d="repos"><option value="">n'importe lequel</option></select></label></div>
@@ -125,8 +124,9 @@ export function editeurEffet(conteneur, valeur, { capacite = false, immediat = t
   const montrer = () => $$("[data-si]", conteneur).forEach(x => { x.hidden = x.dataset.si !== genre.value; });
   montrer();
   reposDesRegles().then(l => {
+    remplir();
     const sel = $("[data-d=repos]", conteneur);
-    sel.insertAdjacentHTML("beforeend", l.map(x => `<option value="${esc(x.cle)}">${esc(x.libelle)}</option>`).join("")
+    sel.insertAdjacentHTML("beforeend", l.map(x => `<option value="${esc(x.cle)}">${esc(x.nom)}</option>`).join("")
       + (d.repos && !l.some(x => x.cle === d.repos) ? `<option value="${esc(d.repos)}">${esc(d.repos)}</option>` : ""));
     sel.value = d.repos || "";
   });
@@ -142,11 +142,11 @@ export function editeurEffet(conteneur, valeur, { capacite = false, immediat = t
   genre.addEventListener("change", montrer);
   return {
     valeur() {
-      const imm = $$(".ef-imm", conteneur).map(x => ({ cible: $("[data-i=cible]", x).value, formule: $("[data-i=formule]", x).value.trim(), perte: !!$("[data-i=perte]", x).value || undefined })).filter(i => i.formule);
+      const imm = $$(".ef-imm", conteneur).map(x => ({ cible: $("[data-i=cible]", x).value, formule: $("[data-i=formule]", x).value.trim(), perte: !!$("[data-i=perte]", x).value || undefined })).filter(i => i.cible && i.formule);
       const bonus = $$(".ef-bonus", conteneur).map(x => $("[data-b=formule]", x) ? { cible: $("[data-b=cible]", x).value, formule: $("[data-b=formule]", x).value } : ({ cible: $("[data-b=cible]", x).value, valeur: +$("[data-b=valeur]", x).value || 0,
         par_rang: $("[data-b=par_rang]", x)?.checked || undefined, niveau: $("[data-b=niveau]", x)?.checked || undefined, carac: $("[data-b=carac]", x)?.value || undefined }))
-        .filter(b => b.formule || b.valeur || b.niveau || b.carac);
-      const rec = $("[data-r=on]", conteneur).checked && $("[data-r=formule]", conteneur).value.trim()
+        .filter(b => b.cible && (b.formule || b.valeur || b.niveau || b.carac));
+      const rec = $("[data-r=on]", conteneur).checked && $("[data-r=cible]", conteneur).value && $("[data-r=formule]", conteneur).value.trim()
         ? { cible: $("[data-r=cible]", conteneur).value, formule: $("[data-r=formule]", conteneur).value.trim(), perte: !!$("[data-r=perte]", conteneur).value || undefined } : undefined;
       const e = {};
       if (imm.length) e.immediat = imm;
@@ -179,7 +179,7 @@ export function editeurUtilisation(conteneur, valeur, auChangement) {
     $("[data-si-recharge]", conteneur).hidden = recharge.value !== "";
   };
   reposDesRegles().then(l => {
-    recharge.insertAdjacentHTML("beforeend", l.map(x => `<option value="repos:${esc(x.cle)}">au repos « ${esc(x.libelle)} »</option>`).join("")
+    recharge.insertAdjacentHTML("beforeend", l.map(x => `<option value="repos:${esc(x.cle)}">au repos « ${esc(x.nom)} »</option>`).join("")
       + (c.recharge?.startsWith("repos:") && !l.some(x => `repos:${x.cle}` === c.recharge) ? `<option value="${esc(c.recharge)}">${esc(c.recharge)}</option>` : ""));
     recharge.value = c.recharge || "";
     montrer();

@@ -3,6 +3,7 @@ import { $, $$, esc, api, toast, delai } from "./ui.js";
 import { schema, typeDe, vignette, badgeType } from "./schema.js";
 import { listerMonstres, libelleMonstre } from "./monstres.js";
 import { editeurUtilisation, texteUtilisation, reposDesRegles } from "./effets.js";
+import { lirePack, packLu, cibles, nomCible } from "./regles.js";
 
 /** Cherche des fiches parmi certains types (tous si cibles est vide). */
 export async function chercherFiches(q, cibles = [], limite = 12) {
@@ -217,29 +218,35 @@ let emplacementsConnus = null;
 /** Les emplacements de l'univers (pack système, sinon la liste générique), lus une fois. */
 export const listeEmplacements = () => (emplacementsConnus ||= api("GET", "/api/emplacements").catch(() => { emplacementsConnus = null; return []; }));
 
-const TYPES_ARME = { C: "Contact", D: "Distance", M: "Magique" };
-/** Ce qu'un objet porté peut augmenter : clé → libellé (mêmes cibles que les bonus des capacités). */
-export const CIBLES_OBJET = { def: "DEF", init: "Init", rd: "RD", pv: "PV max", pm: "PM max", att: "Attaque", att_c: "Contact", att_d: "Distance", att_m: "Magique",
-  FOR: "FOR", DEX: "DEX", CON: "CON", INT: "INT", SAG: "SAG", CHA: "CHA" };
 const signe = n => (n >= 0 ? "+" : "−") + Math.abs(n);
+const nomType = t => packLu()?.attaques?.find(a => a.cle === t)?.nom || t;
+const listeAvec = (liste, k) => (!k || liste.some(([x]) => x === k) ? liste : [...liste, [k, nomCible(k)]]);
+const optionsDe = (liste, k) => liste.map(([v, n]) => `<option value="${esc(v)}"${v === k ? " selected" : ""}>${esc(n)}</option>`).join("");
+/** Les cibles d'un bonus d'objet (celles des capacités, sans les DM), la cible choisie gardée. */
+export const optionsCibles = k => optionsDe(listeAvec(cibles(), k), k);
+/** Les types d'attaque du pack ; vide : le premier. */
+export const optionsArmes = k => {
+  const l = (packLu()?.attaques || []).map(a => [a.cle, a.nom]);
+  return optionsDe(k && !l.some(([x]) => x === k) ? [...l, [k, k]] : l, k || l[0]?.[0]);
+};
 
 /** Les chiffres d'un objet en une ligne : « DEF +2, Contact 1d8 +1 · 30 m » (sans l'emplacement). */
 export function texteChiffres(c) {
   if (!c) return "";
   const a = c.arme;
-  return [...(c.bonus || []).map(b => `${CIBLES_OBJET[b.cible] || b.cible} ${signe(b.valeur)}`),
-    a && `${TYPES_ARME[a.type] || a.type}${a.dm ? ` ${a.dm}` : ""}${a.mod ? ` ${signe(a.mod)}` : ""}${a.bonus_dm ? `, DM ${signe(a.bonus_dm)}` : ""}${a.portee ? ` · ${a.portee}` : ""}`].filter(Boolean).join(", ");
+  return [...(c.bonus || []).map(b => `${nomCible(b.cible)} ${signe(b.valeur)}`),
+    a && `${nomType(a.type)}${a.dm ? ` ${a.dm}` : ""}${a.mod ? ` ${signe(a.mod)}` : ""}${a.bonus_dm ? `, DM ${signe(a.bonus_dm)}` : ""}${a.portee ? ` · ${a.portee}` : ""}`].filter(Boolean).join(", ");
 }
 
 /** Saisie des chiffres d'une fiche « Objet » : emplacement, bonus, arme. valeur() : null si rien. */
 export function editeurChiffres(conteneur, valeur, auChangement) {
   const v = valeur || {};
-  const ligneBonus = b => `<span class="fp-inv-bonus"><select data-b="cible" aria-label="Valeur augmentée">${Object.entries(CIBLES_OBJET).map(([k, n]) => `<option value="${k}"${k === b.cible ? " selected" : ""}>${esc(n)}</option>`).join("")}</select><input data-b="valeur" type="number" min="-20" max="20" value="${esc(b.valeur ?? 1)}" aria-label="Bonus"><button type="button" class="ghost petit" data-retirer-bonus aria-label="Retirer le bonus">✕</button></span>`;
+  const ligneBonus = b => `<span class="fp-inv-bonus"><select data-b="cible" aria-label="Valeur augmentée">${optionsCibles(b.cible)}</select><input data-b="valeur" type="number" min="-20" max="20" value="${esc(b.valeur ?? 1)}" aria-label="Bonus"><button type="button" class="ghost petit" data-retirer-bonus aria-label="Retirer le bonus">✕</button></span>`;
   conteneur.innerHTML = `<div class="colonne" style="gap:8px">
       <label class="champ"><span>Emplacement <small>où il se porte ; un seul objet par emplacement</small></span><select data-e="emplacement"><option value="">— aucun —</option></select></label>
       <div class="ligne" data-bonus>${(v.bonus || []).map(ligneBonus).join("")}<button type="button" class="petit" data-ajout-bonus>＋ Bonus</button></div>
       <div class="ligne fp-inv-arme${v.arme ? " on" : ""}"><label class="t-coche"><input type="checkbox" data-a="arme"${v.arme ? " checked" : ""}> Arme</label>
-        <select data-a="type" aria-label="Type d'attaque">${Object.entries(TYPES_ARME).map(([k, n]) => `<option value="${k}"${(v.arme?.type || "C") === k ? " selected" : ""}>${n}</option>`).join("")}</select>
+        <select data-a="type" aria-label="Type d'attaque">${optionsArmes(v.arme?.type)}</select>
         <input data-a="dm" value="${esc(v.arme?.dm || "")}" placeholder="DM : 1d8" aria-label="Dégâts" style="width:9em">
         <label class="fp-mini" title="Bonus d'attaque propre à l'arme"><small>Att.</small><input data-a="mod" type="number" value="${esc(v.arme?.mod || 0)}" aria-label="Bonus d'attaque propre à l'arme" style="width:5em"></label>
         <label class="fp-mini" title="Bonus de DM propre à l'arme"><small>DM</small><input data-a="bonus_dm" type="number" min="-20" max="20" value="${esc(v.arme?.bonus_dm || 0)}" aria-label="Bonus de DM propre à l'arme" style="width:5em"></label>
@@ -250,6 +257,16 @@ export function editeurChiffres(conteneur, valeur, auChangement) {
   const util = editeurUtilisation($("[data-util]", conteneur), v.utilisation, auChangement);
   // le résumé nomme les repos par leur libellé, une fois les règles lues
   if (v.utilisation) reposDesRegles().then(() => { const r = $(".ef-details > summary", conteneur); if (r) r.textContent = `Utilisation : ${texteUtilisation(v.utilisation)}`; });
+  // les listes du pack : sans lui, ce qui est saisi reste, rien ne s'ajoute
+  const ajoutB = $("[data-ajout-bonus]", conteneur);
+  ajoutB.hidden = !cibles().length;
+  lirePack().then(() => {
+    ajoutB.hidden = !cibles().length;
+    $$("[data-b=cible]", conteneur).forEach(s => { s.innerHTML = optionsCibles(s.value); });
+    a("type").innerHTML = optionsArmes(a("type").value || v.arme?.type);
+    const r = $(".ef-details > summary", conteneur);
+    if (r && v.utilisation) r.textContent = `Utilisation : ${texteUtilisation(v.utilisation)}`;
+  });
   listeEmplacements().then(l => {
     const connu = l.some(e => e.cle === v.emplacement);
     sel.insertAdjacentHTML("beforeend", l.map(e => `<option value="${esc(e.cle)}">${esc(e.nom)}</option>`).join("") + (v.emplacement && !connu ? `<option value="${esc(v.emplacement)}">${esc(v.emplacement)}</option>` : ""));
@@ -257,13 +274,13 @@ export function editeurChiffres(conteneur, valeur, auChangement) {
   });
   conteneur.addEventListener("click", e => {
     if (e.target.closest("[data-retirer-bonus]")) { e.target.closest(".fp-inv-bonus").remove(); auChangement?.(); }
-    else if (e.target.closest("[data-ajout-bonus]")) { e.target.closest("[data-ajout-bonus]").insertAdjacentHTML("beforebegin", ligneBonus({ cible: "def", valeur: 1 })); auChangement?.(); }
+    else if (e.target.closest("[data-ajout-bonus]")) { e.target.closest("[data-ajout-bonus]").insertAdjacentHTML("beforebegin", ligneBonus({ cible: cibles()[0]?.[0], valeur: 1 })); auChangement?.(); }
   });
   conteneur.addEventListener("change", e => { if (e.target.dataset.a === "arme") e.target.closest(".fp-inv-arme").classList.toggle("on", e.target.checked); });
   return {
     valeur() {
       const c = { emplacement: sel.value || undefined,
-        bonus: $$(".fp-inv-bonus", conteneur).map(b => ({ cible: $("[data-b=cible]", b).value, valeur: +$("[data-b=valeur]", b).value || 0 })).filter(b => b.valeur),
+        bonus: $$(".fp-inv-bonus", conteneur).map(b => ({ cible: $("[data-b=cible]", b).value, valeur: +$("[data-b=valeur]", b).value || 0 })).filter(b => b.cible && b.valeur),
         arme: a("arme").checked ? { type: a("type").value, dm: a("dm").value.trim(), mod: +a("mod").value || 0, bonus_dm: +a("bonus_dm").value || undefined, portee: a("portee").value.trim() } : undefined,
         utilisation: util.valeur() || undefined };
       if (!c.bonus.length) delete c.bonus;
