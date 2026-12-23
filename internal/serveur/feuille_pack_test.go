@@ -107,6 +107,14 @@ func TestReposDroits(t *testing.T) {
 	if l := toJSON(v["effets_actifs"]); strings.Contains(l, "Brume de cendre") || !strings.Contains(toJSON(v["inventaire"]), `"restantes":3`) {
 		t.Fatalf("repos du MJ : %s %v", l, v["inventaire"])
 	}
+	// fonctionnalité « feuilles » coupée : plus de repos, ni au joueur ni au MJ
+	b.proxy("PUT", "/api/fonctionnalites", map[string]any{"feuilles": false}, mj)
+	if c, _, _ := b.proxy("POST", uj, halte, joueuse); c != 404 {
+		t.Fatalf("repos du joueur, feuilles coupées : %d", c)
+	}
+	if c, _, _ := b.proxy("POST", umj, halte, mj); c != 404 {
+		t.Fatalf("repos du MJ, feuilles coupées : %d", c)
+	}
 }
 
 // La page libre : mêmes droits que pour un compte.
