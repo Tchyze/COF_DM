@@ -124,7 +124,7 @@ func TestBudgetEtatsEtDefense(t *testing.T) {
 // récupération reste dans les bornes, et « Annuler » rend tout.
 func TestManaEtSorts(t *testing.T) {
 	mage := depuis(F{Nom: "Ilse", Init: 15, Defense: 12, Pv: 10, Pm: 5, PmMax: 8,
-		Attaques: []fiches.Attaque{{Nom: "Trait de feu", Type: "magie", Bonus: 3, Dm: "2d6"}}, Voies: []string{"Trait de feu", "Bouclier"}}, "pj", "", "pj")
+		Attaques: []fiches.Attaque{{Nom: "Dard de braise", Type: "magie", Bonus: 3, Dm: "2d6"}}, Voies: []string{"Trait de feu", "Bouclier"}}, "pj", "", "pj")
 	orc := depuis(F{Nom: "Orc", Init: 10, Defense: 14, Pv: 12}, "ennemi", "", "")
 	brute := depuis(F{Nom: "Brute", Init: 1, Defense: 10, Pv: 5}, "ennemi", "", "")
 	st := Nouveau("Sorts", []*Combattant{mage, orc, brute}, essai)
