@@ -1,0 +1,438 @@
+{
+  "format": "cof-dm-pack",
+  "version": 1,
+  "cle": "lanternes",
+  "titre": "Lanternes (exemple inventé)",
+  "revision": "1",
+  "termes": {"origine": "Rivage", "metier": "Classe", "niveau": "Niveau"},
+  "caracteristiques": [
+    {"cle": "carrure", "nom": "Carrure", "abrege": "CAR", "min": 1, "max": 24, "defaut": 10, "mod": "div(valeur - 10, 2)"},
+    {"cle": "souplesse", "nom": "Souplesse", "abrege": "SOU", "min": 1, "max": 24, "defaut": 10, "mod": "div(valeur - 10, 2)"},
+    {"cle": "souffle", "nom": "Souffle", "abrege": "SFL", "min": 1, "max": 24, "defaut": 10, "mod": "div(valeur - 10, 2)"},
+    {"cle": "savoir", "nom": "Savoir", "abrege": "SAV", "min": 1, "max": 24, "defaut": 10, "mod": "div(valeur - 10, 2)"},
+    {"cle": "flair", "nom": "Flair", "abrege": "FLA", "min": 1, "max": 24, "defaut": 10, "mod": "div(valeur - 10, 2)"},
+    {"cle": "verve", "nom": "Verve", "abrege": "VER", "min": 1, "max": 24, "defaut": 10, "mod": "div(valeur - 10, 2)"}
+  ],
+  "ressources": [
+    {"cle": "vie", "nom": "Points de vie", "abrege": "PV", "role": "vie", "max_saisi": true, "defaut": 9},
+    {"cle": "treve", "nom": "Dés de trêve", "max": "niveau", "depart": "max"},
+    {"cle": "eclat", "nom": "Éclat", "max": "1"},
+    {
+      "cle": "huile_1",
+      "nom": "Huile, cercle 1",
+      "max": "champ.huile == 'pleine' ? min(4, niveau + 1) : champ.huile == 'demie' ? min(3, div(niveau, 2)) : 0",
+      "depart": "max"
+    },
+    {
+      "cle": "huile_2",
+      "nom": "Huile, cercle 2",
+      "max": "champ.huile == 'pleine' ? max(0, min(3, niveau - 2)) : champ.huile == 'demie' ? max(0, min(2, niveau - 5)) : 0",
+      "depart": "max"
+    },
+    {
+      "cle": "huile_3",
+      "nom": "Huile, cercle 3",
+      "max": "champ.huile == 'pleine' ? max(0, min(2, niveau - 5)) : champ.huile == 'demie' ? 0 : 0",
+      "depart": "max"
+    }
+  ],
+  "competences": [
+    {
+      "cle": "sauv_carrure",
+      "nom": "Sauvegarde : Carrure",
+      "carac": "carrure",
+      "base": "mod.carrure + (saisie == 1 || champ.sauvegarde_a == 'carrure' || champ.sauvegarde_b == 'carrure' ? v.maitrise : 0)",
+      "saisie": "coche"
+    },
+    {
+      "cle": "sauv_souplesse",
+      "nom": "Sauvegarde : Souplesse",
+      "carac": "souplesse",
+      "base": "mod.souplesse + (saisie == 1 || champ.sauvegarde_a == 'souplesse' || champ.sauvegarde_b == 'souplesse' ? v.maitrise : 0)",
+      "saisie": "coche"
+    },
+    {
+      "cle": "sauv_souffle",
+      "nom": "Sauvegarde : Souffle",
+      "carac": "souffle",
+      "base": "mod.souffle + (saisie == 1 || champ.sauvegarde_a == 'souffle' || champ.sauvegarde_b == 'souffle' ? v.maitrise : 0)",
+      "saisie": "coche"
+    },
+    {
+      "cle": "sauv_savoir",
+      "nom": "Sauvegarde : Savoir",
+      "carac": "savoir",
+      "base": "mod.savoir + (saisie == 1 || champ.sauvegarde_a == 'savoir' || champ.sauvegarde_b == 'savoir' ? v.maitrise : 0)",
+      "saisie": "coche"
+    },
+    {
+      "cle": "sauv_flair",
+      "nom": "Sauvegarde : Flair",
+      "carac": "flair",
+      "base": "mod.flair + (saisie == 1 || champ.sauvegarde_a == 'flair' || champ.sauvegarde_b == 'flair' ? v.maitrise : 0)",
+      "saisie": "coche"
+    },
+    {
+      "cle": "sauv_verve",
+      "nom": "Sauvegarde : Verve",
+      "carac": "verve",
+      "base": "mod.verve + (saisie == 1 || champ.sauvegarde_a == 'verve' || champ.sauvegarde_b == 'verve' ? v.maitrise : 0)",
+      "saisie": "coche"
+    },
+    {"cle": "cordages", "nom": "Cordages", "carac": "souplesse", "base": "mod.souplesse + saisie * v.maitrise", "saisie": "coche"},
+    {"cle": "escalade", "nom": "Escalade", "carac": "carrure", "base": "mod.carrure + saisie * v.maitrise", "saisie": "coche"},
+    {"cle": "filature", "nom": "Filature", "carac": "souplesse", "base": "mod.souplesse + saisie * v.maitrise", "saisie": "coche"},
+    {"cle": "marchandage", "nom": "Marchandage", "carac": "verve", "base": "mod.verve + saisie * v.maitrise", "saisie": "coche"},
+    {"cle": "maree", "nom": "Lecture des marées", "carac": "savoir", "base": "mod.savoir + saisie * v.maitrise", "saisie": "coche"},
+    {"cle": "vieux_mots", "nom": "Vieux mots", "carac": "savoir", "base": "mod.savoir + saisie * v.maitrise", "saisie": "coche"},
+    {"cle": "guet", "nom": "Guet", "carac": "flair", "base": "mod.flair + saisie * v.maitrise", "saisie": "coche"},
+    {"cle": "remedes", "nom": "Remèdes", "carac": "flair", "base": "mod.flair + saisie * v.maitrise", "saisie": "coche"}
+  ],
+  "competences_libres": true,
+  "champs": [
+    {"cle": "de_vie", "nom": "Dé de vie", "genre": "de", "options": ["d6", "d8", "d10"], "defaut": "d8"},
+    {"cle": "huile", "nom": "Réserve d'huile", "genre": "choix", "options": ["aucune", "demie", "pleine"], "defaut": "aucune"},
+    {"cle": "carac_flamme", "nom": "Caractéristique de flamme", "genre": "carac", "vide": "sans flamme"},
+    {"cle": "sauvegarde_a", "nom": "Première sauvegarde maîtrisée", "genre": "carac", "vide": "aucune"},
+    {"cle": "sauvegarde_b", "nom": "Seconde sauvegarde maîtrisée", "genre": "carac", "vide": "aucune"},
+    {"cle": "allure", "nom": "Allure (pas)", "genre": "nombre", "defaut": 11, "min": 0, "max": 60},
+    {"cle": "serment", "nom": "Serment", "genre": "texte"},
+    {"cle": "ombre", "nom": "Ombre (réservé au MJ)", "genre": "nombre", "min": 0, "max": 10, "mj": true}
+  ],
+  "derivees": [
+    {"cle": "maitrise", "nom": "Maîtrise", "abrege": "MAI", "formule": "2 + div(niveau, 4)"},
+    {"cle": "defense", "nom": "Défense", "abrege": "DEF", "formule": "10 + mod.souplesse", "divers": true},
+    {"cle": "initiative", "nom": "Initiative", "abrege": "INI", "formule": "mod.souplesse", "divers": true},
+    {"cle": "guet_passif", "nom": "Guet passif", "formule": "10 + comp.guet"},
+    {
+      "cle": "difficulte_flamme",
+      "nom": "Difficulté des flammes",
+      "si": "champ.carac_flamme != ''",
+      "formule": "8 + v.maitrise + mod_de(champ.carac_flamme)"
+    },
+    {"cle": "att_melee", "nom": "Mêlée", "formule": "v.maitrise + mod.carrure", "divers": true},
+    {"cle": "att_jet", "nom": "Jet et tir", "formule": "v.maitrise + mod.souplesse", "divers": true},
+    {"cle": "att_flamme", "nom": "Flamme", "si": "champ.carac_flamme != ''", "formule": "v.maitrise + mod_de(champ.carac_flamme)", "divers": true}
+  ],
+  "groupes": [
+    {"cle": "attaques", "nom": "Toutes les attaques", "cibles": ["v.att_melee", "v.att_jet", "v.att_flamme"]},
+    {
+      "cle": "sauvegardes",
+      "nom": "Toutes les sauvegardes",
+      "cibles": ["comp.sauv_carrure", "comp.sauv_souplesse", "comp.sauv_souffle", "comp.sauv_savoir", "comp.sauv_flair", "comp.sauv_verve"]
+    }
+  ],
+  "attaques": [
+    {"cle": "melee", "nom": "Mêlée", "jet": "attaque", "bonus": "v.att_melee", "degats_plus": "mod.carrure", "contre": "cible.v.defense"},
+    {"cle": "jet", "nom": "Jet et tir", "jet": "attaque", "bonus": "v.att_jet", "degats_plus": "mod.souplesse", "contre": "cible.v.defense"},
+    {"cle": "flamme", "nom": "Flamme", "jet": "attaque", "bonus": "v.att_flamme", "contre": "cible.v.defense"}
+  ],
+  "jets": [
+    {
+      "cle": "attaque",
+      "nom": "Attaque",
+      "des": [{"nombre": "1", "faces": "20"}],
+      "modificateur": "bonus + divers",
+      "seuil": "defense",
+      "paliers": [
+        {"cle": "faux_pas", "nom": "Faux pas", "si": "nat == 1", "reussite": false, "rang": 0},
+        {"cle": "critique", "nom": "Coup critique", "si": "nat >= crit", "reussite": true, "rang": 2, "degats": {"facteur": 2, "sur": "des"}},
+        {"cle": "touche", "nom": "Touché", "si": "reussi", "reussite": true, "rang": 1},
+        {"cle": "rate", "nom": "Raté", "si": "true", "reussite": false, "rang": 0}
+      ],
+      "variantes": [
+        {"cle": "avantage", "nom": "Avantage", "des": [{"nombre": "2", "faces": "20", "garder": {"quoi": "haut", "nombre": "1"}}]},
+        {"cle": "desavantage", "nom": "Désavantage", "des": [{"nombre": "2", "faces": "20", "garder": {"quoi": "bas", "nombre": "1"}}]}
+      ],
+      "depenses": [{"cle": "eclat", "nom": "Éclat", "ressource": "eclat", "cout": "1", "genre": "relancer", "si": "!reussi"}]
+    },
+    {
+      "cle": "epreuve",
+      "nom": "Épreuve",
+      "des": [{"nombre": "1", "faces": "20"}],
+      "modificateur": "bonus + divers",
+      "seuil": "difficulte",
+      "paliers": [
+        {"cle": "reussite", "nom": "Réussite", "si": "reussi", "reussite": true, "rang": 1},
+        {"cle": "echec", "nom": "Échec", "si": "true", "reussite": false, "rang": 0}
+      ],
+      "variantes": [
+        {"cle": "avantage", "nom": "Avantage", "des": [{"nombre": "2", "faces": "20", "garder": {"quoi": "haut", "nombre": "1"}}]},
+        {"cle": "desavantage", "nom": "Désavantage", "des": [{"nombre": "2", "faces": "20", "garder": {"quoi": "bas", "nombre": "1"}}]}
+      ]
+    }
+  ],
+  "parcours": {
+    "types": [
+      {
+        "cle": "savoir_faire",
+        "nom": "Savoir-faire",
+        "pluriel": "Savoir-faire",
+        "rang_max": 9,
+        "plusieurs": true,
+        "affichage": "grille",
+        "origine": true
+      },
+      {"cle": "rivage", "nom": "Rivage", "pluriel": "Rivages", "champ_pj": "origine", "affichage": "texte"},
+      {"cle": "classe", "nom": "Classe", "pluriel": "Classes", "champ_pj": "metier", "affichage": "texte"}
+    ],
+    "elements": [
+      {
+        "type": "rivage",
+        "nom": "Gens des digues",
+        "description": "Ils ont grandi le dos à la mer.",
+        "champs": {"allure": 11},
+        "modificateurs": {"carrure": 1, "souffle": 1}
+      },
+      {
+        "type": "rivage",
+        "nom": "Gens des roselières",
+        "description": "Personne ne les entend venir.",
+        "champs": {"allure": 13},
+        "modificateurs": {"souplesse": 1, "flair": 1}
+      },
+      {
+        "type": "classe",
+        "nom": "Garde-digue",
+        "description": "Le premier debout quand l'eau monte.",
+        "infos": [{"nom": "Départ", "texte": "Une gaffe, un manteau de toile épaisse."}],
+        "champs": {"de_vie": "d10", "huile": "aucune", "sauvegarde_a": "carrure", "sauvegarde_b": "souffle"}
+      },
+      {
+        "type": "classe",
+        "nom": "Allumeuse",
+        "description": "Elle fait parler les flammes.",
+        "infos": [{"nom": "Départ", "texte": "Une lanterne à trois mèches, un carnet."}],
+        "champs": {"de_vie": "d6", "huile": "pleine", "carac_flamme": "savoir", "sauvegarde_a": "savoir", "sauvegarde_b": "flair"}
+      },
+      {
+        "type": "classe",
+        "nom": "Passe-brume",
+        "description": "Il connaît les gués et les raccourcis.",
+        "infos": [{"nom": "Départ", "texte": "Deux lames courtes, une corde de dix pas."}],
+        "champs": {"de_vie": "d8", "huile": "demie", "carac_flamme": "flair", "sauvegarde_a": "souplesse", "sauvegarde_b": "verve"}
+      },
+      {
+        "type": "savoir_faire",
+        "ref": "lanternes-digue",
+        "nom": "Tenir la digue",
+        "liens": ["classe:garde-digue"],
+        "rangs": [
+          {"nom": "Pied ferme", "texte": "Le garde ne recule pas.", "bonus": [{"cible": "v.defense", "valeur": "1"}]},
+          {
+            "nom": "Second effort",
+            "texte": "Il se relève quand il devrait tomber.",
+            "utilisations": {"fois": 1, "par": "repos:pause"},
+            "action": {"genre": "soin", "soin": "1d10+2"}
+          },
+          {
+            "nom": "Coup de gaffe",
+            "texte": "Un coup large, qui déséquilibre.",
+            "action": {"genre": "attaque", "attaque": "melee", "degats": "2d6", "etat": "a_terre"},
+            "utilisations": {"fois": 2, "par": "combat"}
+          },
+          {"nom": "Endurci", "texte": "Les tempêtes l'ont tanné.", "bonus": [{"cible": "ressource.vie.max", "valeur": "rang * 2"}]},
+          {"nom": "Deux coups", "texte": "Il frappe une fois de plus à son tour."},
+          {"nom": "Mur vivant", "texte": "Ses voisins se tiennent derrière lui.", "bonus": [{"cible": "groupe.sauvegardes", "valeur": "1"}]}
+        ]
+      },
+      {
+        "type": "savoir_faire",
+        "ref": "lanternes-flamme",
+        "nom": "Parler aux flammes",
+        "liens": ["classe:allumeuse"],
+        "rangs": [
+          {
+            "nom": "Étincelle",
+            "texte": "Une étincelle file vers la cible. Sans huile.",
+            "sort": true,
+            "action": {"genre": "sort", "attaque": "flamme", "degats": "1d10"}
+          },
+          {
+            "nom": "Trait ardent",
+            "texte": "Une langue de feu. Une mesure d'huile du cercle 1.",
+            "sort": true,
+            "action": {"genre": "sort", "attaque": "flamme", "degats": "3d8", "cout": {"huile_1": 1}}
+          },
+          {
+            "nom": "Lueur gardienne",
+            "texte": "Une lueur tourne autour d'elle.",
+            "sort": true,
+            "action": {"genre": "autre", "cout": {"huile_1": 1}},
+            "effet": {"bonus": [{"cible": "v.defense", "valeur": "2"}], "duree": {"genre": "rounds", "rounds": 10}}
+          },
+          {
+            "nom": "Brasier",
+            "texte": "Le feu gronde. Une mesure du cercle 2.",
+            "sort": true,
+            "action": {"genre": "sort", "attaque": "flamme", "degats": "5d6", "cout": {"huile_2": 1}}
+          },
+          {
+            "nom": "Chaleur du foyer",
+            "texte": "Les blessures se referment.",
+            "sort": true,
+            "action": {"genre": "soin", "soin": "2d8+3", "cout": {"huile_2": 1}}
+          }
+        ]
+      },
+      {
+        "type": "savoir_faire",
+        "ref": "lanternes-brume",
+        "nom": "Marcher dans la brume",
+        "liens": ["classe:passe-brume"],
+        "rangs": [
+          {"nom": "Pas feutré", "texte": "On l'oublie.", "bonus": [{"cible": "comp.filature", "valeur": "2 + div(niveau, 4)"}]},
+          {
+            "nom": "Frappe de biais",
+            "texte": "Quand la cible regarde ailleurs.",
+            "action": {"genre": "attaque", "attaque": "jet", "degats": "2d6"},
+            "utilisations": {"fois": 1, "par": "combat"}
+          },
+          {"nom": "Voile", "texte": "La brume se lève.", "sort": true, "action": {"genre": "etat", "etat": "dans_la_brume", "cout": {"huile_1": 1}}},
+          {
+            "nom": "Esquive",
+            "texte": "Il n'est déjà plus là.",
+            "bonus": [{"cible": "v.defense", "valeur": "1"}, {"cible": "v.initiative", "valeur": "rang"}]
+          }
+        ]
+      }
+    ]
+  },
+  "progression": {
+    "niveau_max": 9,
+    "aide": "Un rang de savoir-faire par niveau.",
+    "gains": [{"cible": "ressource.vie.max", "formule": "de_saisi + mod.souffle", "de": "champ.de_vie", "min": 1}],
+    "points": 1,
+    "cout_rang": "1",
+    "rang_permis": "rang <= niveau",
+    "report": true,
+    "etapes": [
+      {
+        "cle": "progres",
+        "nom": "Un progrès",
+        "aide": "Deux points de caractéristique, à reporter sur la feuille, ou un tour appris.",
+        "niveaux": [4, 8]
+      }
+    ]
+  },
+  "repos": [
+    {
+      "cle": "pause",
+      "nom": "Pause",
+      "aide": "Une heure au calme : un dé de trêve dépensé rend des points de vie.",
+      "cout": {"treve": "1"},
+      "rend": {"vie": "max(1, de_lance + mod.souffle)"},
+      "de": "champ.de_vie"
+    },
+    {
+      "cle": "nuit",
+      "nom": "Nuit complète",
+      "aide": "Vie et huile reviennent, et la moitié des dés de trêve.",
+      "nouveau_jour": true,
+      "rend": {
+        "vie": "ressource.vie.max",
+        "treve": "max(1, div(niveau, 2))",
+        "huile_1": "ressource.huile_1.max",
+        "huile_2": "ressource.huile_2.max",
+        "huile_3": "ressource.huile_3.max"
+      }
+    }
+  ],
+  "feuille": {
+    "pages": [
+      {
+        "titre": "En jeu",
+        "colonnes": [
+          [
+            {"bloc": "ressources", "cles": ["vie", "treve", "eclat"], "titre": "État"},
+            {"bloc": "caracteristiques"},
+            {"bloc": "derivees", "cles": ["defense", "initiative", "maitrise", "guet_passif"]},
+            {"bloc": "repos"},
+            {
+              "bloc": "competences",
+              "cles": ["sauv_carrure", "sauv_souplesse", "sauv_souffle", "sauv_savoir", "sauv_flair", "sauv_verve"],
+              "titre": "Sauvegardes"
+            }
+          ],
+          [
+            {"bloc": "attaques"},
+            {"bloc": "effets"},
+            {"bloc": "utilisations"},
+            {"bloc": "competences", "cles": ["cordages", "escalade", "filature", "marchandage", "maree", "vieux_mots", "guet", "remedes"]}
+          ]
+        ]
+      },
+      {
+        "titre": "Flammes et savoir-faire",
+        "colonnes": [
+          [
+            {"bloc": "ressources", "cles": ["huile_1", "huile_2", "huile_3"], "titre": "Huile"},
+            {"bloc": "derivees", "cles": ["difficulte_flamme", "att_flamme"], "titre": "Flamme"},
+            {"bloc": "parcours", "type": "savoir_faire"}
+          ],
+          [{"bloc": "parcours", "type": "classe"}, {"bloc": "parcours", "type": "rivage"}, {"bloc": "capacites"}]
+        ]
+      },
+      {
+        "titre": "Affaires",
+        "colonnes": [
+          [{"bloc": "inventaire"}, {"bloc": "monnaies"}],
+          [{"bloc": "identite"}, {"bloc": "texte", "champ": "serment"}, {"bloc": "champs", "cles": ["allure", "de_vie"]}]
+        ]
+      }
+    ],
+    "masques": [{"bloc": "champs", "cles": ["huile", "carac_flamme", "sauvegarde_a", "sauvegarde_b"]}]
+  },
+  "emplacements": [
+    {"cle": "tete", "nom": "Tête"},
+    {"cle": "corps", "nom": "Corps"},
+    {"cle": "main", "nom": "Main", "nombre": 2},
+    {"cle": "deux_mains", "nom": "Deux mains", "occupe": ["main"]},
+    {"cle": "breloque", "nom": "Breloque", "nombre": 3}
+  ],
+  "monnaies": [
+    {"cle": "po", "nom": "Pièce d'or", "vaut": 100},
+    {"cle": "pa", "nom": "Pièce d'argent", "vaut": 10},
+    {"cle": "pc", "nom": "Pièce de cuivre", "vaut": 1}
+  ],
+  "combat": {
+    "initiative": "v.initiative",
+    "egalite": ["carac.souplesse", "camp"],
+    "budget": [["mouvement", "attaque"], ["mouvement", "limitee"]],
+    "test": {"jet": "epreuve"},
+    "ressources": ["eclat", "huile_1", "huile_2", "huile_3"],
+    "etats": [
+      {
+        "cle": "avantage",
+        "nom": "Avantagé",
+        "description": "Deux dés, le meilleur compte.",
+        "jets": {"attaque": {"variante": "avantage"}, "epreuve": {"variante": "avantage"}},
+        "fin": "tour"
+      },
+      {
+        "cle": "desavantage",
+        "nom": "Désavantagé",
+        "description": "Deux dés, le moins bon compte.",
+        "jets": {"attaque": {"variante": "desavantage"}, "epreuve": {"variante": "desavantage"}},
+        "fin": "tour"
+      },
+      {
+        "cle": "aveugle",
+        "nom": "Aveuglé",
+        "description": "Il frappe au jugé.",
+        "bonus": [{"cible": "v.defense", "valeur": "-2"}],
+        "jets": {"attaque": {"variante": "desavantage"}}
+      },
+      {
+        "cle": "a_terre",
+        "nom": "À terre",
+        "description": "Se relever prend le mouvement.",
+        "jets": {"attaque": {"variante": "desavantage"}},
+        "fin": "tour"
+      },
+      {"cle": "dans_la_brume", "nom": "Dans la brume", "description": "On le devine à peine.", "bonus": [{"cible": "v.defense", "valeur": "3"}]},
+      {"cle": "assomme", "nom": "Assommé", "description": "Il ne peut rien faire.", "bloque": true, "critique_automatique": true}
+    ]
+  },
+  "listes": {"profils_pnj": ["Éclusier", "Marchande de cire"]}
+}

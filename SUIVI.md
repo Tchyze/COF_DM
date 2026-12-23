@@ -117,7 +117,7 @@ Branche `feat/mode-libre`, partie de `feat/moteur-jets` ; PR empilée (base `fea
 | 2 | Rendu de `feuille.pages` (`js/blocs.js` place, `views/feuille.js` dessine), blocs non placés à la fin, `masques`, `VersionModele` 19 | **faite** (`TestBlocsJS`, `TestMasquePackMJ`) |
 | 3 | Noms du pack (`termes`) sur la fiche PJ, champs masqués | **faite** (`TestTermesDuPack`) |
 | 4 | Mode libre : messages, choix à la création d'un univers (`POST /api/univers/nouveau`, `libre` ou `pack`) | **faite** (`TestSystemeALaCreation`, `TestModeLibre`) ; un pack choisi active aussi les feuilles |
-| 5 | Pack d'exemple et README dans `exemples/` | à faire |
+| 5 | Pack d'exemple `exemples/lanternes.json` et `exemples/README.md` | **faite** : importé comme celui d'un utilisateur (`TestPackExemple` : feuille, montée, repos, combat, non-fuite ; `TestExemples` : les packs du README aussi). Le format a suffi |
 | 6 | Suite complète, écrans, docs, relecture, PR (sans fusion) | à faire |
 
 ### Décisions du MJ (lot 4, 23 décembre 2026)
@@ -129,6 +129,12 @@ Branche `feat/mode-libre`, partie de `feat/moteur-jets` ; PR empilée (base `fea
 5. **Création d'un univers** : sur le bureau, « Mode libre » (défaut, dés activés) ou « Importer un pack ». Sur un serveur, l'administrateur crée un univers vide et le MJ importe le pack dans Paramètres.
 6. **Monnaies du pack** : pas dans ce lot ; l'ADR dit comment les ajouter sans conversion.
 7. **Sauvegardes en combat** : au **lot 5**. Le test du combat ne lit que les caractéristiques ; d'ici là, la maîtrise s'ajoute dans « divers ».
+
+Relevé au lot 4, à reprendre :
+
+- **Choisir l'avantage d'un jet** : l'écran de combat ne propose pas les variantes d'un jet, alors que l'ADR le prévoit (« choisis par le MJ, un état ou la fiche »). Seul un état les règle ; le pack d'exemple fait ainsi. À voir au lot 5, avec les sauvegardes.
+- Des aides du formulaire « Modifier » disent encore « voie » pour tous les jeux ; les titres et boutons suivent le pack s'il donne le pluriel de son type.
+- Noms de champs d'un pack affichés sans échappement dans l'identité d'une feuille (défaut d'avant le lot 3) : corrigé à l'étape 2.
 
 **Règle pour le lot 5 et la suite** : toute évolution du format rangé se fait **seule, à l'ouverture de l'univers, après une sauvegarde automatique**, sans repasser par le script de conversion. Vaut d'abord pour le « critique sur » d'une feuille (« Reste pour le lot 5 », ci-dessous). Le MJ ne convertit ses univers qu'une fois.
 
@@ -207,6 +213,13 @@ Une seule série d'essais, à la fin du lot 3, avant de convertir les univers (d
 | 3 | Afficheur sur la télé et page des joueurs pendant le combat | PV et mana des PJ sur la télé ; aucun chiffre d'un adversaire, aucun combattant caché |
 | 3 | Bestiaire : modifier un monstre maison, en dupliquer un officiel | Défense, vie, initiative, réduction et attaques gardées |
 | 3 | Lancer un combat dans un univers sans pack | Combat minimal : attaques et dégâts, sans critique, ni chance, ni budget d'actions |
+| 4 | Ouvrir une feuille COF convertie, chez le MJ et sur la page du joueur | Même aspect qu'à la fin du lot 3 |
+| 4 | Mes univers → Nouvel univers → « Mode libre », puis créer un PJ, une séance, lancer des dés | Tout marche, dés activés, aucune alerte de pack |
+| 4 | Nouvel univers → « Importer un pack » avec `exemples/lanternes.json` | Univers prêt, feuilles activées, feuille en trois onglets |
+| 4 | Le même avec un fichier faux | La raison s'affiche, aucun univers n'est créé |
+| 4 | Pack d'exemple : créer une Allumeuse de niveau 3, la monter, prendre une nuit, mener un combat | Maîtrise, sauvegardes et huile suivent le niveau ; l'avantage se pose comme un état |
+| 4 | Changer `termes` d'un pack (renommer, puis masquer le niveau) et réimporter | Fiche, feuille, écran du MJ et page du joueur suivent ; la donnée revient quand on ne masque plus |
+| 4 | **Non vérifié à l'écran** : mise en page d'un pack sur la page d'un compte joueur (édition serveur) | Mêmes onglets, rien de réservé au MJ |
 | 3 | **Non vérifié à l'écran** : combat d'un bureau relié, connexion coupée puis rendue | Le combat s'arrête à la coupure et reprend seul |
 
 ### Décisions du MJ (22 décembre 2026)
