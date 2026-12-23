@@ -23,6 +23,18 @@ export function oublierPack() { P = null; G = null; attente = null; }
 export const propre = (t, k) => (t && Object.hasOwn(t, k) ? t[k] : undefined);
 export const court = x => x?.abrege || x?.nom || x?.cle || "";
 
+// Les mots du pack pour trois champs de la fiche PJ (schéma, état de la page des joueurs).
+let T = {};
+export function poserTermes(t) { T = t || {}; }
+/** Le nom de « origine », « metier » ou « niveau » dans l'univers ; "" : le pack le masque. */
+export const terme = k => T[k] ?? { origine: "Peuple", metier: "Profil", niveau: "Niveau" }[k];
+const niveauUsuel = () => terme("niveau") === "Niveau";
+/** « Niveau 3 » avec le mot du pack ; au milieu d'une phrase, avec son article (« au niveau 3 »). */
+export const niveauN = n => `${terme("niveau") || "Niveau"} ${n}`;
+export const niveauEn = (n, article = "") => (niveauUsuel() || !terme("niveau") ? `${article}niveau ${n}` : `${article ? ": " : ""}${niveauN(n)}`);
+/** « Sylve · Tisseur · niveau 3 », sans ce que le pack masque. */
+export const identitePJ = p => [terme("origine") && p.peuple, terme("metier") && p.profil, terme("niveau") && p.niveau ? niveauEn(p.niveau) : ""].filter(Boolean);
+
 const enMajuscules = c => String(c ?? "").replace(/_/g, " ").toUpperCase();
 
 /** Le nom en clair d'une cible (« carac.x », « v.x », « ressource.x.max »…), comme le serveur. */

@@ -433,7 +433,7 @@ func (s *Serveur) schema(w http.ResponseWriter, r *http.Request) {
 	etat := s.store.Fonctionnalites()
 	repondre(w, 200, map[string]any{
 		"types": typesActifs(etat, s.typesDeLUnivers()), "relations": modele.Relations, "calendrier": s.store.Calendrier(),
-		"fonctionnalites": etat,
+		"fonctionnalites": etat, "termes": termesDe(s.store.Pack().Pack),
 		"genres": map[string]string{
 			modele.Texte: "chaîne d'une ligne", modele.Long: "Markdown ; [[Nom]] crée un lien vers la fiche de ce nom",
 			modele.Choix: "une des options", modele.Nombre: "nombre", modele.Booleen: "true / false",

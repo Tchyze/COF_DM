@@ -332,7 +332,8 @@ func (s *Serveur) joueurEtat(w http.ResponseWriter, r *http.Request) {
 	}
 	repondre(w, 200, map[string]any{"serveur": s.acces.comptes != nil, "pj": pj, "edition": s.editionJoueurs(),
 		"combat": s.combatJoueurs(pj, restreint), "univers": nomUnivers(s.store.Chemin()), "de": de,
-		"fonctionnalites": s.store.Fonctionnalites(), "montre": s.pourJoueurs()})
+		"fonctionnalites": s.store.Fonctionnalites(), "montre": s.pourJoueurs(),
+		"termes": termesDe(s.store.Pack().Pack)})
 }
 
 // pjJoueur : un PJ dans la liste de la page.

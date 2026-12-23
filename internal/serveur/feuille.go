@@ -233,7 +233,8 @@ func (s *Serveur) vueFeuille(e store.Entite, f fiches.Feuille, modifie float64, 
 func (s *Serveur) niveauPermis(typ string, data map[string]any) error {
 	n, ok := data["niveau"].(float64)
 	haut := s.regles().NiveauMax()
-	if typ != "pj" || !ok || haut <= 0 || int(n) <= haut {
+	// un niveau que le pack masque ne se voit ni ne se corrige : il ne bloque pas la fiche
+	if typ != "pj" || !ok || haut <= 0 || int(n) <= haut || termesDe(s.store.Pack().Pack)["niveau"] == "" {
 		return nil
 	}
 	return store.ErrValidation{Msg: "Niveau : " + strconv.Itoa(haut) + " au plus."}

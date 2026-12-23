@@ -7,7 +7,7 @@ import { $, $$, esc, api, toast, dialogue } from "./ui.js";
 import { voieLiee } from "./capacites.js";
 import { actif } from "./schema.js";
 import { lireParcours } from "./parcours.js";
-import { poserRegles, packLu, propre, court, nomCible } from "./regles.js";
+import { poserRegles, packLu, propre, court, nomCible, niveauN, niveauEn } from "./regles.js";
 
 const signe = n => (n >= 0 ? "+" : "−") + Math.abs(n);
 const terme = n => `${n >= 0 ? "+" : "−"} ${Math.abs(n)}`;
@@ -43,7 +43,7 @@ export async function monterNiveau(id, nom, apres, { joueur = false, plusTard } 
   if (!F.existe) { toast("Ce PJ n'a pas encore de feuille : remplissez-la d'abord.", true); return; }
   poserRegles(F.regles);
   const R = F.regles || {}, M = R.progression || {}, MP = F.montee_prevue || {}, niveau = F.niveau + 1;
-  if (M.niveau_max && niveau > M.niveau_max) { toast(`Niveau ${M.niveau_max} au plus.`, true); return; }
+  if (M.niveau_max && niveau > M.niveau_max) { toast(`${niveauN(M.niveau_max)} au plus.`, true); return; }
   if (document.getElementById("mn")) return;
   const parPoints = M.points > 0, dispo = parPoints ? MP.points || 0 : 0;
   const prevus = j => MP.rangs?.[j] || [];
@@ -57,7 +57,7 @@ export async function monterNiveau(id, nom, apres, { joueur = false, plusTard } 
   const prevu = (j, rang) => prevus(j).find(x => x.rang === rang);
   const coutRang = (j, rang) => prevu(j, rang)?.cout ?? 1;
   const bloque = (j, rang) => prevu(j, rang)?.permis === false;
-  const demande = (j, rang) => (prevu(j, rang)?.niveau ? `demande le niveau ${prevu(j, rang).niveau}` : "n'est pas permis");
+  const demande = (j, rang) => (prevu(j, rang)?.niveau ? `demande ${niveauEn(prevu(j, rang).niveau, "le ")}` : "n'est pas permis");
 
   // les gains : ceux qui demandent un dé, et ceux que le pack fixe ; sans aucun, la vie est saisie
   const gains = MP.gains || [];
@@ -110,8 +110,8 @@ export async function monterNiveau(id, nom, apres, { joueur = false, plusTard } 
   // le MJ peut laisser le joueur faire ses choix depuis sa page
   const accorde = F.niveau_accorde === niveau;
   const accord = joueur || !actif("page_joueurs") ? "" : `<div class="mn-accord">
-      <p>${accorde ? `Niveau ${niveau} accordé : le joueur fait ses choix depuis sa page.` : "Laissez le joueur faire ses choix depuis sa page :"}</p>
-      <button type="button" id="mn-accorder"${accorde ? ` class="ghost"` : ""}>${accorde ? "Retirer l'accord" : `Accorder le niveau ${niveau}`}</button></div>
+      <p>${accorde ? `${esc(niveauN(niveau))} accordé : le joueur fait ses choix depuis sa page.` : "Laissez le joueur faire ses choix depuis sa page :"}</p>
+      <button type="button" id="mn-accorder"${accorde ? ` class="ghost"` : ""}>${accorde ? "Retirer l'accord" : `Accorder ${esc(niveauEn(niveau, "le "))}`}</button></div>
     <p class="hint">Ou faites la montée vous-même :</p>`;
 
   const corps = {
@@ -142,7 +142,7 @@ export async function monterNiveau(id, nom, apres, { joueur = false, plusTard } 
       <label class="champ"><span>${esc(e.nom)}</span><textarea data-etape="${esc(e.cle)}" maxlength="200" rows="3">${esc(choix.etapes[e.cle])}</textarea></label>
       <p class="hint">Noté dans les capacités de la feuille.</p>`,
     recap() {
-      const lignes = [`<b>Niveau ${F.niveau} → ${niveau}</b>`, ...lignesGain()];
+      const lignes = [`<b>${esc(niveauN(F.niveau))} → ${niveau}</b>`, ...lignesGain()];
       for (const g of fixes) lignes.push(`${signe(g.valeur)} ${esc(g.nom)} max`);
       F.voies.forEach((v, j) => { if (choix.vise[j] > v.rang) lignes.push(`${esc(v.nom)} : rang ${v.rang} → ${choix.vise[j]}${nouvelles(j).length ? ` <span class="hint">(${nouvelles(j).map(x => esc(x.c.nom || `rang ${x.r}`)).join(", ")})</span>` : ""}`); });
       if (parPoints) { const reste = dispo - depense(); lignes.push(`${depense()} point${pluriel(depense())} de capacité dépensé${pluriel(depense())}${M.report && reste ? `, ${reste} gardé${pluriel(reste)}` : !M.report && reste ? ` <span class="fp-epuise">(${reste} perdu${pluriel(reste)})</span>` : ""}`); }
@@ -151,7 +151,7 @@ export async function monterNiveau(id, nom, apres, { joueur = false, plusTard } 
     },
   };
 
-  const { voile, fermer } = dialogue(joueur ? `Passer au niveau ${niveau}` : `${nom} passe au niveau ${niveau}`, `
+  const { voile, fermer } = dialogue(joueur ? `Passer ${niveauEn(niveau, "au ")}` : `${nom} passe ${niveauEn(niveau, "au ")}`, `
     <form class="mn" id="mn" novalidate>
       <div class="mn-fil" id="mn-fil"></div>
       <div id="mn-corps"></div>
@@ -237,7 +237,7 @@ export async function monterNiveau(id, nom, apres, { joueur = false, plusTard } 
     $("#mn-fil", voile).innerHTML = `<span class="hint">Étape ${i + 1} sur ${etapes.length}</span> <b>${esc(e.titre)}</b>`;
     boite.innerHTML = (i === 0 ? accord : "") + (e.cle === "etape" ? corps.etape(e.etape) : corps[e.cle]());
     $("#mn-prec", voile).hidden = i === 0;
-    $("#mn-oui", voile).textContent = e.cle === "recap" ? `Valider le niveau ${niveau}` : "Suivant →";
+    $("#mn-oui", voile).textContent = e.cle === "recap" ? `Valider ${niveauEn(niveau, "le ")}` : "Suivant →";
     erreurDe("");
     boite.oninput = () => erreurDe(""); // une correction efface le message
     const bAccord = $("#mn-accorder", voile);
@@ -265,7 +265,7 @@ export async function monterNiveau(id, nom, apres, { joueur = false, plusTard } 
     try {
       const r = await api("POST", joueur ? `/api/joueur/pj/${id}/niveau` : `/api/feuilles/${id}/niveau`, envoi);
       fermer();
-      toast(`${joueur ? "Vous passez" : `${nom} passe`} au niveau ${r.niveau} : ${texteMontee(r.montee, r.regles || R)}.`);
+      toast(`${joueur ? "Vous passez" : `${nom} passe`} ${niveauEn(r.niveau, "au ")} : ${texteMontee(r.montee, r.regles || R)}.`);
       apres?.(r);
     } catch (x) {
       erreurDe(x.status === 409 ? "La feuille a été modifiée ailleurs : fermez et recommencez." : x.message);
@@ -279,7 +279,7 @@ export async function monterNiveau(id, nom, apres, { joueur = false, plusTard } 
 export async function accorderNiveau(id, nom, oui, modifie, apres) {
   try {
     const r = await api("POST", `/api/feuilles/${id}/niveau/accorder`, { accorde: oui, modifie: modifie || undefined });
-    toast(oui ? `Niveau ${r.niveau_accorde} accordé : ${nom} fera ses choix depuis sa page.` : "Accord retiré.");
+    toast(oui ? `${niveauN(r.niveau_accorde)} accordé : ${nom} fera ses choix depuis sa page.` : "Accord retiré.");
     apres?.(r);
     return true;
   } catch (e) { toast(e.message, true); return false; }
@@ -289,7 +289,7 @@ export async function accorderNiveau(id, nom, oui, modifie, apres) {
 export async function annulerMontee(id, modifie, apres) {
   try {
     const r = await api("POST", `/api/feuilles/${id}/niveau/annuler`, { modifie: modifie || undefined });
-    toast(`Montée au niveau ${r.annulee.niveau} annulée : retour au niveau ${r.niveau}.`);
+    toast(`Montée ${niveauEn(r.annulee.niveau, "au ")} annulée : retour ${niveauEn(r.niveau, "au ")}.`);
     apres?.(r);
   } catch (e) { toast(e.message, true); }
 }

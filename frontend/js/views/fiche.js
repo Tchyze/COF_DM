@@ -71,7 +71,7 @@ function lecture(el, f) {
   const refs = f.refs || {};
   const resume = RESUMES.map(k => f.data[k]).find(Boolean);
   const statut = f.data.statut;
-  const courts = t.champs.filter(c => COURTS.has(c.genre) && (!c.auto || c.genre === "refs") && !RESUMES.includes(c.cle) && f.data[c.cle] != null && f.data[c.cle] !== "" && visibleSi(c, f.data));
+  const courts = t.champs.filter(c => COURTS.has(c.genre) && !c.masque && (!c.auto || c.genre === "refs") && !RESUMES.includes(c.cle) && f.data[c.cle] != null && f.data[c.cle] !== "" && visibleSi(c, f.data));
   const groupes = {};
   for (const c of courts) (groupes[c.groupe || ""] ||= []).push(c);
   const longs = t.champs.filter(c => c.genre === "long" && f.data[c.cle] && visibleSi(c, f.data));
@@ -411,7 +411,7 @@ function formulaire(el, f, nouveau) {
   const t = typeDe(f.type);
   const refs = f.refs || {};
   const groupes = [];
-  const saisis = t.champs.filter(c => !c.auto); // les champs que remplit l'application restent hors du formulaire
+  const saisis = t.champs.filter(c => !c.auto && !c.masque); // les champs que remplit l'application ou que le pack masque restent hors du formulaire
   for (const c of saisis) {
     const g = c.groupe || "Informations";
     let grp = groupes.find(x => x.nom === g);

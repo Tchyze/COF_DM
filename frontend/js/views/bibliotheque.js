@@ -1,6 +1,7 @@
 // Paramètres → Bestiaire et règles : le pack système de l'univers (règles, profils, peuples, voies)
 // et la reprise de la bibliothèque (bestiaire et pack) d'un autre univers.
 import { oublierPack } from "../regles.js";
+import { chargerSchema } from "../schema.js";
 import { $, esc, api, toast, armer, lien, dialogue } from "../ui.js";
 
 /** Lit un fichier JSON choisi par l'utilisateur ; null (avec un message) s'il est illisible. */
@@ -96,7 +97,7 @@ export async function panneauBibliotheque(box, { peutReprendre }) {
     </div>`}
     <div id="bib-msg" class="alerte" hidden></div>`;
   if (lecture) return;
-  const maj = () => { oublierPack(); return panneauBibliotheque(box, { peutReprendre }); };
+  const maj = async () => { oublierPack(); await chargerSchema().catch(() => {}); return panneauBibliotheque(box, { peutReprendre }); };
   const dire = async html => { await maj(); const m = $("#bib-msg", box); m.hidden = false; m.innerHTML = html; };
   const problemes = b => b?.problemes?.length ? `<br>${b.problemes.length} problème${b.problemes.length > 1 ? "s" : ""} :<br>${b.problemes.slice(0, 10).map(esc).join("<br>")}` : "";
   // les noms des types viennent du pack reçu : l'univers n'en avait peut-être pas avant la reprise
@@ -120,8 +121,7 @@ export async function panneauBibliotheque(box, { peutReprendre }) {
       const n = d.bilan;
       dire(`Pack système importé : « ${esc(d.titre || d.cle)} » (système « ${esc(d.cle)} »).<br>` +
         (Object.keys(d.total || {}).length ? `Éléments : ${compte(d.total, t)} (${n.nouveaux} nouveaux, ${n.mis_a_jour} mis à jour).` : "Aucun élément de parcours.") +
-        problemes(n) + (d.manque?.length ? `<br>Il manque à ce pack :<br>${d.manque.map(m => esc(m.texte)).join("<br>")}` : "") +
-        "<br>Rechargez la page pour retrouver ses listes dans les formulaires.");
+        problemes(n) + (d.manque?.length ? `<br>Il manque à ce pack :<br>${d.manque.map(m => esc(m.texte)).join("<br>")}` : ""));
     } catch (err) { refus(err); }
   };
   const vider = $("#bib-vider", box);

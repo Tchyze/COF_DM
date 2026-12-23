@@ -9,6 +9,7 @@ import { boutonInstaller } from "./installer.js";
 import { panneauFeuille } from "./views/feuille.js";
 import { propre, court } from "./regles.js";
 import { monterNiveau } from "./niveau.js";
+import { identitePJ, poserTermes, terme } from "./regles.js";
 import { lignesEffets, libellePar, voieLiee } from "./capacites.js";
 import { texteRestantes } from "./jets-choix.js";
 import { recapHTML, recapMarkdown, dateCourte } from "./recap.js";
@@ -46,7 +47,7 @@ function vueChoix() {
       <p class="hint">Le choix est gardé sur cet appareil. Vous pourrez en changer.</p>
       <div class="cartes-pj">${etat.pjs.filter(p => !p.fin).map(p => `<button class="carte-pj${etat.pj?.id === p.id ? " sel" : ""}" data-pj="${p.id}">
           <span class="nom">${esc(p.nom)}</span>
-          <span class="hint">${esc([p.peuple, p.profil, p.niveau ? "niveau " + p.niveau : ""].filter(Boolean).join(" · "))}</span>
+          <span class="hint">${esc(identitePJ(p).join(" · "))}</span>
           ${p.joueur ? `<span class="hint">joué par ${esc(p.joueur)}</span>` : ""}
           ${p.statut === "absent" ? `<span class="tag">absent</span>` : ""}
         </button>`).join("") || `<p class="empty">Aucun personnage pour l'instant : le MJ doit d'abord créer les PJ.</p>`}</div>
@@ -71,7 +72,7 @@ async function vueFiche() {
   vue.className = "";
   vue.innerHTML = `<div class="pj-fiche">
       <div class="pj-tete"><h1>${esc(p.nom)}</h1>
-        <span class="hint">${esc([p.peuple, p.profil, p.niveau ? "niveau " + p.niveau : ""].filter(Boolean).join(" · "))}</span>
+        <span class="hint">${esc(identitePJ(p).join(" · "))}</span>
         <span class="badge">${fige() ? "🕯 en lecture seule" : etat.edition ? "🔓 feuille modifiable" : "🔒 feuille verrouillée par le MJ"}</span></div>
       ${fige() ? `<section class="panneau pj-fin">${blocFin(p)}</section>` : ""}
       <section class="panneau" id="p-feuille"></section>
@@ -133,7 +134,7 @@ async function proposerMontee() {
   const pj = etat.pj;
   let f;
   try { f = await api("GET", `/api/entites/${pj.id}/feuille`); } catch { return; }
-  if (!f.existe || f.niveau_accorde !== f.niveau + 1) return;
+  if (!terme("niveau") || !f.existe || f.niveau_accorde !== f.niveau + 1) return;
   try { if (sessionStorage.getItem(cleReport(pj.id, f.niveau_accorde))) return; } catch { /* sans stockage : on propose */ }
   monterNiveau(pj.id, pj.nom, () => relirePJ(), {
     joueur: true,
@@ -732,7 +733,7 @@ async function vueMemoire() {
   if (etat.souvenir) { await vueSouvenir(m.morts.concat(m.partis).find(x => x.id === etat.souvenir)); return; }
   const carte = x => `<a class="memoire-carte" href="#/memoire/${x.id}">
       <span class="c"><b>${esc(x.nom)}</b>${x.sien ? ` <span class="flag-moi petit">le vôtre</span>` : ""}
-        <span class="hint">${esc([x.peuple, x.profil, "niveau " + x.niveau].filter(Boolean).join(" · "))}</span>
+        <span class="hint">${esc(identitePJ(x).join(" · "))}</span>
         <span class="hint">${esc([x.campagne, x.joueur ? "joué par " + x.joueur : ""].filter(Boolean).join(" · "))}</span>
         ${x.fin?.date || x.fin?.seance ? `<span class="hint">${esc([x.fin.date, x.fin.seance ? `séance « ${x.fin.seance} »` : ""].filter(Boolean).join(" · "))}</span>` : ""}
         ${x.fin?.circonstance ? `<span class="memoire-circ">${esc(x.fin.circonstance)}</span>` : ""}</span></a>`;
@@ -752,7 +753,7 @@ async function vueSouvenir(x) {
   vue.innerHTML = `<article class="panel memoire souvenir">
       <div class="row"><a href="#/memoire"><button class="ghost petit">← Mémoire</button></a></div>
       <h1>${esc(x.nom)}</h1>
-      <span class="hint">${esc([x.peuple, x.profil, "niveau " + x.niveau, x.campagne, x.joueur ? "joué par " + x.joueur : ""].filter(Boolean).join(" · "))}</span>
+      <span class="hint">${esc([...identitePJ(x), x.campagne, x.joueur ? "joué par " + x.joueur : ""].filter(Boolean).join(" · "))}</span>
       <section class="panneau pj-fin">${blocFin(x)}</section>
       ${remplis.length ? `<section class="panneau">${remplis.map(c => `<h4>${esc(c.nom)}</h4><div class="md">${rendu(c.texte)}</div>`).join("")}</section>` : ""}
       ${x.sien && x.feuille ? `<section class="panneau" id="s-feuille"></section>` : ""}
@@ -836,6 +837,7 @@ async function demarrer() {
     else fermee("COF DM ne répond pas", esc(err.message), compte);
     return;
   }
+  poserTermes(e.termes);
   Object.assign(etat, { serveur: e.serveur, edition: e.edition, combat: e.combat, de: e.de || 20, fonctions: e.fonctionnalites || {} });
   montrer(e.montre);
   const permis = onglets();

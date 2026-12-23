@@ -1,13 +1,14 @@
 // Schéma des fiches (servi par /api/schema) et aides d'affichage.
 import { api, esc, lien } from "./ui.js";
 import { texteUtilisation } from "./effets.js";
-import { nomCible } from "./regles.js";
+import { nomCible, poserTermes } from "./regles.js";
 
 export let schema = null;
 const parType = new Map();
 
 export async function chargerSchema() {
   schema = await api("GET", "/api/schema");
+  poserTermes(schema.termes);
   parType.clear();
   for (const t of schema.types) parType.set(t.cle, t);
   return schema;
