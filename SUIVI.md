@@ -104,8 +104,8 @@ Points connus du lot 2 :
 | Étape | Contenu | État |
 |---|---|---|
 | 1 | Références manquantes, sur le code d'avant | **faite** (`reference_complements_test.go` dans `internal/combat`, `reference_combat_test.go` dans `internal/serveur`) |
-| 2 | `internal/jets` : les quatre familles, cas de l'ADR, dés partagés avec `internal/des` | **la prochaine** |
-| 3 | Format du pack : `combat.test`, `attaques[].contre`, ressources suivies et montrées, mini-pack, script de conversion | à faire |
+| 2 | `internal/jets` : les quatre familles, cas de l'ADR, dés partagés avec `internal/des` | **faite** (le combat ne s'en sert pas encore) |
+| 3 | Format du pack : `combat.test`, `attaques[].contre`, ressources suivies et montrées, mini-pack, script de conversion | **la prochaine** |
 | 4 | Moteur de combat par clés du pack | à faire |
 | 5 | Serveur et monstres par clés, versions, suppression de la passerelle | à faire |
 | 6 | Écrans : combat, afficheur, bestiaire, créateur ; les deux restes connus | à faire |

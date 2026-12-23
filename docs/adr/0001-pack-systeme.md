@@ -221,9 +221,18 @@ Un paquet, `internal/jets`, et **un seul pipeline** :
 
 `nat` est le premier dé gardé, `faces` son nombre de faces, `combien(n)` le nombre de dés gardés qui montrent `n`. Un `palier.degats` donne `{"facteur": 2, "sur": "total" | "des" | "max"}`.
 
+**Précisions du lot 3** (`internal/jets`) :
+
+- `nat` et `combien` lisent ce que le dé **montre**, sans ses explosions cumulées. Un dé ajouté peut lui-même se relancer ou exploser ; `max` borne les dés ajoutés d'un groupe, ou les relances d'un même dé.
+- Plusieurs variantes s'appliquent dans l'ordre, chacune remplaçant les parties qu'elle donne. Un état peut en plus réduire les faces (`faces_max`).
+- Saisie `garde` : les dés gardés, dans l'ordre des groupes ; `chaque` : tous les dés dans l'ordre où ils sont lancés, relances comprises.
+- Dans `depenses[].si`, `reussi` est le **verdict** du jet, pas la seule comparaison au seuil. Chaque dépense sert une fois par jet, et le seuil reste celui du jet.
+- Une dépense `ajouter` est refusée par le code quand l'échec ne tient qu'aux dés : ni son palier ni ceux d'avant ne lisent `total`, `marge` ou `reussi` (décision du MJ).
+- Des dizaines en plus sont refusées au lancer jusqu'au lot 5.
+
 ### Couverture vérifiée
 
-Chaque bloc est un jet complet. Les cas sous chaque bloc ont été rejoués par un petit prototype jetable qui lit ces blocs dans ce document même.
+Chaque bloc est un jet complet. Les cas sous chaque bloc sont rejoués par `TestCasDeLADR` (`internal/jets`), qui lit ces blocs dans ce document même.
 
 **1. d20 + modificateur, contre une difficulté**
 
