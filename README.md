@@ -535,9 +535,9 @@ Le **bestiaire** de l'univers (menu Combat) rassemble les monstres officiels et 
 | Pack système (`cof-dm-pack`) | Paramètres → Bestiaire et règles | Tout ce qui décrit le jeu : feuille, combat, créateur de monstre, rencontres, voies, profils et peuples, et les choix proposés dans les fiches. |
 | Bestiaire (tableau de monstres) | Bestiaire → Importer des monstres | Les fiches officielles, verrouillées. |
 
-Un univers a un seul pack. Il remplace les anciens fichiers de règles et de profils et voies, qui ne sont plus lus ; `outils/convertir_pack.py` convertit une fois un univers d'ancien format. Aujourd'hui, la feuille et le combat ne savent lire qu'un pack de la famille COF.
+Un univers a un seul pack. Il remplace les anciens fichiers de règles et de profils et voies, qui ne sont plus lus ; `outils/convertir_pack.py` convertit une fois un univers d'ancien format. La feuille lit les valeurs que le pack définit ; aujourd'hui, le combat ne sait mener que ceux de la famille COF, et le dit sinon.
 
-Sans pack, tout fonctionne en saisie libre, et le créateur de monstre n'est pas proposé. Tout est rangé dans le fichier d'univers ; pour équiper un nouvel univers, reprenez la bibliothèque d'un autre depuis le même panneau. Le format du pack est décrit dans [docs/adr/0001-pack-systeme.md](docs/adr/0001-pack-systeme.md), ses routes dans [docs/API.md](docs/API.md).
+Sans pack, les fiches et les textes se saisissent librement, les chiffres déjà rangés sur les feuilles restent mais ne se saisissent plus ni ne se calculent, et le créateur de monstre n'est pas proposé. Tout est rangé dans le fichier d'univers ; pour équiper un nouvel univers, reprenez la bibliothèque d'un autre depuis le même panneau. Le format du pack est décrit dans [docs/adr/0001-pack-systeme.md](docs/adr/0001-pack-systeme.md), ses routes dans [docs/API.md](docs/API.md).
 
 ### Voies, capacités, profils et peuples
 
@@ -551,7 +551,7 @@ Renommer une voie est suivi par les feuilles et les profils ; retirer une voie e
 
 ### Feuille de personnage
 
-La fiche d'un PJ porte sa **feuille de personnage** : caractéristiques et modificateurs, PV, DEF, initiative, points de chance, de récupération et de mana, attaques, voies et rangs, équipement, bourse, notes du MJ. Rien n'est saisi deux fois : le nom, le peuple, le profil et le niveau restent ceux de la fiche. Les modificateurs, la DEF, l'initiative et les bonus d'attaque sont calculés ; les PV et les ressources se règlent d'un clic, et les boutons de repos appliquent ce que décrit votre pack. « Appliquer le profil » ajoute les voies du profil à la feuille.
+La fiche d'un PJ porte sa **feuille de personnage** : les caractéristiques, ressources (PV, points à dépenser), valeurs calculées et compétences que définit votre pack, attaques, voies et rangs, équipement, bourse, notes du MJ. Rien n'est saisi deux fois : le nom, le peuple, le profil et le niveau restent ceux de la fiche. Modificateurs, valeurs dérivées et bonus d'attaque sont calculés par les formules du pack ; les ressources se règlent d'un clic, et les boutons de repos appliquent ce qu'il décrit. « Appliquer le profil » ajoute les voies du profil à la feuille.
 
 - **Voies en grille**, comme sur la feuille papier : une colonne par voie, une ligne par rang, les rangs acquis en surbrillance ; une bulle au survol ou au toucher donne le texte et les effets de la capacité.
 - **« A + b »** : les bonus des capacités s'ajoutent aux valeurs saisies (A), affichés en vert (b), avec leur détail au survol. Les « divers » saisis à la main ne sont jamais modifiés d'office ; un avertissement les signale.
@@ -752,7 +752,7 @@ La fenêtre native utilise WebView2 sous Windows, WebKit (WKWebView) sur Mac, GT
 | `docs/API.md` | Documentation de l'API |
 | `outils/` | Scripts Python d'import depuis un vault Obsidian |
 
-Le dépôt ne contient **aucune donnée des livres de règles** : ni liste de peuples ou de profils, ni table, ni voie, ni texte. Tout vient des fichiers importés ou saisis par le MJ, et l'application fonctionne en saisie libre sans eux.
+Le dépôt ne contient **aucune donnée des livres de règles** : ni liste de peuples ou de profils, ni table, ni voie, ni texte. Tout vient des fichiers importés ou saisis par le MJ, et sans eux, l'application garde la saisie libre du monde et des textes, mais ne calcule aucun chiffre.
 
 Une version se publie en poussant un tag `vX.Y.Z` : le workflow *Release* compile l'exe Windows et l'AppImage, signe la liste des empreintes et les joint à la Release. Lancé à la main avec le canal `test`, il publie une version d'essai d'une branche.
 
