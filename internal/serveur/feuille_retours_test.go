@@ -78,7 +78,8 @@ func TestFeuilleReglesEtDegats(t *testing.T) {
 	if hache["dm_total"] != "1d8+4" || hache["dm_detail"] != "1d8 + For (+3) + 1" || hache["bonus"] != float64(2+3+1) {
 		t.Fatalf("hache : %v", hache)
 	}
-	if _, v := b.local("GET", "/api/pack", nil); len(v["manque"].([]any)) != 0 {
+	// la feuille est complète, mais deux attaques ne disent pas ce qu'elles visent : pas de combat
+	if _, v := b.local("GET", "/api/pack", nil); len(v["manque"].([]any)) != 1 || v["manque"].([]any)[0].(map[string]any)["cle"] != "combat" {
 		t.Fatalf("GET /api/pack, complètes : %v", v["manque"])
 	}
 

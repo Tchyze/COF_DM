@@ -16,13 +16,15 @@ import (
 // modifie. Le combat ne connaît aucune clé du jeu : attaques, valeurs, ressources, jets et états
 // viennent tous d'ici.
 type Regles struct {
-	Pack  *pack.Pack
-	prog  *pack.Programmes
-	jets  map[string]*jets.Jet
-	place map[string]int // « attaque.x », « ressource.x », « champ.x », « carac.x », « v.x », « etat.<nom> »
-	vie   string
-	suivi []string // ressources du combat, sans la vie
-	lus   []string // les valeurs d'un combattant que lisent les formules du combat, sans att. ni cible.
+	vueFaite sync.Once
+	vue      Vue
+	Pack     *pack.Pack
+	prog     *pack.Programmes
+	jets     map[string]*jets.Jet
+	place    map[string]int // « attaque.x », « ressource.x », « champ.x », « carac.x », « v.x », « etat.<nom> »
+	vie      string
+	suivi    []string // ressources du combat, sans la vie
+	lus      []string // les valeurs d'un combattant que lisent les formules du combat, sans att. ni cible.
 	// valeurs : parmi elles, celles d'un combattant sans feuille (les lignes d'attaque portent déjà la
 	// leur)
 	valeurs []string

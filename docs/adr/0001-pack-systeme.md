@@ -389,6 +389,8 @@ Le pipeline du lot 3 est complet dès le départ, sauf `dizaines` et `opposition
 
 **Passerelle provisoire.** `internal/regles` et `internal/reference` disparaissent au lot 1. La feuille et le combat ne passent aux tables qu'aux lots 2 et 3 : d'ici là, `FeuilleAncienne` et `CombatAncien` déduisent du pack les structures qu'ils lisent (`internal/pack/ancien`). Elles ne valent que pour un pack de la famille COF, et refusent toute formule que l'ancien code ne sait pas calculer à l'identique. `FeuilleAncienne` disparaît au lot 2, `CombatAncien` et le paquet `ancien` au lot 3.
 
+**Fait au lot 3** (23 décembre 2026, à essayer) : la passerelle a disparu (`CombatAncien`, `internal/pack/ancien`, `passerelle*.go`) ; jets par `internal/jets` ; combat, monstres et écrans par clés du pack ; `combat.test`, `attaques[].contre`, `combat.ressources`, `combat.afficheur` ; mini-pack embarqué pour un univers sans pack ; `VersionModele` 18, `versionDonnees` 10. En combat, un jet doit avoir un seuil et garder un seul dé : une autre attaque est refusée seule, avec sa raison. Le dégât d'un palier porte sur le total, les dés ou leur maximum.
+
 **Critère de fin du lot 3** : les références du préalable passent à l'identique, chiffres et verdicts. Seule exception, voulue par le MJ : un point de chance est refusé sur une attaque en échec naturel. Le texte du journal peut changer de mots, pas de nombres.
 
 ## Conversion des univers existants

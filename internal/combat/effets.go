@@ -440,6 +440,11 @@ func (st *Etat) RafraichirPJ(pj int64, avant, apres FicheCombat, avecPv bool) bo
 				}
 			}
 		}
+		for k := range avant.Valeurs {
+			if _, ok := apres.Valeurs[k]; !ok {
+				delete(c.Valeurs, k) // sa condition (« si ») n'est plus remplie
+			}
+		}
 		c.Textes = maps.Clone(apres.Textes)
 		ressources := map[string]Compteur{}
 		for k, x := range c.Ressources {

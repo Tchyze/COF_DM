@@ -64,6 +64,15 @@ func manquesFeuille(lu store.PackLu) []manqueDuPack {
 	return l
 }
 
+// manquesPack : la même chose pour le MJ, avec un combat qui ne se jouerait pas.
+func manquesPack(lu store.PackLu) []manqueDuPack {
+	l := manquesFeuille(lu)
+	if lu.Err == nil && lu.Combat.SansCombat() {
+		l = append(l, manqueDuPack{Cle: "combat", Texte: "le pack ne décrit pas le combat, et ses valeurs ne vont pas au combat minimal : toute attaque sera refusée"})
+	}
+	return l
+}
+
 // listes : les choix des champs « Liste » des fiches, déduits du pack. Peuples et profils : les
 // éléments des types qui remplissent ces champs du PJ ; les listes des PNJ y ajoutent les leurs.
 func listes(p *pack.Pack) map[string][]string {
@@ -148,7 +157,7 @@ func (s *Serveur) packLire(w http.ResponseWriter, r *http.Request) {
 	if lu.Pack != nil {
 		p = lu.Pack.SansElements()
 	}
-	manque := manquesFeuille(lu)
+	manque := manquesPack(lu)
 	if manque == nil {
 		manque = []manqueDuPack{}
 	}
@@ -241,7 +250,7 @@ func (s *Serveur) packImporter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	lu := s.store.Pack()
-	manque := manquesFeuille(lu)
+	manque := manquesPack(lu)
 	if manque == nil {
 		manque = []manqueDuPack{}
 	}

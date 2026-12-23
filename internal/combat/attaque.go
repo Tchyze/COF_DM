@@ -458,6 +458,13 @@ func (st *Etat) payer(c *Combattant, cout map[string]int) {
 		if cout[k] <= 0 {
 			continue
 		}
+		if k == st.rg.vie { // payer de sa vie peut faire tomber : le bilan doit le savoir
+			source := st.source
+			st.source = ""
+			st.modifierPv(c.ID, -cout[k], fmt.Sprintf("%s dépense %d %s", gras(c.Nom), cout[k], st.rg.nomRessource(k)))
+			st.source = source
+			continue
+		}
 		x := st.compteur(c, k)
 		x.Actuel -= cout[k]
 		st.poserCompteur(c, k, x)

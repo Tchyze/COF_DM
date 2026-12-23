@@ -387,6 +387,10 @@ func (st *Etat) avant(a, b *Combattant) bool {
 			return na > nb
 		}
 	}
+	// une formule ne départage que deux PJ : sans le camp ici, l'ordre pourrait boucler
+	if (a.Camp == "pj") != (b.Camp == "pj") {
+		return a.Camp == "pj"
+	}
 	return strings.ToLower(a.Nom) < strings.ToLower(b.Nom)
 }
 

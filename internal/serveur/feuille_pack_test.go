@@ -153,6 +153,7 @@ func TestFeuilleChampMJSansFuite(t *testing.T) {
 	  {"cle":"att_contact","nom":"Contact","formule":"niveau + mod.for","divers":true},{"cle":"att_distance","nom":"Distance","formule":"niveau + mod.dex","divers":true},
 	  {"cle":"att_magie","nom":"Magie","formule":"niveau","divers":true},{"cle":"secrete","nom":"SECRET-DERIVEE","formule":"champ.ombre + 1"}],
 	 "competences":[{"cle":"flair","nom":"SECRET-FLAIR","carac":"sag","base":"champ.ombre * 2"},{"cle":"guet","nom":"Guet","carac":"sag","base":"mod.sag"}],
+	 "attaques":[{"cle":"contact","nom":"Contact","jet":"attaque","bonus":"v.att_contact","contre":"cible.champ.ombre + 3"}],
 	 "groupes":[{"cle":"melange","nom":"Mélange","cibles":["v.secrete","v.defense"]}],
 	 "repos":[{"cle":"halte","nom":"Halte","cout":{"pr":"1"},"rend":{"pv":"de_lance + champ.ombre"},"de":"champ.dv"},{"cle":"cher","nom":"Cher","cout":{"pr":"champ.ombre"}}],
 	 "progression":{"niveau_max":9,"gains":[{"cible":"ressource.pv.max","formule":"1 + champ.ombre"}]}}`)

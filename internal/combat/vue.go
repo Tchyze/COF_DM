@@ -58,10 +58,18 @@ type Vue struct {
 	Cibles      []Nomme    `json:"cibles"` // ce qu'un effet peut viser en combat
 }
 
-// Vue des règles, pour les écrans du MJ.
+// SansCombat : le pack n'a pas de section « combat », et celle du mini-pack ne va pas à ses valeurs.
+func (rg *Regles) SansCombat() bool { return rg.Pack.Combat == nil }
+
+// Vue des règles, pour les écrans du MJ : faite une fois, à ne pas modifier.
 func (rg *Regles) Vue() Vue {
+	rg.vueFaite.Do(func() { rg.vue = rg.faireVue() })
+	return rg.vue
+}
+
+func (rg *Regles) faireVue() Vue {
 	p := rg.Pack
-	v := Vue{Regles: !rg.minimal, Vie: Nomme{rg.vie, rg.nomRessource(rg.vie)}, De: rg.De(), Attaques: []VueAttaque{}, NonGerees: rg.NonGerees(),
+	v := Vue{Regles: !rg.minimal && !rg.SansCombat(), Vie: Nomme{rg.vie, rg.nomRessource(rg.vie)}, De: rg.De(), Attaques: []VueAttaque{}, NonGerees: rg.NonGerees(),
 		Ressources: []Nomme{}, Afficheur: []Nomme{}, Valeurs: []Nomme{}, Caracs: []Nomme{}, Egalite: []string{}, Budget: rg.budget(), Etats: []VueEtat{}, Jets: p.Jets, Cibles: []Nomme{}}
 	if v.NonGerees == nil {
 		v.NonGerees = []string{}

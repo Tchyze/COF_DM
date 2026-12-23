@@ -120,7 +120,7 @@ export async function panneauBibliotheque(box, { peutReprendre }) {
       const n = d.bilan;
       dire(`Pack système importé : « ${esc(d.titre || d.cle)} » (système « ${esc(d.cle)} »).<br>` +
         (Object.keys(d.total || {}).length ? `Éléments : ${compte(d.total, t)} (${n.nouveaux} nouveaux, ${n.mis_a_jour} mis à jour).` : "Aucun élément de parcours.") +
-        problemes(n) + (d.manque?.length ? `<br>Il manque à la feuille :<br>${d.manque.map(m => esc(m.texte)).join("<br>")}` : "") +
+        problemes(n) + (d.manque?.length ? `<br>Il manque à ce pack :<br>${d.manque.map(m => esc(m.texte)).join("<br>")}` : "") +
         "<br>Rechargez la page pour retrouver ses listes dans les formulaires.");
     } catch (err) { refus(err); }
   };

@@ -309,7 +309,8 @@ func (j *Jet) Lancer(d Demande) (Resultat, error) {
 		}
 		r.Seuil = &n
 	}
-	return r, c.classer(d, &r)
+	err = c.classer(d, &r)
+	return r, err
 }
 
 // tirer remplit les dés, Nat, Faces et Brut.
@@ -695,5 +696,6 @@ func (j *Jet) Depenser(cle string, d Demande, r Resultat) (Resultat, error) {
 		}
 		return r, refus("Ce jet n'a plus ce palier.")
 	}
-	return r, c.classer(d, &r)
+	err = c.classer(d, &r)
+	return r, err
 }

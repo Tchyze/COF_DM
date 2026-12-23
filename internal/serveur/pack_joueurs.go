@@ -167,6 +167,7 @@ func packPourJoueurs(p *pack.Pack) *pack.Pack {
 		}
 	}
 	for _, x := range p.Attaques {
+		x.Contre = "" // ce que vise l'attaque ne sert qu'au combat, que mène le MJ
 		if c.cite(x.Bonus) {
 			x.Bonus = ""
 		}

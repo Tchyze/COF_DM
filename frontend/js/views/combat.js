@@ -144,7 +144,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
   // seulement un jet déjà lancé (un point de chance)
   const reserves = c => V.ressources.map(r => ({ ...r, ...(c?.ressources?.[r.cle] || { actuel: 0, max: 0 }) })).filter(r => r.max > 0);
   const apresJet = new Set(V.jets.flatMap(j => (j.depenses || []).map(d => d.ressource)));
-  const coutables = c => reserves(c).filter(r => !apresJet.has(r.cle));
+  const coutables = (c, cout) => reserves(c).filter(r => !apresJet.has(r.cle) || propre(cout, r.cle));
   const valeur = (c, k) => propre(c.valeurs, k) ?? 0;
   // « DEF 14 · RD 2 » : ses valeurs, sans l'initiative ni les caractéristiques ; un champ nul est tu
   const caracs = new Set(V.caracs.map(c => c.cle));
@@ -694,7 +694,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
       ${x.texte ? `<p class="hint">${esc(x.texte)}</p>` : ""}
       <label>Cible<select id="cpCible">${cibles.map(o => `<option value="${esc(o.id)}"${o.id === defaut ? " selected" : ""}>${esc(o.nom)}</option>`).join("")}</select></label>
       <div class="row deux">
-        ${reserves(c).filter(r => propre(a.cout, r.cle) || !apresJet.has(r.cle)).map(r => `<label class="s">Coût ${esc(r.nom)}<input data-cout="${esc(r.cle)}" type="number" min="0" inputmode="numeric" value="${esc(propre(a.cout, r.cle) || 0)}"></label>`).join("")}
+        ${coutables(c, a.cout).map(r => `<label class="s">Coût ${esc(r.nom)}<input data-cout="${esc(r.cle)}" type="number" min="0" inputmode="numeric" value="${esc(propre(a.cout, r.cle) || 0)}"></label>`).join("")}
         <label>Dégâts<input id="cpDm" value="${esc(a.degats || "")}" placeholder="aucun"></label>
         <label>Soin<input id="cpSoin" value="${esc(a.soin || "")}" placeholder="aucun"></label>
         <label>État<input id="cpEtat" list="cpEtats" value="${esc(a.etat || "")}" placeholder="aucun"></label>
@@ -821,7 +821,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
   }
   // une case de coût par ressource que l'attaquant peut dépenser ; la saisie survit aux rendus
   function rendreCouts(A) {
-    const box = $e("#aCouts"), l = coutables(A), cle = (A?.id || "") + l.map(r => r.cle).join();
+    const box = $e("#aCouts"), l = coutables(A, A?.actives?.find(x => x.cle === ui.capa)?.action?.cout), cle = (A?.id || "") + l.map(r => r.cle).join();
     if (box.dataset.cle !== cle) {
       box.dataset.cle = cle;
       box.innerHTML = l.map(r => `<label class="s">Coût ${esc(r.nom)}<input data-cout="${esc(r.cle)}" type="number" min="0" value="0" inputmode="numeric"></label>`).join("");
