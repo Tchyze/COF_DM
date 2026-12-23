@@ -346,7 +346,7 @@ Pas de `seuil`, donc ni `marge` ni `reussi` : un palier qui les emploie est refu
 | Ordre et contenu des blocs de la feuille | Un rendu par genre de bloc, verrou, **ce qui est réservé au MJ** |
 | Tables du créateur, points de rencontre | Validation des créatures, calcul d'une rencontre |
 
-**La confidentialité ne dépend jamais du pack** : notes du MJ, chiffres des adversaires et jets cachés restent filtrés par le code. Un champ peut être *ajouté* aux secrets (`"mj": true`), jamais en être retiré. Un pack est une donnée non sûre : ses textes sont échappés, aucun HTML.
+**La confidentialité ne dépend jamais du pack** : notes du MJ, chiffres des adversaires et jets cachés restent filtrés par le code. Un champ peut être *ajouté* aux secrets (`"mj": true`), jamais en être retiré. Ce qui en dépend l'est aussi (valeur dérivée, compétence, bonus, texte rangé), comme tout ce que le pack ne déclare pas ; le total d'une ressource ou d'une attaque se montre, sans sa formule. Un dé que le joueur lance (`de` d'un repos ou d'un gain) ne peut pas être un champ `mj` : le pack est refusé. Un pack est une donnée non sûre : ses textes sont échappés, aucun HTML.
 
 **Rangement.** Le pack sans `parcours.elements` va dans `meta` (`pack`). Les éléments restent des documents un par un (collection `parcours`, champ `type`), donc modifiables et synchronisés un par un. Exporter réassemble un fichier complet. Réimporter met à jour par `ref` et garde les éléments maison. Changer de système (`cle` différente) est refusé tant qu'il existe des feuilles, des monstres ou un combat en cours, sauf confirmation explicite.
 
