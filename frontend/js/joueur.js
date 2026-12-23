@@ -78,7 +78,7 @@ async function vueFiche() {
       ${p.recit?.length ? `<section class="panneau" id="p-recit"></section>` : ""}
     </div>`;
   if ($("#p-recit", vue)) peindreRecit($("#p-recit", vue));
-  await panneauFeuille($("#p-feuille", vue), { id: p.id, nom: p.nom, data: { profil: p.profil } }, { peutEcrire: etat.edition && !fige(), joueur: true, fige: fige(), proposer: !fige(), desJoueur: fonction("des") });
+  await panneauFeuille($("#p-feuille", vue), { id: p.id, nom: p.nom, data: { profil: p.profil, peuple: p.peuple } }, { peutEcrire: etat.edition && !fige(), joueur: true, fige: fige(), proposer: !fige(), desJoueur: fonction("des") });
 }
 
 // La fin d'un PJ (mort ou parti) : date du monde, séance, circonstance ; ce que le MJ en a noté.
@@ -758,7 +758,7 @@ async function vueSouvenir(x) {
       ${x.sien && x.feuille ? `<section class="panneau" id="s-feuille"></section>` : ""}
       ${x.sien && fonction("aides") ? `<section class="panneau" id="s-aides"></section>` : ""}
     </article>`;
-  if ($("#s-feuille", vue)) await panneauFeuille($("#s-feuille", vue), { id: x.id, nom: x.nom, data: { profil: x.profil } }, { peutEcrire: false, joueur: true, fige: true });
+  if ($("#s-feuille", vue)) await panneauFeuille($("#s-feuille", vue), { id: x.id, nom: x.nom, data: { profil: x.profil, peuple: x.peuple } }, { peutEcrire: false, joueur: true, fige: true });
   const box = $("#s-aides", vue);
   if (!box || etat.souvenir !== x.id) return;
   const pj = `pj=${x.id}`;

@@ -223,29 +223,52 @@ func (c caches) formules(t map[string]string) map[string]string {
 	return out
 }
 
-// feuille : la mise en page sans les blocs ni les clés réservés.
+// feuille : la mise en page sans les blocs, les clés ni les titres réservés.
 func (c caches) feuille(f *pack.Feuille) *pack.Feuille {
 	if f == nil || len(c.champs) == 0 {
 		return f
 	}
-	out := &pack.Feuille{}
-	for _, page := range f.Pages {
-		n := pack.Page{Titre: page.Titre, Colonnes: [][]pack.Bloc{}}
-		for _, col := range page.Colonnes {
-			blocs := []pack.Bloc{}
-			for _, b := range col {
-				if c.champs[b.Champ] {
+	reserve := func(bloc, k string) bool {
+		switch bloc {
+		case "champs":
+			return c.champs[k]
+		case "derivees":
+			return c.derivees[k]
+		case "competences":
+			return c.competences[k]
+		case "ressources", "caracteristiques", "attaques":
+			return false
+		}
+		return c.champs[k] || c.derivees[k] || c.competences[k]
+	}
+	titre := func(t string) string {
+		if c.nomme(t) {
+			return ""
+		}
+		return t
+	}
+	filtrer := func(l []pack.Bloc) []pack.Bloc {
+		blocs := []pack.Bloc{}
+		for _, b := range l {
+			if c.champs[b.Champ] {
+				continue
+			}
+			if len(b.Cles) > 0 {
+				b.Cles = slices.DeleteFunc(slices.Clone(b.Cles), func(k string) bool { return reserve(b.Bloc, k) })
+				if len(b.Cles) == 0 {
 					continue
 				}
-				if len(b.Cles) > 0 {
-					b.Cles = slices.DeleteFunc(slices.Clone(b.Cles), func(k string) bool { return c.champs[k] || c.derivees[k] || c.competences[k] })
-					if len(b.Cles) == 0 {
-						continue
-					}
-				}
-				blocs = append(blocs, b)
 			}
-			n.Colonnes = append(n.Colonnes, blocs)
+			b.Titre = titre(b.Titre)
+			blocs = append(blocs, b)
+		}
+		return blocs
+	}
+	out := &pack.Feuille{Masques: filtrer(f.Masques)}
+	for _, page := range f.Pages {
+		n := pack.Page{Titre: titre(page.Titre), Colonnes: [][]pack.Bloc{}}
+		for _, col := range page.Colonnes {
+			n.Colonnes = append(n.Colonnes, filtrer(col))
 		}
 		out.Pages = append(out.Pages, n)
 	}

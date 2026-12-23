@@ -83,8 +83,8 @@ export async function lireParcours(pj) {
   return {
     voies: de("").map(e => ({ id: e.id, ref: e.ref || "", nom: e.nom, type: e.type, etiquette: e.etiquette, description: e.description || "",
       rangs: (e.rangs || []).map(r => capacite(r, etats)) })),
-    profils: de("metier").map(e => ({ id: e.id, nom: e.nom, champs: e.champs || {},
+    profils: de("metier").map(e => ({ id: e.id, nom: e.nom, champs: e.champs || {}, description: e.description || "", infos: e.infos || [],
       voies: (e.liens || []).map(cibleLien) })),
-    peuples: de("origine").map(e => ({ id: e.id, nom: e.nom, voies: (e.liens || []).map(cibleLien) })),
+    peuples: de("origine").map(e => ({ id: e.id, nom: e.nom, description: e.description || "", infos: e.infos || [], voies: (e.liens || []).map(cibleLien) })),
   };
 }

@@ -113,7 +113,7 @@
     [{"bloc": "caracteristiques"}, {"bloc": "ressources", "cles": ["vie", "veine"]}],
     [{"bloc": "derivees"}, {"bloc": "attaques"}, {"bloc": "competences"}, {"bloc": "champs", "cles": ["resistance"]}],
     [{"bloc": "parcours", "type": "voie"}, {"bloc": "inventaire"}, {"bloc": "monnaies"}, {"bloc": "texte", "champ": "langues"}]
-  ]}]},
+  ]}], "masques": [{"bloc": "niveaux"}, {"bloc": "champs", "cles": ["humeur"]}]},
   "emplacements": [
     {"cle": "patte", "nom": "Patte", "nombre": 2},
     {"cle": "deux_pattes", "nom": "Deux pattes", "occupe": ["patte"]}

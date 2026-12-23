@@ -691,6 +691,7 @@ func (v *validation) feuille() {
 		return
 	}
 	v.taille("feuille.pages", len(p.Feuille.Pages), 20)
+	places := map[string]bool{} // les blocs sans clés ne se placent qu'une fois
 	for i, page := range p.Feuille.Pages {
 		ou := joindre("feuille.pages", i)
 		v.court(ou+".titre", page.Titre)
@@ -700,10 +701,27 @@ func (v *validation) feuille() {
 			v.taille(c, len(colonne), 50)
 			for k, b := range colonne {
 				v.bloc(joindre(c, k), b)
+				if blocsSansCle[b.Bloc] {
+					if places[b.Bloc] {
+						v.echec(joindre(c, k)+".bloc", "bloc « %s » déjà placé", b.Bloc)
+					}
+					places[b.Bloc] = true
+				}
 			}
 		}
 	}
+	v.taille("feuille.masques", len(p.Feuille.Masques), 50)
+	if len(p.Feuille.Masques) > 0 && len(p.Feuille.Pages) == 0 {
+		v.echec("feuille.masques", "demande une mise en page (« pages »)")
+	}
+	for i, b := range p.Feuille.Masques {
+		v.bloc(joindre("feuille.masques", i), b)
+	}
 }
+
+// blocsSansCle : les blocs que le code remplit seul.
+var blocsSansCle = map[string]bool{"inventaire": true, "monnaies": true, "identite": true, "capacites": true, "effets": true,
+	"utilisations": true, "niveaux": true, "repos": true, "notes": true}
 
 func (v *validation) bloc(ou string, b Bloc) {
 	v.court(ou+".titre", b.Titre)
@@ -718,7 +736,7 @@ func (v *validation) bloc(ou string, b Bloc) {
 		for i, k := range b.Cles {
 			v.connu(joindre(ou+".cles", i), k, table, "clé")
 		}
-	case b.Bloc != "parcours" && b.Bloc != "inventaire" && b.Bloc != "monnaies" && b.Bloc != "texte":
+	case b.Bloc != "parcours" && b.Bloc != "texte" && !blocsSansCle[b.Bloc]:
 		v.echec(ou+".bloc", "bloc « %.40s » inconnu", b.Bloc)
 	case len(b.Cles) > 0:
 		v.echec(ou+".cles", "ce bloc n'a pas de clés")

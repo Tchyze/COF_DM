@@ -88,9 +88,12 @@ import "strconv"
 // combattant aussi, avec ses « ressources » ; le pack dit ce que vise une attaque (« contre »), le jet
 // d'un test, les ressources du combat et celles de l'afficheur. versionDonnees 10, et rien d'antérieur
 // ne s'ouvre plus.
+//
+// Modèle 19 : la mise en page de la feuille (« feuille.pages ») connaît d'autres blocs et des
+// « masques ». Rien de rangé ne change de forme : un univers au modèle 18 s'ouvre tel quel.
 const (
 	VersionProtocole = 1
-	VersionModele    = 18
+	VersionModele    = 19
 )
 
 // MetaModele : le modèle le plus récent qui a ouvert cet univers. Une application plus ancienne

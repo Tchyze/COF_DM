@@ -298,9 +298,11 @@ type Repos struct {
 	NouveauJour bool              `json:"nouveau_jour,omitempty"`
 }
 
-// Feuille : sa mise en page.
+// Feuille : sa mise en page, pour la lecture. Ce qu'elle ne place pas s'affiche à la fin, sauf ce que
+// Masques nomme (le MJ est prévenu si la feuille le porte). Sans pages : la disposition par défaut.
 type Feuille struct {
-	Pages []Page `json:"pages,omitempty"`
+	Pages   []Page `json:"pages,omitempty"`
+	Masques []Bloc `json:"masques,omitempty"`
 }
 
 // Page de la feuille : des colonnes de blocs.
