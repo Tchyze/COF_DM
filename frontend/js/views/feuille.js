@@ -203,28 +203,50 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
   new ResizeObserver(() => { if (redessiner && box.isConnected && blocAffiche && parBloc() !== blocAffiche) redessiner(); }).observe(box);
 
   // ---------------------------------------------------------------- lecture
-  function lire() {
-    enLecture = true;
-    redessiner = lire;
-    const compteur = r => `<span class="fp-res" data-res="${esc(r.cle)}"><b>${esc(court(r))}</b> ${boutons ? `<button class="ghost petit" data-d="-1" aria-label="${esc(court(r))} −1">−</button>` : ""}<span>${esc(actuelDe(r))}/${AB(`ressource.${r.cle}.max`, maxDe(r))}</span>${boutons ? `<button class="ghost petit" data-d="1" aria-label="${esc(court(r))} +1">+</button>` : ""}</span>`;
-    const boutons = peutEcrire && F.chiffree !== false, vie = laVie();
-    const valeurs = derivees().filter(d => !deAttaque(d) && val("v." + d.cle) !== undefined);
+  // Les blocs de la feuille : un rendu par genre, "" quand il n'y a rien à montrer. Leur place vient de
+  // js/blocs.js : la disposition par défaut, ou celle du pack.
+  const boutons = () => peutEcrire && F.chiffree !== false;
+  const compteur = r => `<span class="fp-res" data-res="${esc(r.cle)}"><b>${esc(court(r))}</b> ${boutons() ? `<button class="ghost petit" data-d="-1" aria-label="${esc(court(r))} −1">−</button>` : ""}<span>${esc(actuelDe(r))}/${AB(`ressource.${r.cle}.max`, maxDe(r))}</span>${boutons() ? `<button class="ghost petit" data-d="1" aria-label="${esc(court(r))} +1">+</button>` : ""}</span>`;
+  const valeurHTML = d => `<span><b>${esc(court(d))}</b> ${AB("v." + d.cle, val("v." + d.cle))}</span>`;
+  const caracHTML = c => `<span><small>${esc(court(c))}</small>${AB("carac." + c.cle, val("carac." + c.cle) ?? propre(F.carac, c.cle) ?? 0)}${val("mod." + c.cle) === undefined ? "" : ` (${signe(val("mod." + c.cle))})`}</span>`;
+  // un champ court (nombre, dé) ; les autres genres se lisent dans l'identité
+  const enLigne = c => c.genre === "nombre" || c.genre === "de";
+  function champCourt(c) {
+    const v = c.genre === "nombre" ? val("champ." + c.cle) ?? effectif(c) : effectif(c);
+    return v || bonusDe("champ." + c.cle) ? `<span><b>${esc(court(c))}</b> ${c.genre === "nombre" ? AB("champ." + c.cle, v ?? 0) : esc(v)}</span>` : "";
+  }
+  const valeursVues = () => derivees().filter(d => !deAttaque(d) && val("v." + d.cle) !== undefined);
+  function champsVus() {
     // les champs qui ne servent qu'à calculer un gain de niveau ne se montrent pas en jeu
     const gains = (R().progression?.gains || []).map(g => g.formule || "").join(" ");
-    const enTete = champs().filter(c => (c.genre === "nombre" || c.genre === "de") && !new RegExp(`champ\\.${c.cle}(?![a-z0-9_])`).test(gains)).map(c => {
-      const v = c.genre === "nombre" ? val("champ." + c.cle) ?? effectif(c) : effectif(c);
-      return v || bonusDe("champ." + c.cle) ? `<span><b>${esc(court(c))}</b> ${c.genre === "nombre" ? AB("champ." + c.cle, v ?? 0) : esc(v)}</span>` : "";
-    }).join("");
-    const autres = ressources().filter(r => r !== vie && (maxDe(r) || actuelDe(r)));
-    const comps = R().competences || Object.keys(F.competences || {}).map(k => ({ cle: k, nom: k.toUpperCase() }));
-    const libres = F.competences_libres || [];
-    const divers = champs().filter(c => ["texte", "choix", "coche"].includes(c.genre)).map(c => {
-      const v = effectif(c);
-      return [c.nom, c.genre === "coche" ? (v ? "oui" : "") : v];
-    });
-    const identite = [...divers, ["Sexe", F.sexe], ["Âge", F.age], ["Taille", F.taille_physique], ["Poids", F.poids], ["Divinité", F.divinite], ["Langues", F.langues]].filter(x => x[1]);
-    const bourse = ["po", "pa", "pc"].filter(k => F.bourse?.[k]).map(k => `${F.bourse[k]} ${k}`).join(", ");
-    box.innerHTML = `<h3 style="flex-wrap:wrap;row-gap:6px">Feuille de personnage <span class="sp"></span><span class="hint" style="text-transform:none;letter-spacing:0">niveau ${esc(F.niveau)}</span>
+    return champs().filter(c => !enLigne(c) || !new RegExp(`champ\\.${c.cle}(?![a-z0-9_])`).test(gains));
+  }
+  const autresRessources = () => ressources().filter(r => r !== laVie() && (maxDe(r) || actuelDe(r)));
+  const listeComps = () => R().competences || Object.keys(F.competences || {}).map(k => ({ cle: k, nom: k.toUpperCase() }));
+  const attaquesHTML = () => (F.attaques.length ? `<ul class="attaques">${F.attaques.map(a => `<li><b>${esc(a.nom)}</b>${a.objet ? ` <span class="hint" title="Arme portée, dans l'inventaire">🗡</span>` : ""} ${a.indisponible ? `<span title="Ce type d'attaque ne s'emploie pas">–</span>` : jetAttaque(a)}${a.dm_total || a.dm ? `, DM ${a.dm_temp || tempsArme(a, "DM") ? `<span class="fp-avec fp-temp" title="${esc(tempsArme(a, "DM"))}">${esc(a.dm_total)}</span>` : esc(a.dm_total || a.dm)}${a.dm_detail ? ` <span class="hint">(${esc(a.dm_detail)})</span>` : ""}` : ""}${a.portee ? ` · ${esc(a.portee)}` : ""}${a.notes ? ` <span class="hint">${esc(a.notes)}</span>` : ""}</li>`).join("")}</ul>` : "");
+  const competencesHTML = (comps, libres) => (comps.length || libres.length ? `<ul class="fp-comps">${comps.map(c => `<li>${propre(F.competences, c.cle)?.coche ? "✔ " : ""}${esc(c.nom)} <b>${AB("comp." + c.cle, val("comp." + c.cle) ?? propre(F.competences, c.cle)?.points ?? 0)}</b></li>`).join("")}${libres.map(c => `<li>${esc(c.nom)} <b>${esc(c.valeur)}</b></li>`).join("")}</ul>` : "");
+  const dmFixesHTML = () => (peutEcrire && dmFixes().length ? `<p class="hint fp-doublon">⚠ À vérifier : ${dmFixes().map(esc).join(", ")}. Les règles ajoutent déjà une caractéristique aux DM : un bonus écrit dans la formule compterait deux fois. Mettez les dés seuls dans « DM » et le reste dans le bonus de DM de l'arme.</p>` : "");
+  const doublonsHTML = () => (peutEcrire && doublons().length ? `<p class="hint fp-doublon">⚠ À vérifier : ${doublons().map(esc).join(", ")} s'ajoute${doublons().length > 1 ? "nt" : ""} aux bonus des capacités. Un bonus saisi à la main pour la même capacité compterait deux fois.</p>` : "");
+  const reposHTML = () => (peutEcrire && (R().repos?.length || comptees().length || effetsJour()) ? `<div class="ligne">${(F.existe && R().repos || []).map((r, i) => `<button class="petit" data-repos="${i}" title="${esc(r.aide || "")}">${esc(r.nom)}</button>`).join("")}
+          ${comptees().some(x => x.par === "jour") || effetsJour() ? `<button class="petit" id="fp-jour" title="Les capacités « par jour » redeviennent utilisables ; les effets « jusqu'au Nouveau jour » prennent fin">☀ Nouveau jour</button>` : ""}</div>` : "");
+  const voiesHTML = () => (F.voies.length ? `<h3 style="margin-top:12px">Voies</h3>${grilleLecture()}` : "");
+  const capacitesHTML = () => (F.capacites ? `<h3 style="margin-top:12px">Capacités</h3><div class="bst-texte">${esc(F.capacites)}</div>` : "");
+  const bourseTexte = () => ["po", "pa", "pc"].filter(k => F.bourse?.[k]).map(k => `${F.bourse[k]} ${k}`).join(", ");
+  function inventaireBloc() {
+    const bourse = bourseTexte();
+    return inventaire().length || bourse ? `<h3 style="margin-top:12px">Inventaire</h3>${inventaireHTML()}${bourse ? `<p class="hint">Bourse : ${esc(bourse)}</p>` : ""}` : "";
+  }
+  const champLong = c => { const v = effectif(c); return [c.nom, c.genre === "coche" ? (v ? "oui" : "") : v]; };
+  const etatCivil = () => [["Sexe", F.sexe], ["Âge", F.age], ["Taille", F.taille_physique], ["Poids", F.poids], ["Divinité", F.divinite], ["Langues", F.langues]];
+  function proprietesHTML(l) {
+    l = l.filter(x => x[1]);
+    return l.length ? `<dl class="proprietes" style="margin-top:12px">${l.map(([n, v]) => `<div><dt>${n}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>` : "";
+  }
+  const identiteHTML = () => proprietesHTML([...champs().filter(c => ["texte", "choix", "coche"].includes(c.genre)).map(champLong), ...etatCivil()]);
+  const notesHTML = () => (!joueur && F.notes ? `<h3 style="margin-top:12px">Notes du MJ</h3><div class="bst-texte">${esc(F.notes)}</div>` : "");
+
+  // le titre, les boutons de niveau et ce qui est à signaler : toujours en tête, hors mise en page
+  const teteHTML = () => `<h3 style="flex-wrap:wrap;row-gap:6px">Feuille de personnage <span class="sp"></span><span class="hint" style="text-transform:none;letter-spacing:0">niveau ${esc(F.niveau)}</span>
         ${accorde() && !joueur ? `<span class="badge" title="Le joueur fera ses choix depuis sa page">⏳ niveau ${F.niveau + 1} accordé</span>${mj ? `<button class="ghost petit" id="fp-retirer-accord" title="Retirer l'accord" aria-label="Retirer l'accord du niveau ${F.niveau + 1}">✕</button>` : ""}` : ""}
         ${accorde() && joueur && !fige ? `<button class="petit primary" id="fp-prendre">⬆ Passer au niveau ${F.niveau + 1}</button>` : ""}
         ${mj && F.existe && !["mort", "parti"].includes(fiche.data?.statut) && !(R().progression?.niveau_max && F.niveau >= R().progression.niveau_max) ? `<button class="petit" id="fp-niveau" title="Passer au niveau ${F.niveau + 1} : gains, rangs de voie">⬆ Niveau ${F.niveau + 1}</button>` : ""}
@@ -233,29 +255,38 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
       ${manquent()}
       ${F.existe ? "" : `<p class="vide">Feuille vierge${peutEcrire ? " : cliquez sur « Modifier » pour la remplir" : ""}.</p>`}
       ${F.chiffree === false ? `<p class="alerte">Pas de pack système : les chiffres rangés sont gardés, mais ne se calculent ni ne se saisissent sans lui.</p>` : ""}
-      ${signaler()}
-      <div class="bloc-combat">
+      ${signaler()}`;
+  // la disposition par défaut : les chiffres dans un cadre, puis chaque partie sous son titre
+  function defautHTML() {
+    const vie = laVie();
+    return `<div class="bloc-combat">
         <div class="ligne" style="gap:6px 14px">
           ${vie ? compteur(vie) : ""}
-          ${valeurs.map(d => `<span><b>${esc(court(d))}</b> ${AB("v." + d.cle, val("v." + d.cle))}</span>`).join("")}${enTete}
-          ${autres.map(compteur).join("")}
+          ${valeursVues().map(valeurHTML).join("")}${champsVus().filter(enLigne).map(champCourt).join("")}
+          ${autresRessources().map(compteur).join("")}
         </div>
-        <div class="carac">${caracs().map(c => `<span><small>${esc(court(c))}</small>${AB("carac." + c.cle, val("carac." + c.cle) ?? propre(F.carac, c.cle) ?? 0)}${val("mod." + c.cle) === undefined ? "" : ` (${signe(val("mod." + c.cle))})`}</span>`).join("")}</div>
-        ${F.attaques.length ? `<ul class="attaques">${F.attaques.map(a => `<li><b>${esc(a.nom)}</b>${a.objet ? ` <span class="hint" title="Arme portée, dans l'inventaire">🗡</span>` : ""} ${a.indisponible ? `<span title="Ce type d'attaque ne s'emploie pas">–</span>` : jetAttaque(a)}${a.dm_total || a.dm ? `, DM ${a.dm_temp || tempsArme(a, "DM") ? `<span class="fp-avec fp-temp" title="${esc(tempsArme(a, "DM"))}">${esc(a.dm_total)}</span>` : esc(a.dm_total || a.dm)}${a.dm_detail ? ` <span class="hint">(${esc(a.dm_detail)})</span>` : ""}` : ""}${a.portee ? ` · ${esc(a.portee)}` : ""}${a.notes ? ` <span class="hint">${esc(a.notes)}</span>` : ""}</li>`).join("")}</ul>` : ""}
-        ${comps.length || libres.length ? `<ul class="fp-comps">${comps.map(c => `<li>${propre(F.competences, c.cle)?.coche ? "✔ " : ""}${esc(c.nom)} <b>${AB("comp." + c.cle, val("comp." + c.cle) ?? propre(F.competences, c.cle)?.points ?? 0)}</b></li>`).join("")}${libres.map(c => `<li>${esc(c.nom)} <b>${esc(c.valeur)}</b></li>`).join("")}</ul>` : ""}
-        ${peutEcrire && dmFixes().length ? `<p class="hint fp-doublon">⚠ À vérifier : ${dmFixes().map(esc).join(", ")}. Les règles ajoutent déjà une caractéristique aux DM : un bonus écrit dans la formule compterait deux fois. Mettez les dés seuls dans « DM » et le reste dans le bonus de DM de l'arme.</p>` : ""}
-        ${peutEcrire && doublons().length ? `<p class="hint fp-doublon">⚠ À vérifier : ${doublons().map(esc).join(", ")} s'ajoute${doublons().length > 1 ? "nt" : ""} aux bonus des capacités. Un bonus saisi à la main pour la même capacité compterait deux fois.</p>` : ""}
-        ${peutEcrire && (R().repos?.length || comptees().length || effetsJour()) ? `<div class="ligne">${(F.existe && R().repos || []).map((r, i) => `<button class="petit" data-repos="${i}" title="${esc(r.aide || "")}">${esc(r.nom)}</button>`).join("")}
-          ${comptees().some(x => x.par === "jour") || effetsJour() ? `<button class="petit" id="fp-jour" title="Les capacités « par jour » redeviennent utilisables ; les effets « jusqu'au Nouveau jour » prennent fin">☀ Nouveau jour</button>` : ""}</div>` : ""}
+        <div class="carac">${caracs().map(caracHTML).join("")}</div>
+        ${attaquesHTML()}
+        ${competencesHTML(listeComps(), F.competences_libres || [])}
+        ${dmFixesHTML()}
+        ${doublonsHTML()}
+        ${reposHTML()}
       </div>
       ${effetsHTML()}
-      ${F.voies.length ? `<h3 style="margin-top:12px">Voies</h3>${grilleLecture()}` : ""}
+      ${voiesHTML()}
       ${utilisationsHTML()}
       ${niveauxHTML()}
-      ${F.capacites ? `<h3 style="margin-top:12px">Capacités</h3><div class="bst-texte">${esc(F.capacites)}</div>` : ""}
-      ${inventaire().length || bourse ? `<h3 style="margin-top:12px">Inventaire</h3>${inventaireHTML()}${bourse ? `<p class="hint">Bourse : ${esc(bourse)}</p>` : ""}` : ""}
-      ${identite.length ? `<dl class="proprietes" style="margin-top:12px">${identite.map(([n, v]) => `<div><dt>${n}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>` : ""}
-      ${!joueur && F.notes ? `<h3 style="margin-top:12px">Notes du MJ</h3><div class="bst-texte">${esc(F.notes)}</div>` : ""}`;
+      ${capacitesHTML()}
+      ${inventaireBloc()}
+      ${identiteHTML()}
+      ${notesHTML()}`;
+  }
+
+  function lire() {
+    enLecture = true;
+    redessiner = lire;
+    box.innerHTML = `${teteHTML()}
+      ${defautHTML()}`;
     const chiffres = $(".bloc-combat", box);
     chiffres.hidden = !chiffres.textContent.trim(); // sans pack ni chiffre rangé : pas de cadre vide
     armerBulles(F.voies);
