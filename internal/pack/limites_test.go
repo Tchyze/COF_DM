@@ -1,6 +1,8 @@
 package pack
 
 import (
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -71,5 +73,38 @@ func TestClesReservees(t *testing.T) {
 	}
 	if _, err := Lire(modifier(t, "caracteristiques.0.nom", "constructor")); err != nil {
 		t.Errorf("un nom n'est pas une clé : %v", err)
+	}
+}
+
+// Le plafond des textes vaut à la lecture, et pour un pack assemblé élément par élément.
+func TestTextesPlafonnes(t *testing.T) {
+	textes := func(octets int) map[string]any {
+		m := map[string]any{}
+		for i := 0; octets > 0; i++ {
+			n := min(octets, texteMax)
+			m[fmt.Sprintf("t%d", i)] = strings.Repeat("a", n)
+			octets -= n
+		}
+		return m
+	}
+	if _, err := Lire(modifier(t, "textes", textes(TextesRegles-50<<10))); err != nil {
+		t.Errorf("sous le plafond : %v", err)
+	}
+	if _, err := Lire(modifier(t, "textes", textes(TextesRegles))); err == nil || !strings.Contains(err.Error(), "trop de texte hors") {
+		t.Errorf("au-delà, hors des éléments : %v", err)
+	}
+	elements := func(n int) []Element {
+		p := lu(t)
+		l := slices.Clone(p.Elements())
+		for i := range n {
+			l = append(l, Element{Type: p.Parcours.Types[0].Cle, Nom: fmt.Sprintf("Élément %d", i), Description: strings.Repeat("a", 10_000)})
+		}
+		return l
+	}
+	if _, err := lu(t).AvecElements(elements(400)).Compiler(); err != nil {
+		t.Errorf("quatre cents éléments de dix mille caractères : %v", err)
+	}
+	if _, err := lu(t).AvecElements(elements(430)).Compiler(); err == nil || !strings.Contains(err.Error(), "trop de texte : ") {
+		t.Errorf("au-delà du total : %v", err)
 	}
 }

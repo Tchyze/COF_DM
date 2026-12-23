@@ -21,10 +21,12 @@ const (
 	RangsMax     = 30      // rangs d'un élément
 	NiveauMax    = 100     // niveau_max d'une progression
 	TailleElem   = 256 << 10
-	valeursMax   = 400_000 // valeurs JSON d'un fichier : borne la mémoire du décodage
-	profondeur   = 32      // imbrication JSON
-	texteMax     = 20_000  // caractères d'une chaîne
-	nomMax       = 100     // caractères d'un nom
+	TextesMax    = 4 << 20   // octets de tous les textes d'un pack, éléments compris
+	TextesRegles = 512 << 10 // … et sans ses éléments : ce qui part avec chaque feuille
+	valeursMax   = 400_000   // valeurs JSON d'un fichier : borne la mémoire du décodage
+	profondeur   = 32        // imbrication JSON
+	texteMax     = 20_000    // caractères d'une chaîne
+	nomMax       = 100       // caractères d'un nom
 	nombreAbsMax = 1_000_000
 )
 

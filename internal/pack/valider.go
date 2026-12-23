@@ -3,6 +3,7 @@ package pack
 import (
 	"maps"
 	"math"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -66,6 +67,7 @@ func (p *Pack) Compiler() (*Programmes, error) {
 	v := &validation{p: p, prog: map[string]*formules.Formule{}, sans: map[string]*formules.Formule{},
 		autre: map[string][]*formules.Formule{}}
 	v.entete()
+	v.textes()
 	v.cles()
 	if v.err != nil {
 		return nil, v.err
@@ -85,6 +87,44 @@ func (p *Pack) Compiler() (*Programmes, error) {
 		return nil, v.err
 	}
 	return &Programmes{formules: v.prog, Ordre: ordre}, nil
+}
+
+// textes borne le poids des textes : les règles partent avec chaque feuille lue, et le pack entier avec
+// chaque synchronisation.
+func (v *validation) textes() {
+	elements := poids(reflect.ValueOf(v.p.Elements()))
+	total := poids(reflect.ValueOf(v.p).Elem())
+	if n := total - elements; n > TextesRegles {
+		v.echec("pack", "trop de texte hors des éléments de parcours : %d Ko, %d au plus", n>>10, TextesRegles>>10)
+	}
+	if total > TextesMax {
+		v.echec("pack", "trop de texte : %d Ko en tout, %d au plus", total>>10, TextesMax>>10)
+	}
+}
+
+// poids : les octets de tous les textes de x, clés des tables comprises.
+func poids(x reflect.Value) (n int) {
+	switch x.Kind() {
+	case reflect.String:
+		return x.Len()
+	case reflect.Pointer, reflect.Interface:
+		if !x.IsNil() {
+			return poids(x.Elem())
+		}
+	case reflect.Slice:
+		for i := range x.Len() {
+			n += poids(x.Index(i))
+		}
+	case reflect.Map:
+		for i := x.MapRange(); i.Next(); {
+			n += poids(i.Key()) + poids(i.Value())
+		}
+	case reflect.Struct:
+		for i := range x.NumField() {
+			n += poids(x.Field(i))
+		}
+	}
+	return n
 }
 
 func (v *validation) entete() {
