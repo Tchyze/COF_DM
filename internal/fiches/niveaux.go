@@ -189,7 +189,9 @@ func (f *Feuille) Prevoir(niveau int, rg *Regles) *MonteePrevue {
 			cout, permis, err := rg.coutRang(c, niveau, v.Origine, r)
 			permis = permis && err == nil
 			x := RangPrevu{Rang: r, Cout: &cout, Permis: &permis, Niveau: niveau}
-			if !permis && err == nil {
+			if err != nil {
+				x.Niveau = 0
+			} else if !permis {
 				x.Niveau = rg.niveauPour(c, niveau, v.Origine, r)
 			}
 			l = append(l, x)
@@ -304,12 +306,12 @@ func (f *Feuille) Monter(niveau int, c ChoixMontee, rg *Regles, quand float64) (
 			prix, permis, err := rg.coutRang(ctx, niveau, v.Origine, r)
 			switch {
 			case err != nil:
-				return nil, rangRefuse("%s, rang %d : %v.", v.Nom, r, err)
+				return nil, invalide("%s, rang %d : %v.", v.Nom, r, err)
 			case !permis:
 				if n := rg.niveauPour(ctx, niveau, v.Origine, r); n > 0 {
-					return nil, rangRefuse("%s : le rang %d demande le niveau %d.", v.Nom, r, n)
+					return nil, invalide("%s : le rang %d demande le niveau %d.", v.Nom, r, n)
 				}
-				return nil, rangRefuse("%s : le rang %d n'est pas permis.", v.Nom, r)
+				return nil, invalide("%s : le rang %d n'est pas permis.", v.Nom, r)
 			}
 			cout += prix
 			if r <= len(v.Capacites) && strings.TrimSpace(v.Capacites[r-1]) != "" {
@@ -321,7 +323,7 @@ func (f *Feuille) Monter(niveau int, c ChoixMontee, rg *Regles, quand float64) (
 	if p.Points > 0 {
 		dispo := p.Points + f.PointsCapacite
 		if cout > dispo {
-			return nil, rangRefuse("Rangs : %d point%s de capacité, il y en a %d.", cout, pluriel(cout), dispo)
+			return nil, invalide("Rangs : %d point%s de capacité, il y en a %d.", cout, pluriel(cout), dispo)
 		}
 		ligne.Points = cout
 		f.PointsCapacite = 0
