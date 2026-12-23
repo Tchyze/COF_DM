@@ -6,7 +6,7 @@ Dernière mise à jour : 23 décembre 2026 (chantier « ouvrir à d'autres jeux 
 
 ## Où on en est
 
-- **Chantier en cours (22 décembre 2026) : ouvrir COF DM à d'autres jeux.** Lots 1 (PR 94) et 2 (PR 95) fusionnés ; **reprendre au lot 3**, `feat/moteur-jets`, branche à créer depuis `main`. Tout est dans « Chantier : ouvrir à d'autres jeux », ci-dessous. Aujourd'hui : `VersionModele` 17, `versionDonnees` 9, univers et exports antérieurs refusés sans être modifiés. **`main` n'est pas publiable avant la fusion du lot 3.** Le MJ reste en 1.7.1 ; un correctif urgent part du tag `v1.7.1`. Ce qui suit dans cette section décrit les versions publiées, d'avant ce chantier.
+- **Chantier en cours (22 décembre 2026) : ouvrir COF DM à d'autres jeux.** Lots 1 (PR 94) et 2 (PR 95) fusionnés ; **lot 3 en cours** sur la branche `feat/moteur-jets` (voir « Lot 3 : avancement »). Tout est dans « Chantier : ouvrir à d'autres jeux », ci-dessous. Aujourd'hui : `VersionModele` 17, `versionDonnees` 9, univers et exports antérieurs refusés sans être modifiés. **`main` n'est pas publiable avant la fusion du lot 3.** Le MJ reste en 1.7.1 ; un correctif urgent part du tag `v1.7.1`. Ce qui suit dans cette section décrit les versions publiées, d'avant ce chantier.
 - **Version stable : 1.7.1** (12 décembre 2026), publiée à la demande du MJ (« fusionne et sort la version 1.7.1 ») : PR 90 (mini-fiches au survol des liens) fusionnée, tag `v1.7.1` sur `main`, approuvée par le MJ sur GitHub, run Release 49035471325 tout vert : binaires Windows et Linux (pas de Mac), image envoyée sur Docker Hub (`1.7.1` et `latest`) ; notes « Nouveautés » ajoutées en tête de la Release. Contenu : **déroulé de séance** en vue « livre » (PR 89) et **mini-fiches au survol des liens** (PR 90). **Modèle 15** : bureau et serveurs se mettent à jour ensemble. Sans version Mac.
 - **1.7.0** (12 décembre 2026), publiée à la demande du MJ après son essai (« Essai de la 1.7.0 validé. Publie la 1.7.0 depuis main, sans version Mac. ») : tag `v1.7.0` sur `main` (4e3a29f), approuvée par le MJ sur GitHub, run Release 49003943177 tout vert : binaires Windows et Linux (pas de Mac), analyse Trivy à 0 faille (image Debian 12.15 et binaire), image envoyée sur Docker Hub (`1.7.0` et `latest`, même empreinte `sha256:1391f914…`) ; notes « Nouveautés » ajoutées en tête de la Release. **Modèle 14** (`versionDonnees` 7) : bureau et serveurs se mettent à jour ensemble ; le serveur du MJ est à passer sur l'image `1.7.0`. Contenu : objets et capacités utilisables, sous-lots A à F (PR 79 à 85) et retours d'essai (PR 86 à 88).
 - **1.6.4** (10 décembre 2026) : PR 74 (rappel de la prochaine séance) et PR 73 (image Docker : `golang.org/x/net` 0.62.0, `apt-get upgrade` dans le Dockerfile), publiées à la demande du MJ sans préversion d'essai, **sans version Mac**. Analyse Trivy passée, image envoyée sur Docker Hub (`1.6.4` et `latest`, run Release 48623298445) : **première image au modèle 12**, les serveurs restés en 1.6.1 (modèle 11) se mettent à jour avec elle pour se synchroniser avec un bureau en 1.6.3 ou 1.6.4. Avant elle : 1.6.3 (7 décembre 2026) : PR 68 (sondage de dates, lots S1 à S3) et PR 70 (correctifs de sécurité WebSocket, Go 1.26.11), fusionnées et publiées à la demande du MJ sans préversion d'essai (modèle 12 : bureau et serveurs à mettre à jour ensemble), **sans version Mac** (mise de côté à la demande du MJ, PR 71). Son image Docker n'a jamais été envoyée : l'analyse (Trivy) l'a bloquée (deux failles de `golang.org/x/net`, six paquets Debian), corrigé par la PR 73 et publié dans la 1.6.4. Pas de 1.6.2 : son tag, posé avant le retrait du Mac, est resté sans publication (les tags `v*` ne se déplacent pas). Avant elle : 1.6.1 (22 novembre 2026), PR 66 (version Mac installable), publiée à la demande du MJ sans préversion d'essai, jamais essayée sur un vrai Mac. Avant elle : 1.6.0 (22 novembre 2026), PR 63 à 65 (notifications : cloche, téléphone, message du MJ), fusionnées et publiées à la demande du MJ sans retour sur la préversion 1.5.2-test.63. Avant elle : 1.5.1 (17 novembre 2026), PR 62 (QR code de l'abonnement à l'agenda) ; 1.5.0 (16 novembre 2026), PR 57 à 61 (agenda des séances) ; 1.4.0 (15 novembre 2026), PR 48 à 55 (afficheur de table, F-12) ; 1.3.2 (2 novembre 2026), PR 47 (fenêtre « Mes univers » du bureau) ; 1.3.1 (2 novembre 2026), PR 41 à 43 ; 1.3.0 (1er novembre 2026), PR 32 à 40.
@@ -71,7 +71,7 @@ Cible : D&D 5e, L'Appel de Cthulhu, Warhammer Fantasy, en gardant le nom COF DM.
 |---|---|---|---|
 | 1 | `feat/pack-systeme` | format, validation, import, suppression des anciens formats, `outils/convertir_pack.py` | fusionné (PR 94, 22 décembre 2026) |
 | 2 | `feat/caracs-dynamiques` | `Carac` en table clé → valeur, valeurs dérivées par formules | fusionné (PR 95, 23 décembre 2026) |
-| 3 | `feat/moteur-jets` | `internal/jets`, combat générique ; critère de fin : une feuille et un combat COF donnent exactement les mêmes chiffres qu'avant | **à faire, le prochain** |
+| 3 | `feat/moteur-jets` | `internal/jets`, combat générique ; critère de fin : une feuille et un combat COF donnent exactement les mêmes chiffres qu'avant | **en cours** (voir « Lot 3 : avancement ») |
 | 4 | `feat/mode-libre` | mode libre (cœur et dés, sans feuille chiffrée), puis un pack d'exemple | à faire |
 | 5 | `feat/moteur-d100` | jet sous la valeur à degrés, opposition | à faire |
 
@@ -98,6 +98,45 @@ Points connus du lot 2 :
 - **Critère de fin** : tests de référence sans `-maj` (`internal/combat`, `internal/fiches`, `internal/serveur`), chiffres et verdicts à l'identique. Un seul chiffre qui change : s'arrêter et le signaler. Seule exception, voulue par le MJ : un point de chance est refusé sur une attaque en échec naturel.
 - **Avant la PR** : écrans vérifiés dans un navigateur isolé (combat, afficheur, page des joueurs, dés), non-fuite vers les joueurs et l'afficheur, liste ci-dessous complétée.
 - **Après** : essais du MJ en une fois, puis conversion de ses univers. Aucune version ni image Docker avant.
+
+### Lot 3 : avancement
+
+| Étape | Contenu | État |
+|---|---|---|
+| 1 | Références manquantes, sur le code d'avant | **faite** (`reference_complements_test.go` dans `internal/combat`, `reference_combat_test.go` dans `internal/serveur`) |
+| 2 | `internal/jets` : les quatre familles, cas de l'ADR, dés partagés avec `internal/des` | **la prochaine** |
+| 3 | Format du pack : `combat.test`, `attaques[].contre`, ressources suivies et montrées, mini-pack, script de conversion | à faire |
+| 4 | Moteur de combat par clés du pack | à faire |
+| 5 | Serveur et monstres par clés, versions, suppression de la passerelle | à faire |
+| 6 | Écrans : combat, afficheur, bestiaire, créateur ; les deux restes connus | à faire |
+| 7 | Pack inventé hors famille COF : combat complet, non-fuite | à faire |
+| 8 | Clôture : `rg`, suite complète, écrans, docs, relecture, PR (sans fusion) | à faire |
+
+Depuis l'étape 1, `git diff` sur `internal/*/testdata/reference` doit rester **vide** : la projection des tests se réécrit, jamais leurs JSON. `-maj` n'est plus permis.
+
+### Décisions du MJ (lot 3, 23 décembre 2026)
+
+1. **Monstres** : défense, vie, initiative et réduction passent en valeurs par clés du pack, dans ce lot (une seule conversion).
+2. **Tests de caractéristique** : le pack déclare leur jet (`combat.test`) et la variante « caractéristique supérieure » ; le script l'écrit.
+3. **Ce que vise une attaque** : `attaques[].contre` (par exemple `cible.v.defense`).
+4. **Ressources en combat** : le pack les liste, et dit à part lesquelles vont sur l'afficheur ; sans indication, l'afficheur ne montre que la vie des PJ. COF : mana et chance chez le MJ, mana seul sur la télé, comme avant.
+5. **Chance sur un échec naturel** : règle générale du code, une dépense qui ajoute au total est refusée si l'échec ne tient qu'au dé. (Refus déjà dans `main` depuis le lot 1 : aucun chiffre ne change donc dans ce lot.)
+6. **Jets en combat** : ceux à seuil où l'on garde un seul dé. Réserve et 2d6 : dans le moteur, avec leurs tests, mais leur combat attend le lot 5. Une attaque non gérée est refusée seule, le combat s'ouvre.
+7. **Univers sans pack** : combat minimal gardé, mêmes chiffres, par un mini-pack neutre : un **fichier JSON embarqué**, lu par le même validateur que les autres, sans clé écrite en Go.
+8. **Combats en cours à la conversion** : le script les liste **tous** d'un coup et s'arrête avant d'écrire quoi que ce soit, l'original intact. Les combats terminés sont convertis avec leur bilan.
+
+Méthode : la capacité magique qui prépare une attaque de contact se corrige dans un commit à part (si un chiffre change, montrer l'avant / après et attendre l'accord du MJ) ; aux étapes 4 et 5, un commit « WIP » qui ne compile pas peut être poussé sur la branche ; la PR ne s'ouvre qu'au vert ; finir et pousser une étape avant la suivante.
+
+### Comportements figés, à trancher par le MJ à la fin du lot 3
+
+Relevés à l'étape 1, figés tels quels par les références, **non corrigés** :
+
+- **Échec naturel de l'opposant** : dans un test opposé, on compare quand même les totaux ; celui qui fait l'échec naturel peut donc gagner. Un échec naturel de celui qui teste, lui, perd toujours (`opposition.json`).
+- **Critique d'office et échec naturel** : contre une cible dont l'état donne un critique d'office, un 1 naturel reste un critique, et un point de chance peut encore s'y ajouter (`chance.json`, `vrais_des.json`).
+- **Point de chance sur une attaque déjà réussie** : accepté, et les dés de dégâts sont relancés (`chance.json`). Sur un test, il est refusé.
+- **Point de chance d'un PJ à 0 PV** : accepté sur son attaque encore affichée (`chance.json`).
+- **Dégâts d'une capacité sans jet d'attaque** : la réduction de la cible ne s'applique pas (`magie.json`).
+- **Dégâts d'une attaque sans formule, avec de vrais dés** : ils se saisissent quand même (`vrais_des.json`).
 
 ### À essayer par le MJ avant conversion
 
