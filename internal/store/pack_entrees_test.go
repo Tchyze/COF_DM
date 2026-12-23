@@ -214,6 +214,26 @@ func TestInvisiblesNettoyes(t *testing.T) {
 	}
 }
 
+// Deux noms que seul un caractère invisible distinguait : la bibliothèque reste lisible.
+func TestInvisiblesDoublon(t *testing.T) {
+	s := ouvrir(t)
+	if _, err := s.ImporterPack(lirePack(t, avecEtats("")), false, "test"); err != nil {
+		t.Fatal(err)
+	}
+	glisser(t, s, "", `{"type":"voie","nom":"Voie\u200b du gué"}`, `{"type":"voie","nom":"Voie du gué"}`, `{"type":"voie","nom":"Voie du\u200b gué"}`)
+	lu := s.Pack()
+	if lu.Err != nil || lu.Regles == nil {
+		t.Fatal(lu.Err)
+	}
+	noms := []string{}
+	for _, e := range lu.Pack.Elements() {
+		noms = append(noms, e.Nom)
+	}
+	if strings.Join(noms, ", ") != "Voie du gué, Voie du gué (2), Voie du gué (3)" {
+		t.Fatalf("noms : %v", noms)
+	}
+}
+
 func toJSONElements(s *Store) string {
 	b, _ := json.Marshal(s.Pack().Pack.Elements())
 	return string(b)

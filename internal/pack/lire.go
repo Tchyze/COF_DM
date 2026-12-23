@@ -136,11 +136,11 @@ func generique(data []byte, nettoyer bool) (any, []byte, error) {
 		if s, ok := t.(string); ok && utf8.RuneCountInString(s) > texteMax {
 			return nil, erreur(chemin, "texte trop long (%d caractères au plus)", texteMax)
 		} else if ok {
-			if r, vu := invisible(s); vu && !nettoyer {
+			if propre, r, vu := trier(s); vu && !nettoyer {
 				return nil, erreur(chemin, "caractère invisible U+%04X : à retirer du texte", r)
 			} else if vu {
 				retires = true
-				return sansInvisibles(s), nil
+				return propre, nil
 			}
 		}
 		delim, ok := t.(json.Delim)

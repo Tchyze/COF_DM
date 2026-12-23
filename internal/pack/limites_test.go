@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestNiveauMaxPlafonne(t *testing.T) {
@@ -19,23 +20,24 @@ func TestNiveauMaxPlafonne(t *testing.T) {
 }
 
 func TestInvisibles(t *testing.T) {
-	permis := []string{"Épée à deux mains, cœur « naïf » — 3½", "ligne\nsuivante\tet tabulation\r\n", "🔥 ❤️ 1️⃣ 👍🏽", "👩‍🚀 👨‍👩‍👧‍👦 🏳️‍🌈 👩🏽‍⚕️",
+	permis := []string{"Épée à deux mains, cœur « naïf » — 3½", "ligne\nsuivante\tet tabulation\r\n", "🔥 ❤️ 1️⃣ 👍🏽 ‼️ ℹ️ ©️ ☎︎", "🙂‍↔️ 🙂‍↕️ 👁️‍🗨️", "👩‍🚀 👨‍👩‍👧‍👦 🏳️‍🌈 👩🏽‍⚕️",
 		"🏴\U000e0067\U000e0062\U000e0073\U000e0063\U000e0074\U000e007f", "e\u0301", "Ωмега 漢字 שלום", "espace\u00a0insécable"}
 	for _, s := range permis {
-		if r, vu := invisible(s); vu || sansInvisibles(s) != s {
+		if propre, r, vu := trier(s); vu || propre != s {
 			t.Errorf("%q : U+%04X refusé", s, r)
 		}
 		if _, err := Lire(modifier(t, "titre", s)); err != nil && !strings.Contains(err.Error(), "titre") {
 			t.Errorf("%q : %v", s, err)
 		}
 	}
-	for _, r := range "\x00\x07\x1b\x7f\u0085\u00ad\u061c\u200b\u200c\u200d\u200e\u200f\u2028\u2029\u202a\u202e\u2060\u2066\u2069\ufeff\u3164\u2800\ue000\U000e0041\U000e0100" {
+	for _, r := range "\x00\x07\x1b\x7f\u0085\u00ad\u061c\u200b\u200c\u200d\u200e\u200f\u2028\u2029\u202a\u202e\u2060\u2066\u2069\ufeff\u3164\u2800\ue000\U000e0041\U000e0100\ufe00\ufe0e\ufe0f\u180b\u180f\u2065\ufff0\U000e0080" {
 		s := "Bon" + string(r) + "jour"
-		if x, vu := invisible(s); !vu || x != r {
+		propre, x, vu := trier(s)
+		if !vu || x != r {
 			t.Errorf("U+%04X accepté", r)
 		}
-		if sansInvisibles(s) != "Bonjour" {
-			t.Errorf("U+%04X : %q", r, sansInvisibles(s))
+		if propre != "Bonjour" {
+			t.Errorf("U+%04X : %q", r, propre)
 		}
 		for _, chemin := range []string{"titre", "caracteristiques.0.nom", "progression.aide"} {
 			if _, err := Lire(modifier(t, chemin, s)); err == nil || !strings.Contains(err.Error(), "invisible") {
@@ -46,6 +48,28 @@ func TestInvisibles(t *testing.T) {
 		if p, err := LireRange(modifier(t, "titre", s)); err != nil || p.Titre != "Bonjour" {
 			t.Errorf("relecture avec U+%04X : %v", r, err)
 		}
+	}
+	// des suites où chacun s'appuierait sur le précédent : il n'en reste rien
+	for s, attendu := range map[string]string{
+		"a\ufe0f\u200d\ufe0f\u200d\ufe0f":     "a",
+		"a\ufe0f\u200d🔥":                      "a🔥",
+		"🔥\ufe0f\ufe0f\ufe0e":                 "🔥\ufe0f",
+		"🔥\u200d\u200b🔥":                      "🔥🔥",
+		"🏴" + strings.Repeat("\U000e0061", 9): "🏴" + strings.Repeat("\U000e0061", 7),
+	} {
+		propre, _, vu := trier(s)
+		if !vu || propre != attendu {
+			t.Errorf("%q : %q", s, propre)
+		}
+		if _, _, encore := trier(propre); encore {
+			t.Errorf("%q : nettoyé en deux fois", s)
+		}
+	}
+	// et le coût reste proportionnel à la longueur
+	debut := time.Now()
+	trier("🏴" + strings.Repeat("\U000e0061", 2_000_000))
+	if d := time.Since(debut); d > 2*time.Second {
+		t.Errorf("deux millions de signes : %v", d)
 	}
 	e := []byte(`{"type":"voie","nom":"Gu\u202eé"}`)
 	if _, err := LireElement(e); err == nil {

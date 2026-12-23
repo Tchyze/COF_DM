@@ -103,6 +103,30 @@ func lirePackMeta(q execer) (*pack.Pack, error) {
 	return pack.LireRange([]byte(v))
 }
 
+// departager renomme (« Voie du gué (2) ») un élément nettoyé qui porterait le nom d'un autre : deux
+// éléments de même nom rendraient toute la bibliothèque illisible.
+func departager(l []pack.Element, nettoyes map[int]bool) {
+	if len(nettoyes) == 0 {
+		return
+	}
+	vus := map[string]bool{}
+	for i := range l {
+		if !nettoyes[i] {
+			vus[l[i].Ident()] = true
+		}
+	}
+	for i := range l {
+		if !nettoyes[i] {
+			continue
+		}
+		nom := l[i].Nom
+		for n := 2; l[i].Ref == "" && vus[l[i].Ident()]; n++ {
+			l[i].Nom = fmt.Sprintf("%s (%d)", nom, n)
+		}
+		vus[l[i].Ident()] = true
+	}
+}
+
 // lireElements : les éléments rangés, par nom, avec leur identifiant.
 func lireElements(q execer) ([]pack.Element, error) {
 	rows, err := q.Query(`SELECT id, data FROM documents WHERE coll=? ORDER BY id`, CollParcours)
@@ -111,6 +135,7 @@ func lireElements(q execer) ([]pack.Element, error) {
 	}
 	defer rows.Close()
 	out := []pack.Element{}
+	nettoyes := map[int]bool{} // ceux dont des caractères invisibles ont été retirés
 	octets := 0
 	for rows.Next() {
 		var id int64
@@ -124,9 +149,13 @@ func lireElements(q execer) ([]pack.Element, error) {
 		// relu avec les mêmes bornes qu'à la réception : un univers ouvert peut venir d'ailleurs
 		if e, err := pack.LireElementRange([]byte(data)); err == nil {
 			e.ID = id
+			if _, err := pack.LireElement([]byte(data)); err != nil {
+				nettoyes[len(out)] = true
+			}
 			out = append(out, *e)
 		}
 	}
+	departager(out, nettoyes)
 	sort.SliceStable(out, func(i, j int) bool { return pack.Cle(out[i].Nom) < pack.Cle(out[j].Nom) })
 	return out, rows.Err()
 }
