@@ -201,7 +201,7 @@ func dans(liste []string, v string) bool {
 // FeuilleNeuve : une feuille vierge, avec les valeurs de départ que donne le pack. Une ressource part
 // pleine.
 func FeuilleNeuve(rg *Regles) *Feuille {
-	f := &Feuille{Crit: 20, Carac: Table{}, Ressources: map[string]Ressource{}, Champs: map[string]any{},
+	f := &Feuille{Crit: 0, Carac: Table{}, Ressources: map[string]Ressource{}, Champs: map[string]any{},
 		Attaques: []Attaque{}, Voies: []Voie{}, Inventaire: []Objet{}}
 	if rg == nil {
 		return f
@@ -413,8 +413,12 @@ func (f *Feuille) verifier(rg *Regles, emplacements []pack.Emplacement) error {
 			return invalide("competences_libres.%d : un nom de 1 à 120 caractères et une valeur.", i)
 		}
 	}
-	if f.Crit < 2 || f.Crit > 20 {
-		return invalide("crit : entre 2 et 20.")
+	haut := 1000
+	if rg != nil && rg.critMax > 0 {
+		haut = rg.critMax
+	}
+	if f.Crit < 0 || f.Crit == 1 || f.Crit > haut {
+		return invalide("crit : 0 (le maximum du dé) ou de 2 à %d.", haut)
 	}
 	if f.Bourse.Po < 0 || f.Bourse.Pa < 0 || f.Bourse.Pc < 0 {
 		return invalide("la bourse ne peut pas être négative.")

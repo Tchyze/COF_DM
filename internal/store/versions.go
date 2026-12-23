@@ -91,9 +91,12 @@ import "strconv"
 //
 // Modèle 19 : la mise en page de la feuille (« feuille.pages ») connaît d'autres blocs et des
 // « masques ». Rien de rangé ne change de forme : un univers au modèle 18 s'ouvre tel quel.
+//
+// Modèle 20 : le « critique sur » d'une feuille vaut 0 pour le maximum du dé (versionDonnees 11) et la
+// cible de bonus « crit » s'y ajoute.
 const (
 	VersionProtocole = 1
-	VersionModele    = 19
+	VersionModele    = 20
 )
 
 // MetaModele : le modèle le plus récent qui a ouvert cet univers. Une application plus ancienne

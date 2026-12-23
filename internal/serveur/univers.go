@@ -120,6 +120,19 @@ func (a *Application) dossierSauvegardes(st *store.Store) string {
 	return filepath.Join(a.opt.DossierDon, "sauvegardes", st.ID())
 }
 
+// ouvrirStore ouvre un univers du poste ou du serveur ; s'il est plus ancien que la forme des données,
+// il est d'abord copié en entier dans ses sauvegardes (store.MotifReprise), faute de quoi il ne s'ouvre pas.
+func (a *Application) ouvrirStore(chemin string) (*store.Store, error) {
+	return store.Ouvrir(chemin, store.OptionsOuverture{Sauvegardes: func(id string) string {
+		return filepath.Join(a.opt.DossierDon, "sauvegardes", id)
+	}})
+}
+
+// ouvrirJetable ouvre une copie de travail dont on ne garde rien : pas de sauvegarde avant reprise.
+func ouvrirJetable(chemin string) (*store.Store, error) {
+	return store.Ouvrir(chemin, store.OptionsOuverture{SansSauvegarde: true})
+}
+
 func nomUnivers(chemin string) string {
 	return strings.TrimSuffix(filepath.Base(chemin), filepath.Ext(chemin))
 }
@@ -281,7 +294,7 @@ func (a *Application) ouvrir(chemin string, creer bool) (*universOuvert, error) 
 		return o, nil
 	}
 	nouveau := err != nil
-	st, err := store.Ouvrir(chemin)
+	st, err := a.ouvrirStore(chemin)
 	if err != nil {
 		if nouveau {
 			_ = os.Remove(chemin)
@@ -956,7 +969,7 @@ func (a *Application) routeRestaurer(w http.ResponseWriter, r *http.Request) {
 		erreur(w, 404, "Sauvegarde illisible.")
 		return
 	}
-	essai, err := store.Ouvrir(tmp)
+	essai, err := ouvrirJetable(tmp)
 	if errors.Is(err, store.ErrUniversAncien) {
 		_ = os.Remove(tmp)
 		erreurStore(w, err)
@@ -991,7 +1004,7 @@ func (a *Application) routeRestaurer(w http.ResponseWriter, r *http.Request) {
 	if echec != nil {
 		_ = os.Remove(tmp) // l'univers n'a pas été touché : il est rouvert tel quel
 	}
-	st, err := store.Ouvrir(chemin)
+	st, err := a.ouvrirStore(chemin)
 	if err != nil {
 		log.Printf("restauration, état précédent dans %s", avant)
 		erreur(w, 500, auJournal("L'univers ne s'ouvre plus", err))
@@ -1122,7 +1135,7 @@ func (a *Application) routeBibliotheque(w http.ResponseWriter, r *http.Request) 
 			erreur(w, 422, "Fichier introuvable : "+chemin)
 			return
 		}
-		st, e := store.Ouvrir(chemin)
+		st, e := a.ouvrirStore(chemin)
 		if errors.Is(e, store.ErrUniversAncien) {
 			erreurStore(w, e)
 			return

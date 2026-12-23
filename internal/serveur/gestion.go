@@ -458,7 +458,7 @@ func (a *Application) renommerOuvert(f ficheGeree, cible, auteur string) (int, s
 		return 500, auJournal("Renommage impossible, rien n'a été modifié", err)
 	}
 	a.suivreRenommage(f.Chemin, cible)
-	st, err := store.Ouvrir(cible)
+	st, err := a.ouvrirStore(cible)
 	if err != nil {
 		log.Printf("univers renommé, non rouvert : %v", err)
 		if e := os.Rename(cible, f.Chemin); e != nil {
@@ -477,7 +477,7 @@ func (a *Application) renommerOuvert(f ficheGeree, cible, auteur string) (int, s
 
 // reprendreOuvert rouvre un univers resté à sa place (a.gestion tenu).
 func (a *Application) reprendreOuvert(chemin string) bool {
-	st, err := store.Ouvrir(chemin)
+	st, err := a.ouvrirStore(chemin)
 	if err != nil {
 		log.Printf("univers non rouvert : %v", err)
 		return false

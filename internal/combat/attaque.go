@@ -171,10 +171,12 @@ func (st *Etat) attaquer(p Action) error {
 	if err != nil {
 		return refusDuJet(err)
 	}
+	// « critique sur » : 0 part du maximum du dé, les bonus « crit » s'y ajoutent, entre 2 et ce maximum
 	crit := faces
 	if a.Crit >= 2 && a.Crit < faces {
 		crit = a.Crit
 	}
+	crit = min(faces, max(2, crit+a.BonusCrit))
 	d.Valeurs["crit"] = crit
 	if err := st.reglerJet(a, def.Jet, &d); err != nil {
 		return err

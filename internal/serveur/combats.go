@@ -490,7 +490,7 @@ func (s *Serveur) ficheDePJ(e store.Entite, fe *fiches.Feuille) combat.FicheComb
 	for _, k := range rg.Ressources() {
 		ressources[k] = combat.Compteur{Actuel: fe.ActuelDe(k), Max: fe.MaxDe(k)}
 	}
-	return combat.FicheCombat{ID: e.ID, Nom: e.Nom, Pv: fe.MaxDe(rg.Vie()), PvActuel: fe.Ressources[rg.Vie()].Actuel, Crit: fe.Crit,
+	return combat.FicheCombat{ID: e.ID, Nom: e.Nom, Pv: fe.MaxDe(rg.Vie()), PvActuel: fe.Ressources[rg.Vie()].Actuel, Crit: fe.Crit, BonusCrit: fe.Valeurs[fiches.CleBonusCrit],
 		Valeurs: valeurs, Textes: textes, Ressources: ressources, Attaques: attaquesCombat(fe), Capacites: fe.Capacites,
 		Voies: capacitesAcquises(fe.Voies), Actives: s.capacitesActives(fe), Effets: fe.EffetsActifs}
 }

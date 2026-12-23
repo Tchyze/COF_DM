@@ -74,6 +74,7 @@ type Combattant struct {
 	Valeurs     map[string]int   `json:"valeurs"`
 	Textes      map[string]any   `json:"textes,omitempty"`
 	Crit        int              `json:"crit"`
+	BonusCrit   int              `json:"bonus_crit,omitempty"` // somme des bonus « crit » de sa feuille
 	Superieures []string         `json:"superieures,omitempty"`
 	Attaques    []fiches.Attaque `json:"attaques"`
 	Capacites   string           `json:"capacites"`
@@ -208,11 +209,12 @@ func (st *Etat) SaisirDes(oui bool) { st.saisie = oui }
 
 // FicheCombat : ce qu'il faut d'une fiche (monstre, personnage ou saisie libre) pour combattre.
 type FicheCombat struct {
-	ID       int64  `json:"id"`
-	Nom      string `json:"nom"`
-	Pv       int    `json:"pv"`
-	PvActuel *int   `json:"pv_actuel"`
-	Crit     int    `json:"crit"`
+	ID        int64  `json:"id"`
+	Nom       string `json:"nom"`
+	Pv        int    `json:"pv"`
+	PvActuel  *int   `json:"pv_actuel"`
+	Crit      int    `json:"crit"`
+	BonusCrit int    `json:"bonus_crit,omitempty"`
 	// Ressources, Valeurs, Textes : voir Combattant
 	Ressources  map[string]Compteur `json:"ressources"`
 	Valeurs     map[string]int      `json:"valeurs"`
@@ -338,7 +340,7 @@ func DepuisFiche(f FicheCombat, camp, nom, kind string) *Combattant {
 	}
 	return &Combattant{
 		ID: uid(), Nom: nom, Camp: camp, Ref: ref, PvMax: pvMax, Pv: pv,
-		Crit: crit, Ressources: ressources, Valeurs: valeurs, Textes: maps.Clone(f.Textes), Voies: append([]string(nil), f.Voies...),
+		Crit: crit, BonusCrit: f.BonusCrit, Ressources: ressources, Valeurs: valeurs, Textes: maps.Clone(f.Textes), Voies: append([]string(nil), f.Voies...),
 		Actives:  append([]CapaciteActive(nil), f.Actives...),
 		Attaques: atks, Capacites: f.Capacites,
 		Superieures: append([]string{}, f.Superieures...),

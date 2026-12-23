@@ -69,7 +69,7 @@ var GenresDuree = []string{"rounds", "combat", "repos", "jour", "main"}
 // ceux d'un type d'attaque) et l'arme choisie au moment de l'utilisation (arme.attaque, arme.degats).
 var (
 	reCle        = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)
-	reCibleBonus = regexp.MustCompile(`^(?:(?:carac|v|comp|champ|groupe)\.[a-z][a-z0-9_]{0,39}|ressource\.[a-z][a-z0-9_]{0,39}\.max)$`)
+	reCibleBonus = regexp.MustCompile(`^(?:crit|(?:carac|v|comp|champ|groupe)\.[a-z][a-z0-9_]{0,39}|ressource\.[a-z][a-z0-9_]{0,39}\.max)$`)
 	reCibleEffet = regexp.MustCompile(`^(?:degats(?:\.[a-z][a-z0-9_]{0,39})?|arme\.(?:attaque|degats))$`)
 )
 
@@ -82,7 +82,7 @@ func CibleBonus(s string) bool { return reCibleBonus.MatchString(s) }
 // CibleEffet : s a la forme d'une cible d'effet temporaire.
 func CibleEffet(s string) bool { return CibleBonus(s) || reCibleEffet.MatchString(s) }
 
-const formeCible = "carac.x, v.x, comp.x, champ.x, groupe.x ou ressource.x.max"
+const formeCible = "carac.x, v.x, comp.x, champ.x, groupe.x, ressource.x.max ou crit"
 
 // formuleBonusMax : la longueur d'une formule de bonus (en octets), avant sa compilation.
 const formuleBonusMax = 1200
@@ -361,6 +361,8 @@ func NomSans(c string) string {
 		return "DM"
 	case "arme.attaque":
 		return "ATK"
+	case "crit":
+		return "Critique sur"
 	}
 	if r, ok := strings.CutPrefix(c, "ressource."); ok {
 		return strings.ToUpper(strings.TrimSuffix(r, ".max")) + " max"

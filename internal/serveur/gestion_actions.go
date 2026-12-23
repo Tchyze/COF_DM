@@ -74,7 +74,7 @@ func (a *Application) bilanFerme(f ficheGeree) bilanUnivers {
 		log.Printf("bilan d'un univers : %v", err)
 		return bilanUnivers{Inconnu: true}
 	}
-	st, err := store.Ouvrir(tmp.Name())
+	st, err := ouvrirJetable(tmp.Name())
 	if err != nil {
 		return bilanUnivers{Inconnu: true}
 	}
@@ -188,7 +188,7 @@ func (a *Application) quitterOuvert(w http.ResponseWriter, f, suivant ficheGeree
 	}
 	var prochain *store.Store
 	if suivant.Chemin != "" {
-		st, err := store.Ouvrir(suivant.Chemin)
+		st, err := a.ouvrirStore(suivant.Chemin)
 		if err != nil {
 			a.remettre(o)
 			log.Printf("univers suivant non ouvert : %v", err)

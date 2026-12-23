@@ -44,6 +44,7 @@ type F struct {
 	ID                              int64
 	Nom                             string
 	Init, Defense, Pv, Rd, Crit, Pc int
+	BonusCrit                       int
 	PvActuel                        *int
 	Pm, PmMax, Sag                  int
 	Attaques                        []fiches.Attaque
@@ -60,7 +61,7 @@ func (f F) fiche() *FicheCombat {
 	for k, n := range f.Carac {
 		v["mod."+k] = n
 	}
-	return &FicheCombat{ID: f.ID, Nom: f.Nom, Pv: f.Pv, PvActuel: f.PvActuel, Crit: f.Crit, Valeurs: v,
+	return &FicheCombat{ID: f.ID, Nom: f.Nom, Pv: f.Pv, PvActuel: f.PvActuel, Crit: f.Crit, BonusCrit: f.BonusCrit, Valeurs: v,
 		Ressources: map[string]Compteur{"pm": {Actuel: f.Pm, Max: f.PmMax}, "pc": {Actuel: f.Pc}},
 		Attaques:   f.Attaques, Capacites: f.Capacites, Voies: f.Voies, Superieures: f.Superieures, Actives: f.Actives,
 		Sbire: f.Sbire, Effets: f.Effets}
