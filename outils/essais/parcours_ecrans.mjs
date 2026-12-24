@@ -222,7 +222,9 @@ async function libre(ctx) {
   ctx.verifier(+total >= 3 && +total <= 13, `jet 2d6+1 hors bornes : ${total}`);
   await ctx.etape("des-jet");
 
-  // une feuille aux chiffres rangés, sans pack : l'écran le dit (pack retiré après coup)
+  // une feuille aux chiffres rangés, sans pack : l'écran le dit (pack retiré après coup). L'ancienne page est
+  // fermée d'abord : elle relirait les dés d'un univers qui ne les a pas
+  await p.aller("about:blank");
   await app.api("POST", "/api/univers/nouveau", { nom: "Sans pack " + ctx.largeur, pack: PACK });
   const pj = await app.api("POST", "/api/entites", { type: "pj", nom: "Orpheline", data: { statut: "actif", niveau: 1 } }, 201);
   const g = await app.api("GET", `/api/entites/${pj.id}/feuille`);

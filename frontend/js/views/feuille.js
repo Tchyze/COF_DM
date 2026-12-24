@@ -420,7 +420,8 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
     if (prendre) prendre.onclick = () => monterNiveau(fiche.id, fiche.nom, change, { joueur: true });
     if (peutEcrire || proposer) armerEffets();
     if (!peutEcrire) return;
-    $("#fp-modifier", box).onclick = editer;
+    // les tables d'une arme se choisissent parmi celles du pack : il faut l'avoir lu
+    $("#fp-modifier", box).onclick = async () => { if (!joueur && !reglesCombat()) await lirePack(); if (enLecture) editer(); };
     const retirer = $("#fp-retirer-accord", box);
     if (retirer) retirer.onclick = () => accorderNiveau(fiche.id, fiche.nom, false, F.modifie, change);
     const niv = $("#fp-niveau", box);
