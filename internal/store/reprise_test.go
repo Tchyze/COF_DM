@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -77,7 +78,7 @@ func TestRepriseCritDeFeuille(t *testing.T) {
 	if len(copies) != 1 {
 		t.Fatalf("une sauvegarde d'avant la reprise attendue : %v", copies)
 	}
-	if info, _ := os.Stat(copies[0]); info.Mode().Perm() != 0o600 {
+	if info, _ := os.Stat(copies[0]); runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 { // Windows n'a pas ces droits
 		t.Fatalf("droits de la copie : %v", info.Mode())
 	}
 	// la reprise est au journal, de l'auteur du système

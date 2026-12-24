@@ -72,3 +72,31 @@ func TestRepriseSauvegardeeParLApplication(t *testing.T) {
 	intact(t, chemin2, avant)
 	b.Fermer()
 }
+
+// L'identifiant vient du fichier : il ne fait pas sortir du dossier des sauvegardes.
+func TestSauvegardesIdentifiantHostile(t *testing.T) {
+	dir, chemin := t.TempDir(), filepath.Join(t.TempDir(), "u.cofdm")
+	a := appliVide(dir)
+	for _, id := range []string{"", "../../ailleurs", "..", `c:\x`} { // "" : le sien
+		st, err := store.Ouvrir(chemin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		attendu := st.ID()
+		if id != "" {
+			attendu = "identifiant-illisible"
+			err = st.SetMeta("univers_id", id)
+			st.Fermer()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if st, err = store.Ouvrir(chemin); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if d := a.dossierSauvegardes(st); d != filepath.Join(dir, "sauvegardes", attendu) {
+			t.Errorf("%q : %s", id, d)
+		}
+		st.Fermer()
+	}
+}

@@ -241,3 +241,62 @@ func TestSauvegardesEtPertes(t *testing.T) {
 		t.Errorf("ressources suivies : %v", rg.Ressources())
 	}
 }
+
+// Une perte de vie : prise sur les PV, elle peut faire tomber ; le MJ décoche ce que donne un état.
+func TestPerteDeVie(t *testing.T) {
+	raw, err := os.ReadFile("../../exemples/compagnie.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := pack.Lire([]byte(strings.Replace(string(raw), `{"cle": "terreur",`, `{"cle": "saignee", "nom": "Saignée", "ressource": "entrain", "jet": "degres", "valeur": "carac.carcasse"}, {"cle": "terreur",`, 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, a, _ := compagnie(t)
+	if st.rg, err = NouvellesRegles(p); err != nil {
+		t.Fatal(err)
+	}
+	saigner := func(m string, v []string) LigneSerie {
+		t.Helper()
+		if err := st.Appliquer(Action{Type: "perte", Cle: "saignee", ID: a.ID, Montants: map[string]string{"echec": m}, Variantes: v, Saisies: map[string][]int{a.ID: {50}}}); err != nil {
+			t.Fatal(err)
+		}
+		return st.Serie.Lignes[0]
+	}
+	if l := saigner("6", nil); l.Perdu != 6 || l.Reste != 14 || a.Pv != 14 {
+		t.Fatalf("50 contre 35 : %+v, %d PV", l, a.Pv)
+	}
+	a.Etats["En surplomb"] = 0 // +20 : 50 contre 55
+	if l := saigner("6", nil); !l.Reussi || a.Pv != 14 {
+		t.Fatalf("l'état aide : %+v", l)
+	}
+	if l := saigner("99", []string{}); l.Reussi || l.Perdu != 14 || l.Reste != 0 || a.Pv != 0 {
+		t.Fatalf("l'état décoché, à terre : %+v, %d PV", l, a.Pv)
+	}
+}
+
+// Une valeur que seul « degats_jet » lit arrive au combat : un monstre peut la donner.
+func TestValeurLueParDegatsJet(t *testing.T) {
+	raw, err := os.ReadFile("../../exemples/compagnie.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	texte := string(raw)
+	for avant, apres := range map[string]string{`"champs": [`: `"champs": [{"cle": "elan_jet", "nom": "Élan", "genre": "nombre"}, `, `"degats_jet": "`: `"degats_jet": "att.champ.elan_jet + `} {
+		if !strings.Contains(texte, avant) {
+			t.Fatalf("%s n'est plus dans l'exemple", avant)
+		}
+		texte = strings.Replace(texte, avant, apres, 1)
+	}
+	p, err := pack.Lire([]byte(texte))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rg, err := NouvellesRegles(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(rg.valeurs, "champ.elan_jet") {
+		t.Errorf("valeurs d'un combattant : %v", rg.valeurs)
+	}
+}
