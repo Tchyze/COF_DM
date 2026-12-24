@@ -160,9 +160,34 @@ Consigne du MJ (24 décembre 2026) : lot 5 validé sur le code, enchaîner les t
 | 5 | `feat/moteur-d100` | 99 | codé, relu, validé sur le code par le MJ ; à essayer sur la bêta 2 |
 | Projet 21 | `feat/types-degats` | 100 | codé (moteur, écrans, parcours `degats`), relu et corrigé, modèle 21 ; à essayer sur la bêta 2 |
 | Projet 20 | `feat/effets-zone` | 101 | codé (moteur, écrans, parcours `zone`), moteur relu et corrigé, modèle 22 ; à essayer sur la bêta 2 |
-| Monnaies | `feat/monnaies-pack` | — | moteur en cours |
+| Monnaies | `feat/monnaies-pack` | 102 | codé (moteur, écrans, parcours `monnaies`), moteur relu et corrigé, modèle 23 ; à essayer sur la bêta 2 |
 
-**Prochaine étape** : monnaies, sur `feat/monnaies-pack` (partie de `feat/effets-zone`) : moteur, puis écrans, relecture, PR ; ensuite `comparer_univers`, essais du MJ et bilan de la bêta 2.
+**Prochaine étape** : accord du MJ pour publier la bêta 2 sur le canal Test depuis `feat/monnaies-pack` (`gh workflow run release.yml --ref feat/monnaies-pack -f canal=test`, approuvée par lui), puis ses essais ci-dessous. Fusion ensuite, dans l'ordre 99, 100, 101, 102, chaque PR du dessus reportée sur `main` avant celle du dessous.
+
+`outils/essais/comparer_univers.py` suit le nouveau format (« critique sur » 0 = maximum du dé ; bourses, butins et pots communs comparés ; un type, une résistance ou une zone apparus à la conversion est un défaut). Essayé sur un univers inventé seulement : les univers du MJ restent à comparer par lui.
+
+#### Essais du MJ pour toute la bêta 2
+
+Sur des **copies** de ses univers, bureau et serveur mis à jour ensemble (modèle 23).
+
+1. **Ouverture** d'un univers de la bêta 1 : il s'ouvre seul, une copie `reprise` est dans ses sauvegardes, les chiffres des feuilles sont les mêmes. `comparer_univers.py` sur ses univers 1.7.x : aucun défaut.
+2. **Combat COF ordinaire**, vrais dés puis dés virtuels : attaque, critique, chance, capacité, « Annuler » : rien ne doit avoir changé.
+3. **Pack d100** (`exemples/veilleurs.json` ou `compagnie.json`, univers neuf) : attaque avec défense opposée, sauvegarde de groupe, perte de ressource en combat puis depuis la feuille.
+4. **Types de dégâts** (`exemples/lanternes.json`) : monstre avec une résistance et une vulnérabilité, arme à deux types ; total juste, rien de cela sur l'afficheur ni chez les joueurs.
+5. **Zone** : une attaque de monstre sur trois PJ (elle se règle aussi dans un univers COF, sans sauvegarde), un montant corrigé, « Appliquer à tous », « Annuler » ; puis « Brasier » (lanternes, sauvegarde et moitié) et « Grand fauchage » (compagnie, un seul jet).
+6. **Monnaies** : dans un univers COF, bourse, butin versé au pot, partage, annulation : tout reste en po, pa, pc. Dans un pack d'exemple, ses monnaies à la place.
+7. **Bureau relié au serveur** : une perte, un repos ou un objet utilisé depuis la feuille pendant un combat du serveur s'y voit aussitôt.
+8. **Tablette d'un joueur et afficheur** pendant ces combats : aucun chiffre d'adversaire, aucune mention de zone, de résistance ou de sauvegarde.
+
+À trancher par le MJ :
+- Une zone **sans jet d'attaque**, en dés virtuels, s'applique aussitôt, comme une capacité à une cible : un PJ ne peut pas dépenser sur sa sauvegarde. Attendre un « Appliquer » à la place ?
+- Un joueur dont la feuille est ouverte à l'édition peut changer ses **résistances saisies**, comme ses attaques. Le laisser ?
+
+Connu, non corrigé :
+- Un pack importé sur des feuilles qui n'ont pas ses caractéristiques : l'enregistrement est refusé tant qu'elles (et la vie) ne sont pas saisies. Ne touche pas un univers converti.
+- Un pack qui déclare ses monnaies sans `abrege` montre leur nom entier (« 12 Pièce d'or »).
+- La fiche d'un combattant ne montre pas les résistances que lui donne un état ou un effet ; elles comptent bien dans le calcul.
+- L'import d'un bestiaire ne vérifie pas les clés de types et de zones : une clé inconnue est gardée, sans effet et signalée.
 
 ### Lot 5 : état et reprise (24 décembre 2026)
 

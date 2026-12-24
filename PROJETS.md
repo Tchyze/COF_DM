@@ -73,7 +73,7 @@ Les numéros des projets ne changent pas (`SUIVI.md` et les PR y renvoient) ; le
 Bêtas sur le canal Test (`canal=test`, base 1.8.0), chacune avec l'accord du MJ. Une branche et une PR par lot.
 
 - **Bêta 1** : lots 1 à 4 du projet 46, fusionnés ; essais du MJ bons.
-- **Bêta 2**, dans cet ordre, en PR empilées (`feat/moteur-d100` → `feat/types-degats` → `feat/effets-zone` → `feat/monnaies-pack`), la bêta partant de la dernière ; format des quatre lots dans l'ADR (« Format de la bêta 2 »), état au jour dans `SUIVI.md` :
+- **Bêta 2** (codée le 24 décembre 2026, PR 99 à 102, à essayer par le MJ), dans cet ordre, en PR empilées (`feat/moteur-d100` → `feat/types-degats` → `feat/effets-zone` → `feat/monnaies-pack`), la bêta partant de la dernière ; format des quatre lots dans l'ADR (« Format de la bêta 2 »), état au jour dans `SUIVI.md` :
   1. Lot 5 du projet 46 (`feat/moteur-d100`) : jet sous la valeur en d20 et d100, degrés, dizaines, opposition, pertes de ressource, réserve et 2d6 en combat, sauvegardes, choix de l'avantage, « critique sur » sans borne à 20 ; deux packs d'exemple inventés en d100 ; réduction d'une capacité sans jet déclarée par le pack (COF inchangé).
   2. Projet 21 : types de dégâts déclarés par le pack, résistances et vulnérabilités.
   3. Projet 20 : effets de zone, plusieurs cibles, un jet commun ou un par cible selon le pack.
