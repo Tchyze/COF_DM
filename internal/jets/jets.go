@@ -215,51 +215,6 @@ func (j *Jet) Variantes() [][2]string {
 	return out
 }
 
-// EnCombat : pourquoi le combat ne sait pas se servir de ce jet ; vide : il sait. Il lui faut un
-// seuil, et un seul dé gardé, celui que la table lance et saisit.
-func (j *Jet) EnCombat() string {
-	corps := []corps{j.base}
-	for _, k := range j.ordre {
-		c, _ := j.avec([]string{k})
-		corps = append(corps, c)
-	}
-	for _, c := range corps {
-		switch {
-		case c.seuil == nil:
-			return "ce jet n'a pas de seuil"
-		case c.saisie == "total" || c.saisie == "valeur" || c.saisie == "chaque":
-			return "ses dés ne se saisissent pas un par un"
-		case len(c.des) != 1 || c.gardes() != 1:
-			return "il ne garde pas un seul dé"
-		}
-	}
-	return ""
-}
-
-// gardes : combien de dés un jet d'un seul groupe garde (-1 : cela dépend de la situation).
-func (c *corps) gardes() int {
-	n := -1
-	for _, f := range []*formules.Formule{c.des[0].nombre, nombreDe(c.des[0].garder), nombreDe(c.garder)} {
-		if f == nil {
-			continue
-		}
-		if len(f.Noms()) > 0 || f.AppelleModDe() {
-			return -1
-		}
-		if v, err := f.Entier(formules.Contexte{}); err == nil && (n < 0 || v < n) {
-			n = v
-		}
-	}
-	return n
-}
-
-func nombreDe(g *garde) *formules.Formule {
-	if g == nil {
-		return nil
-	}
-	return g.nombre
-}
-
 // Faces : les faces du premier dé, sans variante ni état.
 func (j *Jet) Faces(d Demande) (int, error) {
 	if len(j.base.des) == 0 {
@@ -796,6 +751,14 @@ func (j *Jet) localiser(d Demande, r *Resultat) error {
 type Issue struct {
 	Gagnant string `json:"gagnant"` // « attaquant » ou « defenseur »
 	Ecart   int    `json:"ecart"`   // la marge de l'attaquant moins celle du défenseur
+}
+
+// Opposant : la clé du jet que lance celui à qui ce jet s'oppose (vide : ce jet n'a pas d'opposition).
+func (j *Jet) Opposant() string {
+	if j.oppose == nil {
+		return ""
+	}
+	return j.oppose.Jet
 }
 
 // Opposer tranche le jet de l'attaquant (celui-ci) contre celui du défenseur, comparaison après

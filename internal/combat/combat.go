@@ -71,21 +71,23 @@ type Combattant struct {
 	Ressources map[string]Compteur `json:"ressources,omitempty"`
 	// Valeurs : ce que les règles du combat lisent de lui, sous leur nom dans une formule (« v.x »,
 	// « champ.x », « mod.x »…) ; Textes : ses champs qui ne sont pas des nombres
-	Valeurs     map[string]int   `json:"valeurs"`
-	Textes      map[string]any   `json:"textes,omitempty"`
-	Crit        int              `json:"crit"`
-	BonusCrit   int              `json:"bonus_crit,omitempty"` // somme des bonus « crit » de sa feuille
-	Superieures []string         `json:"superieures,omitempty"`
-	Attaques    []fiches.Attaque `json:"attaques"`
-	Capacites   string           `json:"capacites"`
-	Voies       []string         `json:"voies,omitempty"`   // capacités acquises dans ses voies (PJ)
-	Utilise     []string         `json:"utilise,omitempty"` // capacités à usage limité déjà utilisées ce combat
-	Actives     []CapaciteActive `json:"actives,omitempty"` // capacités de la bibliothèque qui agissent en combat (PJ)
-	Usages      map[string]int   `json:"usages,omitempty"`  // utilisations de ces capacités dans ce combat, par clé
-	Etats       map[string]Duree `json:"etats"`
-	Effets      []EffetCombat    `json:"effets,omitempty"` // effets temporaires (voir effets.go)
-	Act         map[string]bool  `json:"act"`
-	Cible       *string          `json:"cible"`
+	Valeurs   map[string]int `json:"valeurs"`
+	Textes    map[string]any `json:"textes,omitempty"`
+	Crit      int            `json:"crit"`
+	BonusCrit int            `json:"bonus_crit,omitempty"` // somme des bonus « crit » de sa feuille
+	// Pertes : ce que le voir coûte, par clé de perte puis par palier, « reussite » ou « echec » (monstre)
+	Pertes      map[string]map[string]string `json:"pertes,omitempty"`
+	Superieures []string                     `json:"superieures,omitempty"`
+	Attaques    []fiches.Attaque             `json:"attaques"`
+	Capacites   string                       `json:"capacites"`
+	Voies       []string                     `json:"voies,omitempty"`   // capacités acquises dans ses voies (PJ)
+	Utilise     []string                     `json:"utilise,omitempty"` // capacités à usage limité déjà utilisées ce combat
+	Actives     []CapaciteActive             `json:"actives,omitempty"` // capacités de la bibliothèque qui agissent en combat (PJ)
+	Usages      map[string]int               `json:"usages,omitempty"`  // utilisations de ces capacités dans ce combat, par clé
+	Etats       map[string]Duree             `json:"etats"`
+	Effets      []EffetCombat                `json:"effets,omitempty"` // effets temporaires (voir effets.go)
+	Act         map[string]bool              `json:"act"`
+	Cible       *string                      `json:"cible"`
 	// Ce que la table en voit (afficheur, page des joueurs) : le nom d'affichage (vide : son nom),
 	// caché tant que le MJ ne l'a pas révélé, sbire : disparaît dès qu'il tombe au lieu de rester grisé.
 	Alias string `json:"alias,omitempty"`
@@ -135,9 +137,19 @@ type Resultat struct {
 	Applique *int             `json:"applique"`
 	SansDm   bool             `json:"sans_dm"`
 	// Retire : ce que la cible retire à tous dégâts (« RD 2 »), quand la réduction est un nombre fixe
-	Retire int         `json:"retire,omitempty"`
-	DmReel bool        `json:"dm_reel"` // dés réels : les dégâts sont lancés à la table, puis saisis
-	Jet    *JetEnCours `json:"jet,omitempty"`
+	Retire int `json:"retire,omitempty"`
+	// Variantes appliquées au jet, et celles qui se sont annulées (leurs noms)
+	Variantes []string `json:"variantes,omitempty"`
+	Annulees  []string `json:"annulees,omitempty"`
+	// Defense : ce que la cible oppose ; Contree : le jet était réussi, mais la défense l'emporte
+	Defense *JetDefense `json:"defense,omitempty"`
+	Contree bool        `json:"contree,omitempty"`
+	// DmJet : ce que le jet ajoute aux dégâts, après le facteur du palier, dés saisis compris
+	DmJet        int         `json:"dm_jet,omitempty"`
+	Localisation string      `json:"localisation,omitempty"`
+	Mention      string      `json:"mention,omitempty"` // les variantes que le MJ a choisies, pour le journal
+	DmReel       bool        `json:"dm_reel"`           // dés réels : les dégâts sont lancés à la table, puis saisis
+	Jet          *JetEnCours `json:"jet,omitempty"`
 }
 
 // JetEnCours : un jet du pack, et ce que lisaient ses formules quand il a été lancé : une dépense, ou
@@ -147,6 +159,34 @@ type JetEnCours struct {
 	Lus      map[string]any `json:"lus"`
 	FacesMax int            `json:"faces_max,omitempty"`
 	Plus     int            `json:"plus,omitempty"`
+}
+
+// Lance : un jet du pack lancé pour un combattant (défense, sauvegarde, perte), tel qu'on le montre.
+type Lance struct {
+	ID        string      `json:"id"`
+	Nom       string      `json:"nom"`
+	Calc      string      `json:"calc"`
+	De        int         `json:"de"`
+	Nat       int         `json:"nat"`
+	Total     int         `json:"total"`
+	Seuil     *int        `json:"seuil,omitempty"`
+	Palier    string      `json:"palier"`
+	Reussi    bool        `json:"reussi"`
+	Variantes []string    `json:"variantes,omitempty"`
+	Annulees  []string    `json:"annulees,omitempty"`
+	Depenses  []string    `json:"depenses,omitempty"`
+	Jet       *JetEnCours `json:"jet,omitempty"`
+	Mention   string      `json:"mention,omitempty"`
+}
+
+// JetDefense : ce qu'une cible oppose à une attaque. Gagne : elle l'emporte ; Ecart : la marge de
+// l'attaquant moins la sienne.
+type JetDefense struct {
+	Cle   string `json:"cle"`
+	Nom   string `json:"nom"`
+	Gagne bool   `json:"gagne"`
+	Ecart int    `json:"ecart"`
+	Lance `json:"jet"`
 }
 
 func (j *JetEnCours) demande(c *Combattant) jets.Demande {
@@ -174,6 +214,7 @@ type Etat struct {
 	Log         []LigneLog             `json:"log"`
 	Resultat    *Resultat              `json:"resultat"`
 	Test        *ResultatTest          `json:"test"`
+	Serie       *Serie                 `json:"serie,omitempty"` // sauvegarde ou perte demandée à des combattants
 	Termine     bool                   `json:"termine"`
 	RencontreID *int64                 `json:"rencontre_id,omitempty"` // fiche de la rencontre jouée
 	CampagneID  int64                  `json:"campagne,omitempty"`     // campagne dont viennent les PJ
@@ -216,15 +257,16 @@ type FicheCombat struct {
 	Crit      int    `json:"crit"`
 	BonusCrit int    `json:"bonus_crit,omitempty"`
 	// Ressources, Valeurs, Textes : voir Combattant
-	Ressources  map[string]Compteur `json:"ressources"`
-	Valeurs     map[string]int      `json:"valeurs"`
-	Textes      map[string]any      `json:"textes"`
-	Attaques    []fiches.Attaque    `json:"attaques"`
-	Capacites   string              `json:"capacites"`
-	Voies       []string            `json:"voies"`
-	Superieures []string            `json:"superieures"`
-	Actives     []CapaciteActive    `json:"actives"`
-	Sbire       bool                `json:"sbire,omitempty"` // monstre marqué « disparaît en tombant »
+	Ressources  map[string]Compteur          `json:"ressources"`
+	Valeurs     map[string]int               `json:"valeurs"`
+	Textes      map[string]any               `json:"textes"`
+	Attaques    []fiches.Attaque             `json:"attaques"`
+	Capacites   string                       `json:"capacites"`
+	Voies       []string                     `json:"voies"`
+	Superieures []string                     `json:"superieures"`
+	Pertes      map[string]map[string]string `json:"pertes,omitempty"`
+	Actives     []CapaciteActive             `json:"actives"`
+	Sbire       bool                         `json:"sbire,omitempty"` // monstre marqué « disparaît en tombant »
 	// Effets : les effets actifs de la feuille d'un PJ (copiés sur son combattant, Feuille : vrai)
 	Effets []fiches.EffetActif `json:"effets,omitempty"`
 }
@@ -344,7 +386,7 @@ func DepuisFiche(f FicheCombat, camp, nom, kind string) *Combattant {
 		Actives:  append([]CapaciteActive(nil), f.Actives...),
 		Attaques: atks, Capacites: f.Capacites,
 		Superieures: append([]string{}, f.Superieures...),
-		Etats:       map[string]Duree{}, Act: nouvellesActions(), Sbire: f.Sbire, Effets: effetsDeFeuille(f.Effets),
+		Etats:       map[string]Duree{}, Act: nouvellesActions(), Sbire: f.Sbire, Pertes: maps.Clone(f.Pertes), Effets: effetsDeFeuille(f.Effets),
 	}
 }
 
@@ -741,10 +783,23 @@ type Action struct {
 	Soin       string                     `json:"soin"`     // capacite : formule des PV rendus à la cible
 	// effet : l'effet posé (Effet, sa description reçue ; Origine ; Arme : le nom de l'attaque visée
 	// par arme_att et arme_dm). Pose : l'effet préparé par le serveur, jamais reçu de l'écran.
-	Effet   map[string]any     `json:"effet"`
-	Origine string             `json:"origine"`
-	Arme    string             `json:"arme"`
-	Pose    *fiches.EffetActif `json:"-"`
+	Effet   map[string]any `json:"effet"`
+	Origine string         `json:"origine"`
+	Arme    string         `json:"arme"`
+	// Variantes du jet, choisies par le MJ (clés ; absent : celles des états et de la fiche) ; Des : les
+	// vrais dés quand le jet en garde plusieurs. …Opp : la défense de la cible, ou l'opposant d'un test.
+	Variantes    []string `json:"variantes"`
+	VariantesOpp []string `json:"variantes_opp"`
+	Des          []int    `json:"des"`
+	DesOpp       []int    `json:"des_opp"`
+	DiversOpp    int      `json:"divers_opp"`
+	Defense      *string  `json:"defense"` // attaque : la défense de la cible (absent : la première ; vide : aucune)
+	// sauvegarde, perte : ceux qui lancent, leurs vrais dés par combattant ; Montants : ce que coûte une
+	// perte, par palier du jet, ou « reussite » et « echec »
+	Cibles   []string           `json:"cibles"`
+	Saisies  map[string][]int   `json:"saisies"`
+	Montants map[string]string  `json:"montants"`
+	Pose     *fiches.EffetActif `json:"-"`
 }
 
 func (p Action) valeurInt() int {
@@ -892,7 +947,14 @@ func (st *Etat) appliquer(p Action) error {
 		return st.capacite(p)
 	case "attaque":
 		return st.attaquer(p)
+	case "sauvegarde":
+		return st.sauvegarde(p)
+	case "perte":
+		return st.perte(p)
 	case "depense":
+		if p.Sur == "sauvegarde" {
+			return st.depenseSerie(p.ID, p.Cle)
+		}
 		if p.Sur == "test" {
 			return st.depenseTest(p.Cle)
 		}
@@ -900,7 +962,7 @@ func (st *Etat) appliquer(p Action) error {
 	case "test":
 		return st.test(p)
 	case "fermer_test":
-		st.Test = nil
+		st.Test, st.Serie = nil, nil
 	case "appliquer_dm":
 		if p.Cle == "des" {
 			return st.appliquerDes(p.valeurInt())
@@ -1217,12 +1279,24 @@ func (st *Etat) capacite(p Action) error {
 			return ErrAction("Soin : " + err.Error())
 		}
 	}
+	// ce que la cible retire à des dégâts sans jet d'attaque, si le pack le dit
+	subis, detail := max(0, rdm.Total), rdm.Detail
+	if f := st.rg.prog.Formule("combat.reduction_sans_jet"); f != nil && dm != "" {
+		n, err := f.Entier(formules.Contexte{Valeurs: st.lus(c, t, map[string]any{"degats": subis}), ModDe: modDe(c)})
+		if err != nil {
+			return refusDuJet(err)
+		}
+		if n = max(0, n); n != subis {
+			detail += fmt.Sprintf(" = %d, réduits", subis)
+		}
+		subis = n
+	}
 	if _, err := st.utiliser(c, p.Capacite); err != nil {
 		return err
 	}
 	st.payer(c, p.Cout)
 	if dm != "" {
-		if err := st.modifierPv(t.ID, -max(0, rdm.Total), fmt.Sprintf("%s subit %d DM (%s)", gras(t.Nom), max(0, rdm.Total), rdm.Detail)); err != nil {
+		if err := st.modifierPv(t.ID, -subis, fmt.Sprintf("%s subit %d DM (%s)", gras(t.Nom), subis, detail)); err != nil {
 			return err
 		}
 	}

@@ -1,0 +1,90 @@
+{
+  "format": "cof-dm-pack",
+  "version": 1,
+  "cle": "compagnie_du_sel",
+  "titre": "La Compagnie du sel (exemple inventé)",
+  "revision": "1",
+  "termes": {"origine": "Vallée", "metier": "Emploi", "niveau": "Solde"},
+  "caracteristiques": [
+    {"cle": "bras", "nom": "Bras", "abrege": "BRA", "min": 1, "max": 95, "defaut": 35},
+    {"cle": "oeil", "nom": "Œil", "abrege": "ŒIL", "min": 1, "max": 95, "defaut": 35},
+    {"cle": "carcasse", "nom": "Carcasse", "abrege": "CAR", "min": 1, "max": 95, "defaut": 35},
+    {"cle": "cran", "nom": "Cran", "abrege": "CRA", "min": 1, "max": 95, "defaut": 35}
+  ],
+  "ressources": [
+    {"cle": "entrain", "nom": "Entrain", "role": "vie", "max_saisi": true, "defaut": 13},
+    {"cle": "aplomb", "nom": "Aplomb", "max": "div(carac.cran, 5)", "depart": "max"},
+    {"cle": "sel", "nom": "Grains de sel", "max_saisi": true, "defaut": 2}
+  ],
+  "champs": [
+    {"cle": "armure", "nom": "Armure", "genre": "nombre", "defaut": 0, "min": 0, "max": 8},
+    {"cle": "devise", "nom": "Devise", "genre": "texte"},
+    {"cle": "dette", "nom": "Dette (réservé au MJ)", "genre": "nombre", "min": 0, "mj": true}
+  ],
+  "competences": [
+    {"cle": "lames", "nom": "Lames", "carac": "bras", "base": "carac.bras", "saisie": "points"},
+    {"cle": "traits", "nom": "Traits", "carac": "oeil", "base": "carac.oeil", "saisie": "points"},
+    {"cle": "bouclier", "nom": "Bouclier", "carac": "bras", "base": "carac.bras", "saisie": "points"},
+    {"cle": "pas_de_cote", "nom": "Pas de côté", "carac": "oeil", "base": "carac.oeil", "saisie": "points"},
+    {"cle": "marche", "nom": "Longue marche", "carac": "carcasse", "base": "carac.carcasse", "saisie": "points"},
+    {"cle": "marchander", "nom": "Marchander", "carac": "cran", "base": "carac.cran", "saisie": "points"}
+  ],
+  "derivees": [
+    {"cle": "allant", "nom": "Allant", "abrege": "ALL", "formule": "div(carac.oeil + carac.cran, 10)", "divers": true},
+    {"cle": "poigne", "nom": "Poigne", "formule": "div(carac.bras, 10)"},
+    {"cle": "cuir", "nom": "Cuir", "formule": "div(carac.carcasse, 10)"}
+  ],
+  "jets": [
+    {"cle": "degres", "nom": "Degrés par dizaines", "des": [{"nombre": "1", "faces": "100"}], "seuil": "valeur + divers", "sens": "au_plus", "marge": "div(seuil, 10) - div(total, 10)", "paliers": [{"cle": "deroute", "nom": "Déroute", "si": "nat >= 96", "reussite": false, "rang": 0}, {"cle": "maitre_coup", "nom": "Maître coup", "si": "reussi && dizaine == unite", "reussite": true, "rang": 2, "degats": {"facteur": 2, "sur": "des"}}, {"cle": "reussite", "nom": "Réussite", "si": "reussi || nat <= 5", "reussite": true, "rang": 1}, {"cle": "echec", "nom": "Échec", "si": "true", "reussite": false, "rang": 0}], "opposition": {"jet": "degres", "compare": ["marge"], "egalite": "attaquant"}, "variantes": [{"cle": "facile", "nom": "Facile (+20)", "seuil": "valeur + divers + 20", "annule": ["ardu"]}, {"cle": "ardu", "nom": "Ardu (−20)", "seuil": "valeur + divers - 20"}], "localisation": {"formule": "unite * 10 + dizaine == 0 ? 100 : unite * 10 + dizaine", "zones": [{"de": 1, "a": 12, "nom": "Tête"}, {"de": 13, "a": 45, "nom": "Bras"}, {"de": 46, "a": 80, "nom": "Torse"}, {"de": 81, "a": 100, "nom": "Jambes"}]}, "depenses": [{"cle": "relance", "nom": "un grain de sel", "ressource": "sel", "cout": "1", "genre": "relancer", "si": "!reussi"}]},
+    {"cle": "epreuve", "nom": "Contre une difficulté", "des": [{"nombre": "1", "faces": "100"}], "seuil": "bonus + divers - difficulte", "sens": "au_plus", "marge": "div(seuil, 10) - div(total, 10)", "paliers": [{"cle": "deroute", "nom": "Déroute", "si": "nat >= 96", "reussite": false, "rang": 0}, {"cle": "maitre_coup", "nom": "Maître coup", "si": "reussi && dizaine == unite", "reussite": true, "rang": 2, "degats": {"facteur": 2, "sur": "des"}}, {"cle": "reussite", "nom": "Réussite", "si": "reussi || nat <= 5", "reussite": true, "rang": 1}, {"cle": "echec", "nom": "Échec", "si": "true", "reussite": false, "rang": 0}]}
+  ],
+  "attaques": [
+    {"cle": "lame", "nom": "Lame", "jet": "degres", "bonus": "comp.lames", "degats_plus": "v.poigne", "degats_jet": "max(0, ecart)", "defenses": [{"cle": "parade", "nom": "Parade", "valeur": "cible.comp.lames"}, {"cle": "bouclier", "nom": "Bouclier", "valeur": "cible.comp.bouclier"}, {"cle": "esquive", "nom": "Pas de côté", "valeur": "cible.comp.pas_de_cote"}]},
+    {"cle": "trait", "nom": "Trait", "jet": "degres", "bonus": "comp.traits", "degats_jet": "max(0, marge)"}
+  ],
+  "progression": {"niveau_max": 10, "aide": "Une solde de plus : des points à répartir dans les compétences.", "gains": [{"cible": "ressource.entrain.max", "formule": "1"}]},
+  "repos": [
+    {"cle": "halte", "nom": "Halte au feu", "aide": "Une heure, un repas chaud.", "rend": {"entrain": "2", "aplomb": "1"}},
+    {"cle": "bivouac", "nom": "Nuit au bivouac", "nouveau_jour": true, "rend": {"entrain": "v.cuir + 2", "aplomb": "ressource.aplomb.max"}}
+  ],
+  "combat": {
+    "initiative": "v.allant",
+    "egalite": ["carac.oeil", "camp"],
+    "budget": [["attaque", "mouvement"], ["limitee"]],
+    "test": {"jet": "degres"},
+    "ressources": ["sel", "aplomb"],
+    "afficheur": ["aplomb"],
+    "reduction": "max(1, degats - cible.v.cuir - cible.champ.armure)",
+    "reduction_sans_jet": "max(0, degats - cible.v.cuir)",
+    "sauvegardes": [
+      {"cle": "tenir_bon", "nom": "Tenir bon", "jet": "epreuve", "bonus": "carac.carcasse"},
+      {"cle": "garder_son_sang_froid", "nom": "Garder son sang-froid", "jet": "epreuve", "bonus": "carac.cran"}
+    ],
+    "pertes": [
+      {"cle": "terreur", "nom": "Terreur", "ressource": "aplomb", "jet": "degres", "valeur": "carac.cran"}
+    ],
+    "etats": [
+      {"cle": "en_surplomb", "nom": "En surplomb", "description": "Il frappe de haut.", "jets": {"degres": {"variante": "facile"}}},
+      {"cle": "a_genoux", "nom": "À genoux", "description": "Il se défend mal.", "jets": {"degres": {"variante": "ardu"}}, "fin": "tour"},
+      {"cle": "fourbu", "nom": "Fourbu", "description": "Chaque geste pèse.", "bonus": [{"cible": "v.allant", "valeur": "-3"}]},
+      {"cle": "a_terre", "nom": "À terre, sonné", "description": "Il ne se défend plus.", "bloque": true, "critique_automatique": true}
+    ]
+  },
+  "parcours": {
+    "types": [
+      {"cle": "emploi", "nom": "Emploi", "pluriel": "Emplois", "champ_pj": "metier", "affichage": "texte"},
+      {"cle": "tour", "nom": "Tour de main", "pluriel": "Tours de main", "rang_max": 3, "plusieurs": true}
+    ],
+    "elements": [
+      {"type": "emploi", "nom": "Piquière", "description": "Elle tient la ligne quand les autres reculent."},
+      {"type": "emploi", "nom": "Convoyeur", "description": "Il sait ce que pèse chaque sac, et ce qu'il vaut."},
+      {"type": "tour", "nom": "Art du feu", "rangs": [{"nom": "Poignée de braises", "texte": "Des braises jetées au visage : elles se passent de jet, mais le cuir protège.", "action": {"genre": "sort", "degats": "1d10", "cout": {"aplomb": 1}}}, {"nom": "Peau tannée", "texte": "Des années de fumée.", "bonus": [{"cible": "champ.armure", "valeur": "1"}]}]}
+    ]
+  },
+  "feuille": {
+    "pages": [
+      {"titre": "Au combat", "colonnes": [[{"bloc": "caracteristiques"}, {"bloc": "ressources"}, {"bloc": "derivees"}, {"bloc": "repos"}], [{"bloc": "attaques"}, {"bloc": "effets"}, {"bloc": "parcours", "type": "tour"}, {"bloc": "utilisations"}]]},
+      {"titre": "En route", "colonnes": [[{"bloc": "competences"}], [{"bloc": "inventaire"}, {"bloc": "monnaies"}, {"bloc": "champs"}, {"bloc": "identite"}, {"bloc": "parcours", "type": "emploi"}]]}
+    ]
+  }
+}

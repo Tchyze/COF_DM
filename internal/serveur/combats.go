@@ -406,7 +406,7 @@ func recalerEtat(st *combat.Etat, pj int64, utils map[string]fiches.Utilisation)
 
 func ficheDeMonstre(id int64, m *fiches.Monstre) combat.FicheCombat {
 	return combat.FicheCombat{ID: id, Nom: m.Nom, Pv: m.Pv, Valeurs: m.Valeurs, Crit: m.Crit,
-		Attaques: m.Attaques, Capacites: m.Capacites, Superieures: m.Superieures, Sbire: m.Sbire}
+		Attaques: m.Attaques, Capacites: m.Capacites, Superieures: m.Superieures, Sbire: m.Sbire, Pertes: m.Pertes}
 }
 
 // attaquesCombat : les attaques d'un PJ en combat, avec leurs DM entiers (la caractéristique que

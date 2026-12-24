@@ -73,6 +73,9 @@ type Monstre struct {
 	Habitat      string `json:"habitat,omitempty"`
 	Butin        string `json:"butin,omitempty"`
 	Langues      string `json:"langues,omitempty"`
+	// Pertes : ce que cette créature fait perdre, par clé de perte du pack puis par palier du jet,
+	// « reussite » ou « echec » (formules de dés). Une clé que le pack n'a plus est gardée, sans effet.
+	Pertes map[string]map[string]string `json:"pertes,omitempty"`
 	// Sbire : un « petit » adversaire (invocation, sbire) qui disparaît de l'afficheur de table et de
 	// la page des joueurs dès qu'il tombe ; les autres y restent, grisés. Seule case modifiable sur une
 	// fiche officielle verrouillée, et gardée quand l'import officiel la met à jour.
@@ -126,6 +129,37 @@ func (m *Monstre) valider() error {
 		if strings.TrimSpace(a.Nom) == "" {
 			a.Nom = "Attaque"
 		}
+	}
+	return m.validerPertes()
+}
+
+// validerPertes : la forme seulement ; les clés se vérifient contre le pack à la saisie. Un montant vide
+// ne se garde pas.
+func (m *Monstre) validerPertes() error {
+	if len(m.Pertes) > pack.ClesMax {
+		return invalide("pertes : %d au plus.", pack.ClesMax)
+	}
+	for k, montants := range m.Pertes {
+		if !modele.CleValide(k) || len(montants) > pack.ClesMax {
+			return invalide("pertes : « %.40s » n'est pas une perte du pack.", k)
+		}
+		for p, f := range montants {
+			if !modele.CleValide(p) {
+				return invalide("pertes.%s : « %.40s » n'est pas la clé d'un palier.", k, p)
+			}
+			if f = strings.TrimSpace(f); len([]rune(f)) > 40 {
+				return invalide("pertes.%s.%s : 40 caractères au plus.", k, p)
+			}
+			if montants[p] = f; f == "" {
+				delete(montants, p)
+			}
+		}
+		if len(montants) == 0 {
+			delete(m.Pertes, k)
+		}
+	}
+	if len(m.Pertes) == 0 {
+		m.Pertes = nil
 	}
 	return nil
 }

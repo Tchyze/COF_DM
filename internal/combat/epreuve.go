@@ -12,19 +12,25 @@ import (
 // Tests de caractéristique, simples ou opposés. Le pack dit quel jet (combat.test).
 
 type JetTest struct {
-	ID       string      `json:"id"`
-	Nom      string      `json:"nom"`
-	Carac    string      `json:"carac"`     // sa clé
-	NomCarac string      `json:"nom_carac"` // et son nom court
-	De       int         `json:"de"`
-	Des      []int       `json:"des"` // plusieurs quand le pack n'en garde qu'un (caractéristique supérieure)
-	Nat      int         `json:"nat"`
-	Mod      int         `json:"mod"`
-	Divers   int         `json:"divers"`
-	Depenses []string    `json:"depenses,omitempty"` // ce qui a été payé après le jet
-	Total    int         `json:"total"`
-	Critique string      `json:"critique"` // "reussite", "echec" ou "" : le verdict ne tient qu'au dé
-	Jet      *JetEnCours `json:"jet,omitempty"`
+	ID       string   `json:"id"`
+	Nom      string   `json:"nom"`
+	Carac    string   `json:"carac"`     // sa clé
+	NomCarac string   `json:"nom_carac"` // et son nom court
+	De       int      `json:"de"`
+	Des      []int    `json:"des"` // plusieurs quand le pack n'en garde qu'un (caractéristique supérieure)
+	Nat      int      `json:"nat"`
+	Mod      int      `json:"mod"`
+	Divers   int      `json:"divers"`
+	Depenses []string `json:"depenses,omitempty"` // ce qui a été payé après le jet
+	Total    int      `json:"total"`
+	Palier   string   `json:"palier,omitempty"`
+	// Variantes appliquées, et celles qui se sont annulées (leurs noms)
+	Variantes []string    `json:"variantes,omitempty"`
+	Annulees  []string    `json:"annulees,omitempty"`
+	Mention   string      `json:"mention,omitempty"`  // celles que le MJ a choisies, pour le journal
+	SansMod   bool        `json:"sans_mod,omitempty"` // le jet n'ajoute rien à ses dés
+	Critique  string      `json:"critique"`           // "reussite", "echec" ou "" : le verdict ne tient qu'au dé
+	Jet       *JetEnCours `json:"jet,omitempty"`
 }
 
 type ResultatTest struct {
@@ -43,6 +49,7 @@ type ResultatTest struct {
 func (j *JetTest) lire() {
 	r := j.Jet
 	j.De, j.Nat, j.Total, j.Critique = r.Faces, r.Nat, r.Total, ""
+	j.Palier = r.Verdict.Nom
 	j.Des = []int{}
 	for _, d := range r.Des {
 		j.Des = append(j.Des, d.Naturel)
@@ -52,12 +59,12 @@ func (j *JetTest) lire() {
 	}
 }
 
-// jet : le test de c, réglé par ses états et ses caractéristiques supérieures.
-func (st *Etat) jet(c *Combattant, carac string, nat *int, divers, difficulte int) (JetTest, error) {
+// jet : le test de c, réglé par ses états et ses caractéristiques supérieures. cle : le jet du pack.
+func (st *Etat) jet(c *Combattant, cle, carac string, saisie []int, divers, difficulte int, variantes []string) (JetTest, error) {
 	nom, _ := st.rg.nomCarac(carac)
 	j := JetTest{ID: c.ID, Nom: c.Nom, Carac: carac, NomCarac: nom, Divers: divers}
 	reglage := st.rg.Pack.Combat.Test
-	jet, err := st.jetDe(reglage.Jet, "Test")
+	jet, err := st.jetDe(cle, "Test")
 	if err != nil {
 		return j, err
 	}
@@ -71,20 +78,25 @@ func (st *Etat) jet(c *Combattant, carac string, nat *int, divers, difficulte in
 	}
 	d := jets.Demande{ModDe: modDe(c), Valeurs: st.lus(c, nil, map[string]any{"valeur": valeur, "carac": valeur,
 		"bonus": j.Mod, "divers": divers, "difficulte": difficulte})}
-	if reglage.Superieure != "" && slices.Contains(c.Superieures, carac) {
+	if reglage.Superieure != "" && cle == reglage.Jet && slices.Contains(c.Superieures, carac) {
 		d.Variantes = append(d.Variantes, reglage.Superieure)
 	}
-	if err := st.reglerJet(c, reglage.Jet, &d); err != nil {
+	if err := st.reglerJet(c, cle, &d); err != nil {
 		return j, err
 	}
-	if nat != nil {
-		d.Saisie = []int{*nat}
+	annulees, err := reglerVariantes(jet, &d, variantes)
+	if err != nil {
+		return j, err
 	}
+	d.Saisie = saisie
 	r, err := jet.Lancer(d)
 	if err != nil {
 		return j, ErrAction(c.Nom + " : " + refusDuJet(err).Error())
 	}
+	j.Variantes, j.Annulees = nomsVariantes(jet, r.Variantes), nomsVariantes(jet, annulees)
+	j.Mention = mention(j.Variantes, variantes)
 	j.Jet = &JetEnCours{Resultat: r, Lus: d.Valeurs, FacesMax: d.FacesMax, Plus: d.Plus}
+	j.SansMod = r.Modificateur == 0 && st.rg.sansModificateur(cle)
 	j.lire()
 	return j, nil
 }
@@ -99,7 +111,9 @@ func (j JetTest) calcul() string {
 		des = " [" + strings.Join(parts, ", ") + "]"
 	}
 	out := fmt.Sprintf("d%d %d%s", j.De, j.Nat, des)
-	if j.Jet.Modificateur == j.Mod+j.Divers {
+	if j.SansMod {
+		// rien ne s'ajoute au dé
+	} else if j.Jet.Modificateur == j.Mod+j.Divers {
 		out += " " + signe(j.Mod) + " " + j.NomCarac
 		if j.Divers != 0 {
 			out += " " + signe(j.Divers)
@@ -110,7 +124,7 @@ func (j JetTest) calcul() string {
 	if len(j.Depenses) > 0 {
 		out += " + " + strings.Join(j.Depenses, ", ")
 	}
-	return fmt.Sprintf("%s = %d", out, j.Total)
+	return fmt.Sprintf("%s = %d%s", out, j.Total, j.Mention)
 }
 
 func (st *Etat) test(p Action) error {
@@ -129,7 +143,8 @@ func (st *Etat) test(p Action) error {
 			return err
 		}
 	}
-	j, err := st.jet(c, p.Carac, p.Nat, p.Divers, p.Difficulte)
+	cle := st.rg.Pack.Combat.Test.Jet
+	j, err := st.jet(c, cle, p.Carac, saisis(p.Nat, p.Des), p.Divers, p.Difficulte, p.Variantes)
 	if err != nil {
 		return err
 	}
@@ -149,26 +164,54 @@ func (st *Etat) test(p Action) error {
 		if _, ok := st.rg.nomCarac(co); !ok {
 			return ErrAction("Choisissez la caractéristique de l'opposant.")
 		}
-		jo, err := st.jet(o, co, p.NatOpp, 0, 0)
+		if x := st.rg.jets[cle].Opposant(); x != "" {
+			cle = x
+		}
+		jo, err := st.jet(o, cle, co, saisis(p.NatOpp, p.DesOpp), p.DiversOpp, 0, p.VariantesOpp)
 		if err != nil {
 			return err
 		}
 		r.Opposant = &jo
 	}
-	st.Test = r
-	st.trancherTest()
-	return nil
+	st.Test, st.Serie = r, nil
+	return st.trancherTest()
 }
 
-// trancherTest : test simple (le verdict du jet), ou en opposition : une réussite qui ne tient qu'au dé
+// trancherTest : test simple (le verdict du jet), ou en opposition : ce que dit l'« opposition » du jet
+// du pack (qui l'emporte, même si les deux échouent) ; s'il n'en a pas : une réussite qui ne tient qu'au dé
 // l'emporte si l'autre n'en a pas, un échec qui ne tient qu'au dé perd si l'autre n'en a pas, d'un côté
 // comme de l'autre ; sinon le plus grand total ;
-// égalité : le défenseur. (L'opposition que décrit un pack attend le lot 5 de l'ADR 0001.)
-func (st *Etat) trancherTest() {
+// égalité : le défenseur.
+func (st *Etat) trancherTest() error {
 	r := st.Test
 	j := r.Jet
 	verdict := &r.Jet.Jet.Verdict
-	if r.Opposant == nil {
+	palier := func(x JetTest) string {
+		if x.Palier != "" {
+			return x.Palier
+		}
+		return map[bool]string{true: "réussi", false: "raté"}[x.Jet.Verdict.Reussite]
+	}
+	// un jet qui ne se compare pas à la difficulté (sous la valeur, réserve) se dit par son palier
+	seuil := r.Jet.Jet.Seuil
+	propre := seuil == nil || *seuil != r.Difficulte
+	jet := st.rg.jets[r.Jet.Jet.Jet]
+	if r.Opposant == nil && propre {
+		r.Reussi, r.Explication = verdict.Reussite, palier(j)+fmt.Sprintf(" : %d", j.Total)
+		if seuil != nil {
+			r.Explication += fmt.Sprintf(" contre %d", *seuil)
+		}
+		r.Explication += "."
+	} else if r.Opposant != nil && jet != nil && jet.Opposant() != "" {
+		o := *r.Opposant
+		issue, err := jet.Opposer(j.Jet.Resultat, o.Jet.Resultat)
+		if err != nil {
+			return refusDuJet(err)
+		}
+		r.Reussi = issue.Gagnant == "attaquant"
+		gagnant := map[bool]string{true: j.Nom, false: o.Nom}[r.Reussi]
+		r.Explication = fmt.Sprintf("%s (%d) contre %s (%d) : %s l'emporte.", palier(j), j.Total, palier(o), o.Total, gagnant)
+	} else if r.Opposant == nil {
 		r.Reussi = verdict.Reussite
 		switch {
 		case j.Critique == "reussite":
@@ -205,6 +248,12 @@ func (st *Etat) trancherTest() {
 		libelle = "raté"
 	}
 	contre := fmt.Sprintf("difficulté %d", r.Difficulte)
+	if propre {
+		contre = "sa valeur"
+		if seuil != nil {
+			contre = fmt.Sprintf("seuil %d", *seuil)
+		}
+	}
 	if r.Opposant != nil {
 		contre = fmt.Sprintf("%s de %s (%s)", r.Opposant.NomCarac, gras(r.Opposant.Nom), r.Opposant.calcul())
 	}
@@ -223,6 +272,7 @@ func (st *Etat) trancherTest() {
 		}
 	}
 	r.Permises = st.permises(st.Cbts[j.ID], r.Jet.Jet)
+	return nil
 }
 
 // depenseTest : une dépense sur le test en cours.
@@ -243,7 +293,9 @@ func (st *Etat) depenseTest(cle string) error {
 		r.EtatApplique = false
 	}
 	st.log(gras(c.Nom)+" dépense "+strings.Join(r.Jet.Depenses, ", ")+" sur son test.", "etat")
-	st.trancherTest()
+	if err := st.trancherTest(); err != nil {
+		return err
+	}
 	if r.Reussi && r.EtatEchec != "" {
 		st.log(gras(c.Nom)+" évite finalement l'état "+strings.ToLower(r.EtatEchec)+".", "etat")
 	}

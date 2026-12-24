@@ -24,12 +24,12 @@ func TestDegatsMultiplies(t *testing.T) {
 	}
 }
 
-// Un type d'attaque que le combat ne sait pas jouer est refusé seul, avec un message clair ; une valeur
-// ou une ressource que les règles ne lisent pas aussi.
+// Plusieurs dés gardés, ou pas de seuil : le palier décide. Un type d'attaque sans jet est refusé seul,
+// avec un message clair ; une valeur ou une ressource que les règles ne lisent pas aussi.
 func TestAttaquesNonGerees(t *testing.T) {
 	rg := reglesDuPack(func(p *pack.Pack) {
 		p.Jets = append(p.Jets, pack.Jet{Cle: "poignee", Des: []pack.De{{Nombre: "3", Faces: "6"}}, Seuil: "defense"},
-			pack.Jet{Cle: "sans_seuil", Des: []pack.De{{Nombre: "1", Faces: "20"}}})
+			pack.Jet{Cle: "sans_seuil", Des: []pack.De{{Nombre: "1", Faces: "20"}}, Paliers: []pack.Palier{{Cle: "net", Nom: "Net", Si: "nat >= 10", Reussite: true, Rang: 1}, {Cle: "rien", Si: "true"}}})
 		p.Attaques = append(p.Attaques, pack.Attaque{Cle: "poignee", Nom: "Poignée", Jet: "poignee", Contre: "cible.v.defense"},
 			pack.Attaque{Cle: "libre", Nom: "Libre", Jet: "sans_seuil"}, pack.Attaque{Cle: "rien", Nom: "Rien"})
 	})
@@ -43,7 +43,26 @@ func TestAttaquesNonGerees(t *testing.T) {
 	if err := coup(0); err != nil {
 		t.Fatal(err)
 	}
-	for i, m := range map[int]string{1: "un seul dé", 2: "pas de seuil", 3: "quel jet lancer", 4: "type d'attaque"} {
+	if n := rg.NonGerees(); len(n) != 1 || !strings.HasPrefix(n[0], "Rien") {
+		t.Errorf("attaques refusées : %v", n)
+	}
+	if err := coup(1); err == nil || !strings.Contains(err.Error(), "3 dés gardés") {
+		t.Errorf("trois dés attendus : %v", err)
+	}
+	dm := "4"
+	if err := st.Appliquer(Action{Type: "attaque", Att: a.ID, Cible: b.ID, Attaque: 1, Mode: "manuel", Des: []int{3, 4, 5}, Act: "G", Dm: &dm}); err != nil {
+		t.Fatal(err)
+	}
+	if r := st.Resultat; r.Verdict != "hit" || r.Total != 12 || r.CalcAffiche != "[3, 4, 5] 12 = 12 vs Défense 5" {
+		t.Errorf("poignée : %s %+v", r.CalcAffiche, r)
+	}
+	if err := coup(2); err != nil {
+		t.Fatal(err)
+	}
+	if r := st.Resultat; r.Verdict != "hit" || r.Palier != "Net" || r.CalcAffiche != "10 = 10" {
+		t.Errorf("sans seuil : %s %+v", r.CalcAffiche, r)
+	}
+	for i, m := range map[int]string{3: "quel jet lancer", 4: "type d'attaque"} {
 		if err := coup(i); err == nil || !strings.Contains(err.Error(), m) {
 			t.Errorf("attaque %d : %v", i, err)
 		}

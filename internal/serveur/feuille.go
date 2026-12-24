@@ -25,6 +25,7 @@ func (s *Serveur) routesFeuille() {
 	s.mux.HandleFunc("PUT /api/entites/{id}/feuille", s.feuilleEcrire)
 	s.mux.HandleFunc("POST /api/feuilles/nouveau-jour", s.nouveauJour)
 	s.mux.HandleFunc("POST /api/feuilles/{id}/repos", s.reposer)
+	s.mux.HandleFunc("POST /api/feuilles/{id}/pertes", s.perdre)
 	s.mux.HandleFunc("POST /api/feuilles/{id}/niveau", s.monterNiveau)
 	s.mux.HandleFunc("POST /api/feuilles/{id}/niveau/annuler", s.annulerNiveau)
 	s.mux.HandleFunc("POST /api/feuilles/{id}/niveau/accorder", s.accorderNiveau)

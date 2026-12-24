@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/Tchyze/cof_dm/internal/fiches"
@@ -103,6 +105,10 @@ func (s *Serveur) bestiaireCreer(w http.ResponseWriter, r *http.Request) {
 		erreurFiche(w, err)
 		return
 	}
+	if err := s.verifierPertes(m, nil); err != nil {
+		erreurStore(w, err)
+		return
+	}
 	data, _ := json.Marshal(m)
 	d, err := s.store.CreerDoc(collMonstres, data, m.Nom, auteurDe(r))
 	if err != nil {
@@ -110,6 +116,21 @@ func (s *Serveur) bestiaireCreer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	repondre(w, 201, docMonstre(d))
+}
+
+// verifierPertes : ce qu'une créature fait perdre désigne une perte du pack et des paliers de son jet. Ce
+// que la fiche avait déjà passe tel quel : le pack a pu changer depuis.
+func (s *Serveur) verifierPertes(m, ancien *fiches.Monstre) error {
+	rg := s.reglesCombat()
+	for _, k := range slices.Sorted(maps.Keys(m.Pertes)) {
+		if ancien != nil && maps.Equal(ancien.Pertes[k], m.Pertes[k]) {
+			continue
+		}
+		if err := rg.VerifierMontants(k, m.Pertes[k]); err != nil {
+			return store.ErrValidation{Msg: "Pertes. " + err.Error()}
+		}
+	}
+	return nil
 }
 
 // Plier : comparaison sans accents ni casse.
@@ -160,6 +181,10 @@ func (s *Serveur) bestiaireModifier(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		m = &x
+	}
+	if err := s.verifierPertes(m, ancien); err != nil {
+		erreurStore(w, err)
+		return
 	}
 	data, _ := json.Marshal(m)
 	d, err := s.store.MajDoc(collMonstres, id, data, m.Nom, auteurDe(r))

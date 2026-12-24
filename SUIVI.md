@@ -75,7 +75,7 @@ Cible : D&D 5e, L'Appel de Cthulhu, Warhammer Fantasy, en gardant le nom COF DM.
 | 2 | `feat/caracs-dynamiques` | `Carac` en table clé → valeur, valeurs dérivées par formules | fusionné (PR 95, 23 décembre 2026) |
 | 3 | `feat/moteur-jets` | `internal/jets`, combat générique ; critère de fin : une feuille et un combat COF donnent exactement les mêmes chiffres qu'avant | **en cours** (voir « Lot 3 : avancement ») |
 | 4 | `feat/mode-libre` | mode libre (cœur et dés, sans feuille chiffrée), mise en page `feuille.pages`, pack d'exemple | **en cours**, empilé sur `feat/moteur-jets` (PR ouverte, voir « Lot 4 : avancement ») |
-| 5 | `feat/moteur-d100` | jet sous la valeur à degrés, opposition, sauvegardes en combat | à faire |
+| 5 | `feat/moteur-d100` | jet sous la valeur à degrés, opposition, sauvegardes en combat | **en cours** (voir « Lot 5 : état et reprise ») |
 
 Lot 1, ce qui existe : `internal/formules` (évaluateur), `internal/pack` (format, éléments de parcours, créatures, rencontres), `internal/store/pack.go`, `internal/serveur/pack.go` (routes `/api/pack…`, voir `docs/API.md`). `internal/regles` et `internal/reference` sont supprimés.
 
@@ -151,33 +151,20 @@ Format des quatre lots arrêté dans l'ADR (« Format de la bêta 2 »), avant t
 - **Sauvegarde avant reprise** : si elle échoue, l'univers ne s'ouvre pas et n'est pas modifié (message clair) ; bureau et serveur ; jamais effacée par les quotas ; son test restaure l'univers d'avant. Vérifier ensuite que `CLAUDE.md` dit vrai.
 - **Branches** : PR empilées (`feat/moteur-d100` → `feat/types-degats` → `feat/effets-zone` → `feat/monnaies-pack`) ; la bêta 2 part de la dernière, avec l'accord du MJ. Arrêt et bilan court à la fin de chaque lot.
 
-### Lot 5 : état et reprise (23 décembre 2026 au soir)
+### Lot 5 : état et reprise (24 décembre 2026)
 
-Branche `feat/moteur-d100`, partie de `main` (f300aed), poussée ; **pas encore de PR**. Format qui fait foi : ADR, « Format de la bêta 2 », et son paragraphe « Tel que codé ». `gofmt`, `go vet`, `go test ./...` (tags `sqlite_fts5 nogui`) et `python3 -m unittest test_convertir_pack` (dans `outils/`) **verts**, aucun test en échec ; références COF du combat inchangées, références des feuilles changées seulement pour `crit` 20 → 0.
+Branche `feat/moteur-d100`, partie de `main` ; **pas encore de PR**. Format qui fait foi : ADR, « Format de la bêta 2 », et ses paragraphes « Tel que codé ». Références COF du combat inchangées, références des feuilles changées seulement pour `crit` 20 → 0 (f6969ee).
 
-Commits : 7061dfc (programme, format), 3d00b19 (WIP, étape A), 32e2332 (étape B), f6969ee (références `crit`), puis la documentation de reprise.
-
-**Fait et testé**
-
-- Étape A, moteur et pack (`internal/jets/jets.go`, `internal/pack/{pack,jets,valider}.go`, `pack/lot5_test.go`) : dizaines lancées, `dizaine` et `unite` au contexte ; localisation (`Resultat.Localisation`) ; `Jet.Opposer` (`Issue{Gagnant, Ecart}`) ; `Jet.Resoudre` (variantes qui s'annulent, `annule`) ; validation de `degats_jet`, `defenses`, `combat.sauvegardes`, `combat.pertes`, `combat.reduction_sans_jet` ; chemins fautifs ajoutés à `TestPackFautifParSynchro` / `ParUnivers`. Formules compilées sous `attaques.i.degats_jet`, `attaques.i.defenses.k.valeur`, `combat.sauvegardes.i.bonus`, `combat.pertes.i.valeur`, `combat.reduction_sans_jet`, `jets.i.localisation.formule`.
-- Étape B : « critique sur » (`fiches/feuille.go`, `fiches/derivees.go` `critMax`, cible de bonus `crit` dans `modele/effets.go` et `pack/valider.go`, `bonus_crit` du combattant dans `combat/{combat,attaque}.go` et `serveur/combats.go`) ; `versionDonnees` 11, `VersionModele` 20 (`store/{reparer,versions}.go`) ; copie obligatoire avant reprise (`store/reprise.go`, `OptionsOuverture`, `Application.ouvrirStore` / `ouvrirJetable` dans `serveur/univers.go`, motif `reprise` épargné par `Limites.ranger`) ; script de conversion au format 11. Tests : `store/reprise_test.go`, `serveur/reprise_test.go`, `combat/crit_test.go`, `fiches/crit_test.go`, `pack/crit_test.go`, `serveur/limites_test.go`.
-- `CLAUDE.md` (copie obligatoire avant reprise) et `docs/API.md` (`bonus_crit`, `crit`, copie avant reprise) à jour.
-
-**Commencé, pas fini** : rien dans le code n'est à moitié fait ; mais deux trous connus, à boucher **en premier** :
-
-1. **Non-fuite** : `packPourJoueurs` (`internal/serveur/pack_joueurs.go:207-216`) ne vide pas encore `attaques[].defenses` ni `degats_jet` (seulement `contre`). Aucun pack existant ne les a, mais à corriger avant tout écran, avec un marqueur par champ dans `TestFeuilleChampMJSansFuite`.
-2. **À relire** : `sauvegarderAvantReprise` (`internal/store/reprise.go`) rend `nil` si `filepath.Abs` ou l'ouverture en lecture seule échouent ; vérifier qu'`Ouvrir` ne peut alors rien reprendre sans copie (sinon refuser).
-
-**Reste au lot 5, dans l'ordre**
-
-1. Les deux trous ci-dessus.
-2. **Combat** (`internal/combat`) : retirer les refus de `jetDe` (`attaque.go:75-85`) et `NonGerees` (`regles.go:198-212`) ; dans `attaquer` (`attaque.go:104-230`), lire `variantes` de l'action et appeler `Jet.Resoudre` avant le lancer (absente : états et fiche, comme aujourd'hui) ; défense opposée (`defenses`, `Jet.Opposer`, choix « aucune ») ; `degats_jet` après le facteur dans `resoudre` (`attaque.go:283-352`) ; localisation dans le résultat ; `trancherTest` (`epreuve.go:167`) par `Jet.Opposer` quand le jet du test a une `opposition`, règle actuelle sinon ; actions `sauvegarde` (`cibles[]`, `difficulte`) et `perte` (ressource, montants `reussite` / `echec` / palier, plancher 0, report sur la feuille comme les PV) ; `reduction_sans_jet` dans `capacite` (`combat.go:1182-1243`) ; `pertes` d'un monstre (`fiches/fiches.go` `Monstre`, validation) ; `vue.go` : sauvegardes, pertes, variantes et défenses pour l'écran. Références COF identiques à chaque commit.
-3. **Serveur** : `POST /api/feuilles/{id}/pertes` (MJ seul, hors page des joueurs, refusée aux auditeurs), `reduire` (`pagejoueurs.go:168`) pour les nouveaux champs du résultat, tests de non-fuite, `docs/API.md`.
-4. **Écrans** : `views/combat.js` (cases de variantes avec `annule`, défense, sauvegardes, pertes ; `crit` + `bonus_crit` aux l. ~733 et ~866 ; champ masqué sans `combat.attaques[].critique`), `views/feuille.js` (crit masqué, perte par le MJ), `afficheur.js` (vérifier qu'il ne montre rien de neuf), libellé du motif `reprise` dans l'écran des sauvegardes. Chrome à 1300 et 390 px.
-5. **Deux packs d'exemple d100 inventés** dans `exemples/` (« enquête » : degrés par fraction, dés bonus, perte, opposition ; « mercenaires » : degrés par dizaines, attaque contre parade, marge aux dégâts, localisation) et `exemples/README.md` ; `TestExemples`, `TestPackExemple`, `TestCombatHorsCOF`, `TestParcoursCompletPacks` sur eux.
-6. `outils/essais/parcours_ecrans.mjs` complété (packs d100), tests de bout en bout, relecteur, `SUIVI.md`, PR vers `main` (première de la pile), CI verte. Puis bilan court au MJ et arrêt.
-
-**Prochaine étape précise** : trou 1 (`packPourJoueurs`), trou 2 (`reprise.go`), puis l'étape combat (point 2), confiée à un codeur Go avec l'ADR pour spécification.
+| Étape | Contenu | État |
+|---|---|---|
+| A | Moteur de jet et format du pack (`internal/jets`, `internal/pack`) | **faite** |
+| B | « Critique sur », reprise 10 → 11, copie obligatoire avant reprise | **faite** |
+| 1 | Deux défauts : défenses et dégâts selon le jet chez les joueurs ; copie avant reprise vérifiée dans tous les cas d'erreur (`rangerCopie`, `exigerCopie`) | **faite** |
+| 2 | Combat : défense opposée, `degats_jet`, variantes choisies, localisation, test opposé par le pack, sauvegardes et pertes (`internal/combat/serie.go`), réduction sans jet, `pertes` d'un monstre | **faite** (`internal/combat/lot5_test.go`) |
+| 3 | Pertes hors combat (`POST /api/feuilles/{id}/pertes`, `internal/serveur/pertes.go`), non-fuite | **faite** (`TestCombatD100SansFuite`) |
+| 5 | Deux packs d100 inventés : `exemples/veilleurs.json` (enquête), `exemples/compagnie.json` (mercenaires) ; `lanternes.json` a ses sauvegardes en combat | **faite** (`TestParcoursCompletPacks`) ; `exemples/README.md` à compléter |
+| 4 | Écrans : combat, feuille, bestiaire, sauvegardes de l'univers | à faire |
+| 6 | Docs (`docs/API.md`, ADR, README des exemples), parcours d'écrans, relecture, PR sans fusion | à faire |
 
 ### Décisions du MJ (lot 4, 23 décembre 2026)
 
