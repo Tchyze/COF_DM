@@ -35,7 +35,7 @@ export const texteResistances = (l, p = packLu()) => (l || []).map(r => `${nomMo
 
 /** La saisie du type et des dégâts en plus ("" sans types dans le pack). defaut : le libellé du type vide. */
 export function champsDegats(x, { p = packLu(), defaut = "Selon le type d'attaque", tables = false } = {}) {
-  const types = typesDegats(p), suite = tables ? champsTables(x) : "";
+  const types = typesDegats(p), suite = tables ? champsTables(x) + champsValeurs(x, p) : "";
   if (!types.length) return suite;
   const nom = k => nomType(k, p);
   const part = y => `<div class="dg-part"><input data-dg-dm value="${esc(y.dm || "")}" placeholder="1d6" aria-label="Dégâts en plus" maxlength="40">
@@ -63,12 +63,33 @@ function champsTables(x) {
     ${[...paliers].map(([k, n]) => `<label data-pour="${esc(pour(k).join(" "))}"${cache(k) ? " hidden" : ""}><small>${esc(n || k)}</small><select data-dg-table="${esc(k)}">${opts([["", "Celle du type d'attaque"], ...avec(tables, miennes[k], y => `${y} (inconnue)`)], miennes[k] || "")}</select></label>`).join("")}</details>`;
 }
 
-/** {type_degats, parts, tables} saisis sous « racine » ; null : rien à saisir ici (garder ce qui est rangé). */
+// ce que l'arme porte de plus et que lisent les règles : un nombre ou une case par valeur du pack ; vide,
+// celle du pack. Rien quand il n'en déclare pas.
+function champsValeurs(x, p) {
+  const miennes = x?.valeurs_arme || {}, l = [...(p?.valeurs_arme || reglesCombat()?.valeurs_arme || [])];
+  for (const k of Object.keys(miennes)) if (!l.some(v => v.cle === k)) l.push({ cle: k, nom: `${k} (inconnue)`, genre: "nombre" });
+  if (!l.length) return "";
+  return `<div class="dg-valeurs" data-dg-valeurs>${l.map(v => {
+    const n = Object.hasOwn(miennes, v.cle) ? miennes[v.cle] : undefined, defaut = v.defaut || 0;
+    return v.genre === "coche" ? `<label class="case"><input type="checkbox" data-dg-valeur="${esc(v.cle)}" data-defaut="${defaut}"${(n ?? defaut) ? " checked" : ""}> ${esc(v.nom)}</label>`
+      : `<label><small>${esc(v.nom)}</small><input type="number" data-dg-valeur="${esc(v.cle)}" min="-9999" max="9999" inputmode="numeric" value="${esc(n ?? "")}" placeholder="${esc(defaut)}"></label>`;
+  }).join("")}</div>`;
+}
+
+/** « Percement 2, Légère » (non échappé) : les valeurs d'une arme, sans celles qui sont à zéro. */
+export const texteValeurs = (x, p = packLu()) => (p?.valeurs_arme || reglesCombat()?.valeurs_arme || []).map(v => [v, x?.valeurs_arme?.[v.cle] ?? v.defaut ?? 0]).filter(([, n]) => n)
+  .map(([v, n]) => (v.genre === "coche" ? v.nom : `${v.nom} ${n}`)).join(", ");
+
+/** {type_degats, parts, tables, valeurs_arme} saisis sous « racine » ; null : rien à saisir ici (garder ce qui est rangé). */
 export function lireDegats(racine) {
   const z = racine && $("[data-dg]", racine), y = racine && $("[data-dg-tables]", racine);
   const l = y ? $$("[data-dg-table]", y).filter(i => i.value && !i.closest("label").hidden).map(i => [i.dataset.dgTable, i.value]) : [];
-  const tables = y ? { tables: l.length ? Object.fromEntries(l) : undefined } : {};
-  if (!z) return y ? tables : null;
+  const w = racine && $("[data-dg-valeurs]", racine), tables = y ? { tables: l.length ? Object.fromEntries(l) : undefined } : {};
+  if (w) {
+    const v = $$("[data-dg-valeur]", w).map(i => [i.dataset.dgValeur, i.type === "checkbox" ? (+i.checked === +i.dataset.defaut ? "" : +i.checked) : i.value]).filter(([, n]) => n !== "").map(([k, n]) => [k, Math.trunc(+n)]);
+    tables.valeurs_arme = v.length ? Object.fromEntries(v) : undefined;
+  }
+  if (!z) return y || w ? tables : null;
   const parts = $$(".dg-part", z).map(l => ({ dm: $("[data-dg-dm]", l).value.trim(), type_degats: $("[data-dg-pt]", l).value || undefined })).filter(y => y.dm || y.type_degats);
   return { type_degats: $("[data-dg-type]", z).value || undefined, parts: parts.length ? parts : undefined, ...tables };
 }

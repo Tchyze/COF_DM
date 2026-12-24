@@ -2,7 +2,7 @@
 // des monstres maison, import de fichiers.
 import { $, $$, esc, api, toast, armer } from "../ui.js";
 import { poserRegles, reglesCombat, caracsMonstre, chiffresMonstre, profilMonstre, propre, packLu } from "../regles.js";
-import { texteDm, texteResistances, champsDegats, lireDegats, poserDegats, champsResistances, lireResistances } from "../degats.js";
+import { texteDm, texteResistances, texteValeurs, champsDegats, lireDegats, poserDegats, champsResistances, lireResistances } from "../degats.js";
 import { champsZone, lireZone, poserZone, texteZone } from "../zone.js";
 import { champsMontants, lireMontants, textePertes } from "../demandes.js";
 
@@ -33,7 +33,7 @@ export function blocStats(m, attaques = m.attaques || []) {
     <div class="bst-nc">${["NC " + fmtNC(m.nc), m.categorie, m.taille && "taille " + m.taille].filter(Boolean).map(esc).join(" · ")}</div>
     <div class="bst-car">${caracsMonstre(m.valeurs).map(([c, n, cle]) => `<span><b>${esc(n)}</b> ${signe(valeur(m, cle))}${sup(m, c)}</span>`).join("")}</div>
     <div class="bst-car">${profilMonstre(m).map(([n, v]) => `<span><b>${esc(n)}</b> ${esc(v)}</span>`).join("")}</div>
-    ${attaques.map(a => `<div><b>${esc(a.nom)}</b> ${signe(+a.bonus || 0)} DM ${esc(texteDm(a.dm || "—", a, a.type))}${a.zone ? ` <span class="bst-zone">· ${esc(texteZone(a.zone))}</span>` : ""}${a.notes ? ` <span class="hint">${esc(a.notes)}</span>` : ""}</div>`).join("")}
+    ${attaques.map(a => `<div><b>${esc(a.nom)}</b> ${signe(+a.bonus || 0)} DM ${esc([texteDm(a.dm || "—", a, a.type), texteValeurs(a)].filter(Boolean).join(", "))}${a.zone ? ` <span class="bst-zone">· ${esc(texteZone(a.zone))}</span>` : ""}${a.notes ? ` <span class="hint">${esc(a.notes)}</span>` : ""}</div>`).join("")}
     ${m.resistances?.length ? `<div class="dg-eff"><b>Résistances</b> ${esc(texteResistances(m.resistances))}</div>` : ""}
     ${m.superieures?.length ? `<p class="hint">* Caractéristique supérieure.</p>` : ""}
   </div>`;

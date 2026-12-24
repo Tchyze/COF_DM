@@ -8,13 +8,13 @@ import { selecteur, optionsArmes, saisiePieces } from "../composants.js";
 import { monterNiveau, annulerMontee, accorderNiveau, texteMontee } from "../niveau.js";
 import { actif as fonctionActive } from "../schema.js";
 import { editeurEffet, editeurUtilisation, texteActif, texteDuree, texteUtilisation } from "../effets.js";
-import { libelleJet, lignesAvertissements, texteRestantes, desASaisir, lireDes } from "../jets-choix.js";
+import { desEcrits, libelleJet, lignesAvertissements, texteRestantes, desASaisir, lireDes } from "../jets-choix.js";
 import { casesVariantes, champsMontants, direAnnulees, lireMontants, variantesCochees } from "../demandes.js";
 import { touchee, ligneSomme } from "../valeurs-choix.js";
 import { lireParcours } from "../parcours.js";
 import { disposer } from "../blocs.js";
 import { poserRegles, propre, court, nomCible, cibles, deriveeAttaque, terme, niveauN, niveauEn, lirePack, reglesCombat, estResistance, montantBonus, poserMonnaies, monnaiesEnVigueur, textePieces, texteTotal } from "../regles.js";
-import { texteDm, texteResistances, champsDegats, lireDegats, poserDegats, champsResistances, lireResistances, selectBonus } from "../degats.js";
+import { texteDm, texteResistances, texteValeurs, champsDegats, lireDegats, poserDegats, champsResistances, lireResistances, selectBonus } from "../degats.js";
 
 const signe = n => (n >= 0 ? "+" : "−") + Math.abs(n);
 const nomCap = c => c.nom ? c.nom + (c.limitee ? " (L)" : "") + (c.sort ? "*" : "") : "";
@@ -245,7 +245,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
   const typeDm = a => texteDm("x", { type_degats: a.type_degats }, a.type, R()).slice(1);
   const partsDm = a => { const t = texteDm("", { parts: a.parts }, undefined, R()); return t && (a.dm_total || a.dm ? " + " : " ") + t; };
   const resistancesHTML = () => (F.resistances_effectives?.length ? `<p class="dg-eff"><b>Résistances</b> ${esc(texteResistances(F.resistances_effectives, R()))}</p>` : "");
-  const attaquesHTML = (l = F.attaques) => (l.length ? `<ul class="attaques">${l.map(a => `<li><b>${esc(a.nom)}</b>${a.objet ? ` <span class="hint" title="Arme portée, dans l'inventaire">🗡</span>` : ""} ${inconnue("attaque." + a.type) ? manqueHTML("attaque." + a.type) : a.indisponible ? `<span title="Ce type d'attaque ne s'emploie pas">–</span>` : jetAttaque(a)}${a.dm_total || a.dm || a.parts?.length ? `, DM ${a.dm_temp || tempsArme(a, "DM") ? `<span class="fp-avec fp-temp" title="${esc(tempsArme(a, "DM"))}">${esc(a.dm_total)}</span>` : esc(a.dm_total || a.dm || "")}${esc(typeDm(a))}${a.dm_detail ? ` <span class="hint">(${esc(a.dm_detail)})</span>` : ""}${esc(partsDm(a))}` : ""}${a.portee ? ` · ${esc(a.portee)}` : ""}${a.notes ? ` <span class="hint">${esc(a.notes)}</span>` : ""}</li>`).join("")}</ul>` : "");
+  const attaquesHTML = (l = F.attaques) => (l.length ? `<ul class="attaques">${l.map(a => `<li><b>${esc(a.nom)}</b>${a.objet ? ` <span class="hint" title="Arme portée, dans l'inventaire">🗡</span>` : ""} ${inconnue("attaque." + a.type) ? manqueHTML("attaque." + a.type) : a.indisponible ? `<span title="Ce type d'attaque ne s'emploie pas">–</span>` : jetAttaque(a)}${a.dm_total || a.dm || a.parts?.length ? `, DM ${a.dm_temp || tempsArme(a, "DM") ? `<span class="fp-avec fp-temp" title="${esc(tempsArme(a, "DM"))}">${esc(a.dm_total)}</span>` : esc(a.dm_total || a.dm || "")}${esc(typeDm(a))}${a.dm_detail ? ` <span class="hint">(${esc(a.dm_detail)})</span>` : ""}${esc(partsDm(a))}` : ""}${a.portee ? ` · ${esc(a.portee)}` : ""}${texteValeurs(a, R()) ? ` · ${esc(texteValeurs(a, R()))}` : ""}${a.notes ? ` <span class="hint">${esc(a.notes)}</span>` : ""}</li>`).join("")}</ul>` : "");
   const competencesHTML = (comps, libres) => (comps.length || libres.length ? `<ul class="fp-comps">${comps.map(c => `<li>${propre(F.competences, c.cle)?.coche ? "✔ " : ""}${esc(c.nom)} <b>${inconnue("comp." + c.cle) ? manqueHTML("comp." + c.cle) : AB("comp." + c.cle, val("comp." + c.cle) ?? propre(F.competences, c.cle)?.points ?? 0)}</b></li>`).join("")}${libres.map(c => `<li>${esc(c.nom)} <b>${esc(c.valeur)}</b></li>`).join("")}</ul>` : "");
   const dmFixesHTML = () => (peutEcrire && dmFixes().length ? `<p class="hint fp-doublon">⚠ À vérifier : ${dmFixes().map(esc).join(", ")}. Les règles ajoutent déjà une caractéristique aux DM : un bonus écrit dans la formule compterait deux fois. Mettez les dés seuls dans « DM » et le reste dans le bonus de DM de l'arme.</p>` : "");
   const doublonsHTML = () => (peutEcrire && doublons().length ? `<p class="hint fp-doublon">⚠ À vérifier : ${doublons().map(esc).join(", ")} s'ajoute${doublons().length > 1 ? "nt" : ""} aux bonus des capacités. Un bonus saisi à la main pour la même capacité compterait deux fois.</p>` : "");
@@ -703,7 +703,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
   const nomEmplacement = c => emplacements().find(e => e.cle === c)?.nom || c;
   const nomArme = t => R().attaques?.find(a => a.cle === t)?.nom || t;
   const chiffres = o => [...(o.bonus || []).map(b => `${nomCible(b.cible, R())}${montantBonus(b.cible, b.valeur)}`),
-    o.arme && `${nomArme(o.arme.type)}${o.arme.dm || o.arme.parts?.length ? ` ${texteDm(o.arme.dm, o.arme, o.arme.type, R())}` : ""}${o.arme.mod ? ` ${signe(o.arme.mod)}` : ""}${o.arme.bonus_dm ? `, DM ${signe(o.arme.bonus_dm)}` : ""}${o.arme.portee ? ` · ${o.arme.portee}` : ""}`].filter(Boolean).join(", ");
+    o.arme && `${nomArme(o.arme.type)}${o.arme.dm || o.arme.parts?.length ? ` ${texteDm(o.arme.dm, o.arme, o.arme.type, R())}` : ""}${o.arme.mod ? ` ${signe(o.arme.mod)}` : ""}${o.arme.bonus_dm ? `, DM ${signe(o.arme.bonus_dm)}` : ""}${o.arme.portee ? ` · ${o.arme.portee}` : ""}${texteValeurs(o.arme, R()) ? ` · ${texteValeurs(o.arme, R())}` : ""}`].filter(Boolean).join(", ");
   function inventaireHTML() {
     // ce qui est porté d'abord, dans l'ordre des emplacements ; puis le reste, dans l'ordre saisi
     const rang = o => (o.porte ? 0 : 1) * 1000 + Math.max(0, emplacements().findIndex(e => e.cle === o.emplacement));
@@ -761,12 +761,12 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
       if (e.status === 409) { F = await api("GET", url); lire(); }
     };
     const champ = r.de ? champs().find(c => c.cle === r.de.slice(6)) : null;
-    const de = champ ? String(effectif(champ) || "") : "", faces = +de.slice(1) || 0;
+    const de = champ ? String(effectif(champ) || "") : r.de || "", { n, faces } = desEcrits(de), max = n * faces;
     if (!faces) { await faire().catch(refus); return; }
     const { voile, fermer } = dialogue(r.nom, `<form class="colonne" style="gap:8px">
         ${r.aide ? `<p class="hint">${esc(r.aide)}</p>` : ""}
-        <label class="champ"><span>${esc(libelleJet("1" + de))}</span><input type="number" data-p="de" min="1" max="${faces}" inputmode="numeric" placeholder="1 à ${faces}" style="width:8em"></label>
-        <p class="hint">Entrez le résultat de votre dé, ou laissez vide : l'application le lance.</p>
+        <label class="champ"><span>${esc(libelleJet(/^d/.test(de) ? "1" + de : de))}</span><input type="number" data-p="de" min="${n}" max="${max}" inputmode="numeric" placeholder="${n} à ${max}" style="width:8em"></label>
+        <p class="hint">${n > 1 ? "Entrez le total de vos dés, ou laissez vide : l'application les lance." : "Entrez le résultat de votre dé, ou laissez vide : l'application le lance."}</p>
         <p class="alerte" data-p="err" hidden></p>
         <div class="ligne"><button type="submit" class="primary">Valider</button><button type="button" class="ghost" data-p="annuler">Annuler</button></div></form>`, { piege: true, croix: true, classe: "fp-effet-boite" });
     const q = k => $(`[data-p=${k}]`, voile);
@@ -1089,7 +1089,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
       if (libres) f.competences_libres = $$(".fp-libre", libres).map(l => ({ nom: $("[data-l=nom]", l).value.trim(), valeur: +$("[data-l=valeur]", l).value || 0 })).filter(c => c.nom);
       if (atks) f.attaques = $$(".fp-atk", atks).map(r => {
         const avant = F.attaques[r.dataset.i];
-        return poserDegats({ type_degats: avant?.type_degats, parts: avant?.parts, tables: avant?.tables, nom: $("[data-k=nom]", r).value.trim(), type: $("[data-k=type]", r).value, mod: +$("[data-k=mod]", r).value || 0,
+        return poserDegats({ type_degats: avant?.type_degats, parts: avant?.parts, tables: avant?.tables, valeurs_arme: avant?.valeurs_arme, nom: $("[data-k=nom]", r).value.trim(), type: $("[data-k=type]", r).value, mod: +$("[data-k=mod]", r).value || 0,
           dm: $("[data-k=dm]", r).value.trim(), bonus_dm: +$("[data-k=bonus_dm]", r).value || 0, portee: $("[data-k=portee]", r).value.trim(), notes: $("[data-k=notes]", r).value.trim() }, lireDegats(r));
       });
       f.resistances = lireResistances(box) ?? f.resistances;

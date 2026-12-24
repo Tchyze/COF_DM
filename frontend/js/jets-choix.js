@@ -4,6 +4,11 @@
 // views/combat.js (jets récurrents) ; testé par internal/serveur/jets_choix_test.go (node).
 
 /** Le libellé d'un champ de jet, le même partout : le total attendu, avec la formule telle qu'écrite. */
+/** « d8 » ou « 2d6 » : { n, faces } ; {0, 0} : ce ne sont pas des dés. */
+export function desEcrits(s) {
+  const m = /^(\d*)d(\d+)$/.exec(String(s ?? "").trim());
+  return m ? { n: +(m[1] || 1), faces: +m[2] } : { n: 0, faces: 0 };
+}
 export const libelleJet = f => `Total du jet (${String(f ?? "").trim()})`;
 
 /**

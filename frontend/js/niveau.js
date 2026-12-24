@@ -7,6 +7,7 @@ import { $, $$, esc, api, toast, dialogue } from "./ui.js";
 import { voieLiee } from "./capacites.js";
 import { actif } from "./schema.js";
 import { lireParcours } from "./parcours.js";
+import { desEcrits } from "./jets-choix.js";
 import { poserRegles, packLu, propre, court, nomCible, niveauN, niveauEn } from "./regles.js";
 
 const signe = n => (n >= 0 ? "+" : "−") + Math.abs(n);
@@ -73,7 +74,7 @@ export async function monterNiveau(id, nom, apres, { joueur = false, plusTard } 
     return R.champs?.find(c => c.cle === cle);
   };
   const nomDe = g => champDe(g)?.nom || "Dé";
-  const faces = g => +String(g.de || "").slice(1) || 0;
+  const min = g => desEcrits(g.de).n, faces = g => min(g) * desEcrits(g.de).faces; // le plus petit et le plus grand total
   const extra = (M.etapes || []).filter(e => e.niveaux.includes(niveau));
 
   // ce que le joueur choisit, d'une fenêtre à l'autre
@@ -125,9 +126,9 @@ export async function monterNiveau(id, nom, apres, { joueur = false, plusTard } 
       const sans = avecDe.find(g => !faces(g));
       if (sans) return tete + `<p class="alerte">La feuille n'a pas de ${esc(nomDe(sans).toLowerCase())}${joueur ? " : demandez au MJ de le choisir." : " : choisissez-le d'abord en la modifiant."}</p>`;
       const un = avecDe.length === 1;
-      return tete + `<p>Lancez ${un ? "votre dé" : `${avecDe.length} dés`} et entrez le résultat.</p>
+      return tete + `<p>Lancez ${un ? (min(avecDe[0]) > 1 ? "vos dés" : "votre dé") : avecDe.some(g => min(g) > 1) ? "ces dés" : `${avecDe.length} dés`} et entrez le ${avecDe.some(g => min(g) > 1) ? "total" : "résultat"}.</p>
         <div class="mn-des">${avecDe.map((g, k) => `<label class="champ"><span>${esc(nomDe(g))}${un ? "" : ` ${k + 1}`} (${esc(g.de)})</span>
-          <input type="number" data-dv="${k}" min="1" max="${faces(g)}" inputmode="numeric" value="${esc(choix.des[k])}" placeholder="1 à ${faces(g)}"></label>`).join("")}</div>`
+          <input type="number" data-dv="${k}" min="${min(g)}" max="${faces(g)}" inputmode="numeric" value="${esc(choix.des[k])}" placeholder="${min(g)} à ${faces(g)}"></label>`).join("")}</div>`
         + avecDe.map((g, k) => { const a = gainDe(k).ajoute; return a ? `<p class="hint">Ajouté au dé : ${esc(a)}${g.min ? `, au moins ${g.min} ${esc(g.nom)}` : ""}.</p>` : ""; }).join("")
         + `<p class="mn-total" id="mn-total"></p>`;
     },

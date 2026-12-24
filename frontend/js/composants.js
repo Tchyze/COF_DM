@@ -4,7 +4,7 @@ import { schema, typeDe, vignette, badgeType } from "./schema.js";
 import { listerMonstres, libelleMonstre } from "./monstres.js";
 import { editeurUtilisation, texteUtilisation, reposDesRegles } from "./effets.js";
 import { lirePack, packLu, cibles, nomCible, estResistance, montantBonus, monnaiesEnVigueur, textePieces, court, propre } from "./regles.js";
-import { texteDm, champsDegats, lireDegats, poserDegats, selectBonus, remplirBonus } from "./degats.js";
+import { texteDm, texteValeurs, champsDegats, lireDegats, poserDegats, selectBonus, remplirBonus } from "./degats.js";
 
 /** Cherche des fiches parmi certains types (tous si cibles est vide). */
 export async function chercherFiches(q, cibles = [], limite = 12) {
@@ -234,7 +234,7 @@ export function texteChiffres(c) {
   if (!c) return "";
   const a = c.arme;
   return [...(c.bonus || []).map(b => `${nomCible(b.cible)}${montantBonus(b.cible, b.valeur)}`),
-    a && `${nomType(a.type)}${a.dm || a.parts?.length ? ` ${texteDm(a.dm, a, a.type)}` : ""}${a.mod ? ` ${signe(a.mod)}` : ""}${a.bonus_dm ? `, DM ${signe(a.bonus_dm)}` : ""}${a.portee ? ` · ${a.portee}` : ""}`].filter(Boolean).join(", ");
+    a && `${nomType(a.type)}${a.dm || a.parts?.length ? ` ${texteDm(a.dm, a, a.type)}` : ""}${a.mod ? ` ${signe(a.mod)}` : ""}${a.bonus_dm ? `, DM ${signe(a.bonus_dm)}` : ""}${a.portee ? ` · ${a.portee}` : ""}${texteValeurs(a) ? ` · ${texteValeurs(a)}` : ""}`].filter(Boolean).join(", ");
 }
 
 /** Saisie des chiffres d'une fiche « Objet » : emplacement, bonus, arme. valeur() : null si rien. */

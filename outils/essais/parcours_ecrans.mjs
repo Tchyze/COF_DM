@@ -1611,7 +1611,7 @@ async function aSaisir(ctx) {
   await ctx.etape("combat-complet");
 }
 
-const PARCOURS = { libre, lanternes, "pack-faux": packFaux, joueurs, afficheur, "d100-enquete": d100("veilleurs"), "d100-mercenaires": d100("compagnie"), degats, zone, fichier, monnaies, "a-saisir": aSaisir, "des-pack": desPack };
+const PARCOURS = { libre, lanternes, "pack-faux": packFaux, joueurs, afficheur, "d100-enquete": d100("veilleurs"), "d100-mercenaires": d100("compagnie"), degats, zone, fichier, monnaies, "a-saisir": aSaisir, "des-pack": desPack, coups };
 
 // ---------------------------------------------------------------- 12. dés, tests, tables et réserves du pack
 async function desPack(ctx) {
@@ -1765,6 +1765,151 @@ async function desPack(ctx) {
   await app.api("POST", `/api/combats/${c2}/actions`, { type: "ajouter", camp: "ennemi", qte: 7, fiche: { nom: "Ombre", pv: 12, valeurs: { "v.defense": 11 } } });
   await p.attendreSel(".aff-combat", 10000);
   await ctx.etape("afficheur-combat");
+}
+
+// ---------------------------------------------------------------- 13. ce qu'un pack ajoute autour d'un coup
+/** « Brumes », avec valeurs d'arme lues, dés en plus, encaissement, issues par palier, initiative lancée, repos et niveau à plusieurs dés. */
+function packCoups() {
+  const b = JSON.parse(readFileSync(join(RACINE, "internal", "pack", "testdata", "brumes.json"), "utf8"));
+  const issue = (cle, nom, si, reussite, rang) => ({ cle, nom, si, reussite, rang });
+  b.jets.push({ cle: "eveil", nom: "Éveil", des: [{ nombre: "1", faces: "20" }], modificateur: "bonus" },
+    { cle: "tenir", nom: "Tenir", des: [{ nombre: "1", faces: "20" }], modificateur: "valeur + divers", seuil: "12", sens: "au_moins",
+      paliers: [issue("tenu", "Tenu", "reussi", true, 1), issue("cede", "Cède", "true", false, 0)] },
+    { cle: "plonge", nom: "Plonge", des: [{ nombre: "1", faces: "20" }], seuil: "difficulte", sens: "au_moins",
+      paliers: [issue("parfait", "Parfait", "marge >= 5", true, 2), issue("passe", "Passé", "reussi", true, 1), issue("noye", "Noyé", "true", false, 0)] });
+  b.jets.find(j => j.cle === "attaque").paliers.find(y => y.cle === "critique").degats = { facteur: 1, sur: "max", plus: "1d6!" };
+  Object.assign(b.attaques[0], { encaissement: { nom: "Tenir bon", jet: "tenir", valeur: "0", facultatif: true, si: "degats > 0", degats: "encaisse.reussi ? div(degats, 2) : degats", echec: { etat: "sonne", duree: 1 } },
+    effets: [{ qui: "cible", ressource: "sang_froid", valeur: "-1", si: "subis > 0" }] });
+  Object.assign(b.combat, { initiative_jet: { jet: "eveil" }, reduction: "max(0, degats - max(0, cible.champ.resistance - arme.percement))",
+    types_degats: [{ cle: "sel", nom: "Sel" }], modes_degats: [{ cle: "moitie", nom: "Moitié", formule: "div(degats, 2)" }], sauvegardes: [{ cle: "plonger", nom: "Plonger", jet: "plonge" }] });
+  b.repos[0].de = "2d6";
+  b.progression.gains[0].de = "2d4";
+  return b;
+}
+async function coups(ctx) {
+  const { app } = ctx, p = ctx.page;
+  ctx.attend(/\/api\/bestiaire\/tables$/, 404);
+  await app.api("POST", "/api/univers/nouveau", { nom: "Coups " + ctx.largeur, pack: packCoups() });
+  await app.api("PUT", "/api/fonctionnalites", { feuilles: true, page_joueurs: true, des: true, combat: true });
+  const pj = await app.api("POST", "/api/entites", { type: "pj", nom: "Ael", data: { statut: "actif", niveau: 1 } }, 201);
+  await app.api("PUT", `/api/entites/${pj.id}/feuille`, { carac: { vigueur: 10, agilite: 10, acuite: 5, volonte: 10 }, champs: { de_vie: "d6" },
+    ressources: { vie: { actuel: 14, max: 60 }, veine: { actuel: 2, max: 5 }, sang_froid: { actuel: 20, max: 40 } }, attaques: [{ nom: "Gaffe", type: "contact", dm: "1d6", mod: 40 }] });
+  const poser = (sel, v) => p.eval(`(()=>{const i=document.querySelector(${JSON.stringify(sel)});if(!i)throw new Error("absent : "+${JSON.stringify(sel)});if(i.type==="checkbox")i.checked=${JSON.stringify(v)};else i.value=${JSON.stringify(v)};i.dispatchEvent(new Event("input",{bubbles:true}));i.dispatchEvent(new Event("change",{bubbles:true}))})()`);
+  const voir = sel => p.eval(`document.querySelector(${JSON.stringify(sel)}).scrollIntoView({block:"center"})`);
+  const dit = (sel, texte) => p.attendre(`document.querySelector(${JSON.stringify(sel)})?.innerText.includes(${JSON.stringify(texte)})`, 8000, `« ${texte} » dans ${sel}`);
+
+  // la feuille : valeurs de l'arme, repos et niveau à deux dés
+  await ctx.aller(`/#/f/${pj.id}`);
+  await p.cliquer("#fp-modifier");
+  await p.attendreSel("#fp-form [data-dg-valeurs]");
+  await poser("#fp-form [data-dg-valeur=percement]", "3");
+  await poser("#fp-form [data-dg-valeur=legere]", true);
+  await voir("#fp-form [data-dg-valeurs]");
+  await ctx.etape("feuille-arme");
+  await p.eval(`document.querySelector("#fp-form button[type=submit]").click()`);
+  await p.attendre(`!document.querySelector("#fp-form")`, 8000, "la feuille enregistrée");
+  await dit("#vue", "Percement 3, Légère");
+  const arme = (await app.api("GET", `/api/entites/${pj.id}/feuille`)).attaques[0];
+  ctx.verifier(arme.valeurs_arme?.percement === 3 && arme.valeurs_arme?.legere === 1, "valeurs d'arme mal enregistrées : " + JSON.stringify(arme));
+  await p.cliquerTexte("#vue button.petit", "Halte");
+  await p.attendreSel("[data-p=de]");
+  ctx.verifier(await p.eval(`document.querySelector("[data-p=de]").placeholder`) === "2 à 12", "le repos à 2d6 n'annonce pas ses bornes");
+  await p.saisir("[data-p=de]", "7");
+  await ctx.etape("repos-deux-des");
+  await p.eval(`document.querySelector("[data-p=de]").closest("form").querySelector("[type=submit]").click()`);
+  await p.attendre(`!document.querySelector("[data-p=de]")`, 8000, "le repos pris");
+  ctx.verifier((await app.api("GET", `/api/entites/${pj.id}/feuille`)).ressources.vie.actuel === 22, "14 + 7 + 1 niveau = 22 après le repos");
+  await p.cliquer("#fp-niveau");
+  await p.attendreSel("#mn [data-dv]");
+  ctx.verifier(await p.eval(`document.querySelector("#mn [data-dv]").placeholder`) === "2 à 8", "le niveau à 2d4 n'annonce pas ses bornes");
+  await ctx.etape("niveau-deux-des");
+
+  // le bestiaire : valeurs de l'arme d'un monstre, issues d'une zone par palier
+  await ctx.aller("/#/bestiaire");
+  await p.eval("location.reload()");
+  await p.cliquer("#b-nouveau");
+  await p.attendreSel("#b-form .bst-atk [data-z=oui]");
+  await p.saisir("#b-form [name=nom]", "Ombre du gué");
+  await p.saisir("#b-form [name=pv]", "40");
+  await p.saisir("#b-form .bst-atk [data-k=nom]", "Remous");
+  await p.saisir("#b-form .bst-atk [data-k=bonus]", "40");
+  await p.saisir("#b-form .bst-atk [data-k=dm]", "2d4+8");
+  await poser("#b-form .bst-atk [data-dg-valeur=percement]", "4242");
+  await p.cliquer("#b-form [data-z=oui]");
+  await poser("#b-form [data-z=sauvegarde]", "plonger");
+  await p.saisir("#b-form [data-z=difficulte]", "12");
+  await p.attendreSel("#b-form [data-z-paliers] details");
+  await p.eval(`document.querySelector("#b-form [data-z-paliers] details").open=true`);
+  await poser("#b-form [data-z-palier=passe]", "moitie");
+  await poser("#b-form [data-z-palier=parfait]", "aucun");
+  await voir("#b-form [data-z-paliers]");
+  await ctx.etape("bestiaire-zone-paliers");
+  await p.eval(`document.querySelector("#b-form button[type=submit]").click()`);
+  await p.attendre(`/^#\\/bestiaire\\/\\d+/.test(location.hash)`, 8000, "monstre créé");
+  const mid = +(await p.eval(`location.hash.split("/").pop()`)), m = await app.api("GET", `/api/bestiaire/${mid}`);
+  ctx.verifier(m.attaques[0].valeurs_arme?.percement === 4242 && JSON.stringify(Object.entries(m.attaques[0].zone.si_palier).sort()) === '[["parfait","aucun"],["passe","moitie"]]', "monstre mal enregistré : " + JSON.stringify(m.attaques[0]));
+
+  // le combat aux vrais dés : initiative, dés en plus, encaissement
+  const cid = (await app.api("POST", "/api/combats", { nom: "Au gué", pj: [pj.id] }, 201)).combat.id, uc = `/api/combats/${cid}`;
+  const agir = corps => app.api("POST", uc + "/actions", corps);
+  await agir({ type: "ajouter", kind: "monstre", ref_id: mid, camp: "ennemi", qte: 1 });
+  const l = Object.values((await app.api("GET", uc)).etat?.cbts || (await app.api("GET", uc)).cbts), ael = l.find(c => c.nom === "Ael").id, ombre = l.find(c => c.nom.startsWith("Ombre")).id;
+  await ctx.aller(`/#/combat/${cid}`);
+  await p.attendreSel("#bNext");
+  const des = v => p.eval(`(()=>{const r=document.querySelector("#optDes input[value=${v}]");r.checked=true;r.dispatchEvent(new Event("change",{bubbles:true}))})()`);
+  await des("reels");
+  await p.cliquer("#vue [data-ouvre=fMenu]");
+  await p.cliquer("#vue .menu-combat [data-ouvre=fInit]");
+  await poser(`#initListe [data-ini="${ael}"]`, "33");
+  await p.attendre(`document.querySelector("#order .cbt .init").textContent.trim()==="33"`, 8000, "l'initiative donnée passe en tête");
+  await ctx.etape("initiative");
+  await p.eval(`document.querySelectorAll(".fen:not([hidden]) .fen-tete [data-fermer]").forEach(b=>b.click())`);
+  if (ctx.largeur < 500) await p.eval(`document.querySelector("#paneSeg [data-pane=action]").click()`);
+  await poser("#aAct", "G");
+  await p.saisir("#aNat", "20");
+  await p.eval(`document.querySelector("#bAtk").click()`);
+  await p.attendre(`document.querySelectorAll("#result .rPart").length===2`, 8000, "les dés en plus se saisissent à part");
+  await ctx.etape("des-en-plus");
+  await p.eval(`document.querySelectorAll("#result .rPart").forEach((i,k)=>{i.value=[6,9][k]})`);
+  await p.eval(`document.querySelector("#result [data-a=applyDes]").click()`);
+  await p.attendreSel("#result [data-a=encaisser]");
+  ctx.verifier(!(await p.eval(`!!document.querySelector("#result [data-a=applyDm]")`)), "« Appliquer » est proposé avant l'encaissement");
+  await dit("#result .encaisse", "15 DM à encaisser");
+  await p.saisir("#result [data-enc-de]", "15");
+  await voir("#result .encaisse");
+  await ctx.etape("encaisser");
+  await p.eval(`document.querySelector("#result [data-a=encaisser]").click()`);
+  await dit("#result", "15 → 7 DM");
+  await ctx.etape("encaisse");
+  await p.eval(`document.querySelector("#result [data-a=applyDm]").click()`);
+  await dit("#result", "7 DM appliqués");
+
+  // dés de l'application : la zone de l'adversaire, chaque cible encaisse, puis « Appliquer à tous »
+  await des("tous");
+  await agir({ type: "suivant" });
+  await agir({ type: "attaque", att: ombre, cibles: [ael], attaque: 0, act: "G" });
+  await p.attendreSel("#result .zone-res");
+  await voir("#result .zone-res");
+  await ctx.etape("zone");
+  if (await p.eval(`!!document.querySelector("#result [data-a=passer]")`)) {
+    ctx.verifier(await p.eval(`document.querySelector("#result").innerText.includes("Reste à régler : Ael")`), "la zone ne dit pas qui doit encaisser");
+    await p.eval(`document.querySelector("#result [data-a=passer]").click()`);
+    await p.attendreSel("#result [data-a=zAppliquer]");
+    await ctx.etape("zone-passee");
+    await p.eval(`document.querySelector("#result [data-a=zAppliquer]").click()`);
+    await dit("#result", "Appliqué");
+  }
+
+  // un coup sur le PJ, laissé en attente : l'afficheur et la page des joueurs n'en disent rien
+  await agir({ type: "attaque", att: ael, cible: ombre, attaque: 0, act: "G" });
+  for (const [nom, url, pret] of [["afficheur", "/afficheur.html", ".aff-combat"], ["joueur", "/joueur.html", "body"]]) {
+    await ctx.aller(url);
+    await p.attendreSel(pret, 10000);
+    await pause(800);
+    const html = await p.eval("document.documentElement.outerHTML");
+    for (const x of ["4242", "Tenir bon", "ncaiss", "En plus"]) ctx.verifier(!html.includes(x), `« ${x} » est sur la page « ${nom} »`);
+    await ctx.etape(nom);
+  }
 }
 
 // ---------------------------------------------------------------- exécution

@@ -528,7 +528,7 @@ func (st *Etat) journalLigne(z *ResultatZone, l *LigneZone) {
 		st.log(fmt.Sprintf("%s attaque %s (%s, %s) : %s → %s", gras(nomA), gras(l.Nom), l.Attaque, st.nomType(z.Type), l.CalcAffiche, libelle), "atk")
 	}
 	if s := l.Sauvegarde; s != nil && l.Touche {
-		st.log(fmt.Sprintf("%s de %s (difficulté %d) : %s → %s", s.Nom, gras(l.Nom), z.Sauvegarde.Difficulte, s.Calc, strings.ToLower(s.Palier)), "etat")
+		st.log(fmt.Sprintf("%s de %s (difficulté %d) : %s → %s", z.Sauvegarde.Nom, gras(l.Nom), z.Sauvegarde.Difficulte, s.Calc, strings.ToLower(s.Palier)), "etat")
 	}
 }
 

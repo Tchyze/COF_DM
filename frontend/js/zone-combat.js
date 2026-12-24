@@ -107,13 +107,19 @@ export function zoneCombat(E) {
 
   /* ---------------------------------------------------------- le résultat */
   const aDesDegats = z => !!(z.dm_expr || "").trim() || !!z.parts?.length;
-  const poseEtat = (z, l) => !!z.etat && !(l.sauvegarde?.reussi && z.sauvegarde.si_reussie === "aucun");
+  // ce que sa sauvegarde laisse à cette cible : un mode, « aucun » (rien), "" (tout)
+  const issue = (z, l) => {
+    const s = l.sauvegarde, x = s && z.sauvegarde.si_palier?.find(y => y.palier.cle === s.jet?.verdict?.cle);
+    return x ? x.mode.cle : s?.reussi ? z.sauvegarde.si_reussie : "";
+  };
+  const poseEtat = (z, l) => !!z.etat && issue(z, l) !== "aucun";
+  const aEncaisser = l => { const e = l.encaissement; return !!e && !e.fait && !e.passe && !e.impossible; };
   const agit = (z, l) => l.touche && (aDesDegats(z) || poseEtat(z, l) || !!z.soin);
   const attend = l => !!l.degats_parts?.length && l.final == null;
   // ce que la table doit faire de ses dés pour un critique : "" rien de particulier
   const critique = (z, l) => {
     const d = z.type && l.jet?.verdict?.degats;
-    return !d ? "" : d.sur === "max" ? "dés au maximum" : d.sur === "des" && d.facteur !== 1 ? `dés × ${d.facteur}` : "";
+    return [!d ? "" : d.sur === "max" ? "dés au maximum" : d.sur === "des" && d.facteur !== 1 ? `dés × ${d.facteur}` : "", l.dm_plus && issue(z, l) !== "aucun" ? `${l.dm_plus} en plus` : ""].filter(Boolean).join(", ");
   };
   // sans formule de dégâts, un montant peut se saisir sur toute cible atteinte
   const agira = z => z.cibles.some(l => agit(z, l) || attend(l) || l.effets?.length || (l.touche && !aDesDegats(z)));
@@ -145,13 +151,16 @@ export function zoneCombat(E) {
     return [critique(z, l) ? `critique : ${critique(z, l)}` : d?.sur === "total" && d.facteur > 1 ? `critique : total × ${d.facteur} (l'application le compte)` : "",
       l.dm_jet ? `le jet ajoute ${signe(l.dm_jet)}` : "", l.retire ? `${V.reduction || "réduction"} ${l.retire}` : ""].filter(Boolean).join(" · ");
   };
+  // les parts à saisir : celles du coup, et les dés en plus du palier
+  const partsDe = l => [...l.degats_parts, ...(l.dm_plus ? [{ nom: "En plus", dm: l.dm_plus }] : [])];
   const champsParts = (id, parts) => parts.map((x, i) => `<label class="s">${esc(nomPart(x))} <small>${esc(x.dm || "sans formule")}</small><input type="number" min="0" id="${id}-${i}" data-zv="${i}" inputmode="numeric"></label>`).join("");
   const suite = (l, sep) => (l?.length ? sep + esc(l.join(", ")) : "");
 
   function detail(z, l) {
     const reduction = V.reduction || "réduction", parts = l.degats_parts || [];
     if (!l.touche || attend(l) || !aDesDegats(z)) return "";
-    const fin = l.brut != null && l.final !== l.brut ? (l.final === 0 && l.sauvegarde?.reussi && z.sauvegarde.si_reussie === "aucun" ? ` → aucun dégât` : ` − ${esc(reduction)} ${l.brut - l.final} = ${l.final}`) : "";
+    const net = l.encaissement?.avant ?? l.final;
+    const fin = l.brut != null && net !== l.brut ? (l.final === 0 && issue(z, l) === "aucun" ? ` → aucun dégât` : ` − ${esc(reduction)} ${l.brut - net} = ${net}`) : "";
     if (parts.some(x => x.apres != null)) return parts.map(x => `<div class="calc dg-subie">${esc(nomPart(x))} ${x.brut}${(x.modes || []).map(m => `, ${esc(m.nom)}${m.valeur ? ` ${m.valeur}` : ""} → ${m.apres}`).join("")}${x.des && x.des !== String(x.brut) ? ` <small>(${esc(x.des)})</small>` : ""}</div>`).join("")
       + `<div class="calc">Total ${l.brut}${fin}</div>`;
     return l.brut != null ? `<div class="calc">DM ${esc(l.dm_detail)} = ${l.brut}${fin}</div>` : "";
@@ -161,7 +170,7 @@ export function zoneCombat(E) {
     const sig = signeCible(z, l), st = E.st(), t = st.cbts[l.cible], a = st.cbts[z.att], s = l.sauvegarde, d = l.defense, ouvert = !z.applique && !st.termine;
     const titre = { hit: "Touché", crit: "Coup critique !", miss: st.evts?.[l.evt - 1]?.ec ? "Échec critique" : "Raté" }[l.verdict];
     const verdict = z.type ? (l.contree ? `Contré : ${d.nom}` : l.palier || titre) : s ? (s.reussi ? "Sauvegarde réussie" : "Sauvegarde ratée") : "Atteint";
-    const total = l.applique != null ? `${l.applique} DM appliqués` : !l.touche ? "" : attend(l) ? "dés à saisir" : aDesDegats(z) && l.final != null ? `${l.final} DM` : "";
+    const total = l.applique != null ? `${l.applique} DM appliqués${l.jauge ? ` (${l.jauge})` : ""}` : !l.touche ? "" : attend(l) ? "dés à saisir" : aDesDegats(z) && l.final != null ? `${l.final} DM` : "";
     const bon = z.type ? (l.touche ? "hit" : "miss") : s?.reussi ? "miss" : "hit";
     let h = `<li class="zone-ligne ${bon}" data-zl="${esc(l.cible)}"><div class="zl-tete"><b>${esc(l.nom)}</b> <span class="zl-verdict">${esc(verdict)}${l.localisation ? ` · ${esc(l.localisation)}` : ""}</span><span class="zl-total num">${esc(total)}</span></div>`;
     if (z.type) h += `<div class="calc">${esc(l.calc)}${l.calc.includes(", avec ") ? "" : suite(l.variantes, " · ")}${l.annulees?.length ? ` · s'annulent : ${esc(l.annulees.join(" et "))}` : ""}</div>`;
@@ -174,9 +183,10 @@ export function zoneCombat(E) {
     if (attend(l)) {
       const c = consigne(z, l);
       if (c) h += `<div class="calc">${esc(c)}</div>`;
-      if (siens && ouvert) h += `<div class="dmrow des parts">${champsParts(`zv-${sig}-${esc(l.cible)}`, l.degats_parts)}</div>`;
-    } else if (ouvert && l.touche && (!aDesDegats(z) || l.final != null)) {
-      h += `<label class="zl-montant">DM à appliquer<input type="number" min="0" id="zm-${sig}-${esc(l.cible)}-${l.final}" data-zm="${esc(l.cible)}" value="${l.final ?? ""}" inputmode="numeric" aria-label="Dégâts à appliquer à ${esc(l.nom)}"></label>`;
+      if (siens && ouvert) h += `<div class="dmrow des parts">${champsParts(`zv-${sig}-${esc(l.cible)}`, partsDe(l))}</div>`;
+    } else if (l.encaissement) h += E.encaissement(l, t, ouvert);
+    if (!attend(l) && !aEncaisser(l) && ouvert && l.touche && (!aDesDegats(z) || l.final != null)) {
+      h += `<label class="zl-montant">DM à appliquer${l.jauge ? ` (${esc(l.jauge)})` : ""}<input type="number" min="0" id="zm-${sig}-${esc(l.cible)}-${l.final}" data-zm="${esc(l.cible)}" value="${l.final ?? ""}" inputmode="numeric" aria-label="Dégâts à appliquer à ${esc(l.nom)}"></label>`;
     }
     if (ouvert && z.type) {
       if (l.verdict === "miss") h += E.depenses(l.permises, l.jet, "zDepCible", a, l.contree, l.cible);
@@ -185,6 +195,7 @@ export function zoneCombat(E) {
       if (z.dm_reel && save && !l.touche && t && !virtuel(t) && (l.permises?.length || z.permises?.length)) h += `<label class="zl-montant">Sa sauvegarde, si la dépense la touche<input type="text" inputmode="numeric" id="zd-${sig}-${esc(l.cible)}" data-zd="${esc(l.cible)}" aria-label="Dé de sauvegarde de ${esc(l.nom)}"></label>`;
     }
     if (l.effets?.length) h += `<div class="calc">${l.effets_faits ? "Appliqué" : "Avec « Appliquer à tous »"} : ${esc(texteEffets(l.effets))}</div>`;
+    if (l.effets_coup?.length) h += `<div class="calc">${z.applique ? "Appliqué" : "Avec « Appliquer à tous »"} : ${esc(texteEffets(l.effets_coup))}</div>`;
     if (l.table && !st.termine) h += `<button type="button" class="petit" data-a="table" data-cle="${esc(l.table.cle)}" data-id="${esc(l.cible)}" data-att="${esc(z.att)}">Lancer la table « ${esc(l.table.nom)} »</button>`;
     if (ouvert && s && !s.reussi && l.touche) h += E.depenses(s.permises, s.jet, "zDepSauv", t, false, l.cible);
     return h + `</li>`;
@@ -197,18 +208,18 @@ export function zoneCombat(E) {
     const reussie = s && (s.si_reussie === "aucun" ? "aucun dégât" : s.si_reussie_nom || s.si_reussie);
     const jet = z.type && z.jet === "commun" ? `un seul jet pour toutes (${z.cibles[0].nat} au dé)` : "";
     let h = `<div class="result zone-res" data-sig="${sig}"><div class="verdict">${esc(z.attaque)} <small>· zone</small></div>
-      <div class="calc">${[esc(a?.nom || "?"), `${n} cible${n > 1 ? "s" : ""}`, jet, s ? `${esc(s.nom)}, difficulté ${s.difficulte}, réussie : ${esc(reussie)}` : ""].filter(Boolean).join(" · ")}</div>
+      <div class="calc">${[esc(a?.nom || "?"), `${n} cible${n > 1 ? "s" : ""}`, jet, s ? `${esc(s.nom)}, difficulté ${s.difficulte}, réussie : ${esc(reussie)}${(s.si_palier || []).map(x => `, ${esc(x.palier.nom || x.palier.cle)} : ${esc(x.mode.nom)}`).join("")}` : ""].filter(Boolean).join(" · ")}</div>
       ${z.avertissement ? `<div class="warnbox">${esc(z.avertissement)}</div>` : ""}`;
     if (ouvert && z.permises?.length && z.cibles.some(l => l.verdict === "miss")) h += E.depenses(z.permises, z.cibles[0].jet, "zDep", a, true);
     if (ouvert && communs.length) {
       const c = communs[0], quoi = communs.every(l => critique(z, l)) ? `, ${critique(z, c)}` : "";
       h += `<div class="zone-communs"><div class="calc">Dégâts à lancer une fois${siens.length ? ` pour ${communs.map(l => esc(l.nom)).join(", ")}` : ""}${esc(quoi)}</div>
-        <div class="dmrow des parts">${champsParts(`zv-${effet(z)}-commun`, c.degats_parts)}</div></div>`;
+        <div class="dmrow des parts">${champsParts(`zv-${effet(z)}-commun`, partsDe(c))}</div></div>`;
     }
     h += `<ol class="zone-lignes">${z.cibles.map(l => ligne(z, l, siens.includes(l))).join("")}</ol>`;
-    const agissent = agira(z);
+    const agissent = agira(z), restent = ouvert ? z.cibles.filter(aEncaisser) : [];
     if (z.applique) reclamees = { sig: "", ids: new Set() };
-    h += `<div class="zone-actions">${ouvert && agissent ? `<button type="button" class="primary big" data-a="zAppliquer">Appliquer à tous</button><button type="button" class="ghost" data-a="skipDm">Ignorer</button>` : ""}
+    h += `<div class="zone-actions">${ouvert && agissent ? `${restent.length ? `<span class="hint">Reste à régler : ${restent.map(l => esc(l.nom)).join(", ")}.</span>` : `<button type="button" class="primary big" data-a="zAppliquer">Appliquer à tous</button>`}<button type="button" class="ghost" data-a="skipDm">Ignorer</button>` : ""}
       ${z.applique ? `<span class="hint">Appliqué.</span>` : ""}
       ${z.applique || !agissent || st.termine ? `<button type="button" class="${z.applique ? "primary" : ""}" data-a="zFermer">Nouvelle attaque</button>` : ""}</div></div>`;
     const nouveau = box.querySelector(".zone-res")?.dataset.sig !== sig;
@@ -227,9 +238,9 @@ export function zoneCombat(E) {
       return champs.map(i => Math.floor(+i.value));
     };
     let valeurs;
-    if (communs.length) { valeurs = lireParts(`zv-${effet(z)}-commun`, communs[0].degats_parts, ""); if (!valeurs) return null; }
+    if (communs.length) { valeurs = lireParts(`zv-${effet(z)}-commun`, partsDe(communs[0]), ""); if (!valeurs) return null; }
     for (const l of siens) {
-      const v = lireParts(`zv-${signeCible(z, l)}-${l.cible}`, l.degats_parts, ` pour ${l.nom}`);
+      const v = lireParts(`zv-${signeCible(z, l)}-${l.cible}`, partsDe(l), ` pour ${l.nom}`);
       if (!v) return null;
       de(l.cible, "valeurs", v);
     }

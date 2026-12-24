@@ -843,6 +843,9 @@ button.de-face[aria-pressed=true]{background:var(--accent);color:var(--accent-in
 .demande-test > span{flex:1 1 14em;min-width:0;overflow-wrap:anywhere}
 [data-nav].a-faire::after{content:" •";color:var(--gold);font-weight:700}
 .dg-tables{grid-column:1/-1;flex:1 1 100%;font-size:.9rem}
+.dg-valeurs{grid-column:1/-1;flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:end;gap:8px 12px;font-size:.9rem}
+.dg-valeurs label:not(.case){display:inline-flex;flex-direction:column;gap:2px}
+.dg-valeurs input[type=number]{width:6em}
 .dg-tables label{display:inline-flex;flex-direction:column;gap:2px;margin:6px 10px 0 0}
 
 /* préparation d'une séance */
@@ -1251,3 +1254,6 @@ html.deroule-ouvert,html.deroule-ouvert body{overflow:hidden}
 .zone-champs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;align-items:end;border-left:3px solid var(--line);padding-left:8px}
 .zone-champs[hidden],.zone-champs > [hidden]{display:none}
 .zone-champs :is(input,select){width:100%;min-width:0}
+.zone-paliers{grid-column:1/-1;font-size:.9rem}
+.zone-paliers:empty{display:none}
+.zone-paliers .champ{margin-top:6px;max-width:20em}

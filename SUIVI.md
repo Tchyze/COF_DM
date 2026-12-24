@@ -252,7 +252,7 @@ Connu, non corrigé :
 
 PR 103. Relecture faite : huit points trouvés, tous corrigés (dont une fuite : un résultat du jet pouvait recopier un champ réservé au MJ). Non essayé : une vraie coupure réseau en pleine requête, les univers COF réels du MJ.
 
-**Lot 1B en cours** (`feat/combat-du-pack`, partie de `feat/des-du-pack`). Étape D, moteur : **fait** (`internal/pack/coups.go`, `internal/combat/coups.go`, modèle 25), références COF inchangées. Prochaine étape : les écrans de l'étape D (valeurs d'arme, issues de zone par palier, encaissement, dés en plus, initiative), puis l'étape E, les seize packs d'essai.
+**Lot 1B en cours** (`feat/combat-du-pack`, partie de `feat/des-du-pack`). Étape D : **faite**, moteur (`internal/pack/coups.go`, `internal/combat/coups.go`, modèle 25) et écrans (parcours `coups`), références COF inchangées, les 28 parcours d'avant et du lot verts. Prochaine étape : l'étape E, les seize packs d'essai (`internal/pack/testdata/jeux/`) et leur parcours commun (`internal/serveur/jeux_test.go`).
 
 **Pour reprendre** : la suite du lot 1B. Consignes de la bêta 3 : arrêt au premier chiffre COF qui bouge ; aucune clé d'un jeu dans le code ; écrans utilisables par quelqu'un qui ne connaît rien à l'informatique ; à chaque lot, tests, parcours d'écran, docs, relecteur, CI verte, et la liste des essais du MJ à jour.
 

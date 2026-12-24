@@ -4,6 +4,10 @@
 import { $, esc } from "./ui.js";
 import { packLu, reglesCombat, modesDegats } from "./regles.js";
 
+/** Les résultats possibles d'une sauvegarde : ceux de son jet. */
+const paliers = cle => { const C = reglesCombat(), s = C?.sauvegardes?.find(x => x.cle === cle); return C?.jets?.find(j => j.cle === s?.jet)?.paliers || []; };
+const nomPalier = (cle, k) => paliers(cle).find(y => y.cle === k)?.nom || k;
+
 /** Les cibles d'une zone, au plus (la limite de l'application). */
 export const CIBLES_MAX = 20;
 export const maxZone = z => z?.cibles_max || CIBLES_MAX;
@@ -20,12 +24,22 @@ export function texteZone(z, p = packLu()) {
     const s = sauvegardes(p), modes = modesDegats(p);
     l.push(`${s ? nomDe(s, z.sauvegarde) : "sauvegarde"} ${z.difficulte || ""}`.trim());
     l.push(!z.si_reussie || z.si_reussie === "aucun" ? "aucun dégât si réussie" : modes.length || s ? nomDe(modes, z.si_reussie) : "dégâts réduits si réussie");
+    for (const [k, m] of Object.entries(z.si_palier || {})) l.push(`${nomPalier(z.sauvegarde, k)} : ${m === "aucun" ? "aucun dégât" : nomDe(modes, m)}`);
   }
   return l.join(", ");
 }
 
 const options = (liste, val) => liste.map(([v, n]) => `<option value="${esc(v)}"${v === val ? " selected" : ""}>${esc(n)}</option>`).join("");
 const avec = (liste, k) => [...liste.map(x => [x.cle, x.nom]), ...(k && !liste.some(x => x.cle === k) ? [[k, `${k} (inconnu)`]] : [])];
+
+// une sauvegarde à plus de deux résultats (ou dont un l'a déjà) : ce que chacun fait des dégâts
+function champsPaliers(cle, si, modes) {
+  const l = paliers(cle).map(y => [y.cle, y.nom || y.cle]);
+  for (const k of Object.keys(si)) if (!l.some(([x]) => x === k)) l.push([k, `${k} (inconnu)`]);
+  if (!cle || (l.length < 3 && !Object.keys(si).length)) return "";
+  return `<details${Object.keys(si).length ? " open" : ""}><summary>Selon le résultat de la sauvegarde</summary>${l.map(([k, n]) => `<label class="champ"><span>${esc(n)}</span>
+    <select data-z-palier="${esc(k)}">${options([["", "Comme les autres"], ["aucun", "Aucun dégât"], ...avec(modes, si[k] === "aucun" ? "" : si[k])], si[k] || "")}</select></label>`).join("")}</details>`;
+}
 
 /** La saisie d'une zone. attaque : l'effet passe par un jet d'attaque. */
 export function champsZone(z, { attaque = true, p = packLu() } = {}) {
@@ -40,6 +54,7 @@ export function champsZone(z, { attaque = true, p = packLu() } = {}) {
       ${s.length || z?.sauvegarde ? champ("Sauvegarde", `<select data-z="sauvegarde">${options([["", "Aucune"], ...avec(s, z?.sauvegarde)], z?.sauvegarde || "")}</select>`) : ""}
       ${champ("Difficulté <small>nombre ou formule</small>", `<input data-z="difficulte" maxlength="300" required value="${esc(z?.difficulte || "")}">`, ` data-z-dep${z?.sauvegarde ? "" : " hidden"}`)}
       ${champ("Si réussie", `<select data-z="si">${options([["", "Aucun dégât"], ...avec(modes, si)], si)}</select>`, ` data-z-dep${z?.sauvegarde ? "" : " hidden"}`)}
+      <div class="zone-paliers" data-z-paliers>${champsPaliers(z?.sauvegarde, z?.si_palier || {}, modes)}</div>
     </div></div>`;
 }
 
@@ -57,6 +72,8 @@ export function lireZone(racine) {
     z.sauvegarde = s;
     z.difficulte = v("difficulte");
     if (v("si")) z.si_reussie = v("si");
+    const l = [...b.querySelectorAll("[data-z-palier]")].filter(i => i.value).map(i => [i.dataset.zPalier, i.value]);
+    if (l.length) z.si_palier = Object.fromEntries(l);
   }
   return z;
 }
@@ -79,4 +96,5 @@ document.addEventListener("change", e => {
   if (!b) return;
   if (e.target.dataset.z === "oui") $(".zone-champs", b).hidden = !e.target.checked;
   if (e.target.dataset.z === "sauvegarde") b.querySelectorAll("[data-z-dep]").forEach(x => { x.hidden = !e.target.value; });
+  if (e.target.dataset.z === "sauvegarde") $("[data-z-paliers]", b).innerHTML = champsPaliers(e.target.value, {}, modesDegats());
 });
