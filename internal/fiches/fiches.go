@@ -46,6 +46,10 @@ type Attaque struct {
 	Temp      []string `json:"temp,omitempty"`
 	// personnages : ce type d'attaque ne s'emploie pas (magie sans caractéristique de magie) ; calculé
 	Indisponible bool `json:"indisponible,omitempty"`
+	// TypeDegats : le type de la part principale (Dm) ; vide : celui du type d'attaque ; « aucun » :
+	// sans type. Parts : les dégâts en plus.
+	TypeDegats string              `json:"type_degats,omitempty"`
+	Parts      []modele.PartDegats `json:"parts,omitempty"`
 }
 
 // ---------------------------------------------------------------- monstres
@@ -80,6 +84,9 @@ type Monstre struct {
 	// la page des joueurs dès qu'il tombe ; les autres y restent, grisés. Seule case modifiable sur une
 	// fiche officielle verrouillée, et gardée quand l'import officiel la met à jour.
 	Sbire bool `json:"sbire,omitempty"`
+	// Resistances : les modes de dégâts qui s'appliquent à elle. Une clé que le pack n'a plus est gardée,
+	// sans effet.
+	Resistances []modele.Resistance `json:"resistances,omitempty"`
 	// Fiches officielles : identifiant fixe (mise à jour par import) et référence au livre.
 	Ref   string `json:"ref,omitempty"`
 	Livre string `json:"livre,omitempty"`
@@ -129,6 +136,15 @@ func (m *Monstre) valider() error {
 		if strings.TrimSpace(a.Nom) == "" {
 			a.Nom = "Attaque"
 		}
+		if err := modele.VerifierParts(a.TypeDegats, a.Parts); err != nil {
+			return invalide("attaques.%d.%v.", i, err)
+		}
+	}
+	if err := modele.VerifierResistances(m.Resistances); err != nil {
+		return invalide("%v.", err)
+	}
+	if len(m.Resistances) == 0 {
+		m.Resistances = nil
 	}
 	return m.validerPertes()
 }

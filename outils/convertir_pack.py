@@ -589,7 +589,8 @@ def combat(c, rapport, pack):
         a["jet"], a["contre"] = "attaque", "cible.v.defense"
     x = {"initiative": "v.initiative", "egalite": ["camp", "carac.sag"],
          "reduction": "max(0, degats - cible.champ.rd)", "test": {"jet": "test", "superieure": "superieure"},
-         "ressources": ["pm", "pc"], "afficheur": ["pm"]}
+         "ressources": ["pm", "pc"], "afficheur": ["pm"],
+         "types_degats": [], "modes_degats": []}
     if c.get("budget_actions"):
         x["budget"] = [["limitee"], ["mouvement", "attaque"], ["mouvement", "mouvement"]]
     prises, noms, etats = set(), {}, []

@@ -222,6 +222,13 @@ func (st *Etat) attaquer(p Action) error {
 	if p.Dm != nil {
 		exprDm = *p.Dm
 	}
+	typeDegats, parts, err := a.degatsDemandes(p, exprDm, atk.TypeDegats, atk.Parts)
+	if err != nil {
+		return err
+	}
+	if typeDegats == "" {
+		typeDegats = def.TypeDegats
+	}
 	for _, b := range etats {
 		if (b.cible == "degats" || b.cible == "degats."+atk.Type) && strings.TrimSpace(exprDm) != "" {
 			exprDm = ajouterDm(exprDm, b.n)
@@ -291,6 +298,7 @@ func (st *Etat) attaquer(p Action) error {
 		autoCrit = autoCrit || x.CritiqueAuto
 	}
 	r := &Resultat{Calc: strings.Join(morceaux, " "), Nat: lance.Nat, Attaque: nomAtk + suffixe, Cible: t.ID, Att: a.ID,
+		TypeDegats: typeEffectif(typeDegats), Parts: parts,
 		De: lance.Faces, SeuilNom: st.rg.nomContre(def), DmExpr: exprDm, AutoCrit: autoCrit, Type: def.Cle, DmReel: p.Mode == "reel",
 		Variantes: nomsVariantes(jet, lance.Variantes), Annulees: nomsVariantes(jet, annulees),
 		Jet: &JetEnCours{Resultat: lance, Lus: d.Valeurs, FacesMax: d.FacesMax, Plus: d.Plus}}
@@ -509,17 +517,31 @@ func (st *Etat) resoudre(r *Resultat) error {
 		}
 		r.DmJet = n
 	}
-	r.DmDetail, r.Brut, r.Final, r.Retire = nil, nil, nil, st.retire(r)
-	if touche && !r.DmReel && strings.TrimSpace(r.DmExpr) != "" {
+	r.DmDetail, r.Brut, r.Final, r.Retire, r.DegatsParts = nil, nil, nil, st.retire(r), nil
+	if touche && r.typee() && r.DmReel {
+		r.DegatsParts = st.partsDuCoup(r.TypeDegats, r.DmExpr, r.DmJet, r.Parts)
+	}
+	if touche && !r.DmReel && (strings.TrimSpace(r.DmExpr) != "" || len(r.Parts) > 0) {
 		facteur, sur := 1, ""
 		if v.Degats != nil {
 			facteur, sur = v.Degats.Facteur, v.Degats.Sur
 		}
-		j, ok := lancerDm(r.DmExpr, facteur, sur)
-		if !ok {
-			return ErrAction(fmt.Sprintf("Formule de dégâts illisible : « %s ». Exemple : 1d8+2.", r.DmExpr))
+		var brut int
+		var d string
+		if r.typee() {
+			l := st.partsDuCoup(r.TypeDegats, r.DmExpr, r.DmJet, r.Parts)
+			total, err := st.lancerParts(l, st.Cbts[r.Cible], facteur, sur, r.DmJet)
+			if err != nil {
+				return err
+			}
+			r.DegatsParts, brut, d = l, total, texteParts(l)
+		} else {
+			j, ok := lancerDm(r.DmExpr, facteur, sur)
+			if !ok {
+				return ErrAction(fmt.Sprintf("Formule de dégâts illisible : « %s ». Exemple : 1d8+2.", r.DmExpr))
+			}
+			brut, d = plusJet(j.Total, r.DmJet, j.Detail)
 		}
-		brut, d := plusJet(j.Total, r.DmJet, j.Detail)
 		final, err := st.reduire(r, brut)
 		if err != nil {
 			return err
@@ -696,31 +718,57 @@ func (st *Etat) payer(c *Combattant, cout map[string]int) {
 
 // ---------------------------------------------------------------- dégâts
 
-// appliquerDes : dés réels. v est le total annoncé à la table (dés + bonus) ; un critique qui porte sur
-// le total le multiplie, et la cible le réduit, comme pour des dés lancés ici. Un critique qui ne porte
-// que sur les dés est déjà compté dans ce que la table annonce.
-func (st *Etat) appliquerDes(v int) error {
+// appliquerDes : dés réels. valeurs : le total annoncé à la table (dés + bonus) de chaque part, dans
+// l'ordre de « degats_parts » (une seule pour un coup sans type ni part) ; un critique qui porte sur le
+// total le multiplie, et la cible le réduit, comme pour des dés lancés ici. Un critique qui ne porte que
+// sur les dés est déjà compté dans ce que la table annonce.
+func (st *Etat) appliquerDes(valeurs []int) error {
 	r := st.Resultat
 	if r == nil || r.Applique != nil || r.Verdict == "miss" || !r.DmReel || r.Jet == nil {
 		return ErrAction("Aucun dégât à saisir.")
 	}
-	if v < 0 {
+	attendues := 1
+	if r.typee() {
+		attendues = len(r.DegatsParts)
+	}
+	if len(valeurs) != attendues {
+		if attendues > 1 {
+			return ErrAction(fmt.Sprintf("Saisissez le total de chacune des %d parts de dégâts.", attendues))
+		}
 		return ErrAction("Saisissez le total des dés de dégâts.")
 	}
-	brut, detail := v, strconv.Itoa(v)
-	if d := r.Jet.Verdict.Degats; d != nil && d.Sur == "total" && d.Facteur > 1 {
-		brut, detail = d.Facteur*v, fmt.Sprintf("(%d) × %d", v, d.Facteur)
+	if slices.ContainsFunc(valeurs, func(v int) bool { return v < 0 }) {
+		return ErrAction("Saisissez le total des dés de dégâts.")
 	}
-	brut, detail = plusJet(brut, r.DmJet, detail)
+	facteur := 1
+	if d := r.Jet.Verdict.Degats; d != nil && d.Sur == "total" && d.Facteur > 1 {
+		facteur = d.Facteur
+	}
+	var brut int
+	var detail string
+	if r.typee() {
+		t, err := st.get(r.Cible)
+		if err != nil {
+			return err
+		}
+		if brut, err = st.saisirParts(r.DegatsParts, t, valeurs, facteur, r.DmJet); err != nil {
+			return err
+		}
+		detail = texteParts(r.DegatsParts)
+	} else {
+		v := valeurs[0]
+		brut, detail = v, strconv.Itoa(v)
+		if facteur > 1 {
+			brut, detail = facteur*v, fmt.Sprintf("(%d) × %d", v, facteur)
+		}
+		brut, detail = plusJet(brut, r.DmJet, detail)
+	}
 	final, err := st.reduire(r, brut)
 	if err != nil {
 		return err
 	}
-	if err := st.appliquerDm(final); err != nil {
-		return err
-	}
 	r.Brut, r.Final, r.DmDetail = &brut, &final, &detail
-	return nil
+	return st.appliquerDm(final)
 }
 
 func (st *Etat) appliquerDm(v int) error {
@@ -739,7 +787,15 @@ func (st *Etat) appliquerDm(v int) error {
 	}
 	st.source = r.Att
 	avant := t.Pv
-	err = st.modifierPv(t.ID, -v, fmt.Sprintf("%s subit %d DM de %s", gras(t.Nom), v, gras(nomA)))
+	pourquoi := fmt.Sprintf("%s subit %d DM de %s", gras(t.Nom), v, gras(nomA))
+	if len(r.DegatsParts) > 0 && r.DmDetail != nil {
+		pourquoi += " (" + *r.DmDetail
+		if r.Brut != nil && r.Final != nil && *r.Brut != *r.Final {
+			pourquoi += fmt.Sprintf(" ; total %d, réduit à %d", *r.Brut, *r.Final)
+		}
+		pourquoi += ")"
+	}
+	err = st.modifierPv(t.ID, -v, pourquoi)
 	st.source = ""
 	if err != nil {
 		return err

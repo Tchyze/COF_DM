@@ -367,6 +367,9 @@ type ArmeObjet struct {
 	Mod     int    `json:"mod"`                // bonus d'attaque
 	BonusDm int    `json:"bonus_dm,omitempty"` // bonus de DM
 	Portee  string `json:"portee,omitempty"`
+	// TypeDegats : le type de la part principale (Dm) ; Parts : les dégâts en plus.
+	TypeDegats string       `json:"type_degats,omitempty"`
+	Parts      []PartDegats `json:"parts,omitempty"`
 }
 
 // NormaliserEquipement : les chiffres d'une fiche « Objet » (son champ « equipement »), vérifiés.
@@ -400,7 +403,7 @@ func equipement(v any) (any, error) {
 		if !ok || !CibleBonus(cible) {
 			return nil, fmt.Errorf("bonus : de -20 à +20 sur %s", formeCible)
 		}
-		if n != 0 {
+		if _, _, resiste := CibleResistance(cible); n != 0 || resiste {
 			c.Bonus = append(c.Bonus, BonusObjet{cible, n})
 		}
 	}
@@ -416,6 +419,19 @@ func equipement(v any) (any, error) {
 			return nil, fmt.Errorf("arme : type (la clé d'une attaque du pack), DM et portée de 40 caractères au plus, bonus d'attaque et de DM de -20 à +20")
 		}
 		x.Mod, x.BonusDm = mod, bdm
+		x.TypeDegats, _ = a["type_degats"].(string)
+		if parts, present := a["parts"]; present && parts != nil {
+			b, err := json.Marshal(parts)
+			if err != nil || json.Unmarshal(b, &x.Parts) != nil {
+				return nil, fmt.Errorf(`arme : parts, une liste {"dm","type_degats"}`)
+			}
+		}
+		if err := VerifierParts(x.TypeDegats, x.Parts); err != nil {
+			return nil, fmt.Errorf("arme : %v", err)
+		}
+		if len(x.Parts) == 0 {
+			x.Parts = nil
+		}
 		c.Arme = &x
 	}
 	u, err := NormaliserUtilisation(m["utilisation"])

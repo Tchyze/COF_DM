@@ -24,6 +24,7 @@ import (
 	"github.com/Tchyze/cof_dm/internal/fiches"
 	"github.com/Tchyze/cof_dm/internal/formules"
 	"github.com/Tchyze/cof_dm/internal/jets"
+	"github.com/Tchyze/cof_dm/internal/modele"
 	"github.com/Tchyze/cof_dm/internal/pack"
 )
 
@@ -79,15 +80,17 @@ type Combattant struct {
 	Pertes      map[string]map[string]string `json:"pertes,omitempty"`
 	Superieures []string                     `json:"superieures,omitempty"`
 	Attaques    []fiches.Attaque             `json:"attaques"`
-	Capacites   string                       `json:"capacites"`
-	Voies       []string                     `json:"voies,omitempty"`   // capacités acquises dans ses voies (PJ)
-	Utilise     []string                     `json:"utilise,omitempty"` // capacités à usage limité déjà utilisées ce combat
-	Actives     []CapaciteActive             `json:"actives,omitempty"` // capacités de la bibliothèque qui agissent en combat (PJ)
-	Usages      map[string]int               `json:"usages,omitempty"`  // utilisations de ces capacités dans ce combat, par clé
-	Etats       map[string]Duree             `json:"etats"`
-	Effets      []EffetCombat                `json:"effets,omitempty"` // effets temporaires (voir effets.go)
-	Act         map[string]bool              `json:"act"`
-	Cible       *string                      `json:"cible"`
+	// Resistances : les modes de dégâts qui s'appliquent à lui (monstre, ou feuille d'un PJ)
+	Resistances []modele.Resistance `json:"resistances,omitempty"`
+	Capacites   string              `json:"capacites"`
+	Voies       []string            `json:"voies,omitempty"`   // capacités acquises dans ses voies (PJ)
+	Utilise     []string            `json:"utilise,omitempty"` // capacités à usage limité déjà utilisées ce combat
+	Actives     []CapaciteActive    `json:"actives,omitempty"` // capacités de la bibliothèque qui agissent en combat (PJ)
+	Usages      map[string]int      `json:"usages,omitempty"`  // utilisations de ces capacités dans ce combat, par clé
+	Etats       map[string]Duree    `json:"etats"`
+	Effets      []EffetCombat       `json:"effets,omitempty"` // effets temporaires (voir effets.go)
+	Act         map[string]bool     `json:"act"`
+	Cible       *string             `json:"cible"`
 	// Ce que la table en voit (afficheur, page des joueurs) : le nom d'affichage (vide : son nom),
 	// caché tant que le MJ ne l'a pas révélé, sbire : disparaît dès qu'il tombe au lieu de rester grisé.
 	Alias string `json:"alias,omitempty"`
@@ -121,10 +124,15 @@ type Resultat struct {
 	SeuilNom    string `json:"seuil_nom"` // « DEF »
 	De          int    `json:"de"`
 	DmExpr      string `json:"dm_expr"`
-	AutoCrit    bool   `json:"auto_crit"`
-	Type        string `json:"type"`
-	Nat         int    `json:"nat"`
-	Attaque     string `json:"attaque"`
+	// TypeDegats : le type de la part principale ; Parts : les dégâts en plus ; DegatsParts : le détail
+	// part par part (avant les dés de la table : ce qu'il faut saisir, dans l'ordre)
+	TypeDegats  string              `json:"type_degats,omitempty"`
+	Parts       []modele.PartDegats `json:"parts,omitempty"`
+	DegatsParts []PartSubie         `json:"degats_parts,omitempty"`
+	AutoCrit    bool                `json:"auto_crit"`
+	Type        string              `json:"type"`
+	Nat         int                 `json:"nat"`
+	Attaque     string              `json:"attaque"`
 	// Depenses : ce qui a été payé après le jet ; Permises : ce qui peut encore l'être
 	Depenses []string         `json:"depenses,omitempty"`
 	Permises []DepensePermise `json:"permises,omitempty"`
@@ -261,6 +269,7 @@ type FicheCombat struct {
 	Valeurs     map[string]int               `json:"valeurs"`
 	Textes      map[string]any               `json:"textes"`
 	Attaques    []fiches.Attaque             `json:"attaques"`
+	Resistances []modele.Resistance          `json:"resistances,omitempty"`
 	Capacites   string                       `json:"capacites"`
 	Voies       []string                     `json:"voies"`
 	Superieures []string                     `json:"superieures"`
@@ -384,7 +393,7 @@ func DepuisFiche(f FicheCombat, camp, nom, kind string) *Combattant {
 		ID: uid(), Nom: nom, Camp: camp, Ref: ref, PvMax: pvMax, Pv: pv,
 		Crit: crit, BonusCrit: f.BonusCrit, Ressources: ressources, Valeurs: valeurs, Textes: maps.Clone(f.Textes), Voies: append([]string(nil), f.Voies...),
 		Actives:  append([]CapaciteActive(nil), f.Actives...),
-		Attaques: atks, Capacites: f.Capacites,
+		Attaques: atks, Resistances: slices.Clone(f.Resistances), Capacites: f.Capacites,
 		Superieures: append([]string{}, f.Superieures...),
 		Etats:       map[string]Duree{}, Act: nouvellesActions(), Sbire: f.Sbire, Pertes: maps.Clone(f.Pertes), Effets: effetsDeFeuille(f.Effets),
 	}
@@ -801,6 +810,11 @@ type Action struct {
 	Saisies  map[string][]int   `json:"saisies"`
 	Montants map[string]string  `json:"montants"`
 	Pose     *fiches.EffetActif `json:"-"`
+	// attaque, capacite : le type des dégâts et leurs parts, à la place de ceux de l'arme ou de la
+	// capacité (absents : les siens) ; appliquer_dm avec « des » : Valeurs, un total par part
+	TypeDegats *string              `json:"type_degats"`
+	Parts      *[]modele.PartDegats `json:"parts"`
+	Valeurs    []int                `json:"valeurs"`
 }
 
 func (p Action) valeurInt() int {
@@ -966,7 +980,10 @@ func (st *Etat) appliquer(p Action) error {
 		st.Test, st.Serie = nil, nil
 	case "appliquer_dm":
 		if p.Cle == "des" {
-			return st.appliquerDes(p.valeurInt())
+			if p.Valeurs != nil {
+				return st.appliquerDes(p.Valeurs)
+			}
+			return st.appliquerDes([]int{p.valeurInt()})
 		}
 		return st.appliquerDm(p.valeurInt())
 	case "ignorer_dm":
@@ -1123,7 +1140,11 @@ func (st *Etat) modifier(c *Combattant, champs map[string]json.RawMessage) error
 	}
 	if v, ok := champs["attaques"]; ok {
 		var a []fiches.Attaque
-		if json.Unmarshal(v, &a) == nil {
+		var brut []map[string]json.RawMessage
+		if json.Unmarshal(v, &a) == nil && json.Unmarshal(v, &brut) == nil {
+			if err := garderDegats(a, brut, c.Attaques); err != nil {
+				return err
+			}
 			c.Attaques = a
 		}
 	}
@@ -1257,8 +1278,15 @@ func (st *Etat) capacite(p Action) error {
 		dm = strings.TrimSpace(*p.Dm)
 	}
 	etat := strings.TrimSpace(p.Etat)
+	typeDegats, parts, err := c.degatsDemandes(p, dm, "", nil)
+	if err != nil {
+		return err
+	}
+	typeDegats = typeEffectif(typeDegats)
+	typee := (typeDegats != "" && dm != "") || len(parts) > 0
+	touche := dm != "" || len(parts) > 0
 	var t *Combattant
-	if dm != "" || soin != "" || etat != "" {
+	if touche || soin != "" || etat != "" {
 		if t, err = st.get(p.Cible); err != nil {
 			return ErrAction("Choisissez la cible de la capacité.")
 		}
@@ -1270,7 +1298,7 @@ func (st *Etat) capacite(p Action) error {
 	}
 	// les formules d'abord : une formule refusée ne doit rien dépenser
 	var rdm, rsoin des.Resultat
-	if dm != "" {
+	if dm != "" && !typee {
 		if rdm, err = lancerOuNombre(dm); err != nil {
 			return ErrAction("Dégâts : " + err.Error())
 		}
@@ -1282,7 +1310,24 @@ func (st *Etat) capacite(p Action) error {
 	}
 	// ce que la cible retire à des dégâts sans jet d'attaque, si le pack le dit
 	subis, detail := max(0, rdm.Total), rdm.Detail
-	if f := st.rg.prog.Formule("combat.reduction_sans_jet"); f != nil && dm != "" {
+	if typee { // part par part, avant toute dépense
+		l := st.partsDuCoup(typeDegats, dm, 0, parts)
+		res := st.resistances(t)
+		subis = 0
+		for i := range l {
+			r, err := lancerOuNombre(l[i].Dm)
+			if err != nil {
+				return ErrAction("Dégâts : " + err.Error())
+			}
+			l[i].Des = r.Detail
+			if err := st.subir(&l[i], res, max(0, r.Total)); err != nil {
+				return err
+			}
+			subis += *l[i].Apres
+		}
+		detail = texteParts(l)
+	}
+	if f := st.rg.prog.Formule("combat.reduction_sans_jet"); f != nil && touche {
 		n, err := f.Entier(formules.Contexte{Valeurs: st.lus(c, t, map[string]any{"degats": subis}), ModDe: modDe(c)})
 		if err != nil {
 			return refusDuJet(err)
@@ -1296,7 +1341,7 @@ func (st *Etat) capacite(p Action) error {
 		return err
 	}
 	st.payer(c, p.Cout)
-	if dm != "" {
+	if touche {
 		if err := st.modifierPv(t.ID, -subis, fmt.Sprintf("%s subit %d DM (%s)", gras(t.Nom), subis, detail)); err != nil {
 			return err
 		}

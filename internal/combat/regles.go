@@ -9,6 +9,7 @@ import (
 	"github.com/Tchyze/cof_dm/internal/fiches"
 	"github.com/Tchyze/cof_dm/internal/formules"
 	"github.com/Tchyze/cof_dm/internal/jets"
+	"github.com/Tchyze/cof_dm/internal/modele"
 	"github.com/Tchyze/cof_dm/internal/pack"
 )
 
@@ -545,6 +546,10 @@ func (rg *Regles) ciblesDe(b fiches.BonusActif) ([]string, bool) {
 	}
 	permises := rg.Cibles()
 	for _, c := range l {
+		// les résistances ne sont pas dans Cibles : type et mode se combinent à l'écran
+		if t, m, ok := modele.CibleResistance(c); ok && rg.Pack.ResistanceConnue(t, m) {
+			continue
+		}
 		if !slices.Contains(permises, c) {
 			return nil, false
 		}

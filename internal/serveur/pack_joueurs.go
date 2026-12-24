@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/Tchyze/cof_dm/internal/fiches"
+	"github.com/Tchyze/cof_dm/internal/modele"
 	"github.com/Tchyze/cof_dm/internal/pack"
 	"github.com/Tchyze/cof_dm/internal/store"
 )
@@ -241,6 +242,7 @@ func packPourJoueurs(p *pack.Pack, c caches) *pack.Pack {
 		}
 		out.Progression = &x
 	}
+	out.Combat = degatsDuPack(p, true)
 	out.Feuille = c.feuille(p.Feuille)
 	if p.Parcours != nil && len(p.Parcours.Types) > 0 {
 		out.Parcours = &pack.Parcours{Types: p.Parcours.Types}
@@ -325,6 +327,10 @@ func (c caches) element(e pack.Element) pack.Element {
 	maps.DeleteFunc(x.Champs, func(k string, _ any) bool { return c.tue("champ." + k) })
 	bonus := func(l []pack.Bonus) []pack.Bonus {
 		return slices.DeleteFunc(l, func(b pack.Bonus) bool {
+			// les clés d'une résistance ne sont pas des formules : « resiste.v.x » ne cite rien
+			if _, _, resiste := modele.CibleResistance(b.Cible); resiste {
+				return c.cite(b.Valeur)
+			}
 			return c.tue(b.Cible) || c.cite(b.Cible, b.Valeur)
 		})
 	}
@@ -337,6 +343,11 @@ func (c caches) element(e pack.Element) pack.Element {
 			}
 			if c.cite(a.Soin) {
 				a.Soin = ""
+			}
+			for k := range a.Parts {
+				if c.cite(a.Parts[k].Dm) {
+					a.Parts[k].Dm = ""
+				}
 			}
 		}
 		if f := r.Effet; f != nil {

@@ -237,6 +237,12 @@ func (st *Etat) poserEffet(p Action) error {
 			return ErrAction("Effet récurrent : formule « " + r.Formule + " » illisible.")
 		}
 	}
+	e.Bonus = slices.Clone(e.Bonus)
+	for i, b := range e.Bonus {
+		if _, _, ok := modele.CibleResistance(b.Cible); ok && b.Nom == "" {
+			e.Bonus[i].Nom = st.rg.Pack.NomCible(b.Cible)
+		}
+	}
 	id := 1
 	for i := 0; i < len(c.Effets); i++ {
 		x := c.Effets[i]
@@ -446,6 +452,7 @@ func (st *Etat) RafraichirPJ(pj int64, avant, apres FicheCombat, avecPv bool) bo
 			}
 		}
 		c.Textes = maps.Clone(apres.Textes)
+		c.Resistances = slices.Clone(apres.Resistances)
 		ressources := map[string]Compteur{}
 		for k, x := range c.Ressources {
 			x.Max = max(0, x.Max+apres.Ressources[k].Max-avant.Ressources[k].Max)
@@ -468,6 +475,12 @@ func (st *Etat) RafraichirPJ(pj int64, avant, apres FicheCombat, avecPv bool) bo
 			}
 			av, a := avant.Attaques[k], &c.Attaques[m]
 			a.Bonus += ap.Bonus - av.Bonus
+			if ap.TypeDegats != av.TypeDegats && a.TypeDegats == av.TypeDegats {
+				a.TypeDegats = ap.TypeDegats
+			}
+			if !slices.Equal(ap.Parts, av.Parts) && slices.Equal(a.Parts, av.Parts) {
+				a.Parts = ap.Parts
+			}
 			if ap.Dm != av.Dm && a.Dm == av.Dm {
 				a.Dm = ap.Dm // réécrite par le MJ en combat : gardée
 			}

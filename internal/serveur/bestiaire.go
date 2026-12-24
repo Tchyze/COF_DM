@@ -61,6 +61,19 @@ func docMonstre(d store.Document) map[string]any {
 	return m
 }
 
+// vueMonstre : docMonstre, avec « inconnues » : les types de dégâts et les résistances que le pack n'a
+// pas, gardés et sans effet.
+func (s *Serveur) vueMonstre(d store.Document) map[string]any {
+	m := docMonstre(d)
+	var x fiches.Monstre
+	if json.Unmarshal(d.Data, &x) == nil {
+		if l := degatsInconnus(s.store.Pack().Pack, &x); len(l) > 0 {
+			m["inconnues"] = l
+		}
+	}
+	return m
+}
+
 func lireCorps(r *http.Request, max int64) ([]byte, error) {
 	b, err := io.ReadAll(io.LimitReader(r.Body, max+1))
 	if err == nil && int64(len(b)) > max {
@@ -77,7 +90,7 @@ func (s *Serveur) bestiaireLister(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]map[string]any, 0, len(l))
 	for _, d := range l {
-		out = append(out, docMonstre(d))
+		out = append(out, s.vueMonstre(d))
 	}
 	repondre(w, 200, out)
 }
@@ -87,7 +100,7 @@ func (s *Serveur) bestiaireLire(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		var d store.Document
 		if d, err = s.store.LireDoc(collMonstres, id); err == nil {
-			repondre(w, 200, docMonstre(d))
+			repondre(w, 200, s.vueMonstre(d))
 			return
 		}
 	}
@@ -105,6 +118,10 @@ func (s *Serveur) bestiaireCreer(w http.ResponseWriter, r *http.Request) {
 		erreurFiche(w, err)
 		return
 	}
+	if err := s.verifierDegats(m, nil); err != nil {
+		erreurStore(w, err)
+		return
+	}
 	if err := s.verifierPertes(m, nil); err != nil {
 		erreurStore(w, err)
 		return
@@ -115,7 +132,7 @@ func (s *Serveur) bestiaireCreer(w http.ResponseWriter, r *http.Request) {
 		erreurStore(w, err)
 		return
 	}
-	repondre(w, 201, docMonstre(d))
+	repondre(w, 201, s.vueMonstre(d))
 }
 
 // verifierPertes : ce qu'une créature fait perdre désigne une perte du pack et des paliers de son jet. Ce
@@ -182,6 +199,10 @@ func (s *Serveur) bestiaireModifier(w http.ResponseWriter, r *http.Request) {
 		}
 		m = &x
 	}
+	if err := s.verifierDegats(m, ancien); err != nil {
+		erreurStore(w, err)
+		return
+	}
 	if err := s.verifierPertes(m, ancien); err != nil {
 		erreurStore(w, err)
 		return
@@ -192,7 +213,7 @@ func (s *Serveur) bestiaireModifier(w http.ResponseWriter, r *http.Request) {
 		erreurStore(w, err)
 		return
 	}
-	repondre(w, 200, docMonstre(d))
+	repondre(w, 200, s.vueMonstre(d))
 }
 
 func (s *Serveur) bestiaireSupprimer(w http.ResponseWriter, r *http.Request) {
@@ -244,7 +265,7 @@ func (s *Serveur) bestiaireDupliquer(w http.ResponseWriter, r *http.Request) {
 		erreurStore(w, err)
 		return
 	}
-	repondre(w, 201, docMonstre(d))
+	repondre(w, 201, s.vueMonstre(d))
 }
 
 type rejetImport struct {

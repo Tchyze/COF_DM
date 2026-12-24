@@ -48,13 +48,27 @@ func fautifs() map[string]func(p map[string]any) {
 			p["combat"].(map[string]any)["pertes"] = []any{map[string]any{"cle": "e", "nom": "E", "ressource": "nulle", "jet": "attaque", "valeur": "1"}}
 		},
 		"réduction sans jet": func(p map[string]any) { p["combat"].(map[string]any)["reduction_sans_jet"] = "degats - nul" },
-		"trop lourd":         func(p map[string]any) { p["titre"] = strings.Repeat("a", pack.TailleMax) },
-		"profondeur":         func(p map[string]any) { p["textes"] = map[string]any{"a": profond(200)} },
-		"énumération":        func(p map[string]any) { p["ressources"] = grandeListe(5000) },
+		// projet 21 : types de dégâts, modes et parts
+		"type réservé": func(p map[string]any) {
+			sectionCombat(p)["types_degats"] = []any{map[string]any{"cle": "aucun", "nom": "A"}}
+		},
+		"mode qui lit la cible": func(p map[string]any) {
+			sectionCombat(p)["modes_degats"] = []any{map[string]any{"cle": "m", "nom": "M", "formule": "degats - cible.v.defense"}}
+		},
+		"attaque d'un type inconnu": func(p map[string]any) { p["attaques"].([]any)[0].(map[string]any)["type_degats"] = "nul" },
+		"trop de types":             func(p map[string]any) { sectionCombat(p)["types_degats"] = grandeListe(201) },
+		"résistance inconnue": func(p map[string]any) {
+			sectionCombat(p)["etats"] = []any{map[string]any{"cle": "e", "nom": "E", "bonus": []any{map[string]any{"cible": "resiste.nul.nul", "valeur": "1"}}}}
+		},
+		"trop lourd":  func(p map[string]any) { p["titre"] = strings.Repeat("a", pack.TailleMax) },
+		"profondeur":  func(p map[string]any) { p["textes"] = map[string]any{"a": profond(200)} },
+		"énumération": func(p map[string]any) { p["ressources"] = grandeListe(5000) },
 	}
 }
 
 func jet(p map[string]any) map[string]any { return p["jets"].([]any)[0].(map[string]any) }
+
+func sectionCombat(p map[string]any) map[string]any { return p["combat"].(map[string]any) }
 
 func grosTextes(octets int) map[string]any {
 	m := map[string]any{}

@@ -344,6 +344,8 @@ class Conversion(unittest.TestCase):
                          p["gains"][0])
         self.assertEqual(["halte", "grand_somme"], [r["cle"] for r in pack["repos"]])
         self.assertEqual({"pv": "de_lance + mod.con"}, pack["repos"][0]["rend"])
+        # COF n'a ni type de dégâts ni mode de résistance : les listes sont écrites vides
+        self.assertEqual(([], []), (pack["combat"]["types_degats"], pack["combat"]["modes_degats"]))
         ebloui, fourbu = pack["combat"]["etats"]
         self.assertEqual({"v.att_contact": "-4", "v.att_magie": "-4", "v.att_distance": "-9", "v.defense": "-3"},
                          {b["cible"]: b["valeur"] for b in ebloui["bonus"]})

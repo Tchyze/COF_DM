@@ -853,6 +853,10 @@ func (e *exporteur) chiffres(v any) string {
 		if tue(x.Cible) {
 			continue
 		}
+		if _, _, resiste := modele.CibleResistance(x.Cible); resiste && x.Valeur == 0 {
+			l = append(l, "- "+nom(x.Cible))
+			continue
+		}
 		l = append(l, fmt.Sprintf("- %s %+d", nom(x.Cible), x.Valeur))
 	}
 	if a := c.Arme; a != nil {

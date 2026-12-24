@@ -482,6 +482,16 @@ En combat et **hors combat, depuis la feuille, par le MJ seul** (`POST /api/feui
 
 **Calcul** : facteur du palier ; puis, part par part, les modes de son type ; puis la somme ; puis `combat.reduction` (ou `reduction_sans_jet`) une seule fois sur le total. Le journal du MJ donne le détail. Les résistances d'un adversaire ne partent jamais chez les joueurs ni sur l'afficheur (ni le mot, ni le mode) ; un joueur voit celles de son PJ sur sa feuille, avec les noms de types et de modes.
 
+**Tel que codé.**
+
+- `aucun` dit « sans type », même si le type d'attaque a un défaut. Un `type_degats` vide sur la part principale prend ce défaut ; une part de `parts` sans type n'en a pas.
+- Capacité employée : si son action a des `degats`, son type et ses parts remplacent ceux de l'arme (parts retirées si le MJ vide les dégâts) ; sinon son type, s'il en a un, l'emporte et ses parts s'ajoutent. Ce que le MJ envoie passe en dernier.
+- `brut` d'un résultat est la somme des parts après leurs modes ; la valeur brute de chaque part est dans `degats_parts`.
+- La feuille garde un type ou un mode inconnu et le signale (`inconnues`) sans le refuser ; la créature et l'objet du monde refusent un inconnu nouveau. L'import d'un bestiaire ne vérifie pas les clés, comme pour `pertes`.
+- Un bonus `resiste.…` garde la valeur 0. Il compte comme un malus si son mode augmente les dégâts : un repos demandé par un joueur ne le termine pas.
+- `combat.cibles` ne liste pas les résistances : un écran compose `resiste.<type>.<mode>` à partir des types et des modes.
+- Une formule de dés ne lit aucun champ : retirer une part qui citerait un champ réservé n'est qu'une précaution.
+
 ### Projet 20 : effets de zone
 
 **`zone`** sur l'action d'une capacité (`rangs[].action.zone`) et sur l'attaque d'un monstre :

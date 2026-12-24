@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/Tchyze/cof_dm/internal/formules"
+	"github.com/Tchyze/cof_dm/internal/modele"
 	"github.com/Tchyze/cof_dm/internal/pack"
 )
 
@@ -131,6 +132,9 @@ func (rg *Regles) CibleConnue(c string) bool {
 	}
 	if _, ok := rg.groupes[c]; ok || c == "crit" || c == "degats" || c == "arme.attaque" || c == "arme.degats" {
 		return true
+	}
+	if t, m, ok := modele.CibleResistance(c); ok {
+		return rg.Pack.ResistanceConnue(t, m)
 	}
 	if k, ok := strings.CutPrefix(c, "degats."); ok {
 		_, ok = rg.place["attaque."+k]
@@ -485,7 +489,10 @@ const CleBonusCrit = "bonus.crit"
 // chiffres rangés restent tels quels.
 func (f *Feuille) Deriver(niveau int, rg *Regles) {
 	f.Attaques = append(sansAttaquesObjets(f.Attaques), f.attaquesObjets()...)
-	f.Effets, f.Erreurs = nil, nil
+	f.Effets, f.Erreurs, f.ResistancesEffectives = nil, nil, nil
+	if rg != nil {
+		f.ResistancesEffectives = rg.Pack.Resistances(f.Resistances)
+	}
 	if !rg.Chiffree() {
 		for i := range f.Attaques {
 			if a := &f.Attaques[i]; a.Objet != 0 {
@@ -496,6 +503,14 @@ func (f *Feuille) Deriver(niveau int, rg *Regles) {
 		return
 	}
 	bonus, detail := f.resoudre(niveau, rg)
+	// les résistances ne se cumulent pas : saisies comprises, la plus grande valeur d'un même mode
+	sources := slices.Clone(f.Resistances)
+	for _, x := range detail {
+		if t, m, ok := modele.CibleResistance(x.Cible); ok {
+			sources = append(sources, modele.Resistance{Type: t, Mode: m, Valeur: x.Valeur})
+		}
+	}
+	f.ResistancesEffectives = rg.Pack.Resistances(sources)
 	c, erreurs := f.calculer(niveau, rg, bonus)
 	f.Valeurs = c.table()
 	for i := range f.Attaques {
@@ -641,8 +656,33 @@ func (f *Feuille) Inconnues(rg *Regles) []string {
 	noter("champ.", slices.Collect(maps.Keys(f.Champs)))
 	noter("comp.", slices.Collect(maps.Keys(f.Competences)))
 	noter("v.", slices.Collect(maps.Keys(f.Divers)))
+	// les types de dégâts et les résistances que le pack n'a plus
+	type_ := func(k string) {
+		if k != "" && k != modele.SansType {
+			if _, ok := rg.Pack.TypeDegats(k); !ok {
+				vues["type_degats."+k] = true
+			}
+		}
+	}
+	degatsDe := func(t string, parts []modele.PartDegats) {
+		type_(t)
+		for _, p := range parts {
+			type_(p.TypeDegats)
+		}
+	}
 	for _, a := range f.Attaques {
 		noter("attaque.", []string{a.Type})
+		degatsDe(a.TypeDegats, a.Parts)
+	}
+	for _, o := range f.Inventaire {
+		if o.Arme != nil {
+			degatsDe(o.Arme.TypeDegats, o.Arme.Parts)
+		}
+	}
+	for _, r := range f.Resistances {
+		if !rg.Pack.ResistanceConnue(r.Type, r.Mode) {
+			vues["resiste."+r.Type+"."+r.Mode] = true
+		}
 	}
 	cible := func(c string) {
 		if !rg.CibleConnue(c) {
