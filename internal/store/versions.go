@@ -109,9 +109,13 @@ import "strconv"
 // Modèle 24 : dés et tests. Le pack a ses dés, ses symboles, des tests, des tables, des résultats de jet,
 // des effets de verdict et des réserves communes (réglage « reserves » de l'univers) ; une arme (feuille,
 // objet, monstre) porte « tables ». Rien de rangé ne change de forme.
+//
+// Modèle 25 : le combat. Une arme (feuille, objet, monstre) porte « valeurs_arme », une zone
+// « si_palier », un combattant son initiative lancée ; le pack décrit la jauge visée, l'encaissement et les
+// effets d'un coup, et des dés écrits (« 2d6 ») pour un repos ou un niveau. Rien de rangé ne change de forme.
 const (
 	VersionProtocole = 1
-	VersionModele    = 24
+	VersionModele    = 25
 )
 
 // MetaModele : le modèle le plus récent qui a ouvert cet univers. Une application plus ancienne

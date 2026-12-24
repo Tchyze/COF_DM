@@ -172,7 +172,7 @@ func (s *Serveur) verifierZones(m, ancien *fiches.Monstre) error {
 
 // memeSauvegarde : ce que deux zones disent au pack est pareil.
 func memeSauvegarde(a, b *modele.Zone) bool {
-	return a != nil && a.Sauvegarde == b.Sauvegarde && a.Difficulte == b.Difficulte && a.SiReussie == b.SiReussie
+	return a != nil && a.Sauvegarde == b.Sauvegarde && a.Difficulte == b.Difficulte && a.SiReussie == b.SiReussie && maps.Equal(a.SiPalier, b.SiPalier)
 }
 
 // zonesInconnues : ce que les zones d'un monstre désignent et que le pack n'a pas, sans doublon.

@@ -30,6 +30,11 @@ type VueAttaque struct {
 	JetDefense string  `json:"jet_defense,omitempty"`
 	// Paliers : ceux de son jet, à qui une arme peut donner sa table
 	Paliers []Nomme `json:"paliers,omitempty"`
+	// Ressource : la jauge qu'elle vise au lieu de la vie ; Encaissement : ce que la cible peut faire
+	// ensuite, et le jet qu'elle lance alors
+	Ressource       *Nomme `json:"ressource,omitempty"`
+	Encaissement    string `json:"encaissement,omitempty"`
+	JetEncaissement string `json:"jet_encaissement,omitempty"`
 }
 
 // VueDemande : une sauvegarde ou une perte que le MJ peut demander. Ressource : celle que coûte une
@@ -87,11 +92,13 @@ type Vue struct {
 	Sauvegardes []VueDemande `json:"sauvegardes"`
 	Pertes      []VueDemande `json:"pertes"`
 	Initiative  string       `json:"initiative"` // la valeur qui sert d'initiative (vide : une formule)
-	Egalite     []string     `json:"egalite"`    // comment elle se départage, en clair
-	Budget      [][]string   `json:"budget"`     // vide : libre
-	Reduction   string       `json:"reduction"`  // la valeur que lit la réduction des dégâts (« RD »), si elle est seule
-	Etats       []VueEtat    `json:"etats"`
-	Jets        []pack.Jet   `json:"jets"`
+	// JetInitiative : le jet qui donne l'ordre (vide : l'initiative est calculée)
+	JetInitiative string     `json:"jet_initiative,omitempty"`
+	Egalite       []string   `json:"egalite"`   // comment elle se départage, en clair
+	Budget        [][]string `json:"budget"`    // vide : libre
+	Reduction     string     `json:"reduction"` // la valeur que lit la réduction des dégâts (« RD »), si elle est seule
+	Etats         []VueEtat  `json:"etats"`
+	Jets          []pack.Jet `json:"jets"`
 	// Tests, Tables, Reserves : ceux du pack ; Competences : ce que visent les tests
 	Tests       []VueTest         `json:"tests,omitempty"`
 	Competences []pack.Competence `json:"competences,omitempty"`
@@ -101,6 +108,8 @@ type Vue struct {
 	// TypesDegats, ModesDegats : ceux du pack ; une résistance est « resiste.<type>.<mode> »
 	TypesDegats []Nomme `json:"types_degats,omitempty"`
 	ModesDegats []Nomme `json:"modes_degats,omitempty"`
+	// ValeursArme : ce que porte une arme et que lisent les règles
+	ValeursArme []pack.ValeurArme `json:"valeurs_arme,omitempty"`
 }
 
 // SansCombat : le pack n'a pas de section « combat », et celle du mini-pack ne va pas à ses valeurs.
@@ -146,6 +155,12 @@ func (rg *Regles) faireVue() Vue {
 		if len(p.Tables) > 0 {
 			x.Paliers = rg.paliers(a.Jet)
 		}
+		if a.Ressource != "" && a.Ressource != rg.vie {
+			x.Ressource = &Nomme{a.Ressource, rg.nomRessource(a.Ressource)}
+		}
+		if a.Encaissement != nil {
+			x.Encaissement, x.JetEncaissement = a.Encaissement.Nom, a.Encaissement.Jet
+		}
 		v.Attaques = append(v.Attaques, x)
 	}
 	for _, k := range rg.suivi {
@@ -175,6 +190,10 @@ func (rg *Regles) faireVue() Vue {
 	}
 	for _, t := range p.Tables {
 		v.Tables = append(v.Tables, VueTable{Nomme{t.Cle, t.Nom}, t.Des, t.Joueurs})
+	}
+	v.ValeursArme = p.ValeursArme
+	if x := rg.jetInitiative(); x != nil {
+		v.JetInitiative = x.Jet
 	}
 	if c := p.Combat; c != nil {
 		v.Reserves = c.Reserves

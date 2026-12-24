@@ -23,6 +23,7 @@ func (v *validation) zone(ou string, z *modele.Zone) {
 	if z.SiReussie != "" && z.SiReussie != modele.SansType {
 		v.connu(ou+".si_reussie", z.SiReussie, v.modesDegats, "mode de dégâts")
 	}
+	v.siPalier(ou, z)
 }
 
 // Difficultes : de quoi compiler la difficulté d'une zone contre ce pack, comme à l'import. La fonction

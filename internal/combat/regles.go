@@ -133,8 +133,8 @@ func compiler(p *pack.Pack) (*Regles, error) {
 			}
 		}
 	}
-	for _, l := range [][]pack.EffetJet{p.EffetsDesJets(), p.EffetsDesTables()} {
-		for _, x := range l { // une jauge qu'un jet ou une table change est suivie
+	for _, l := range [][]pack.EffetJet{p.EffetsDesJets(), p.EffetsDesTables(), p.EffetsDesCoups()} {
+		for _, x := range l { // une jauge qu'un jet, une table ou une attaque change est suivie
 			if x.Ressource != "" && x.Ressource != rg.vie && !slices.Contains(rg.suivi, x.Ressource) {
 				rg.suivi = append(slices.Clone(rg.suivi), x.Ressource)
 			}
@@ -149,7 +149,7 @@ func compiler(p *pack.Pack) (*Regles, error) {
 		}
 	}
 	for _, l := range [][]string{prog.Noms("combat.initiative"), rg.contres(), prog.Noms("combat.reduction"), prog.Noms("jets."),
-		rg.lusParDegatsJet(), prog.Noms("combat.sauvegardes."), prog.Noms("combat.pertes."), prog.Noms("tables.")} {
+		rg.lusParDegatsJet(), prog.Noms("combat.sauvegardes."), prog.Noms("combat.pertes."), prog.Noms("tables."), rg.lusParCoups()} {
 		for _, n := range deFiche(l) {
 			if !strings.HasPrefix(n, "ressource.") && n != "niveau" && !slices.Contains(rg.valeurs, n) && rg.entiere(n) {
 				rg.valeurs = append(rg.valeurs, n)
@@ -187,6 +187,15 @@ func (rg *Regles) lusParDegatsJet() []string {
 	var out []string
 	for i := range rg.Pack.Attaques {
 		out = append(out, rg.prog.Noms(fmt.Sprintf("attaques.%d.degats_jet", i))...)
+	}
+	return out
+}
+
+// lusParCoups : ce que lisent la jauge visée, l'encaissement et les effets des attaques.
+func (rg *Regles) lusParCoups() []string {
+	var out []string
+	for i := range rg.Pack.Attaques {
+		out = append(out, rg.prog.Noms(fmt.Sprintf("attaques.%d.ressource_si.", i), fmt.Sprintf("attaques.%d.encaissement.", i), fmt.Sprintf("attaques.%d.effets.", i))...)
 	}
 	return out
 }
@@ -525,9 +534,9 @@ func (rg *Regles) ecartMod(c *Combattant, k string, n int) int {
 	return deux - un
 }
 
-// ecartAttaque : ce que ces bonus changent au bonus d'une attaque de ce type.
-func (st *Etat) ecartAttaque(c *Combattant, type_ string, l []bonusEtat) int {
-	i, ok := st.rg.place["attaque."+type_]
+// ecartAttaque : ce que ces bonus changent au bonus d'une attaque avec cette arme.
+func (st *Etat) ecartAttaque(c *Combattant, atk fiches.Attaque, l []bonusEtat) int {
+	i, ok := st.rg.place["attaque."+atk.Type]
 	if !ok || len(l) == 0 {
 		return 0
 	}
@@ -539,6 +548,7 @@ func (st *Etat) ecartAttaque(c *Combattant, type_ string, l []bonusEtat) int {
 	for k, x := range st.brutes(c) {
 		v[k], v["att."+k], v["cible."+k] = x, x, x
 	}
+	st.rg.Pack.LireArme(atk.ValeursArme, v)
 	ctx := formules.Contexte{Valeurs: v, ModDe: st.rg.modDe(c)}
 	avant, err1 := f.Entier(ctx)
 	for _, b := range l {

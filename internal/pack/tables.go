@@ -47,19 +47,24 @@ func (v *validation) effets(ou string, l []EffetJet, portee formules.Portee, com
 	v.taille(ou, len(l), effetsMax)
 	for i, x := range l {
 		o := joindre(ou, i)
-		v.choix(o+".qui", x.Qui, "", "soi", "cible")
-		switch {
-		case (x.Ressource == "") == (x.Reserve == ""):
-			v.echec(o, "« ressource » (une jauge) ou « reserve » (de la table), l'une des deux")
-		case x.Reserve != "":
-			v.connu(o+".reserve", x.Reserve, v.reserves, "réserve")
-		default:
-			v.connu(o+".ressource", x.Ressource, v.ressources, "ressource")
-		}
-		v.obligatoire(o+".valeur", x.Valeur)
+		v.viseEffet(o, x)
 		v.compiler(o+".valeur", x.Valeur, portee, formules.Nombre, combien)
 		v.compiler(o+".si", x.Si, portee, formules.Booleen, combien)
 	}
+}
+
+// viseEffet : qui et quoi change un effet.
+func (v *validation) viseEffet(o string, x EffetJet) {
+	v.choix(o+".qui", x.Qui, "", "soi", "cible")
+	switch {
+	case (x.Ressource == "") == (x.Reserve == ""):
+		v.echec(o, "« ressource » (une jauge) ou « reserve » (de la table), l'une des deux")
+	case x.Reserve != "":
+		v.connu(o+".reserve", x.Reserve, v.reserves, "réserve")
+	default:
+		v.connu(o+".ressource", x.Ressource, v.ressources, "ressource")
+	}
+	v.obligatoire(o+".valeur", x.Valeur)
 }
 
 func (v *validation) table(ou, cle string) {
@@ -258,6 +263,14 @@ func (v *validation) jetsAuChoix() {
 		for i, x := range c.Pertes {
 			refuser(joindre("combat.pertes", i)+".jet", x.Jet, "une perte")
 		}
+		if x := c.InitiativeJet; x != nil {
+			refuser("combat.initiative_jet.jet", x.Jet, "une initiative")
+		}
+	}
+	for i, a := range v.p.Attaques {
+		if a.Encaissement != nil {
+			refuser(joindre("attaques", i)+".encaissement.jet", a.Encaissement.Jet, "un encaissement")
+		}
 	}
 }
 
@@ -299,6 +312,25 @@ func (p *Pack) EffetsDesJets() (l []EffetJet) {
 		for _, v := range j.Variantes {
 			for _, x := range v.Paliers {
 				l = append(l, x.Effets...)
+			}
+		}
+	}
+	return l
+}
+
+// EffetsDesCoups : ce que changent les attaques, et les jauges qu'elles visent ou font payer.
+func (p *Pack) EffetsDesCoups() (l []EffetJet) {
+	for _, a := range p.Attaques {
+		l = append(l, a.Effets...)
+		if a.Ressource != "" {
+			l = append(l, EffetJet{Ressource: a.Ressource})
+		}
+		if a.RessourceSi != nil {
+			l = append(l, EffetJet{Ressource: a.RessourceSi.Ressource})
+		}
+		if a.Encaissement != nil {
+			for _, k := range slices.Sorted(maps.Keys(a.Encaissement.Cout)) {
+				l = append(l, EffetJet{Ressource: k})
 			}
 		}
 	}

@@ -147,6 +147,10 @@
     {"cle": "deux_pattes", "nom": "Deux pattes", "occupe": ["patte"]}
   ],
   "monnaies": [{"cle": "ecu", "nom": "Écu", "vaut": 1}],
+  "valeurs_arme": [
+    {"cle": "percement", "nom": "Percement", "genre": "nombre"},
+    {"cle": "legere", "nom": "Légère", "genre": "coche"}
+  ],
   "tests": [
     {"cle": "talent", "nom": "Test de talent", "jet": "epreuve", "sur": "competences", "avec": "liee"},
     {"cle": "nerf", "nom": "Test de nerf", "jet": "epreuve", "sur": "caracteristiques"},

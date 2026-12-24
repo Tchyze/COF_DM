@@ -23,6 +23,7 @@ func (p *Pack) places() []place {
 	defense := []string{"bonus", "valeur", "divers"}
 	test := []string{"bonus", "valeur", "carac", "mod", "divers", "difficulte"}
 	demande := []string{"bonus", "valeur", "divers", "difficulte"}
+	seul := []string{"bonus", "valeur", "divers"}
 	oppose := func(cle string) string {
 		if i := p.placeJet(cle); i >= 0 && p.Jets[i].Opposition != nil {
 			return p.Jets[i].Opposition.Jet
@@ -37,6 +38,9 @@ func (p *Pack) places() []place {
 		l = append(l, place{joindre("attaques", i), "une attaque", a.Jet, attaque})
 		if x := oppose(a.Jet); x != "" && len(a.Defenses) > 0 {
 			l = append(l, place{joindre("attaques", i) + ".defenses", "la défense opposée à une attaque", x, defense})
+		}
+		if e := a.Encaissement; e != nil && e.Jet != "" {
+			l = append(l, place{joindre("attaques", i) + ".encaissement", "un encaissement", e.Jet, seul})
 		}
 	}
 	for i, t := range p.Tests {
@@ -58,6 +62,9 @@ func (p *Pack) places() []place {
 			l = append(l, place{"combat.test", "un test opposé", x, test})
 		}
 	}
+	if x := p.Combat.InitiativeJet; x != nil {
+		l = append(l, place{"combat.initiative_jet", "une initiative", x.Jet, seul})
+	}
 	for i, x := range p.Combat.Sauvegardes {
 		l = append(l, place{joindre("combat.sauvegardes", i), "une sauvegarde", x.Jet, demande})
 	}
@@ -76,6 +83,10 @@ func (x place) remplacer(nom string) string {
 	switch {
 	case nom == "bonus_des":
 		return `pour des dés en plus, donnez au jet un paramètre, "parametres": [{"cle": "des_bonus", "nom": "Dés bonus", "min": 0, "max": 10}], et lisez « p.des_bonus »`
+	case nom == "difficulte" && (x.nom == "un encaissement" || x.nom == "une initiative"):
+		return "écrivez ce nombre dans le jet (« seuil »)"
+	case nom == "defense" && !slices.Contains(x.donne, "difficulte"):
+		return "écrivez ce nombre dans le jet (« seuil »)"
 	case nom == "defense":
 		return "lisez « difficulte »"
 	case nom == "difficulte" && slices.Contains(x.donne, "defense"):

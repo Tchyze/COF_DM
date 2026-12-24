@@ -247,13 +247,14 @@ func (st *Etat) degatsDuCoup(a *Combattant, p Action, k *coup) error {
 			k.exprDm = ajouterDm(k.exprDm, b.n)
 		}
 	}
-	k.modAtt = st.ecartAttaque(a, k.atk.Type, etats)
+	k.modAtt = st.ecartAttaque(a, k.atk, etats)
 	return nil
 }
 
 // demandeAttaque : la situation du jet de a contre t ; faces : celles du dé, avant les états.
 func (st *Etat) demandeAttaque(a, t *Combattant, k coup, p Action) (d jets.Demande, annulees []string, faces int, err error) {
 	d = jets.Demande{Valeurs: st.lus(a, t, nil), ModDe: st.rg.modDe(a), Parametres: p.Parametres}
+	st.rg.Pack.LireArme(k.atk.ValeursArme, d.Valeurs)
 	d.Valeurs["bonus"], d.Valeurs["valeur"], d.Valeurs["divers"] = k.atk.Bonus+k.modAtt, k.atk.Bonus+k.modAtt, p.Divers
 	if f := st.rg.prog.Formule(fmt.Sprintf("attaques.%d.contre", st.rg.place["attaque."+k.def.Cle])); f != nil {
 		n, err := f.Entier(formules.Contexte{Valeurs: d.Valeurs, ModDe: d.ModDe})
@@ -356,6 +357,9 @@ func (st *Etat) attaquer(p Action) error {
 	if err != nil {
 		return err
 	}
+	if err := st.jaugesVisees(k, t); err != nil {
+		return err
+	}
 	suffixe, err := st.actionAttaque(a, p.Act)
 	if err != nil {
 		return err
@@ -382,7 +386,7 @@ func (st *Etat) attaquer(p Action) error {
 	r := st.resultatAttaque(a, t, k, p, d, annulees, faces, lance)
 	r.Attaque += suffixe
 	if !r.AutoCrit { // touchée d'office : la cible n'oppose rien
-		if r.Defense, err = st.opposerDefense(p, a, t, k.def, k.jet); err != nil {
+		if r.Defense, err = st.opposerDefense(p, a, t, k); err != nil {
 			return err
 		}
 	}
@@ -408,7 +412,8 @@ func (st *Etat) noterAttaque(a, t *Combattant, atk fiches.Attaque, r *Resultat) 
 
 // opposerDefense : le jet que la cible oppose à l'attaque, au choix du MJ (absent : la première défense
 // que donne le pack ; vide : aucune).
-func (st *Etat) opposerDefense(p Action, a, t *Combattant, def *pack.Attaque, attaque *jets.Jet) (*JetDefense, error) {
+func (st *Etat) opposerDefense(p Action, a, t *Combattant, k coup) (*JetDefense, error) {
+	def := k.def
 	i := 0
 	if p.Defense != nil {
 		if *p.Defense == "" {
@@ -424,7 +429,9 @@ func (st *Etat) opposerDefense(p Action, a, t *Combattant, def *pack.Attaque, at
 	}
 	x := def.Defenses[i]
 	f := st.rg.prog.Formule(fmt.Sprintf("attaques.%d.defenses.%d.valeur", st.rg.place["attaque."+def.Cle], i))
-	n, err := f.Entier(formules.Contexte{Valeurs: st.lus(a, t, nil), ModDe: st.rg.modDe(a)})
+	lus := st.lus(a, t, nil)
+	st.rg.Pack.LireArme(k.atk.ValeursArme, lus)
+	n, err := f.Entier(formules.Contexte{Valeurs: lus, ModDe: st.rg.modDe(a)})
 	if err != nil {
 		return nil, refusDuJet(err)
 	}
@@ -432,7 +439,7 @@ func (st *Etat) opposerDefense(p Action, a, t *Combattant, def *pack.Attaque, at
 	if p.Mode == "reel" && !p.OppAuto && saisie == nil {
 		return nil, ErrAction(fmt.Sprintf("Saisissez aussi le jet de %s de %s, lancé à la table.", x.Nom, t.Nom))
 	}
-	l, err := st.lancerPour(t, a, attaque.Opposant(), x.Nom, map[string]any{"valeur": n, "bonus": n, "divers": p.DiversOpp}, p.VariantesOpp, p.ParametresOpp, saisie)
+	l, err := st.lancerPour(t, a, k.jet.Opposant(), x.Nom, map[string]any{"valeur": n, "bonus": n, "divers": p.DiversOpp}, p.VariantesOpp, p.ParametresOpp, saisie)
 	if err != nil {
 		return nil, err
 	}
@@ -525,7 +532,7 @@ func (st *Etat) reduire(r *Resultat, brut int) (int, error) {
 	if f == nil {
 		return brut, nil
 	}
-	v := maps.Clone(r.Jet.Lus)
+	v := r.lireCoup()
 	v["degats"] = brut
 	n, err := f.Entier(formules.Contexte{Valeurs: v, ModDe: r.Jet.demande(st.rg, st.Cbts[r.Att]).ModDe})
 	if err != nil {
@@ -541,13 +548,7 @@ func (st *Etat) degatsJet(r *Resultat) (int, error) {
 	if f == nil {
 		return 0, nil
 	}
-	v := maps.Clone(r.Jet.Lus)
-	v["rang_jet"], v["total"] = r.Jet.Verdict.Rang, r.Jet.Total
-	v["marge"], v["ecart"] = r.Jet.Marge, r.Jet.Marge
-	if r.Defense != nil {
-		v["ecart"] = r.Defense.Ecart
-	}
-	n, err := f.Entier(formules.Contexte{Valeurs: v, ModDe: r.Jet.demande(st.rg, st.Cbts[r.Att]).ModDe})
+	n, err := f.Entier(formules.Contexte{Valeurs: r.lireCoup(), ModDe: r.Jet.demande(st.rg, st.Cbts[r.Att]).ModDe})
 	if err != nil {
 		return 0, refusDuJet(err)
 	}
@@ -620,8 +621,19 @@ func (st *Etat) resoudre(r *Resultat) error {
 		return err
 	}
 	r.DmDetail, r.Brut, r.Final, r.Retire, r.DegatsParts = nil, nil, nil, st.retire(r), nil
+	r.oublierSuites()
+	if v.Degats != nil && strings.TrimSpace(r.DmExpr) != "" {
+		r.DmPlus = v.Degats.Plus
+	}
 	if touche && r.typee() && r.DmReel {
 		r.DegatsParts = st.partsDuCoup(r.TypeDegats, r.DmExpr, r.DmJet, r.Parts)
+	}
+	plus := ""
+	if touche && !r.DmReel {
+		if err := st.lancerPlus(r); err != nil {
+			return err
+		}
+		plus = r.DmPlusDetail
 	}
 	if touche && !r.DmReel && (strings.TrimSpace(r.DmExpr) != "" || len(r.Parts) > 0) {
 		facteur, sur := 1, ""
@@ -632,7 +644,7 @@ func (st *Etat) resoudre(r *Resultat) error {
 		var d string
 		if r.typee() {
 			l := st.partsDuCoup(r.TypeDegats, r.DmExpr, r.DmJet, r.Parts)
-			total, err := st.lancerParts(l, st.Cbts[r.Cible], facteur, sur, r.DmJet)
+			total, err := st.lancerParts(l, st.Cbts[r.Cible], facteur, sur, r.DmJet, r.DmPlusTotal, plus)
 			if err != nil {
 				return err
 			}
@@ -642,13 +654,17 @@ func (st *Etat) resoudre(r *Resultat) error {
 			if err != nil {
 				return err
 			}
-			brut, d = plusJet(j.Total, r.DmJet, j.Detail)
+			brut, d = plusDes(j.Total, r.DmPlusTotal, j.Detail, plus)
+			brut, d = plusJet(brut, r.DmJet, d)
 		}
 		final, err := st.reduire(r, brut)
 		if err != nil {
 			return err
 		}
 		r.Brut, r.Final, r.DmDetail = &brut, &final, &d
+		if err := st.recevoir(r); err != nil {
+			return err
+		}
 	}
 	r.SansDm = touche && r.Brut == nil && !r.DmReel
 	libelle := st.libelle(r, v)
@@ -796,6 +812,9 @@ func (st *Etat) depenseAttaque(p Action) error {
 	if r == nil || r.Applique != nil || r.EffetsFaits || r.Jet == nil {
 		return ErrAction("Aucune attaque en cours.")
 	}
+	if r.Encaissement.decide() {
+		return ErrAction(msgEncaisse)
+	}
 	if err := st.depenser(st.Cbts[r.Att], r.Jet, p); err != nil {
 		return err
 	}
@@ -856,9 +875,15 @@ func (st *Etat) appliquerDes(valeurs []int) error {
 	if r == nil || r.Applique != nil || r.Verdict == "miss" || !r.DmReel || r.Jet == nil || r.Jet.Attend() {
 		return ErrAction("Aucun dégât à saisir.")
 	}
+	if r.Encaissement.decide() {
+		return ErrAction(msgEncaisse)
+	}
 	attendues := 1
 	if r.typee() {
 		attendues = len(r.DegatsParts)
+	}
+	if r.DmPlus != "" {
+		attendues++
 	}
 	if len(valeurs) != attendues {
 		if attendues > 1 {
@@ -872,6 +897,11 @@ func (st *Etat) appliquerDes(valeurs []int) error {
 	if slices.ContainsFunc(valeurs, func(v int) bool { return v < 0 }) {
 		return ErrAction("Saisissez le total des dés de dégâts.")
 	}
+	plus, detailPlus := 0, ""
+	if r.DmPlus != "" { // les dés en plus du palier, annoncés à part : ils ne se multiplient pas
+		plus = valeurs[attendues-1]
+		valeurs, detailPlus = valeurs[:attendues-1], strconv.Itoa(plus)
+	}
 	facteur := 1
 	if d := r.Jet.Verdict.Degats; d != nil && d.Sur == "total" && d.Facteur > 1 {
 		facteur = d.Facteur
@@ -883,7 +913,7 @@ func (st *Etat) appliquerDes(valeurs []int) error {
 		if err != nil {
 			return err
 		}
-		if brut, err = st.saisirParts(r.DegatsParts, t, valeurs, facteur, r.DmJet); err != nil {
+		if brut, err = st.saisirParts(r.DegatsParts, t, valeurs, facteur, r.DmJet, plus, detailPlus); err != nil {
 			return err
 		}
 		detail = texteParts(r.DegatsParts)
@@ -893,6 +923,7 @@ func (st *Etat) appliquerDes(valeurs []int) error {
 		if facteur > 1 {
 			brut, detail = facteur*v, fmt.Sprintf("(%d) × %d", v, facteur)
 		}
+		brut, detail = plusDes(brut, plus, detail, detailPlus)
 		brut, detail = plusJet(brut, r.DmJet, detail)
 	}
 	final, err := st.reduire(r, brut)
@@ -900,7 +931,13 @@ func (st *Etat) appliquerDes(valeurs []int) error {
 		return err
 	}
 	r.Brut, r.Final, r.DmDetail = &brut, &final, &detail
-	return st.appliquerDm(final)
+	if err := st.recevoir(r); err != nil {
+		return err
+	}
+	if r.Encaissement.attend() {
+		return nil
+	}
+	return st.appliquerDm(*r.Final)
 }
 
 func (st *Etat) appliquerDm(v int) error {
@@ -911,11 +948,19 @@ func (st *Etat) appliquerDm(v int) error {
 	if r.Jet != nil && r.Jet.Attend() {
 		return ErrAction("Choisissez d'abord les dés gardés.")
 	}
+	if r.Encaissement.attend() {
+		return r.Encaissement.refus(st.nomDe(r.Cible))
+	}
 	t, err := st.get(r.Cible)
 	if err != nil {
 		return err
 	}
 	v = max(0, v)
+	if r.Jet != nil {
+		if err := st.viser(r, v); err != nil {
+			return err
+		}
+	}
 	nomA := "?"
 	if a, ok := st.Cbts[r.Att]; ok {
 		nomA = a.Nom
@@ -930,18 +975,21 @@ func (st *Etat) appliquerDm(v int) error {
 		}
 		pourquoi += ")"
 	}
-	err = st.modifierPv(t.ID, -v, pourquoi)
+	err = st.subirCoup(r, t, v, pourquoi)
 	st.source = ""
 	if err != nil {
 		return err
 	}
-	if r.Evt > 0 && r.Evt <= len(st.Evts) {
+	if r.Ressource == "" && r.Evt > 0 && r.Evt <= len(st.Evts) {
 		st.Evts[r.Evt-1].Dm, st.Evts[r.Evt-1].Perte, st.Evts[r.Evt-1].PvC = v, avant-t.Pv, t.Pv
 	}
 	r.Applique, r.Permises = &v, nil
+	if err := st.finirCoup(r, t, v); err != nil {
+		return err
+	}
 	if r.EffetsFaits {
-		return nil
+		return st.appliquerEffets(r.EffetsCoup)
 	}
 	r.EffetsFaits = true
-	return st.appliquerEffets(r.Effets)
+	return st.appliquerEffets(slices.Concat(r.Effets, r.EffetsCoup))
 }

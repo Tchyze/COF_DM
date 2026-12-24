@@ -708,7 +708,7 @@ func (s *Serveur) combatCreer(w http.ResponseWriter, r *http.Request) {
 	if nom == "" {
 		nom = "Combat"
 	}
-	st := combat.Nouveau(nom, cbts, s.reglesCombat())
+	st := combat.NouveauDe(nom, cbts, s.reglesCombat(), !s.store.Active("des"))
 	st.RencontreID, st.CampagneID, st.SeanceID = rencontre, campagne, s.seanceDeTable(campagne)
 	data, _ := json.Marshal(st)
 	d, err := s.store.CreerDoc(collCombats, data, nom, "")

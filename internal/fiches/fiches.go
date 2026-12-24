@@ -52,6 +52,8 @@ type Attaque struct {
 	Parts      []modele.PartDegats `json:"parts,omitempty"`
 	// Tables : palier du jet → table du pack, à la place de celle du type d'attaque.
 	Tables map[string]string `json:"tables,omitempty"`
+	// ValeursArme : valeur d'arme du pack → nombre (1 ou 0 pour une case) ; absente : son défaut.
+	ValeursArme map[string]int `json:"valeurs_arme,omitempty"`
 	// Zone : monstres seulement, l'attaque vise plusieurs combattants à la fois (une feuille n'en a pas).
 	Zone *modele.Zone `json:"zone,omitempty"`
 }
@@ -144,6 +146,9 @@ func (m *Monstre) valider() error {
 			return invalide("attaques.%d.%v.", i, err)
 		}
 		if err := modele.VerifierTables(a.Tables); err != nil {
+			return invalide("attaques.%d.%v.", i, err)
+		}
+		if err := modele.VerifierValeursArme(a.ValeursArme); err != nil {
 			return invalide("attaques.%d.%v.", i, err)
 		}
 		if e := a.Zone.Verifier(); e != nil {

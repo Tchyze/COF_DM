@@ -573,6 +573,10 @@ func (f *Feuille) Deriver(niveau int, rg *Regles) {
 func (f *Feuille) attaque(a *Attaque, rg *Regles, c contexte, erreurs map[string]string) {
 	a.Bonus, a.BonusTemp, a.DmTemp, a.Temp, a.Indisponible = 0, 0, 0, nil, false
 	var plus *termeDm
+	if len(rg.Pack.ValeursArme) > 0 {
+		c = maps.Clone(c)
+		rg.Pack.LireArme(a.ValeursArme, c)
+	}
 	if i, ok := rg.place["attaque."+a.Type]; ok {
 		b := rg.prog.Formule(fmt.Sprintf("attaques.%d.bonus", i))
 		if b != nil {
@@ -724,13 +728,34 @@ func (f *Feuille) Inconnues(rg *Regles) []string {
 	return slices.Sorted(maps.Keys(vues))
 }
 
-// faces : le nombre de faces de « d8 » (0 : ce n'est pas un dé).
-func faces(de string) int {
-	if !reDe.MatchString(de) {
-		return 0
+// desLus : « d8 » ou « 2d6 ».
+func desLus(s string) bool { _, n := pack.LireDes(s); return n > 0 }
+
+// desDe : les dés d'un repos ou d'un gain : ceux du champ de la feuille que désigne ref, ou écrits dans le
+// pack. nom : comment les demander.
+func (f *Feuille) desDe(rg *Regles, ref string) (texte, nom string) {
+	if desLus(ref) {
+		return ref, "Dés"
 	}
-	n, _ := strconv.Atoi(de[1:])
-	return n
+	return f.texteChamp(rg, ref), rg.NomCible(ref)
+}
+
+// jetDe : le total de ces dés : saisi (vérifié), sinon tiré. Des dés illisibles : le champ est vide.
+func jetDe(texte, nom string, saisi *int, tirer func(faces int) int) (int, error) {
+	n, faces := pack.LireDes(texte)
+	switch {
+	case faces == 0:
+		return 0, invalide("%s : choisissez d'abord un dé sur la feuille.", nom)
+	case saisi == nil:
+		total := 0
+		for range n {
+			total += tirer(faces)
+		}
+		return total, nil
+	case *saisi < n || *saisi > n*faces:
+		return 0, invalide("%s (%s) : entre %d et %d.", nom, texte, n, n*faces)
+	}
+	return *saisi, nil
 }
 
 // detailSomme : une formule évaluée terme par terme (« d8[5] + 2 (CON) + 3 (niveau) »). de : le dé

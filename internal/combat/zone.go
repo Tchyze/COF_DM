@@ -49,6 +49,8 @@ type SauvegardeZone struct {
 	Difficulte   int    `json:"difficulte"`
 	SiReussie    string `json:"si_reussie"`               // un mode de dégâts, ou « aucun »
 	SiReussieNom string `json:"si_reussie_nom,omitempty"` // le nom du mode
+	// SiPalier : ce que des paliers de la sauvegarde font à la place
+	SiPalier []ModePalier `json:"si_palier,omitempty"`
 }
 
 // Tirage : les dés d'une part, gardés pour qu'une dépense recalcule sans relancer. Des : les faces d'une
@@ -58,6 +60,8 @@ type Tirage struct {
 	Lance  bool   `json:"lance,omitempty"`
 	Total  int    `json:"total,omitempty"`
 	Detail string `json:"detail,omitempty"`
+	// Plus : les dés en plus d'un palier, et non une part
+	Plus string `json:"plus,omitempty"`
 }
 
 // JetSauvegarde : la sauvegarde d'une cible.
@@ -134,16 +138,14 @@ func (z *ResultatZone) aDesDegats() bool {
 	return strings.TrimSpace(z.DmExpr) != "" || len(z.Parts) > 0
 }
 
-// reussie : la cible a réussi sa sauvegarde.
-func (l *LigneZone) reussie() bool { return l.Sauvegarde != nil && l.Sauvegarde.Reussi }
-
 // agit : appliquer la zone change quelque chose à cette cible.
 func (z *ResultatZone) agit(l *LigneZone) bool {
 	return l.Touche && (z.aDesDegats() || z.poseEtat(l) || z.Soin != "")
 }
 
 func (z *ResultatZone) poseEtat(l *LigneZone) bool {
-	return z.Etat != "" && !(l.reussie() && z.Sauvegarde.SiReussie == modele.SansType)
+	mode, _ := z.issue(l)
+	return z.Etat != "" && mode != modele.SansType
 }
 
 // ---------------------------------------------------------------- ce que dit la zone
@@ -239,13 +241,14 @@ func (rg *Regles) modeDegats(cle string) (pack.ModeDegats, int) {
 }
 
 // ZoneInconnues : ce qu'une zone désigne et que le pack n'a pas (« zone.sauvegarde.x », « zone.difficulte »,
-// « zone.si_reussie.x »). Tant qu'il en reste, la zone se joue sans sauvegarde.
+// « zone.si_reussie.x », « zone.si_palier.x »). Tant qu'il en reste, la zone se joue sans sauvegarde.
 func (rg *Regles) ZoneInconnues(z *modele.Zone) []string {
 	if z == nil || z.Sauvegarde == "" {
 		return nil
 	}
 	var out []string
-	if _, i := rg.sauvegardeDe(z.Sauvegarde); i < 0 {
+	x, i := rg.sauvegardeDe(z.Sauvegarde)
+	if i < 0 {
 		out = append(out, "zone.sauvegarde."+z.Sauvegarde)
 	}
 	if _, err := rg.compilerDifficulte(z.Difficulte); err != nil {
@@ -254,6 +257,13 @@ func (rg *Regles) ZoneInconnues(z *modele.Zone) []string {
 	if m := z.Effet(); m != modele.SansType {
 		if _, i := rg.modeDegats(m); i < 0 {
 			out = append(out, "zone.si_reussie."+m)
+		}
+	}
+	paliers := rg.paliers(x.Jet)
+	for _, k := range cles(z.SiPalier) {
+		_, j := rg.modeDegats(z.SiPalier[k])
+		if i >= 0 && !slices.ContainsFunc(paliers, func(n Nomme) bool { return n.Cle == k }) || j < 0 && z.SiPalier[k] != modele.SansType {
+			out = append(out, "zone.si_palier."+k)
 		}
 	}
 	return out
@@ -277,6 +287,9 @@ func (rg *Regles) VerifierZone(z *modele.Zone) error {
 		return ErrAction(fmt.Sprintf("zone.difficulte : %v.", err))
 	case strings.HasPrefix(l[0], "zone.sauvegarde."):
 		return ErrAction(fmt.Sprintf("Le pack système n'a pas la sauvegarde « %.40s ».", z.Sauvegarde))
+	case strings.HasPrefix(l[0], "zone.si_palier."):
+		k := strings.TrimPrefix(l[0], "zone.si_palier.")
+		return ErrAction(fmt.Sprintf("Le pack système n'a pas le palier « %.40s » pour cette sauvegarde, ou pas le mode de dégâts « %.40s ».", k, z.SiPalier[k]))
 	}
 	return ErrAction(fmt.Sprintf("Le pack système n'a pas le mode de dégâts « %.40s ».", z.SiReussie))
 }
@@ -317,7 +330,7 @@ func (st *Etat) preparerSauvegarde(a *Combattant, z *modele.Zone, r *ResultatZon
 	if err != nil {
 		return ErrAction("Difficulté de la zone : " + refusDuJet(err).Error())
 	}
-	r.Sauvegarde = &SauvegardeZone{Cle: x.Cle, Nom: x.Nom, Difficulte: d, SiReussie: z.Effet()}
+	r.Sauvegarde = &SauvegardeZone{Cle: x.Cle, Nom: x.Nom, Difficulte: d, SiReussie: z.Effet(), SiPalier: st.rg.siPalier(z, x.Jet)}
 	if m, i := st.rg.modeDegats(z.Effet()); i >= 0 {
 		r.Sauvegarde.SiReussieNom = m.Nom
 	}
@@ -425,6 +438,11 @@ func (st *Etat) attaquerZone(p Action, a *Combattant, atk fiches.Attaque, zone *
 	if err := st.preparerSauvegarde(a, &z, r); err != nil {
 		return err
 	}
+	for _, t := range cibles {
+		if err := st.jaugesVisees(k, t); err != nil {
+			return err
+		}
+	}
 	for i, t := range cibles {
 		pt := p.pourCible(t.ID, len(cibles) == 1)
 		d, annulees, faces, err := st.demandeAttaque(a, t, k, pt)
@@ -459,7 +477,7 @@ func (st *Etat) attaquerZone(p Action, a *Combattant, atk fiches.Attaque, zone *
 		res := st.resultatAttaque(a, t, k, pt, d, annulees, faces, lance)
 		res.Attaque = r.Attaque
 		if !res.AutoCrit {
-			if res.Defense, err = st.opposerDefense(pt, a, t, k.def, k.jet); err != nil {
+			if res.Defense, err = st.opposerDefense(pt, a, t, k); err != nil {
 				return err
 			}
 		}
@@ -576,14 +594,14 @@ func (z *ResultatZone) suites(st *Etat) {
 
 // ---------------------------------------------------------------- dégâts
 
-// partSauvee : une part de brut points, après la sauvegarde réussie (le mode de la zone, avant ceux de
-// son type), puis les résistances.
-func (st *Etat) partSauvee(z *ResultatZone, x *PartSubie, resistances []modele.Resistance, brut int, reussie bool) error {
-	if !reussie {
+// partSauvee : une part de brut points, après la sauvegarde de la cible (le mode qu'elle lui donne, avant
+// ceux de son type), puis les résistances.
+func (st *Etat) partSauvee(z *ResultatZone, l *LigneZone, x *PartSubie, resistances []modele.Resistance, brut int) error {
+	cle, titre := z.issue(l)
+	if cle == "" {
 		return st.subir(x, resistances, brut)
 	}
-	cle := z.Sauvegarde.SiReussie
-	m := ModeApplique{Mode: cle, Nom: "Sauvegarde réussie", Avant: brut}
+	m := ModeApplique{Mode: cle, Nom: titre, Avant: brut}
 	if cle == modele.SansType {
 		resistances = nil
 	} else {
@@ -596,7 +614,7 @@ func (st *Etat) partSauvee(z *ResultatZone, x *PartSubie, resistances []modele.R
 		if err != nil {
 			return refusDuJet(err)
 		}
-		m.Nom, m.Apres = "Sauvegarde réussie : "+mode.Nom, max(0, n)
+		m.Nom, m.Apres = titre+" : "+mode.Nom, max(0, n)
 	}
 	if err := st.subir(x, resistances, m.Apres); err != nil {
 		return err
@@ -617,8 +635,9 @@ func (st *Etat) totaliser(z *ResultatZone, l *LigneZone, parts []PartSubie) erro
 	}
 	final := brut
 	var err error
+	mode, _ := z.issue(l)
 	switch {
-	case l.reussie() && z.Sauvegarde.SiReussie == modele.SansType:
+	case mode == modele.SansType:
 		final = 0
 	case z.Type != "":
 		if final, err = st.reduire(&l.Resultat, brut); err != nil {
@@ -640,6 +659,9 @@ func (st *Etat) totaliser(z *ResultatZone, l *LigneZone, parts []PartSubie) erro
 		}
 	}
 	l.DegatsParts, l.Brut, l.Final, l.DmDetail = parts, &brut, &final, &detail
+	if z.Type != "" {
+		return st.recevoir(&l.Resultat)
+	}
 	return nil
 }
 
@@ -692,13 +714,17 @@ func (st *Etat) calculerZone(z *ResultatZone) error {
 	for i := range z.Cibles {
 		l := &z.Cibles[i]
 		l.DmDetail, l.Brut, l.Final, l.DegatsParts, l.SansDm, l.Retire = nil, nil, nil, nil, false, 0
+		l.oublierSuites()
 		if !l.Touche || !z.aDesDegats() {
 			l.SansDm = l.Touche
 			continue
 		}
 		parts := st.partsDuCoup(z.TypeDegats, z.DmExpr, plus, z.Parts)
-		sauvee := l.reussie()
-		aucun := sauvee && z.Sauvegarde.SiReussie == modele.SansType
+		mode, _ := z.issue(l)
+		aucun := mode == modele.SansType
+		if z.Type != "" && !aucun && l.Jet.Verdict.Degats != nil && strings.TrimSpace(z.DmExpr) != "" {
+			l.DmPlus = l.Jet.Verdict.Degats.Plus
+		}
 		if z.DmReel && !aucun {
 			l.DegatsParts = parts
 			if z.Type != "" {
@@ -730,11 +756,19 @@ func (st *Etat) calculerZone(z *ResultatZone) error {
 					return err
 				}
 				if x.Principale {
+					if l.DmPlus != "" {
+						n, d, err := lancerPart(st.rg.jeu(), z, tirages, tiragePlus(tirages, len(z.Parts), l.DmPlus), l.DmPlus, 1, "")
+						if err != nil {
+							return err
+						}
+						l.DmPlusTotal, l.DmPlusDetail = n, strings.TrimPrefix(d, "+ ")
+						brut, detail = plusDes(brut, n, detail, l.DmPlusDetail)
+					}
 					brut, detail = plusJet(brut, l.DmJet, detail)
 				}
 			}
 			x.Des = strings.TrimPrefix(detail, "+ ")
-			if err := st.partSauvee(z, x, res, brut, sauvee); err != nil {
+			if err := st.partSauvee(z, l, x, res, brut); err != nil {
 				return err
 			}
 		}
@@ -758,6 +792,9 @@ func facteurTable(z *ResultatZone, l *LigneZone) (total int, des string) {
 			des = fmt.Sprintf("%s × %d", d.Sur, d.Facteur)
 		case d.Sur != "des" && d.Facteur > 1:
 			total = d.Facteur
+		}
+		if l.DmPlus != "" { // à annoncer en plus : cette cible ne partage pas le total des autres
+			des = strings.TrimSpace(des + " + " + l.DmPlus)
 		}
 	}
 	return
@@ -791,8 +828,12 @@ func (st *Etat) saisirZone(p Action, z *ResultatZone) error {
 		if slices.ContainsFunc(valeurs, func(v int) bool { return v > formules.ResultatMax }) {
 			return ErrAction("Le total de dégâts de " + l.Nom + " est trop grand.")
 		}
-		if len(valeurs) != len(l.DegatsParts) || slices.ContainsFunc(valeurs, func(v int) bool { return v < 0 }) {
-			return ErrAction(fmt.Sprintf("Saisissez le total de chacune des %d parts de dégâts de %s.", len(l.DegatsParts), l.Nom))
+		attendues := len(l.DegatsParts)
+		if l.DmPlus != "" {
+			attendues++
+		}
+		if len(valeurs) != attendues || slices.ContainsFunc(valeurs, func(v int) bool { return v < 0 }) {
+			return ErrAction(fmt.Sprintf("Saisissez le total de chacune des %d parts de dégâts de %s.", attendues, l.Nom))
 		}
 		parts := slices.Clone(l.DegatsParts)
 		res := st.resistances(st.Cbts[l.Cible])
@@ -803,10 +844,14 @@ func (st *Etat) saisirZone(p Action, z *ResultatZone) error {
 				brut, detail = facteur*v, fmt.Sprintf("(%d) × %d", v, facteur)
 			}
 			if x.Principale {
+				if l.DmPlus != "" {
+					n := valeurs[len(parts)]
+					brut, detail = plusDes(brut, n, detail, strconv.Itoa(n))
+				}
 				brut, detail = plusJet(brut, l.DmJet, detail)
 			}
 			x.Des = detail
-			if err := st.partSauvee(z, x, res, brut, l.reussie()); err != nil {
+			if err := st.partSauvee(z, l, x, res, brut); err != nil {
 				return err
 			}
 		}
@@ -839,6 +884,11 @@ func (st *Etat) appliquerZone(p Action) error {
 		if err := st.saisirZone(p, z); err != nil {
 			return err
 		}
+		if slices.ContainsFunc(z.Cibles, func(l LigneZone) bool { return l.Encaissement.attend() }) {
+			st.noterPermises(z)
+			st.Zone = z
+			return nil
+		}
 	}
 	return st.terminerZone(p, z)
 }
@@ -851,6 +901,9 @@ func (st *Etat) terminerZone(p Action, z *ResultatZone) error {
 		l := &z.Cibles[i]
 		m := p.ParCible[l.Cible].Montant
 		agit = agit || len(l.Effets) > 0
+		if l.Encaissement.attend() {
+			return l.Encaissement.refus(l.Nom)
+		}
 		if !z.agit(l) && m == nil {
 			continue
 		}
@@ -901,6 +954,11 @@ func (st *Etat) terminerZone(p Action, z *ResultatZone) error {
 		t := st.Cbts[l.Cible]
 		if z.aDesDegats() || saisi {
 			avant := t.Pv
+			if z.Type != "" {
+				if err := st.viser(&l.Resultat, v); err != nil {
+					return err
+				}
+			}
 			if v == 0 {
 				st.log(fmt.Sprintf("%s ne subit aucun DM de %s.", gras(t.Nom), gras(nomA)), "")
 			} else {
@@ -916,16 +974,24 @@ func (st *Etat) terminerZone(p Action, z *ResultatZone) error {
 				if z.Type != "" {
 					st.source = z.Att
 				}
-				err := st.modifierPv(t.ID, -v, pourquoi)
+				err := st.subirCoup(&l.Resultat, t, v, pourquoi)
 				st.source = ""
 				if err != nil {
 					return err
 				}
 			}
-			if l.Evt > 0 && l.Evt <= len(st.Evts) {
+			if l.Ressource == "" && l.Evt > 0 && l.Evt <= len(st.Evts) {
 				st.Evts[l.Evt-1].Dm, st.Evts[l.Evt-1].Perte, st.Evts[l.Evt-1].PvC = v, avant-t.Pv, t.Pv
 			}
 			l.Applique = &v
+			if z.Type != "" {
+				if err := st.finirCoup(&l.Resultat, t, v); err != nil {
+					return err
+				}
+				if err := st.appliquerEffets(l.EffetsCoup); err != nil {
+					return err
+				}
+			}
 		}
 		if z.Soin != "" {
 			if err := st.modifierPv(t.ID, l.Soin, ""); err != nil {

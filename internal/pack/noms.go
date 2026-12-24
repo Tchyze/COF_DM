@@ -31,6 +31,10 @@ func (p *Pack) NomCible(c string) string {
 		genre, cle = "", c
 	}
 	switch genre {
+	case "arme":
+		if x, ok := p.ValeurDArme(cle); ok {
+			return x.Nom
+		}
 	case "carac", "mod":
 		for _, x := range p.Caracteristiques {
 			if x.Cle == cle {

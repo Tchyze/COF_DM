@@ -383,6 +383,7 @@ func (v *validation) corpsJet(ou string, s porteesJet, seuil bool, des []De, gar
 				v.echec(o+".degats.facteur", "de 0 à 100")
 			}
 			v.choix(o+".degats.sur", d.Sur, "total", "des", "max")
+			v.degatsPlus(o+".degats.plus", d.Plus)
 		}
 	}
 }
