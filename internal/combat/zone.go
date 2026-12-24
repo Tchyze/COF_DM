@@ -977,8 +977,9 @@ func (st *Etat) capaciteZone(p Action, c *Combattant, zone *modele.Zone) error {
 	}
 	st.noterPermises(r)
 	st.Zone, st.Resultat, st.Test, st.Serie = r, nil, nil, nil
-	// rien à saisir : la capacité s'applique aussitôt, comme sans zone
-	attend := slices.ContainsFunc(r.Cibles, func(l LigneZone) bool { return len(l.DegatsParts) > 0 && l.Final == nil })
+	// rien à saisir : la capacité s'applique aussitôt, comme sans zone ; avec une sauvegarde, elle attend
+	// « Appliquer », même aux dés virtuels : un PJ peut encore dépenser sur la sienne
+	attend := r.Sauvegarde != nil || slices.ContainsFunc(r.Cibles, func(l LigneZone) bool { return len(l.DegatsParts) > 0 && l.Final == nil })
 	if !attend && slices.ContainsFunc(r.Cibles, func(l LigneZone) bool { return r.agit(&l) }) {
 		return st.terminerZone(Action{}, r.copie())
 	}

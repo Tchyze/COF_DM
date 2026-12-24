@@ -523,7 +523,7 @@ L'action reçoit `cibles` (liste d'identifiants, au plus `cibles_max`) ; `cible`
 - La sauvegarde réussie s'applique à chaque part avant les modes de son type ; avec `aucun`, ni dégât ni réduction, et l'état de la capacité n'est pas posé. Avec un mode, l'état est posé à tous ceux que l'effet atteint.
 - L'état d'une attaque de zone (`etat`, `duree` de l'action) se pose à l'application.
 - Dégâts communs : mêmes dés pour toutes les cibles, facteur de chaque palier. Vrais dés : un total par part pour toutes ; quand des cibles n'ont pas le même facteur sur les dés (`des`, `max`), celles qui l'ont ont leur propre total.
-- Une zone sans attaque s'applique aussitôt, sauf si des dégâts sont à saisir : un PJ ne peut alors dépenser sur sa sauvegarde qu'avec les vrais dés (dés virtuels : la dépense arriverait après les dégâts).
+- Une zone sans attaque ni sauvegarde s'applique aussitôt, sauf si des dégâts sont à saisir. Avec une sauvegarde, elle attend « Appliquer », même aux dés virtuels : un PJ peut dépenser sur la sienne (décision du MJ, 24 décembre 2026).
 - Sauvegarde, difficulté ou mode que le pack n'a plus : la zone se joue sans sauvegarde et le dit.
 - Une feuille de PJ ne porte pas de zone (ses capacités en portent).
 

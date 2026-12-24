@@ -874,7 +874,7 @@ async function zone(ctx) {
   await p.eval(`document.querySelector("#result [data-a=skipDm]").click()`);
   await p.attendre(`!document.querySelector("#atkForm").hidden`, 5000, "la zone ignorée");
 
-  // la capacité avec sauvegarde, dés virtuels : appliquée aussitôt
+  // la capacité avec sauvegarde, dés virtuels : elle attend « Appliquer »
   const capacite = async () => {
     await fiche(moi.id);
     await p.cliquerTexte("#ficheCbt [data-a=capa]", "Brasier");
@@ -886,8 +886,14 @@ async function zone(ctx) {
   await p.eval(`document.querySelector("#cpOk").click()`);
   await p.attendreSel("#result .zone-res");
   e = await etat();
-  ctx.verifier(e.zone?.applique === true && e.zone.cibles.length === 2 && e.zone.cibles.every(x => x.sauvegarde), "le Brasier n'a pas ses deux sauvegardes : " + JSON.stringify(e.zone?.cibles));
+  ctx.verifier(e.zone?.applique === false && e.zone.cibles.length === 2 && e.zone.cibles.every(x => x.sauvegarde), "le Brasier n'attend pas, ou n'a pas ses deux sauvegardes : " + JSON.stringify(e.zone?.cibles));
+  const pvBrasier = Object.fromEntries(betes.map(b => [b.id, e.cbts[b.id].pv]));
   await ctx.etape("capacite-resultat");
+  await p.eval(`document.querySelector("#result [data-a=zAppliquer]").click()`);
+  await p.attendre(`document.querySelector("#result [data-a=zFermer]")`, 5000, "le Brasier appliqué");
+  e = await etat();
+  for (const x of e.zone.cibles) ctx.verifier(e.cbts[x.cible].pv === Math.max(0, pvBrasier[x.cible] - x.final), `Brasier : dégâts de ${x.nom} faux`);
+  await ctx.etape("capacite-appliquee");
   await p.eval(`document.querySelector("#result [data-a=zFermer]").click()`);
 
   // vrais dés : une saisie refusée reste, puis les dégâts communs en deux parts
@@ -1119,6 +1125,30 @@ async function depensesDeZone(ctx) {
   ctx.verifier(l.sauvegarde.reussi && l.final === Math.floor(plein / 2) && reste(e) === avant - 1, `sauvegarde payée : ${plein} puis ${l.final}, ${avant} puis ${reste(e)}`);
   ctx.verifier(await p.eval(`document.querySelector("#result [data-zm]").value`) === String(l.final), "le montant à appliquer n'est pas recalculé");
   await ctx.etape("depense-sauvegarde-faite");
+
+  // la même dépense sur une capacité sans jet d'attaque : la zone attend « Appliquer », dés virtuels compris
+  await ouvrir("Brasier sur soi");
+  for (let k = 0; k < 10; k++) {
+    await capacite("Brasier", "#cpZone");
+    await cocher(moi.id, "#cpZone");
+    await p.eval(`document.querySelector("#cpOk").click()`);
+    await p.attendreSel("#result .zone-res");
+    e = await etat();
+    if (!ligne(e, moi.id).sauvegarde.reussi) break;
+    await app.api("POST", url + "/actions", { type: "annuler" });
+    await p.attendre(`!document.querySelector("#result .zone-res")`, 5000);
+  }
+  avant = reste(e);
+  const pvMoi = e.cbts[moi.id].pv;
+  ctx.verifier(e.zone.applique === false && !ligne(e, moi.id).sauvegarde.reussi, "la capacité avec sauvegarde devait attendre");
+  await p.cliquer(dansLigne(moi.id, "[data-a=zDepSauv][data-cle=sursaut]"));
+  await p.attendre(`!document.querySelector("#result [data-a=zDepSauv]")`, 5000, "la dépense sur la sauvegarde de la capacité");
+  e = await etat();
+  ctx.verifier(ligne(e, moi.id).sauvegarde.reussi && e.cbts[moi.id].pv === pvMoi && reste(e) === avant - 1, "la dépense devait précéder les dégâts");
+  await ctx.etape("capacite-depense");
+  await p.eval(`document.querySelector("#result [data-a=zAppliquer]").click()`);
+  await p.attendre(`document.querySelector("#result [data-a=zFermer]")`, 5000, "la capacité appliquée");
+  ctx.verifier((await etat()).cbts[moi.id].pv === Math.max(0, pvMoi - ligne(e, moi.id).final), "dégâts de la capacité faux");
 
   // 3. vrais dés : la sauvegarde se saisit avant la dépense qui fait toucher
   await ouvrir("Gerbe aux dés");
