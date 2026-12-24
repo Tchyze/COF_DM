@@ -547,7 +547,7 @@ Bourse, pot commun, butin (`internal/modele`, qui n'en vérifie que la forme : c
 
 ## Format de la bêta 3 (dés du pack, génération par une IA, création)
 
-**Statut : proposé le 24 décembre 2026, en attente du MJ. Rien n'est codé.** Même principe que pour la bêta 2 : les trois lots se pensent ensemble, avant tout code, pour ne changer le format qu'une fois. But : jouer à la majorité des grands jeux, avec des packs écrits par une IA à partir d'un livre ; pas d'éditeur de pack.
+**Statut : accepté par le MJ le 24 décembre 2026, avec ses changements (reportés ici). Rien n'est codé : un point est à trancher d'abord, voir « Valeur jamais fournie ».** Même principe que pour la bêta 2 : les trois lots se pensent ensemble, avant tout code, pour ne changer le format qu'une fois. But : jouer à la majorité des grands jeux, avec des packs écrits par une IA à partir d'un livre ; pas d'éditeur de pack.
 
 ### Épreuve des grands jeux
 
@@ -574,8 +574,8 @@ Ce que le format de la bêta 2 sait faire de chaque jeu, avant tout ajout. ✔ c
 
 - **Douze jeux se jouent avec contournements, quatre sont impossibles** (Daggerheart, Genesys, Star Wars FFG, La Légende des Cinq Anneaux). Aucun n'est couvert sans rien corriger à la main ; D&D 5e et Naheulbeuk en sont les plus proches.
 - Les manques 1 et 2 touchent tous les jeux et ne sont pas répétés dans la colonne « Ce qui manque ».
-- « Après les lots 1 et 3 » suppose les ajouts proposés acceptés, et ne compte ni l'expérience (3) ni la réserve commune (12), qui restent à trancher.
-- **Ce qui est vérifié** : la forme des jets, par des essais jetables sur le moteur (dé qui explose et meilleur de deux dés, meilleur dé avec double, dés à −1 / 0 / +1, paires, quatre degrés, dé soustrait), et les refus de l'import (test sans seuil, réduction qui lit le palier, repos à dé direct). **Ce qui ne l'est pas** : les règles des jeux sont citées de mémoire, sans livre sous la main. Les packs d'essai du lot 1 trancheront.
+- « Après les lots 1 et 3 » compte les ajouts acceptés, mais pas l'expérience dépensée (3), reportée en 1.9.
+- **Ce qui est vérifié** : la forme des jets, par des essais jetables sur le moteur (dé qui explose et meilleur de deux dés, meilleur dé avec double, dés à −1 / 0 / +1, paires, quatre degrés, dé soustrait), et les refus de l'import (test sans seuil, réduction qui lit le palier, repos à dé direct). **Ce qui ne l'est pas** : les règles des jeux sont citées de mémoire : **à confirmer avec le livre, pour les seize jeux**. Naheulbeuk (naheulbeuk.com) et D&D 5e (son SRD) devaient être vérifiés en ligne ; leurs sites sont bloqués par le réseau de la session, rien n'a été vérifié.
 
 ### Les manques, par nombre de jeux
 
@@ -583,7 +583,7 @@ Ce que le format de la bêta 2 sait faire de chaque jeu, avant tout ajout. ✔ c
 |---|---|---|---|---|
 | 1 | Test du pack hors combat, et test d'une compétence | 16 | aucune route ne lance un jet du pack hors combat ; en combat, caractéristiques seules (`combat.test`), ou une sauvegarde par compétence si le jet a un seuil | lot 1, `tests` |
 | 2 | Création guidée | 16 | tout se saisit à la main sur la feuille | lot 3, `creation` |
-| 3 | Expérience dépensée pour progresser, sans niveau | 12 | une ressource « expérience », le reste à la main | à trancher (question 4) |
+| 3 | Expérience dépensée pour progresser, sans niveau | 12 | une ressource « expérience », le reste à la main | reporté en 1.9 (décision du MJ) |
 | 4 | Valeurs propres à une arme, lues par les règles | 10 | un type d'attaque par sorte d'arme, ou un calcul à la main | lot 1, `valeurs_arme` |
 | 5 | Tables du pack (critiques, maladresses, blessures) | 9 | dé lancé à part, livre ouvert | lot 1, demandé (b) |
 | 6 | Jet qui change une jauge selon son verdict | 8 | jauge corrigée à la main | lot 1, `effets` d'un palier |
@@ -592,7 +592,7 @@ Ce que le format de la bêta 2 sait faire de chaque jeu, avant tout ajout. ✔ c
 | 9 | Dés à symboles, plusieurs résultats à la fois | 6 | impossible (seul un dé à −1 / 0 / +1 s'écrit dans un jet, pas au lanceur) | lot 1, demandé (a) |
 | 10 | Lire à part chaque sorte de dé du même jet | 6 | impossible quand deux sortes ont autant de faces | lot 1, demandé (a) |
 | 11 | Encaissement après la touche (jet, ou jauge payée) | 6 | calcul à la main, montant corrigé avant « Appliquer » | lot 1, demandé (d) |
-| 12 | Réserve commune de la table ou du MJ | 6 | papier | à trancher (question 3) |
+| 12 | Réserve commune de la table ou du MJ | 6 | papier | lot 1, `combat.reserves` |
 | 13 | Repos qui lance des dés libres ou un jet | 5 | un champ « dé » de la feuille, un seul dé | lot 1, demandé (a) : une notation dans `repos[].de` ; un jet, par `tests` et `effets` |
 | 14 | Tour sans ordre fixe | 5 | l'ordre s'affiche, le MJ l'ignore | reste au MJ |
 | 15 | Dés de dégâts en plus selon le palier | 4 | ajoutés à la main | lot 1, `degats.plus` |
@@ -638,7 +638,7 @@ Déjà possible, contrairement à ce qu'on pouvait croire : le dé de caractéri
 | `1d8+2dveille-1dbrume` | mêlés, brume soustraite |
 | `2d6!` | des dés qui explosent sur leur plus haute face, 20 fois au plus par dé ; dés ordinaires seulement |
 
-Majuscules et accents sont ignorés. La clé d'un dé a 20 caractères au plus ; deux clés que `kh`, `kl` ou `!` rendraient ambiguës sont refusées. Un dé inconnu donne une erreur qui cite les clés possibles, à la saisie d'une fiche comme à l'import. La même notation vaut pour les armes, capacités, monstres, objets, effets, pertes, tables, repos, montée de niveau, et le lanceur du MJ et des joueurs. Elle est lue par **un seul analyseur** (`internal/des`), qui remplace les deux d'aujourd'hui (`internal/des`, `internal/combat/des.go`) et le contrôle écrit en JavaScript. Le champ de genre `de` et `repos[].de` acceptent aussi une notation (`"de": "2d6"`).
+Majuscules et accents sont ignorés. La clé d'un dé ou d'un symbole commence par une lettre et a 20 caractères au plus ; une clé de dé qui se lirait comme un dé ordinaire (`d8`) ou comme un suffixe (`kh1`), ou deux clés que `kh` ou `kl` confondraient, sont refusées. **Toute écriture ambiguë est refusée, avec un exemple correct** (`2veille` : « écrivez 2dveille » ; `2d6kh1!` : « écrivez 2d6!kh1 »). Un dé inconnu donne une erreur qui cite les clés possibles, à la saisie d'une fiche comme à l'import. La même notation vaut pour les armes, capacités, monstres, objets, effets, pertes, tables, repos, montée de niveau, et le lanceur du MJ et des joueurs. Elle est lue par **un seul analyseur** (`internal/des`), qui remplace les deux d'aujourd'hui (`internal/des`, `internal/combat/des.go`) et le contrôle écrit en JavaScript. Le champ de genre `de` et `repos[].de` acceptent aussi une notation (`"de": "2d6"`).
 
 **Là où un nombre est attendu** (dégâts, points de vie, repos…), une face compte sa `valeur` plus la somme de ses symboles × leur `vaut`. Un dé n'y est admis que si **chacun** de ses symboles déclare `vaut` (0 permis) : sinon refus à l'import, ou à l'enregistrement d'une fiche, en nommant le symbole. Jamais un symbole compté 0 en silence.
 
@@ -685,7 +685,7 @@ Majuscules et accents sont ignorés. La clé d'un dé a 20 caractères au plus ;
 
 **Vrais dés.** On touche les symboles sortis, un appui en ajoute un, chacun avec son dessin **et** son nom ; si un dé porte aussi des nombres, relance, explose ou se choisit, on touche la face sortie de chaque dé. L'application refuse ce que les dés ne peuvent pas donner. Rien ne dépend de la couleur : le nom du dé est toujours écrit.
 
-**Tests** (`tests`, à la racine), en combat et hors combat. `sur` : ce qu'on teste ; `avec` : une caractéristique, choisie (`choix`) ou celle de la compétence (`liee`). Le jet lit `valeur` et `bonus` (la compétence, ou la caractéristique), `carac` et `mod` (la caractéristique associée), `divers`, `difficulte`. Il n'a pas besoin de seuil. `combat.test` reste lu ; sans `tests`, rien ne change.
+**Tests** (`tests`, à la racine), en combat et hors combat. `sur` : ce qu'on teste ; `avec` : une caractéristique, choisie (`choix`) ou celle de la compétence (`liee`). Le jet lit `valeur` et `bonus` (la compétence, ou la caractéristique), `carac` et `mod` (la caractéristique associée), `divers`, `difficulte`. Il n'a pas besoin de seuil. `combat.test` reste lu ; sans `tests`, rien ne change. Un joueur en lance depuis la feuille de son PJ, en jet public, à la même fréquence limitée que les dés ; ce test **ne touche jamais un combat en cours**. Une difficulté ou un réglage fixé par le MJ ne lui est montré que si le MJ l'a rendu public. Ce que le verdict change à une jauge ne s'écrit que si sa feuille est déverrouillée ; sinon, c'est proposé au MJ.
 
 ```jsonc
 "tests": [{"cle": "talent", "nom": "Test de talent", "jet": "epreuve", "sur": "competences", "avec": "choix"},
@@ -746,6 +746,17 @@ Majuscules et accents sont ignorés. La clé d'un dé a 20 caractères au plus ;
 
 **Non-fuite.** Partent chez les joueurs et sur l'afficheur : `symboles` et `des` (il faut les dessiner), le nom des `tests`, les tables `joueurs`. Restent chez le MJ : les autres tables et leurs lignes, `effets`, `encaissement`, `parametres` d'une attaque, `valeurs_arme` d'un adversaire, et `combat` comme aujourd'hui. Un jet caché ne part toujours pas. L'afficheur montre les dés et résultats d'un jet public ; jamais l'encaissement chiffré d'un adversaire. Un marqueur par ajout dans `TestFeuilleChampMJSansFuite`, et un test sur l'afficheur.
 
+**Valeur jamais fournie** (décision du MJ). Une formule qui lit une valeur que rien ne donne à cet endroit (`difficulte` dans une attaque) est refusée à l'import, jamais comptée 0. Ce que chaque endroit donne à son jet :
+
+| Endroit | Valeurs données |
+|---|---|
+| attaque | `bonus`, `valeur`, `divers`, `crit`, `defense` (avec `contre`) |
+| défense opposée | `bonus`, `valeur`, `divers` |
+| test | `bonus`, `valeur`, `carac`, `divers`, `difficulte` |
+| sauvegarde, perte | `bonus`, `valeur`, `divers`, `difficulte` |
+
+`comp` et `bonus_des` ne sont donnés nulle part. **En suspens** : `bonus_des` est pourtant dans l'exemple de dizaines de ce document (lot 5), et un pack qui l'a suivi dans une attaque, accepté en bêta 2, serait refusé.
+
 ### Lot 2 : génération par une IA
 
 Aucune clé nouvelle dans le pack, seulement son import.
@@ -794,27 +805,30 @@ Le serveur calcule et vérifie chaque étape ; l'écran n'évalue rien. Rien ne 
 
 | Lot | Branche | `VersionModele` | `versionDonnees` |
 |---|---|---|---|
-| 1 | `feat/des-du-pack` | 24 (pack, `valeurs_arme` des attaques et des objets) | 11 |
-| 2 | `feat/pack-par-ia` | 24 (l'import seul change) | 11 |
-| 3 | `feat/creation-pj` | 25 (section `creation`) | 11 |
+| 1A « dés et tests » (étapes A à C) | `feat/des-du-pack` | 24 (pack, réserve commune) | 11 |
+| 1B « combat » (étapes D et E) | `feat/combat-du-pack` | 25 (`valeurs_arme` des attaques et des objets) | 11 |
+| 2 | `feat/pack-par-ia` | 25 (l'import seul change) | 11 |
+| 3 | `feat/creation-pj` | 26 (section `creation`) | 11 |
 
 `versionDonnees` ne monte pas : tout est ajout, une clé absente garde le comportement d'avant, aucune donnée rangée ne change de sens. Pas de reprise, donc pas de copie avant reprise pour la bêta 3 elle-même ; un univers de la bêta 1 garde la sienne (10 → 11). Le `version` du pack reste 1. Si un ajout obligeait à changer une donnée rangée, ce serait un arrêt et une question. Un pack de la bêta 3 est refusé par un poste en bêta 2 (modèle plus récent), des deux côtés, sans rien changer.
 
-Une réserve commune de la table (question 3), si elle est retenue, voyage avec l'univers : elle entre dans le modèle 24.
+La réserve commune (`combat.reserves`) voyage avec l'univers : une valeur par univers, que le MJ remet à zéro d'un geste. Elle entre dans le modèle 24.
 
 ### Étapes
 
 Commit poussé, CI verte et références COF inchangées à chaque étape ; au premier chiffre qui bouge, arrêt.
 
-1. **Lot 1, A** : un seul analyseur de notation, sans rien de neuf (les références doivent passer telles quelles), puis dés du pack, `!`, conversions.
+1. **Lot 1, A** : un seul analyseur de notation, qui donne exactement les résultats des deux anciens (références COF comprises, et comparaison avec une copie des anciens gardée dans les tests), puis dés du pack, `!`, conversions.
 2. **Lot 1, B** : le moteur de jet : `symb`, `des`, `resultats`, `compte`, `parametres`, choix, dé soustrait, montant libre.
 3. **Lot 1, C** : `tests` hors combat et en combat ; `effets` ; tables ; lanceur du MJ et des joueurs, afficheur.
 4. **Lot 1, D** : dégâts, valeurs d'arme, encaissement, initiative lancée, repos et montée de niveau.
-5. **Lot 1, E** : seize packs d'essai inventés (`internal/pack/testdata/jeux/`, clés neutres), chacun joue création de la feuille, test, combat et repos ; écrans, documentation, relecture, PR.
+5. **Lot 1, E** : seize packs d'essai inventés, réduits au strict nécessaire (`internal/pack/testdata/jeux/`, clés neutres), joués par un seul parcours de test commun (création de la feuille, test, combat, repos), dans cet ordre : Cthulhu, Naheulbeuk, D&D 5e, Warhammer, Genesys, Vampire, puis les autres. La PR 1A s'ouvre après l'étape C, la 1B après l'étape E, chacune avec écrans, documentation et relecture.
 6. **Lot 2** : toutes les erreurs, plusieurs fichiers, écran d'import, puis le guide, essayé en écrivant un pack inventé avec lui seul.
 7. **Lot 3** : moteur de création, écran, étape `creation` ajoutée aux packs d'essai et au guide.
 
 ### Questions au MJ
+
+**Réponses du 24 décembre 2026** : toutes les recommandations acceptées, sauf ce qui suit, déjà reporté ci-dessus : 2 (combat jamais touché, difficulté montrée seulement si publique, fréquence limitée), 3 (remise à zéro d'un geste), 7 (deux PR empilées, 1A et 1B).
 
 1. **Ajouts au-delà de la demande.** L'épreuve en montre dix qui reviennent souvent : `tests` (16 jeux), `valeurs_arme` (10), `effets` d'un palier (8), initiative lancée (7), jauge visée par une attaque (6), dés en plus par palier (4), paramètres du jet (3), armure qui s'use, `si_palier`, `compte`. *Recommandation : tous les prendre dans le lot 1. Sans `tests`, un jeu d'enquête ou narratif n'a rien à lancer hors combat.*
 2. **Test lancé par un joueur** depuis sa feuille. *Recommandation : oui, comme un jet de dés public. Sans difficulté annoncée, il montre le résultat et laisse le MJ juger ; ce que le verdict change à une jauge s'applique seulement si sa feuille est déverrouillée, sinon c'est proposé au MJ. C'est une écriture de plus ouverte aux joueurs.*

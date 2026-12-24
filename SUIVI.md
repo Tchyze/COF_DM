@@ -2,7 +2,7 @@
 
 Fichier de passation : où en est le projet, comment on y travaille, les décisions prises et ce qu'il reste à faire. À lire avant de reprendre le travail, et à tenir à jour à la fin de chaque lot. Ce fichier est public : rien sur l'installation du MJ (machine, chemins, fichiers, sauvegardes), qui va dans `LOCAL.md`, hors dépôt.
 
-Dernière mise à jour : 24 décembre 2026 (bêta 3 : programme donné par le MJ, épreuve des jeux et format proposés, réponse attendue avant tout code ; bêta 2 codée, à essayer).
+Dernière mise à jour : 24 décembre 2026 (bêta 3 : format accepté par le MJ, arrêt avant l'étape A sur un pack de la bêta 2 qui serait refusé, décision attendue ; bêta 2 codée, à essayer).
 
 ## Où on en est
 
@@ -203,9 +203,10 @@ Connu, non corrigé :
 
 | Lot | Branche (empilée) | Contenu | Modèle | État |
 |---|---|---|---|---|
-| 1 | `feat/des-du-pack`, sur `feat/monnaies-pack` | seize packs d'essai, dés et symboles du pack, tables, dégâts, encaissement | 24 | **format proposé, réponse du MJ attendue** ; rien n'est codé, pas de PR |
-| 2 | `feat/pack-par-ia` | guide pour une IA, toutes les erreurs d'un coup, plusieurs fichiers | 24 | à faire |
-| 3 | `feat/creation-pj` | assistant de création de PJ (27) | 25 | à faire |
+| 1A | `feat/des-du-pack`, sur `feat/monnaies-pack` | dés et symboles du pack, tests, tables (étapes A à C) | 24 | format accepté ; **arrêté avant l'étape A, décision du MJ attendue** ; rien n'est codé, pas de PR |
+| 1B | `feat/combat-du-pack` | dégâts, encaissement, initiative, seize packs d'essai (étapes D et E) | 25 | à faire |
+| 2 | `feat/pack-par-ia` | guide pour une IA, toutes les erreurs d'un coup, plusieurs fichiers | 25 | à faire |
+| 3 | `feat/creation-pj` | assistant de création de PJ (27) | 26 | à faire |
 
 `versionDonnees` reste à 11 : que des ajouts, aucune reprise.
 
@@ -216,9 +217,26 @@ Connu, non corrigé :
 - **Départ sain** : Go 1.27.5, `gofmt`, `go vet` et `go test` sans erreur sur `feat/monnaies-pack` (ef25bc6), CI de la PR 102 verte.
 - **Trouvé en route, non corrigé** : un jet d'attaque qui lit `difficulte` est accepté à l'import, mais l'attaque ne la fournit pas : elle vaut 0 sans que rien le dise (`lus`, `internal/combat/attaque.go` ; lu dans le code, pas rejoué). `parametres` y répondrait ; sinon, le refuser à l'import.
 
-**Questions ouvertes** (recommandation de chacune dans l'ADR, « Questions au MJ ») : 1. dix ajouts au-delà de la demande, dont les tests hors combat ; 2. test lancé par un joueur depuis sa feuille ; 3. réserve commune de la table ; 4. expérience dépensée ; 5. qui utilise l'assistant de création ; 6. effets et tables, appliqués seuls ou validés ; 7. une ou deux PR pour le lot 1 ; 8. éditions retenues.
+**Réponses du MJ (24 décembre 2026)** : d'accord sur tout, avec ces changements.
 
-**Pour reprendre** : attendre les réponses, les noter ici, corriger l'ADR, puis étape A du lot 1 (un seul analyseur de notation, sans rien de neuf : les références COF doivent passer telles quelles). Consignes de la bêta 3 : arrêt au premier chiffre COF qui bouge ; aucune clé d'un jeu dans le code ; écrans utilisables par quelqu'un qui ne connaît rien à l'informatique ; à chaque lot, tests, parcours d'écran, docs, relecteur, CI verte, et la liste des essais du MJ à jour.
+- **Test lancé par un joueur** : il ne touche jamais un combat en cours ; une difficulté ou un réglage du MJ n'est montré que si le MJ l'a rendu public ; limite de fréquence, comme les dés. La nouvelle écriture va dans `CLAUDE.md` et `docs/API.md`, avec son test de non-fuite.
+- **Réserve commune** : une valeur par univers, remise à zéro d'un geste par le MJ.
+- **Lot 1 en deux PR empilées** : 1A « dés et tests » (étapes A à C), 1B « combat » (étapes D et E). Modèles 24 et 25, puis 26 pour le lot 3.
+- **Notation** : une clé de dé ou de symbole commence par une lettre ; toute écriture ambiguë est refusée, avec un exemple correct.
+- **Valeur jamais fournie** : une formule qui en lit une est refusée à l'import, jamais comptée 0. Si un pack accepté en bêta 2 devenait refusé, s'arrêter et expliquer.
+- **Règles** : vérifier Naheulbeuk (naheulbeuk.com) et D&D 5e (SRD) si le réseau le permet, sans rien en copier ; les autres jeux « à confirmer avec le livre ». Le réseau de la session bloque ces sites : rien n'est vérifié.
+- **Packs d'essai** : strict nécessaire, un seul parcours commun ; Cthulhu, Naheulbeuk, D&D 5e, Warhammer, Genesys, Vampire, puis les autres.
+- **Étape A** : l'analyseur unique donne exactement les mêmes résultats que les deux anciens, références COF comprises.
+- Consigne : enchaîner A à C, ouvrir la PR 1A, s'arrêter avec un bilan court. Aucune fusion ni publication.
+
+**ARRÊT avant l'étape A (24 décembre 2026)**, sur la condition posée par le MJ : un pack accepté en bêta 2 serait refusé. Le contrôle « valeur jamais fournie » a été écrit pour mesurer, puis retiré (rien de lui n'est dans la branche).
+
+- **Refusé** : `internal/pack/testdata/brumes.json`, et un pack écrit dans `internal/pack/lot5_test.go`. Leurs attaques en d100 lisent `bonus_des` (dizaines en plus), que le combat ne donne jamais : elles se jouent aujourd'hui sans aucune dizaine en plus, en silence. L'exemple de dizaines de l'ADR (lot 5) écrit la même chose : un pack du MJ qui l'a suivi serait refusé aussi.
+- **Toujours acceptés** : les trois packs de `exemples/`, `minimal.json`, `facon-cof.json`.
+- **Non vérifiés** : les packs du MJ, hors du dépôt.
+- **Décision attendue** : refuser quand même à l'import, en corrigeant ces deux packs de test et l'exemple de l'ADR (recommandé), un pack déjà rangé dans un univers restant lisible, avec un avertissement au MJ ; ou donner un sens à `bonus_des` ; ou seulement avertir.
+
+**Pour reprendre** : noter la décision ici, puis étape A du lot 1. Consignes de la bêta 3 : arrêt au premier chiffre COF qui bouge ; aucune clé d'un jeu dans le code ; écrans utilisables par quelqu'un qui ne connaît rien à l'informatique ; à chaque lot, tests, parcours d'écran, docs, relecteur, CI verte, et la liste des essais du MJ à jour.
 
 ### Lot 5 : état et reprise (24 décembre 2026)
 
