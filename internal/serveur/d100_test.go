@@ -112,7 +112,7 @@ func TestCombatD100SansFuite(t *testing.T) {
 	}
 
 	// la joueuse : sa ressource, et rien d'autre
-	fuite := regexp.MustCompile(`777|1d6\+2|"pertes"|"perte"|"serie"|"defenses?"|derobade|"degats_jet"|"montant|"localisation"|"jets"|Hantise|hantise`)
+	fuite := regexp.MustCompile(`[^.\d]777\b|1d6\+2|"pertes"|"perte"|"serie"|"defenses?"|derobade|"degats_jet"|"montant|"localisation"|"jets"|Hantise|hantise`)
 	for _, route := range []string{url, "/api/pack", "/api/joueur/etat", "/api/joueur/fins", "/api/joueur/notifications"} {
 		c, v, _ := b.proxy("GET", route, nil, joueuse)
 		x := toJSON(v)

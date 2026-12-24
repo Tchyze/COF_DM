@@ -109,3 +109,14 @@ body.souris .aff-outils,.aff-outils:has(.conn:not([hidden])){opacity:1}
   .aff-montre-boite.avec-texte img{width:94vw;height:45vh}
   .aff-montre-boite.avec-texte figcaption{max-width:94vw}
 }
+
+/* dés du pack, tables et réserves communes */
+.aff-jet .des-sortis{margin:.6vmin 0 0;font-size:1em}
+.aff-jet-verdict,.aff-jet-table{display:block}
+.aff-reserves{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:1vmin;padding:1vmin 2vmin;font-size:.9em}
+.aff-reserves[hidden]{display:none}
+.aff-reserves > span{background:var(--surface);border:1px solid var(--line2);border-radius:999px;padding:.6vmin 2vmin}
+.aff-reserves .num{color:var(--gold);font-weight:700}
+body.afficheur:has(> #reserves:not([hidden])){grid-template-rows:1fr auto;height:100vh}
+body.afficheur:has(> #reserves:not([hidden])) #scene{min-height:0}
+@media (max-aspect-ratio:1/1){body.afficheur:has(> #reserves:not([hidden])){grid-template-rows:1fr auto auto;height:auto}}

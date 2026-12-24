@@ -7,7 +7,7 @@ import { $, $$, esc, api, toast, lien, universOnglet, choisirUniversOnglet } fro
 import { panneauCompte } from "./views/comptes.js";
 import { boutonInstaller } from "./installer.js";
 import { panneauFeuille } from "./views/feuille.js";
-import { propre, court } from "./regles.js";
+import { poserRegles, propre, court } from "./regles.js";
 import { texteDm, typePrincipal } from "./degats.js";
 import { monterNiveau } from "./niveau.js";
 import { identitePJ, poserTermes, terme, poserMonnaies, textePieces, texteTotal } from "./regles.js";
@@ -15,7 +15,9 @@ import { saisiePieces } from "./composants.js";
 import { lignesEffets, libellePar, voieLiee } from "./capacites.js";
 import { texteRestantes } from "./jets-choix.js";
 import { recapHTML, recapMarkdown, dateCourte } from "./recap.js";
-import { ligneJet, DES_RAPIDES } from "./des.js";
+import { ligneJet, rangerJets, totalJet, DES_RAPIDES } from "./des.js";
+import { boutonsDepenses, formulaireTest, lancerTest, lireMontant, lireVraisDes, poserVraisDes, vueTest } from "./essais.js";
+import { vueReserves } from "./des-pack.js";
 import { rendu } from "./md.js";
 import { horaires, texteJour, texteParticipants, encartProchaine } from "./views/agenda.js";
 import { panneauAbonnement } from "./abonnement.js";
@@ -23,7 +25,7 @@ import { initCloche } from "./cloche.js";
 import { lireParcours } from "./parcours.js";
 
 const CLE = "cof-joueur-pj";
-const etat = { serveur: false, edition: false, combat: null, pj: null, pjs: [], vue: "fiche", de: 20, jets: [], dernierJet: 0, crit: 20, docs: [], doc: 0, fonctions: {} };
+const etat = { serveur: false, edition: false, combat: null, pj: null, pjs: [], vue: "fiche", de: 20, jets: [], dernierJet: 0, crit: 20, docs: [], doc: 0, fonctions: {}, tests: [], jetsTests: [], demandes: [], reserves: [] };
 // les onglets et la fonctionnalité de l'univers dont chacun dépend (Paramètres → Fonctionnalités)
 const ONGLETS = [["fiche", "feuilles"], ["voies", "feuilles"], ["combat", "combat"], ["documents", "aides"], ["agenda", "agenda"], ["pot", "butin"], ["des", "des"], ["hauts-faits", "combat"], ["memoire", "feuilles"]];
 const fonction = cle => etat.fonctions[cle] !== false;
@@ -60,7 +62,7 @@ function vueChoix() {
       etat.pj = etat.pjs.find(p => p.id === +b.dataset.pj);
       etat.memoire = null;
       garderChoix(etat.pj.id);
-      etat.docs = []; chargerDocs(); cloche?.rafraichir();
+      etat.docs = []; etat.demandes = []; dernierEssai = null; chargerDocs(); relireTests(); cloche?.rafraichir();
       location.hash = "#/";
       route();
       proposerMontee();
@@ -526,6 +528,7 @@ async function vueDes() {
     peindreJets();
     return;
   }
+  if (etat.tests.length) { await vueTests(); return; }
   vue.innerHTML = `<section class="panel des-joueur">
       <h1>Dés</h1>
       <div class="des-mode" role="group" aria-label="Dé du test">
@@ -570,6 +573,103 @@ async function vueDes() {
       ${[{ dm: a.dm_total || a.dm, type_degats: typePrincipal(a, a.type, f.regles) }, ...(a.parts || [])].filter(x => x.dm).map(x => `<button type="button" class="ghost" data-formule="${esc(x.dm)}" data-libelle="Dégâts : ${esc(a.nom)}">DM ${esc(texteDm(x.dm, x, undefined, f.regles))}</button>`).join("")}`).join("")}</div>` : ""}`;
 }
 
+/* ---------------------------------------------------------- tests du pack
+ * Quand le pack déclare des tests, l'onglet Dés les propose à la place du dé et de son modificateur. */
+let dernierEssai = null; // le test lancé, tant qu'il peut encore changer (une dépense)
+
+async function relireTests() {
+  if (!etat.pj || !fonction("des") || !fonction("feuilles")) return;
+  try {
+    const r = await api("GET", "/api/joueur/tests?pj=" + etat.pj.id);
+    etat.tests = r.tests; etat.jetsTests = r.jets;
+    const neuves = r.demandes.filter(d => !etat.demandes.some(x => x.id === d.id));
+    etat.demandes = r.demandes;
+    if (neuves.length && etat.vue !== "des") toast("🎲 Le MJ vous demande un test : onglet Dés.");
+    rendreDemandes();
+  } catch { /* hors ligne */ }
+}
+const jetTest = cle => etat.jetsTests.find(j => j.cle === cle);
+const reglagesDits = d => [d.difficulte && `difficulté ${d.difficulte}`, d.divers && `bonus ${d.divers > 0 ? "+" : "−"}${Math.abs(d.divers)}`,
+  ...Object.entries(d.parametres || {}).map(([k, n]) => `${(jetTest(etat.tests.find(t => t.cle === d.test)?.jet)?.parametres || []).find(p => p.cle === k)?.nom || k} : ${n}`),
+  ...(d.variantes || []).map(k => (jetTest(etat.tests.find(t => t.cle === d.test)?.jet)?.variantes || []).find(v => v.cle === k)?.nom || k)].filter(Boolean).join(" · ");
+
+// ce que le MJ attend : en tête de l'onglet Dés, et une pastille sur l'onglet
+function rendreDemandes() {
+  const n = $("[data-nav=des]");
+  if (n) n.classList.toggle("a-faire", etat.demandes.length > 0);
+  const box = $("#demandes-tests", vue);
+  if (!box) return;
+  const nomSujet = d => { const c = d.competence; return c ? etat.comps?.find(x => x.cle === c)?.nom || c : etat.caracs?.find(x => x.cle === d.carac)?.nom || d.carac || ""; };
+  box.innerHTML = etat.demandes.map(d => `<div class="demande-test"><span><b>Le MJ vous demande : ${esc(etat.tests.find(t => t.cle === d.test)?.nom || "un test")}</b> ${esc(nomSujet(d))}
+      ${d.texte ? `<br>${esc(d.texte)}` : ""}<br><span class="hint">${d.public ? esc(reglagesDits(d)) : "Difficulté gardée par le MJ."}</span></span>
+      <button type="button" class="primary" data-demande="${+d.id}">Lancer</button></div>`).join("");
+}
+
+async function vueTests() {
+  vue.innerHTML = `<section class="panel des-joueur">
+      <h1>Dés</h1>
+      ${etat.reserves.length ? vueReserves(etat.reserves, false) : ""}
+      <div id="demandes-tests"></div>
+      <h2>Faire un test</h2>
+      <div id="form-test"><p class="hint">Chargement de la feuille…</p></div>
+      <label class="des-cache"><input type="checkbox" id="vrais-des"> Je lance de vrais dés</label>
+      <div id="vrais" hidden><input id="vrais-saisie" aria-label="Vos vrais dés"></div>
+      <div><button type="button" class="primary" id="lancer-test">Lancer</button></div>
+      <div id="resultat-test" aria-live="polite"></div>
+      <details><summary>Autres dés</summary><form class="des-form" autocomplete="off">
+        <div class="des-saisie"><input name="formule" placeholder="1d20+3, 2d6…" aria-label="Formule" spellcheck="false" required><button type="submit">Lancer</button></div>
+        <input name="libelle" placeholder="Pour quoi ? (facultatif)" aria-label="Libellé" maxlength="60"></form></details>
+      <h2>À la table</h2>
+      <ol class="des-liste" id="des-liste"></ol></section>`;
+  peindreJets();
+  const form = $(".des-form", vue), pj = etat.pj.id;
+  form.onsubmit = e => { e.preventDefault(); lancerJet(form.formule.value, form.libelle.value); };
+  let f = null;
+  try { f = await api("GET", `/api/entites/${pj}/feuille`); } catch { /* sans feuille : pas de test */ }
+  if (etat.vue !== "des" || etat.pj?.id !== pj || !$("#form-test", vue)) return;
+  if (!f?.existe) { $("#form-test", vue).innerHTML = `<p class="hint">Les tests se lancent quand le MJ a rempli votre feuille.</p>`; $("#lancer-test", vue).disabled = true; return; }
+  poserRegles(f.regles); peindreJets(); // les dessins des dés du pack
+  etat.comps = f.regles?.competences || []; etat.caracs = f.regles?.caracteristiques || [];
+  rendreDemandes();
+  const vrais = $("#vrais-des", vue), saisie = $("#vrais-saisie", vue);
+  const F = formulaireTest($("#form-test", vue), { id: "jt", tests: etat.tests, competences: etat.comps, caracs: etat.caracs, jet: jetTest, mj: false,
+    valeurs: { ...f.valeurs, ...Object.fromEntries((f.competences_libres || []).map(c => ["libre." + c.nom, c.valeur])) }, libres: (f.competences_libres || []).map(c => c.nom),
+    change: (t, j, v) => poserVraisDes(saisie, j, v) });
+  vrais.onchange = () => { $("#vrais", vue).hidden = !vrais.checked; };
+  const suivre = async (corps, jet) => {
+    try {
+      const r = await lancerTest(`/api/joueur/pj/${pj}/test`, corps, jet);
+      if (!r) return;
+      ajouterJets([r.jet]);
+      dernierEssai = r;
+      montrerEssai();
+      relireTests();
+    } catch (e) { toast(e.message, true); }
+  };
+  const desVrais = () => { if (!vrais.checked) return {}; const des = lireVraisDes(saisie); return des && { des }; };
+  const vider = () => { saisie.value = ""; $("#form-test", vue).regler(); };
+  const montrerEssai = () => {
+    const box = $("#resultat-test", vue), r = dernierEssai;
+    if (!box || !r) return;
+    box.innerHTML = `<div class="result"><b>${esc(r.test.nom)} : ${esc(r.test.sujet)}</b><div>${r.test.total != null ? `<span class="jet-total num">${r.jet.sans_total ? "" : +r.test.total}</span> ` : ""}${vueTest(r.test)}</div>
+      ${r.propose ? `<p class="hint">Ce que ce test change est proposé au MJ.</p>` : ""}${boutonsDepenses(r.test.permises)}
+      ${r.attend_fin ? `<div><button type="button" data-fin>Je ne dépense rien</button> <span class="hint">Ce que ce test change s'écrira sur votre feuille.</span></div>` : ""}</div>`;
+  };
+  vue.onclick = e => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    if (b.id === "lancer-test") {
+      const c = F.corps(), d = c && desVrais();
+      if (c && d) { suivre({ ...c, ...d }, jetTest(F.test().jet)).then(vider); }
+    } else if (b.dataset.demande) {
+      const d = etat.demandes.find(x => x.id === +b.dataset.demande);
+      b.disabled = true;
+      suivre({ demande: d.id }, jetTest(etat.tests.find(t => t.cle === d.test)?.jet)).then(() => { b.disabled = false; });
+    } else if (b.dataset.depense) suivre({ essai: dernierEssai.essai, depense: b.dataset.depense, montant: lireMontant(b) });
+    else if (b.matches("[data-fin]")) suivre({ essai: dernierEssai.essai, fin: true });
+  };
+}
+
 /** Le dé du test (avec le dé bonus ou malus choisi) et son modificateur. */
 function formuleTest(mod) {
   const de = { normal: `1d${etat.de}`, bonus: `2d${etat.de}kh1`, malus: `2d${etat.de}kl1` }[modeDe];
@@ -586,9 +686,7 @@ async function lancerJet(formule, libelle) {
 }
 
 function ajouterJets(l) {
-  for (const j of l) if (!etat.jets.some(x => x.id === j.id)) etat.jets.push(j);
-  etat.jets.sort((a, b) => a.id - b.id);
-  etat.jets.splice(0, Math.max(0, etat.jets.length - 100));
+  rangerJets(etat.jets, l);
   etat.dernierJet = Math.max(etat.dernierJet, ...l.map(j => j.id));
   peindreJets();
 }
@@ -696,8 +794,10 @@ function connecter() {
     dernier = Date.now();
     const m = JSON.parse(e.data);
     if (m.type === "jet") { ajouterJets([m.jet]); return; }
+    if (m.type === "tests") { relireTests(); return; }
+    if (m.type === "reserves") { etat.reserves = m.reserves; const z = $(".reserves", vue); if (z) z.outerHTML = vueReserves(m.reserves, false); return; }
     if ("montre" in m) montrer(m.montre); // « etat » à la connexion, « montre » quand le MJ change
-    if (m.type === "etat") { relireJets(); chargerDocs(); cloche?.rafraichir(); etat.combat = m.combat; if (etat.edition !== m.edition) { etat.edition = m.edition; rafraichirFiche(); } }
+    if (m.type === "etat") { relireJets(); relireTests(); chargerDocs(); cloche?.rafraichir(); etat.combat = m.combat; if (etat.edition !== m.edition) { etat.edition = m.edition; rafraichirFiche(); } }
     else if (m.type === "combat") etat.combat = m.combat;
     else if (m.type === "edition") { etat.edition = m.active; toast(m.active ? "Le MJ a déverrouillé les feuilles : vous pouvez modifier la vôtre." : "Le MJ a verrouillé les feuilles."); if (etat.vue === "fiche" && etat.pj) vueFiche(); }
     else if (m.type === "fiche" && etat.pj && m.id === etat.pj.id) relirePJ();
@@ -863,7 +963,7 @@ async function demarrer() {
     return;
   }
   poserTermes(e.termes);
-  Object.assign(etat, { serveur: e.serveur, edition: e.edition, combat: e.combat, de: e.de || 20, fonctions: e.fonctionnalites || {} });
+  Object.assign(etat, { serveur: e.serveur, edition: e.edition, combat: e.combat, de: e.de || 20, fonctions: e.fonctionnalites || {}, reserves: e.reserves || [] });
   montrer(e.montre);
   const permis = onglets();
   $$("[data-nav]").forEach(a => { a.hidden = !permis.includes(a.dataset.nav); });
@@ -877,6 +977,7 @@ async function demarrer() {
   if (e.serveur && !etat.pj && etat.pjs.length) etat.pj = etat.pjs[0];
   if (e.serveur && !etat.pj && !etat.pjs.length) { fermee("Aucun personnage", "Aucun PJ n'est rattaché à votre compte, ou sa fiche n'est pas partagée. Demandez au MJ.", true); return; }
   if (!etat.pj) garderChoix(0);
+  await relireTests();
   $("#pj-changer").onclick = () => { location.hash = "#/choix"; };
   // la cloche : relue par le direct (nouvelle notification, reconnexion) et au changement de PJ
   cloche = initCloche({

@@ -2,7 +2,7 @@
 // feuille, les objets, les capacités et le combat. Les types et les modes viennent du pack de
 // l'univers ; sans eux, rien ne s'affiche et ce qui est rangé reste tel quel.
 import { $, $$, esc } from "./ui.js";
-import { packLu, typesDegats, modesDegats, nomType, nomMode, estResistance } from "./regles.js";
+import { packLu, reglesCombat, typesDegats, modesDegats, nomType, nomMode, estResistance } from "./regles.js";
 
 const PARTS_MAX = 10;
 // au-delà, la cible « résistance » d'un bonus se choisit en deux listes (type, puis mode)
@@ -34,9 +34,9 @@ export const texteResistances = (l, p = packLu()) => (l || []).map(r => `${nomMo
 // ---------------------------------------------------------------- saisie du type et des parts
 
 /** La saisie du type et des dégâts en plus ("" sans types dans le pack). defaut : le libellé du type vide. */
-export function champsDegats(x, { p = packLu(), defaut = "Selon le type d'attaque" } = {}) {
-  const types = typesDegats(p);
-  if (!types.length) return "";
+export function champsDegats(x, { p = packLu(), defaut = "Selon le type d'attaque", tables = false } = {}) {
+  const types = typesDegats(p), suite = tables ? champsTables(x) : "";
+  if (!types.length) return suite;
   const nom = k => nomType(k, p);
   const part = y => `<div class="dg-part"><input data-dg-dm value="${esc(y.dm || "")}" placeholder="1d6" aria-label="Dégâts en plus" maxlength="40">
       <select data-dg-pt aria-label="Type des dégâts en plus">${opts([["", "Sans type"], ...avec(types, y.type_degats === "aucun" ? "" : y.type_degats, nom)], y.type_degats === "aucun" ? "" : y.type_degats || "")}</select>
@@ -46,15 +46,31 @@ export function champsDegats(x, { p = packLu(), defaut = "Selon le type d'attaqu
     <div class="dg-ligne"><label class="dg-type"><small>Type de dégâts</small><select data-dg-type>${opts([["", defaut], ["aucun", "Sans type"], ...avec(types, t === "aucun" ? "" : t, nom)], t)}</select></label>
       <button type="button" class="petit" data-dg-ajout>＋ Dégâts en plus</button></div>
     <div class="dg-parts">${(x?.parts || []).map(part).join("")}</div>
-    <template>${part({})}</template></div>`;
+    <template>${part({})}</template></div>${suite}`;
 }
 
-/** {type_degats, parts} saisis sous « racine » ; null : rien à saisir ici (garder ce qui est rangé). */
+// les tables propres à une arme : pour chaque résultat du jet, celle qu'elle désigne à la place de
+// celle de son type d'attaque. Rien quand le pack n'a pas de table.
+function champsTables(x) {
+  const G = reglesCombat(), tables = G?.tables || [], miennes = x?.tables || {};
+  if (!tables.length) return "";
+  const paliers = new Map((G.attaques || []).flatMap(a => a.paliers || []).map(y => [y.cle, y.nom]));
+  for (const k of Object.keys(miennes)) if (!paliers.has(k)) paliers.set(k, `${k} (inconnu)`);
+  // le type de l'attaque choisit les résultats possibles ; une arme de l'inventaire n'en a pas : tous
+  const pour = k => (G.attaques || []).filter(a => (a.paliers || []).some(y => y.cle === k)).map(a => a.cle);
+  const cache = k => !!x?.type && !pour(k).includes(x.type) && !Object.hasOwn(miennes, k);
+  return `<details class="dg-tables" data-dg-tables${Object.keys(miennes).length ? " open" : ""}><summary>Tables propres à cette arme</summary>
+    ${[...paliers].map(([k, n]) => `<label data-pour="${esc(pour(k).join(" "))}"${cache(k) ? " hidden" : ""}><small>${esc(n || k)}</small><select data-dg-table="${esc(k)}">${opts([["", "Celle du type d'attaque"], ...avec(tables, miennes[k], y => `${y} (inconnue)`)], miennes[k] || "")}</select></label>`).join("")}</details>`;
+}
+
+/** {type_degats, parts, tables} saisis sous « racine » ; null : rien à saisir ici (garder ce qui est rangé). */
 export function lireDegats(racine) {
-  const z = racine && $("[data-dg]", racine);
-  if (!z) return null;
+  const z = racine && $("[data-dg]", racine), y = racine && $("[data-dg-tables]", racine);
+  const l = y ? $$("[data-dg-table]", y).filter(i => i.value && !i.closest("label").hidden).map(i => [i.dataset.dgTable, i.value]) : [];
+  const tables = y ? { tables: l.length ? Object.fromEntries(l) : undefined } : {};
+  if (!z) return y ? tables : null;
   const parts = $$(".dg-part", z).map(l => ({ dm: $("[data-dg-dm]", l).value.trim(), type_degats: $("[data-dg-pt]", l).value || undefined })).filter(y => y.dm || y.type_degats);
-  return { type_degats: $("[data-dg-type]", z).value || undefined, parts: parts.length ? parts : undefined };
+  return { type_degats: $("[data-dg-type]", z).value || undefined, parts: parts.length ? parts : undefined, ...tables };
 }
 
 /** Pose sur « objet » le type et les parts lus (lu nul : il garde les siens). */
@@ -153,3 +169,9 @@ document.addEventListener("change", e => {
     }
   }
 }, true);
+
+// le type d'une attaque change : ses tables ne proposent que les résultats de ce type
+document.addEventListener("change", e => {
+  const l = e.target.matches?.("select[data-k=type]") && e.target.closest(".fp-atk, .bst-atk");
+  if (l) $$("[data-dg-tables] [data-pour]", l).forEach(x => { x.hidden = !x.dataset.pour.split(" ").includes(e.target.value); });
+});

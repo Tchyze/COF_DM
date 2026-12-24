@@ -23,7 +23,9 @@ type JetTest struct {
 	Divers   int      `json:"divers"`
 	Depenses []string `json:"depenses,omitempty"` // ce qui a été payé après le jet
 	Total    int      `json:"total"`
-	Palier   string   `json:"palier,omitempty"`
+	// Calcul : en clair, quand le jet a des dés du pack ou plusieurs résultats
+	Calcul string `json:"calcul,omitempty"`
+	Palier string `json:"palier,omitempty"`
 	// Variantes appliquées, et celles qui se sont annulées (leurs noms)
 	Variantes []string    `json:"variantes,omitempty"`
 	Annulees  []string    `json:"annulees,omitempty"`
@@ -236,6 +238,11 @@ func (st *Etat) trancherTest() error {
 	if j.Jet.Attend() {
 		st.log(fmt.Sprintf("%s %s de %s : dés à choisir.", sorte, j.NomCarac, gras(j.Nom)), "etat")
 		return nil
+	}
+	for _, x := range []*JetTest{&r.Jet, r.Opposant} {
+		if x != nil && duPack(x.Jet.Resultat) {
+			x.Calcul = st.calcul(*x)
+		}
 	}
 	verdict := &r.Jet.Jet.Verdict
 	palier := func(x JetTest) string {

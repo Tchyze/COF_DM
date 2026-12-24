@@ -166,15 +166,20 @@ func TestEssaiSansFuite(t *testing.T) {
 	}
 	regle := map[string]any{"parametres": map[string]int{"obstacles": 7}}
 	secret := demander(false, regle)
-	_, brut = b.joueur("GET", fmt.Sprintf("/api/joueur/tests?pj=%v", b.ael), nil, 200)
-	if !strings.Contains(brut, "Vous guettez") || strings.Contains(brut, "obstacles") || strings.Contains(brut, "7") {
+	v, brut := b.joueur("GET", fmt.Sprintf("/api/joueur/tests?pj=%v", b.ael), nil, 200)
+	for _, x := range []string{"symb.", "max(", "res.", `"seuil"`, `"paliers"`, `"depenses"`, "eclats"} { // le jet, sans ses formules
+		if strings.Contains(brut, x) {
+			t.Fatalf("un jet livre « %s » : %s", x, brut)
+		}
+	}
+	if brut = toJSON(v["demandes"]); !strings.Contains(brut, "Vous guettez") || strings.Contains(brut, "obstacles") || strings.Contains(brut, "7") {
 		t.Fatalf("demande non publique : %s", brut)
 	}
 	if _, brut = b.joueur("GET", fmt.Sprintf("/api/joueur/tests?pj=%v", b.bo), nil, 200); strings.Contains(brut, "guettez") {
 		t.Fatalf("demande d'un autre PJ : %s", brut)
 	}
 	b.joueur("POST", u(b.bo), map[string]any{"demande": secret}, 404)
-	v, brut := b.joueur("POST", u(b.ael), map[string]any{"demande": secret}, 201)
+	v, brut = b.joueur("POST", u(b.ael), map[string]any{"demande": secret}, 201)
 	if x := v["test"].(map[string]any); x["juge"] != true || x["des"] != nil || x["total"] != nil || strings.Contains(brut, "resultats") || strings.Contains(brut, `"detail":"d`) {
 		t.Fatalf("réglage non public : %s", brut)
 	}

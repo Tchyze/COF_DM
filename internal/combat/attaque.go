@@ -284,7 +284,7 @@ func (st *Etat) demandeAttaque(a, t *Combattant, k coup, p Action) (d jets.Deman
 // resultatAttaque : ce que montre l'écran du jet « lance » de a contre t, avant de le juger.
 func (st *Etat) resultatAttaque(a, t *Combattant, k coup, p Action, d jets.Demande, annulees []string, faces int, lance jets.Resultat) *Resultat {
 	morceaux := []string{st.rg.montrerDes(lance)}
-	if lance.Faces != faces {
+	if lance.Faces != faces && !duPack(lance) {
 		morceaux[0] += fmt.Sprintf(" (d%d)", lance.Faces)
 	}
 	if lance.Modificateur == 0 && st.rg.sansModificateur(k.def.Jet) {

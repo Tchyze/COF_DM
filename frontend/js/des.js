@@ -2,8 +2,23 @@
 // rendu d'un jet, partagé avec la page des joueurs. Les jets publics se voient de toute la table ;
 // les jets cachés du MJ ne quittent pas son écran.
 import { $, esc, api, toast } from "./ui.js";
+import { panneauEssais, vuePrive, vueTest } from "./essais.js";
 
 const heure = s => new Date(s * 1000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+
+/** Le total d'un jet ; « ? » quand le MJ le garde, « • » quand ses dés n'en ont pas. */
+export const totalJet = j => (j.sans_total ? (j.test?.juge ? "?" : "•") : j.total);
+
+/** Range des jets reçus dans « l » : un jet corrigé prend la place de l'ancien. */
+export function rangerJets(l, recus) {
+  for (const j of recus) {
+    const i = l.findIndex(x => x.id === j.id || (j.remplace && x.id === j.remplace));
+    if (i >= 0) l.splice(i, 1);
+    l.push(j);
+  }
+  l.sort((a, b) => a.id - b.id);
+  l.splice(0, Math.max(0, l.length - 100));
+}
 
 /** Un jet, en une ligne. moi : le jet est celui de ce joueur. critique : naturel à partir duquel marquer. */
 export function ligneJet(j, { moi = false, critique = 0 } = {}) {
@@ -13,10 +28,11 @@ export function ligneJet(j, { moi = false, critique = 0 } = {}) {
     nat = `<span class="jet-nat${haut ? " haut" : j.nat === 1 ? " bas" : ""}" title="Le dé qui compte">nat. ${j.nat}</span>`;
   }
   return `<li class="jet${j.mj ? " mj" : ""}${j.cache ? " cache" : ""}${moi ? " moi" : ""}" data-jet="${j.id}">
-      <span class="jet-total num">${j.total}</span>
+      <span class="jet-total num">${totalJet(j)}</span>
       <span class="jet-corps">
         <span class="jet-tete"><b>${esc(j.qui)}</b>${j.libelle ? ` · ${esc(j.libelle)}` : ""}${j.cache ? ` <span class="tag" title="Vu du MJ seulement">🔒 caché</span>` : ""}</span>
-        <span class="jet-detail">${esc(j.detail)} ${nat}</span>
+        ${j.test ? `<span class="jet-detail">${vueTest(j.test)}</span>` : j.table ? `<span class="jet-detail jet-table">${esc(j.table.texte)}</span>` : `<span class="jet-detail">${esc(j.detail)} ${nat}</span>`}
+        ${vuePrive(j)}
       </span>
       <span class="jet-heure">${heure(j.quand)}</span>
     </li>`;
@@ -47,10 +63,12 @@ export function initDes({ lecture = false } = {}) {
       <div class="des-rapides">${DES_RAPIDES.map(f => `<button type="button" class="petit" data-de="${f}">d${f}</button>`).join("")}</div>
       <label class="des-cache"><input type="checkbox" name="cache"> Jet caché <span class="hint">(les joueurs ne le voient pas)</span></label>
     </form>`}
+    <div class="des-essais" hidden></div>
     <ol class="des-liste" aria-live="polite"><li class="vide">Aucun jet pour l'instant.</li></ol>
     <p class="hint">kh1 : garder le meilleur dé ; kl1 : le pire. Les jets publics s'affichent sur la page des joueurs.</p>`;
   document.body.append(bouton, panneau);
 
+  const essais = $(".des-essais", panneau);
   const liste = $(".des-liste", panneau), badge = $(".n", bouton);
   const jets = [];
   let dernier = 0, nonLus = 0, enCours = false;
@@ -64,6 +82,7 @@ export function initDes({ lecture = false } = {}) {
     if (oui) {
       nonLus = 0; badge.hidden = true;
       $("[name=formule]", panneau)?.focus();
+      panneauEssais(essais, { lecture, cache: () => !!$("[name=cache]", panneau)?.checked, apres: recevoir }).then(() => essais.relire?.());
     }
   };
   bouton.onclick = () => ouvrir(panneau.hidden);
@@ -87,14 +106,14 @@ export function initDes({ lecture = false } = {}) {
       const premiere = dernier === 0;
       dernier = d.dernier;
       if (!d.jets.length) return;
-      jets.push(...d.jets);
-      jets.splice(0, Math.max(0, jets.length - 100));
+      rangerJets(jets, d.jets);
       peindre();
+      if (!panneau.hidden) essais.relire?.();
       const autres = d.jets.filter(j => !j.mj);
       if (!premiere && autres.length && panneau.hidden) {
         nonLus += autres.length; badge.textContent = nonLus; badge.hidden = false;
         const j = autres[autres.length - 1];
-        toast(`🎲 ${j.qui}${j.libelle ? " (" + j.libelle + ")" : ""} : ${j.total}`);
+        toast(`🎲 ${j.qui}${j.libelle ? " (" + j.libelle + ")" : ""} : ${totalJet(j)}`);
       }
     } catch (e) { if (e.status === 404) arreter(); /* 404 : dés coupés depuis un autre appareil ; sinon hors ligne, on réessaie */ } finally { enCours = false; }
   };
@@ -105,6 +124,21 @@ export function initDes({ lecture = false } = {}) {
     bouton.remove(); panneau.remove();
   };
   relire();
+  const recevoir = j => {
+    if (j.id === dernier + 1) { rangerJets(jets, [j]); dernier = j.id; peindre(); }
+    else relire(); // d'autres jets sont passés entre-temps
+  };
+  liste.onclick = async e => {
+    const b = e.target.closest("[data-essai], [data-table]");
+    if (!b || lecture) return;
+    if (b.dataset.table) { essais.tirer?.(b.dataset.table); return; }
+    b.disabled = true;
+    try {
+      const r = await api("POST", `/api/tests/${b.dataset.essai}/effets`, {});
+      if (r.jet) { rangerJets(jets, [r.jet]); peindre(); }
+      essais.relire?.();
+    } catch (err) { toast(err.message, true); b.disabled = false; }
+  };
   document.addEventListener("visibilitychange", relire);
 
   if (lecture) return;
@@ -112,8 +146,7 @@ export function initDes({ lecture = false } = {}) {
   const lancer = async formule => {
     try {
       const j = await api("POST", "/api/des", { formule, libelle: form.libelle.value, cache: form.cache.checked });
-      if (j.id === dernier + 1) { jets.push(j); dernier = j.id; peindre(); }
-      else relire(); // d'autres jets sont passés entre-temps
+      recevoir(j);
     } catch (e) { toast(e.message, true); }
   };
   form.onsubmit = e => { e.preventDefault(); lancer(form.formule.value); };

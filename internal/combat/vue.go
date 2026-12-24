@@ -41,6 +41,18 @@ type VueDemande struct {
 	Paliers   []Nomme `json:"paliers,omitempty"`
 }
 
+// VueTest : un test du pack ; Divers, Difficulte : son jet les lit, il y a donc de quoi les saisir.
+type VueTest struct {
+	pack.Test
+	Divers     bool `json:"divers,omitempty"`
+	Difficulte bool `json:"difficulte,omitempty"`
+}
+
+func (rg *Regles) vueTest(t pack.Test) VueTest {
+	noms := rg.nomsDuJet(t.Jet)
+	return VueTest{t, slices.Contains(noms, "divers"), slices.Contains(noms, "difficulte")}
+}
+
 // VueTable : une table que le MJ peut lancer. Joueurs : son résultat se montre à la table.
 type VueTable struct {
 	Nomme
@@ -81,7 +93,7 @@ type Vue struct {
 	Etats       []VueEtat    `json:"etats"`
 	Jets        []pack.Jet   `json:"jets"`
 	// Tests, Tables, Reserves : ceux du pack ; Competences : ce que visent les tests
-	Tests       []pack.Test       `json:"tests,omitempty"`
+	Tests       []VueTest         `json:"tests,omitempty"`
 	Competences []pack.Competence `json:"competences,omitempty"`
 	Tables      []VueTable        `json:"tables,omitempty"`
 	Reserves    []pack.Reserve    `json:"reserves,omitempty"`
@@ -155,7 +167,9 @@ func (rg *Regles) faireVue() Vue {
 	for _, c := range rg.Cibles() {
 		v.Cibles = append(v.Cibles, Nomme{c, p.NomCible(c)})
 	}
-	v.Tests = p.Tests
+	for _, t := range p.Tests {
+		v.Tests = append(v.Tests, rg.vueTest(t))
+	}
 	if rg.TesteCompetences() {
 		v.Competences = p.Competences
 	}

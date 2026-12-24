@@ -1,11 +1,13 @@
 package serveur
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -749,7 +751,61 @@ func (s *Serveur) demandesJoueur(w http.ResponseWriter, r *http.Request) {
 		}
 		l = append(l, v)
 	}
-	repondre(w, 200, map[string]any{"demandes": l})
+	tests, jets := s.testsMontres()
+	repondre(w, 200, map[string]any{"demandes": l, "tests": tests, "jets": jets})
+}
+
+// testsMontres : les tests qu'un joueur peut lancer, et ce que leurs jets demandent de saisir (dés,
+// paramètres, variantes), sans aucune formule.
+func (s *Serveur) testsMontres() ([]combat.VueTest, []pack.Jet) {
+	tests, out := []combat.VueTest{}, []pack.Jet{}
+	p := s.store.Pack().Pack
+	if p == nil {
+		return tests, out
+	}
+	vus := s.filtre(p).vue.Tests
+	nombre := func(f string) string { // un nombre écrit tel quel ; une formule se tait
+		if _, err := strconv.Atoi(strings.TrimSpace(f)); err != nil {
+			return ""
+		}
+		return f
+	}
+	garder := func(g *pack.Garder) *pack.Garder {
+		if g == nil {
+			return nil
+		}
+		return &pack.Garder{Quoi: g.Quoi, Nombre: nombre(g.Nombre)}
+	}
+	des := func(l []pack.De) (out []pack.De) {
+		for _, d := range l {
+			x := pack.De{Nombre: nombre(d.Nombre), Faces: nombre(d.Faces), De: d.De, Garder: garder(d.Garder)}
+			if d.Explose != nil {
+				x.Explose = &pack.Relance{Quand: d.Explose.Quand}
+			}
+			out = append(out, x)
+		}
+		return out
+	}
+	for _, t := range s.reglesCombat().Vue().Tests {
+		if !slices.ContainsFunc(vus, func(x pack.Test) bool { return x.Cle == t.Cle }) {
+			continue
+		}
+		t.Difficulte = false // elle est au MJ
+		tests = append(tests, t)
+		if slices.ContainsFunc(out, func(j pack.Jet) bool { return j.Cle == t.Jet }) {
+			continue
+		}
+		j := p.Jets[slices.IndexFunc(p.Jets, func(j pack.Jet) bool { return j.Cle == t.Jet })]
+		x := pack.Jet{Cle: j.Cle, Nom: j.Nom, Des: des(j.Des), Garder: garder(j.Garder), Saisie: j.Saisie}
+		for _, y := range j.Parametres {
+			x.Parametres = append(x.Parametres, pack.Parametre{Cle: y.Cle, Nom: y.Nom, Min: y.Min, Max: y.Max, Defaut: cmp.Or(nombre(y.Defaut), map[bool]string{true: "?"}[y.Defaut != ""])})
+		}
+		for _, y := range j.Variantes {
+			x.Variantes = append(x.Variantes, pack.Variante{Cle: y.Cle, Nom: y.Nom, Des: des(y.Des), Garder: garder(y.Garder), Saisie: y.Saisie, Annule: y.Annule})
+		}
+		out = append(out, x)
+	}
+	return tests, out
 }
 
 // ---------------------------------------------------------------- tables

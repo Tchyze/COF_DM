@@ -908,7 +908,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
         <label class="fp-mini fp-bdm" title="Bonus de DM propre à l'arme"><small>DM</small><input data-k="bonus_dm" type="number" min="-20" max="20" value="${esc(a.bonus_dm ?? 0)}" aria-label="Bonus de DM propre à l'arme"></label>
         <input data-k="portee" value="${esc(a.portee)}" placeholder="Portée" aria-label="Portée">
         <input data-k="notes" value="${esc(a.notes)}" placeholder="Notes" aria-label="Notes">
-        <button type="button" class="ghost petit" data-retirer aria-label="Retirer">✕</button>${champsDegats(a, { p: rg })}</div>`;
+        <button type="button" class="ghost petit" data-retirer aria-label="Retirer">✕</button>${champsDegats(a, { p: rg, tables: true })}</div>`;
     // les voies en grille, comme en lecture : ed garde ce qui est saisi entre deux dessins
     const ed = f.voies.map(v => ({ ...v, capacites: [...(v.capacites || [])] }));
     const origines = typesParcours().filter(t => t.origine).map(t => t.cle);
@@ -974,7 +974,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
             <input data-a="dm" value="${esc(o.arme?.dm || "")}" placeholder="DM : 1d8" aria-label="Dégâts">
             <label class="fp-mini" title="Bonus d'attaque propre à l'arme"><small>Att.</small><input data-a="mod" type="number" value="${esc(o.arme?.mod || 0)}" aria-label="Bonus d'attaque propre à l'arme"></label>
             <label class="fp-mini" title="Bonus de DM propre à l'arme"><small>DM</small><input data-a="bonus_dm" type="number" min="-20" max="20" value="${esc(o.arme?.bonus_dm || 0)}" aria-label="Bonus de DM propre à l'arme"></label>
-            <input data-a="portee" value="${esc(o.arme?.portee || "")}" placeholder="Portée" aria-label="Portée">${champsDegats(o.arme, { p: rg })}</div>
+            <input data-a="portee" value="${esc(o.arme?.portee || "")}" placeholder="Portée" aria-label="Portée">${champsDegats(o.arme, { p: rg, tables: true })}</div>
           <div class="fp-inv-utilisation" data-util-objet></div>
         </details>`}
         <input data-o="notes" value="${esc(o.notes || "")}" placeholder="Notes" aria-label="Notes">
@@ -1088,7 +1088,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
       if (libres) f.competences_libres = $$(".fp-libre", libres).map(l => ({ nom: $("[data-l=nom]", l).value.trim(), valeur: +$("[data-l=valeur]", l).value || 0 })).filter(c => c.nom);
       if (atks) f.attaques = $$(".fp-atk", atks).map(r => {
         const avant = F.attaques[r.dataset.i];
-        return poserDegats({ type_degats: avant?.type_degats, parts: avant?.parts, nom: $("[data-k=nom]", r).value.trim(), type: $("[data-k=type]", r).value, mod: +$("[data-k=mod]", r).value || 0,
+        return poserDegats({ type_degats: avant?.type_degats, parts: avant?.parts, tables: avant?.tables, nom: $("[data-k=nom]", r).value.trim(), type: $("[data-k=type]", r).value, mod: +$("[data-k=mod]", r).value || 0,
           dm: $("[data-k=dm]", r).value.trim(), bonus_dm: +$("[data-k=bonus_dm]", r).value || 0, portee: $("[data-k=portee]", r).value.trim(), notes: $("[data-k=notes]", r).value.trim() }, lireDegats(r));
       });
       f.resistances = lireResistances(box) ?? f.resistances;
