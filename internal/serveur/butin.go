@@ -1,6 +1,7 @@
 package serveur
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -45,7 +46,16 @@ func (s *Serveur) potDe(campagne int64) (*fiches.Pot, int64, error) {
 	}
 	for _, d := range docs {
 		p, err := fiches.NormaliserPot(d.Data)
-		if err == nil && p.Campagne == campagne {
+		if err != nil { // un pot illisible n'est pas un pot absent : en ouvrir un neuf le perdrait
+			var x struct {
+				Campagne int64 `json:"campagne"`
+			}
+			if json.Unmarshal(d.Data, &x) != nil || x.Campagne == campagne {
+				return nil, 0, fmt.Errorf("pot commun illisible : %w", err)
+			}
+			continue
+		}
+		if p.Campagne == campagne {
 			p.Monnaies = s.monnaies()
 			return p, d.ID, nil
 		}
@@ -57,7 +67,10 @@ func (s *Serveur) potDe(campagne int64) (*fiches.Pot, int64, error) {
 
 func (s *Serveur) enregistrerPot(p *fiches.Pot, doc int64, nom, auteur string) error {
 	p.Pieces = p.Pieces.Completer(s.clesMonnaies())
-	var err error
+	_, err := fiches.NormaliserPot(p.JSON()) // rien d'écrit qui ne se relise
+	if err != nil {
+		return err
+	}
 	if doc == 0 {
 		_, err = s.store.CreerDoc("pots", p.JSON(), nom, auteur)
 	} else {
@@ -530,7 +543,10 @@ func (s *Serveur) verserButin(w http.ResponseWriter, r *http.Request) {
 	texte := fiches.TexteButin(m.Pieces, m.Objets, p.Monnaies)
 	s.store.NoterFiche("pot commun : butin versé", camp.ID, camp.Nom, renc.Nom+" : "+texte, auteurDe(r))
 	if seance != 0 {
-		s.noterButinSeance(seance, "- "+renc.Nom+" : "+texte, auteurDe(r))
+		// les joueurs lisent la séance : sans les monnaies que le pack ne déclare pas
+		if vu := m.Pieces.Seulement(s.clesMonnaies()); !vu.Vide() || len(m.Objets) > 0 {
+			s.noterButinSeance(seance, "- "+renc.Nom+" : "+fiches.TexteButin(vu, m.Objets, p.Monnaies), auteurDe(r))
+		}
 	}
 	s.joueurs.pot()
 	p, doc, _ = s.potDe(camp.ID)

@@ -40,13 +40,18 @@ func refusMonnaie(cles []string, p modele.Pieces) error {
 }
 
 // monnaiesSaisies : ce que devient une bourse (ou les pièces d'un butin) rangée « avant » quand un
-// écran envoie « recue ». Une monnaie du pack prend la valeur reçue (absente : zéro). Une autre garde
+// écran envoie « recue ». Une monnaie du pack prend la valeur reçue ; absente, elle garde celle d'avant
+// (un écran ouvert avant un changement de pack ne la connaît pas) : seul un zéro écrit l'efface. Une autre garde
 // celle d'avant ; le MJ peut l'envoyer inchangée, ou à zéro pour la retirer, rien d'autre. Un joueur,
 // qui ne la voit pas, n'en envoie aucune.
 func monnaiesSaisies(cles []string, recue, avant modele.Pieces, joueur bool) (modele.Pieces, error) {
 	out := modele.Pieces{}
 	for _, k := range cles {
-		out[k] = recue[k]
+		n, envoyee := recue[k]
+		if !envoyee {
+			n = avant[k]
+		}
+		out[k] = n
 		if recue[k] > modele.MaxTotal && recue[k] != avant[k] {
 			return nil, store.ErrValidation{Msg: "Trop de pièces."}
 		}
@@ -97,6 +102,9 @@ func (s *Serveur) monnaiesDesButins(typ string, data, avant map[string]any, remp
 		recue, err := modele.PiecesSaisies(brut)
 		if err != nil {
 			return store.ErrValidation{Msg: ch.Nom + " : " + err.Error() + "."}
+		}
+		for _, k := range cles { // un butin s'envoie entier : ce qui n'y est pas vaut zéro
+			recue[k] += 0
 		}
 		pieces, err := monnaiesSaisies(cles, recue, rangees, false)
 		if err != nil {
