@@ -124,7 +124,10 @@ export async function lancerTest(url, corps, jet) {
   while (r.attend) {
     const choix = await demanderChoix(r.test, jet, !!corps.des);
     if (!choix) return null;
-    try { r = await api("POST", url, { essai: r.essai, ...choix }); } catch (e) { toast(e.message, true); }
+    try { r = await api("POST", url, { essai: r.essai, ...choix }); } catch (e) {
+      if (e.status === 404) throw new Error("Ce test n'attend plus : relancez-le."); // l'application a redémarré entre-temps
+      toast(e.message, true);
+    }
   }
   return r;
 }

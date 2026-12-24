@@ -78,6 +78,9 @@ func (s *Serveur) normaliser(e store.Entite, raw []byte, voies []fiches.Voie, av
 	if err := tablesConnues(s.store.Pack().Pack, armesDe(f), armesDe(avant)); err != nil {
 		return nil, fiches.ErrValidation{Msg: err.Error()}
 	}
+	if err := s.desConnus(armesDe(f), armesDe(avant)); err != nil {
+		return nil, fiches.ErrValidation{Msg: err.Error()}
+	}
 	return f, nil
 }
 
@@ -165,9 +168,13 @@ func (s *Serveur) objetConnu(data, avant map[string]any) error {
 	if a := c.Arme; a != nil {
 		var portees []fiches.Attaque
 		if x := fiches.ChiffresDe(avant["equipement"]).Arme; x != nil {
-			portees = []fiches.Attaque{{Type: x.Type, Tables: x.Tables}}
+			portees = []fiches.Attaque{{Type: x.Type, Dm: x.Dm, Parts: x.Parts, Tables: x.Tables}}
 		}
-		if err := tablesConnues(rg.Pack, []fiches.Attaque{{Nom: "Chiffres", Type: a.Type, Tables: a.Tables}}, portees); err != nil {
+		arme := []fiches.Attaque{{Nom: "Chiffres", Type: a.Type, Dm: a.Dm, Parts: a.Parts, Tables: a.Tables}}
+		if err := tablesConnues(rg.Pack, arme, portees); err != nil {
+			return err
+		}
+		if err := s.desConnus(arme, portees); err != nil {
 			return err
 		}
 	}

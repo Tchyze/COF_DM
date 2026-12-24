@@ -49,14 +49,23 @@ func (s *Store) ChangerReserves(ecarts map[string]int, detail, auteur string) (m
 	return s.reserves(func(r pack.Reserve, avant int) int { return avant + ecarts[r.Cle] }, detail, auteur)
 }
 
-// FixerReserve donne cette valeur à une réserve ; ViderReserves les remet toutes à zéro.
+// FixerReserve donne cette valeur à une réserve, AjouterReserve la change de cet écart ; ViderReserves les
+// remet toutes à zéro.
 func (s *Store) FixerReserve(cle string, n int, auteur string) error {
+	return s.uneReserve(cle, func(int) int { return n }, auteur)
+}
+
+func (s *Store) AjouterReserve(cle string, ecart int, auteur string) error {
+	return s.uneReserve(cle, func(avant int) int { return avant + ecart }, auteur)
+}
+
+func (s *Store) uneReserve(cle string, nouvelle func(avant int) int, auteur string) error {
 	if p := s.Pack().Pack; p == nil || p.Combat == nil || !slices.ContainsFunc(p.Combat.Reserves, func(r pack.Reserve) bool { return r.Cle == cle }) {
 		return invalide("le pack système n'a pas de réserve « %.40s »", cle)
 	}
 	_, err := s.reserves(func(r pack.Reserve, avant int) int {
 		if r.Cle == cle {
-			return n
+			return nouvelle(avant)
 		}
 		return avant
 	}, "", auteur)

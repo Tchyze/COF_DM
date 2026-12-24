@@ -179,6 +179,15 @@ func TestEssaiSansFuite(t *testing.T) {
 		t.Fatalf("demande d'un autre PJ : %s", brut)
 	}
 	b.joueur("POST", u(b.bo), map[string]any{"demande": secret}, 404)
+	for n := 1; n < 12; n++ { // le nombre de vrais dés attendus ne se devine pas
+		des := make([]int, n)
+		for i := range des {
+			des[i] = 1
+		}
+		if _, brut = b.joueur("POST", u(b.ael), map[string]any{"demande": secret, "des": des}, 422); !strings.Contains(brut, "sans le montrer") {
+			t.Fatalf("%d dés : %s", n, brut)
+		}
+	}
 	v, brut = b.joueur("POST", u(b.ael), map[string]any{"demande": secret}, 201)
 	if x := v["test"].(map[string]any); x["juge"] != true || x["des"] != nil || x["total"] != nil || strings.Contains(brut, "resultats") || strings.Contains(brut, `"detail":"d`) {
 		t.Fatalf("réglage non public : %s", brut)
@@ -293,6 +302,84 @@ func TestEssaiCompteJoueur(t *testing.T) {
 
 // Les réserves de la table : bornées, remises à zéro d'un geste, rendues par « Annuler », et les joueurs
 // ne voient que les visibles.
+// Un résultat du jet qui recopie un champ réservé au MJ ne part ni en réponse, ni avec les jets de la table.
+func TestEssaiResultatReserve(t *testing.T) {
+	b := bancDEssais(t)
+	p := packBrumes(t)
+	for _, x := range p["jets"].([]any) {
+		if j := x.(map[string]any); j["cle"] == "epreuve" {
+			j["resultats"] = append(j["resultats"].([]any), map[string]any{"cle": "poids", "nom": "Poids", "formule": "champ.ombre_mj + 0"})
+		}
+	}
+	b.mj("POST", "/api/pack/import", p, 200)
+	f := feuilleBrumes()
+	f["champs"] = map[string]any{"ombre_mj": 7341}
+	b.mj("PUT", fmt.Sprintf("/api/entites/%v/feuille", b.ael), f, 200)
+	_, brut := b.joueur("POST", u(b.ael), map[string]any{"test": "talent", "competence": "guet"}, 201)
+	_, jets := b.joueur("GET", "/api/joueur/des", nil, 200)
+	if strings.Contains(brut+jets, "7341") || strings.Contains(brut+jets, "Poids") {
+		t.Fatalf("champ réservé : %s %s", brut, jets)
+	}
+	if brut = toJSON(b.mj("GET", "/api/des", nil, 200)); !strings.Contains(brut, "Poids 7341") {
+		t.Fatalf("le MJ ne le voit pas : %s", brut)
+	}
+}
+
+// Un dé que le pack n'a pas est refusé à la saisie d'une arme ; ce qui était déjà rangé reste.
+func TestDeInconnuSurUneArme(t *testing.T) {
+	b := bancDEssais(t)
+	url := fmt.Sprintf("/api/entites/%v/feuille", b.ael)
+	f := feuilleBrumes()
+	f["attaques"] = []any{map[string]any{"nom": "Lame", "dm": "2dinconnu"}}
+	b.mj("PUT", url, f, 422)
+	f["attaques"] = []any{map[string]any{"nom": "Lame", "dm": "selon la lune"}}
+	b.mj("PUT", url, f, 200)
+	arme := func(dm string) map[string]any {
+		return map[string]any{"type": "objet", "nom": "Lame " + dm, "data": map[string]any{"equipement": map[string]any{"arme": map[string]any{"dm": dm}}}}
+	}
+	b.mj("POST", "/api/entites", arme("2dinconnu"), 422)
+	b.mj("POST", "/api/entites", arme("1dveille"), 422) // son symbole « Écho » n'a pas de valeur
+	b.mj("POST", "/api/entites", arme("1d8"), 201)
+}
+
+// Copie reliée : serveur coupé, une réserve et une demande ne changent pas ici ; un test lancé ici y garde
+// sa suite, et celle d'un essai du serveur n'en touche pas un autre.
+func TestEssaisServeurCoupe(t *testing.T) {
+	d := nouveauBancDirect(t)
+	bureau := func(attendu int, m, url string, corps any) map[string]any {
+		t.Helper()
+		c, v := d.b.local(m, url, corps)
+		if c != attendu {
+			t.Fatalf("bureau %s %s : %d %v", m, url, c, v)
+		}
+		return v
+	}
+	bureau(200, "POST", "/api/pack/import", packBrumes(t))
+	pj := int64(bureau(201, "POST", "/api/entites", map[string]any{"type": "pj", "nom": "Ael"})["id"].(float64))
+	bureau(200, "PUT", fmt.Sprintf("/api/entites/%v/feuille", pj), feuilleBrumes())
+	if _, err := d.b.a.echanger(); err != nil {
+		t.Fatal(err)
+	}
+	lancer := map[string]any{"pj": pj, "test": "talent", "competence": "guet", "des": []int{3, 6, 3, 1}}
+	essai := func(v map[string]any) int64 {
+		return int64(v["prive"].(map[string]any)["essai"].(float64))
+	}
+	bureau(200, "POST", "/api/reserves", map[string]any{"cle": "presages", "ecart": 2})
+	if n := d.a.st.Reserves()["presages"]; n != 2 {
+		t.Fatalf("réserve du serveur : %d", n)
+	}
+	loin := essai(bureau(201, "POST", "/api/tests", lancer))
+	d.couper()
+	bureau(503, "POST", "/api/reserves", map[string]any{"cle": "presages", "ecart": 1})
+	bureau(503, "POST", "/api/tests/demandes", map[string]any{"pj": []int64{pj}, "test": "talent", "competence": "guet"})
+	ici := essai(bureau(201, "POST", "/api/tests", lancer))
+	if loin >= essaisDIci || ici < essaisDIci {
+		t.Fatalf("essais %d (serveur), %d (ici)", loin, ici)
+	}
+	bureau(503, "POST", fmt.Sprintf("/api/tests/%d/effets", loin), nil)
+	bureau(200, "POST", fmt.Sprintf("/api/tests/%d/effets", ici), nil)
+}
+
 func TestReserves(t *testing.T) {
 	b := bancDEssais(t)
 	b.mj("POST", "/api/reserves", map[string]any{"cle": "presages", "ecart": 3}, 200)

@@ -33,11 +33,14 @@ func (s *Serveur) lesReserves(joueurs bool) []vueReserve {
 	return out
 }
 
+// Une réserve se garde dans l'univers : sans le serveur, rien ne change ici, ou elle compterait deux fois.
+const msgReservesServeur = "Les réserves sont sur le serveur, qui ne répond pas : réessayez une fois la connexion revenue."
+
 func (s *Serveur) routesReserves() {
 	s.mux.HandleFunc("GET /api/reserves", s.desDirect(func(w http.ResponseWriter, r *http.Request) {
 		repondre(w, 200, map[string]any{"reserves": s.lesReserves(false)})
 	}))
-	s.mux.HandleFunc("POST /api/reserves", s.desDirect(s.reglerReserves))
+	s.mux.HandleFunc("POST /api/reserves", s.parServeurMsg(s.reglerReserves, false, msgReservesServeur))
 }
 
 // reglerReserves : {"cle", "ecart"}, {"cle", "valeur"}, ou {"zero": true} pour toutes.
@@ -62,7 +65,7 @@ func (s *Serveur) reglerReserves(w http.ResponseWriter, r *http.Request) {
 		erreur(w, 422, "Un écart de -1000 à 1000.")
 		return
 	default:
-		err = s.store.FixerReserve(in.Cle, s.store.Reserves()[in.Cle]+in.Ecart, auteurDe(r))
+		err = s.store.AjouterReserve(in.Cle, in.Ecart, auteurDe(r))
 	}
 	if err != nil {
 		erreurStore(w, err)

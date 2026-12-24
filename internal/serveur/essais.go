@@ -119,12 +119,44 @@ func (t *tableEssais) demande(id int64) *demandeTest {
 
 func (s *Serveur) routesEssais() {
 	s.essais = &tableEssais{}
-	s.mux.HandleFunc("POST /api/tests", s.desDirect(s.testerMJ))
-	s.mux.HandleFunc("POST /api/tests/{id}/effets", s.desDirect(s.effetsDuTest))
+	s.mux.HandleFunc("POST /api/tests", s.suiteDirecte(essaiDuCorps, s.testerMJ))
+	s.mux.HandleFunc("POST /api/tests/{id}/effets", s.suiteDirecte(essaiDuChemin, s.effetsDuTest))
 	s.mux.HandleFunc("GET /api/tests/demandes", s.desDirect(s.demandesLire))
-	s.mux.HandleFunc("POST /api/tests/demandes", s.desDirect(s.demanderTest))
-	s.mux.HandleFunc("DELETE /api/tests/demandes/{id}", s.desDirect(s.retirerDemande))
+	s.mux.HandleFunc("POST /api/tests/demandes", s.parServeurMsg(s.demanderTest, false, msgTestsServeur))
+	s.mux.HandleFunc("DELETE /api/tests/demandes/{id}", s.parServeurMsg(s.retirerDemande, false, msgTestsServeur))
 	s.mux.HandleFunc("POST /api/tables/{cle}", s.desDirect(s.tirerTable))
+}
+
+const msgTestsServeur = "Les joueurs lancent leurs tests sur le serveur, qui ne répond pas : réessayez une fois la connexion revenue."
+
+// essaisDIci : sur une copie reliée, les essais lancés sans le serveur sont numérotés à partir d'ici. Leur
+// suite reste ici, et celle d'un essai du serveur ne vise jamais l'un d'eux.
+const essaisDIci = 1 << 40
+
+func essaiDuChemin(r *http.Request) int64 { id, _ := idDe(r); return id }
+
+func essaiDuCorps(r *http.Request) int64 {
+	var x struct {
+		Essai int64 `json:"essai"`
+	}
+	_ = json.Unmarshal(garderCorps(r), &x)
+	return x.Essai
+}
+
+// suiteDirecte : desDirect pour un essai qui commence ; sa suite va là où il a été lancé, et nulle part
+// ailleurs si le serveur ne répond pas.
+func (s *Serveur) suiteDirecte(essai func(*http.Request) int64, local http.HandlerFunc) http.HandlerFunc {
+	debut, serveur := s.desDirect(local), s.parServeurMsg(local, false, msgTestsServeur)
+	return func(w http.ResponseWriter, r *http.Request) {
+		switch id := essai(r); {
+		case id == 0:
+			debut(w, r)
+		case id >= essaisDIci:
+			local(w, r)
+		default:
+			serveur(w, r)
+		}
+	}
 }
 
 // routesEssaisJoueurs : lancer un test pour son PJ, et lire ceux que le MJ demande. pj : le contrôle du PJ
@@ -238,6 +270,11 @@ func (s *Serveur) tester(w http.ResponseWriter, r *http.Request, pj *store.Entit
 			erreur(w, 404, "Le MJ n'attend plus ce test.")
 			return
 		}
+		if !d.Public && (len(d.Parametres) > 0 || len(d.Variantes) > 0) && len(in.Des) > 0 {
+			// le nombre de dés attendus dirait ce que le MJ garde pour lui
+			erreur(w, 422, "Le MJ a réglé ce test sans le montrer : laissez l'application lancer les dés.")
+			return
+		}
 		x.demande = d
 		a.Test, a.Competence, a.Carac, a.Difficulte, a.Divers, a.Parametres, a.Variantes = d.Test, d.Competence, d.Carac, d.Difficulte, d.Divers, d.Parametres, d.Variantes
 	}
@@ -274,6 +311,9 @@ func (s *Serveur) tester(w http.ResponseWriter, r *http.Request, pj *store.Entit
 	}
 	s.essais.dernier++
 	x.id = s.essais.dernier
+	if s.estRelie() {
+		x.id += essaisDIci
+	}
 	if s.essais.essais = append(s.essais.essais, x); len(s.essais.essais) > essaisGardes {
 		s.essais.essais = slices.Clone(s.essais.essais[1:])
 	}
@@ -462,10 +502,10 @@ func (s *Serveur) vues(x *essai) (table, mj vueTest) {
 			}
 		}
 	}
-	// un jet qui lit une valeur réservée ne montre que son total
+	// un jet qui lit une valeur réservée ne montre que son total : un résultat pourrait la recopier
 	c := s.cachesDe(s.store.Pack().Pack)
 	if c.cite(s.reglesCombat().NomsDuJet(j.Jet.Jet)...) {
-		table.Calc, table.Seuil, table.Permises = "", nil, nil
+		table.Calc, table.Seuil, table.Permises, table.Resultats = "", nil, nil, nil
 		if !j.Jet.Attend() {
 			table.Des = nil
 		}

@@ -399,12 +399,12 @@ Le jet publié porte `test` : `{"nom", "sujet", "total", "calc", "seuil"?, "pali
 |---|---|
 | `POST /api/tests` `{"test", "pj"?, "competence"?, "carac"?, "valeur"?, "nom"?, "difficulte"?, "divers"?, "parametres"?, "variantes"?, "des"?, "cache"?, "public"?}` | Le MJ lance un test, pour un PJ ou avec une `valeur` saisie. `des` : les vrais dés. `201` et le jet, ou `200` `{"essai", "attend": true, "test"}` quand le jet demande de choisir ses dés. Le jet du MJ a en plus `prive` : `{"essai", "vue", "effets", "table", "fait", "tirage"}`. |
 | `POST /api/tests` `{"essai", …}` | Suite d'un essai : `garde` ou `des` (les dés choisis), `depense` et `montant`, `fin`. |
-| `POST /api/tests/{id}/effets` | Applique ce que le verdict change (jauges, réserves). Une seule fois : `409` ensuite. |
+| `POST /api/tests/{id}/effets` | Applique ce que le verdict change (jauges, réserves). Une seule fois : `409` ensuite. Sur une copie reliée, un essai se poursuit là où il a été lancé (`503` si c'est le serveur et qu'il ne répond pas). |
 | `GET /api/tests/demandes`, `POST` `{"pj": [4, 5], "test", "competence"?, "carac"?, "difficulte"?, "divers"?, "parametres"?, "variantes"?, "public"?, "texte"?}` | Les tests que le MJ demande à des joueurs. Sans `public`, le joueur ne voit ni la difficulté ni les réglages. Refusée (`422`) si elle n'est pas publique alors que le jet laisse choisir ses dés et qu'un réglage s'y lirait. |
-| `DELETE /api/tests/demandes/{id}` | Retire une demande. |
+| `DELETE /api/tests/demandes/{id}` | Retire une demande. Sur une copie reliée, demander et retirer se font sur le serveur (`503` s'il ne répond pas). |
 | `POST /api/tables/{cle}` `{"divers"?, "total"?, "cache"?}` | Le MJ tire sur une table du pack ; `total` : celui des vrais dés. `201` `{"jet", "tirage", "avertissement"?}` (`avertissement` : le modificateur dépend d'un combattant, à ajouter à la main). Le jet publié porte `table` : `{"nom", "plage", "texte"}` ; le tirage d'une table qui n'est pas `joueurs` est un jet caché. |
 | `GET /api/joueur/tests?pj=4` | `{"demandes", "tests", "jets"}` : les tests demandés à ce PJ ; ceux du pack ; pour leurs jets, ce qu'un écran fait saisir (dés, paramètres avec bornes et défaut, variantes), **sans aucune formule** (un défaut calculé vaut `"?"`). |
-| `POST /api/joueur/pj/{id}/test` `{"test", "competence"?, "carac"?, "divers"?, "parametres"?, "variantes"?, "des"?, "demande"?}` | Le joueur lance un test pour son PJ, en jet public ; `demande` : celle du MJ à laquelle il répond (ses réglages valent). `201` `{"essai", "jet", "test", "attend_fin"?, "propose"?}`, ou `200` comme ci-dessus ; la suite avec `essai` (`garde`, `des`, `depense`, `montant`, `fin`). Ce que le verdict change à une jauge s'écrit quand il dit avoir fini (`fin`) et si les feuilles sont déverrouillées ; sinon, et toujours pour une réserve, c'est proposé au MJ. `429` à la même fréquence que les dés. Sur un serveur, son seul PJ. |
+| `POST /api/joueur/pj/{id}/test` `{"test", "competence"?, "carac"?, "divers"?, "parametres"?, "variantes"?, "des"?, "demande"?}` | Le joueur lance un test pour son PJ, en jet public ; `demande` : celle du MJ à laquelle il répond (ses réglages valent ; `des` refusé si elle garde des paramètres ou des variantes non publics). `201` `{"essai", "jet", "test", "attend_fin"?, "propose"?}`, ou `200` comme ci-dessus ; la suite avec `essai` (`garde`, `des`, `depense`, `montant`, `fin`). Ce que le verdict change à une jauge s'écrit quand il dit avoir fini (`fin`) et si les feuilles sont déverrouillées ; sinon, et toujours pour une réserve, c'est proposé au MJ. `429` à la même fréquence que les dés. Sur un serveur, son seul PJ. |
 
 ### Réserves de la table
 
@@ -415,7 +415,7 @@ Les `combat.reserves` du pack : une valeur par univers, commune à toute la tabl
 | `GET /api/reserves` | `{"reserves": [{"cle", "nom", "max", "visible", "valeur"}]}`. MJ et auditeur. |
 | `POST /api/reserves` `{"cle", "ecart"}`, `{"cle", "valeur"}` ou `{"zero": true}` | Change une réserve, ou les remet toutes à zéro. MJ seul. |
 
-Les joueurs et l'afficheur n'ont que celles que le pack rend `visible`. Chaque changement part en direct : `{"type": "reserves", "reserves"}`.
+Sur une copie reliée, ces changements se font sur le serveur ; sans lui, `503` et rien ne change. Les joueurs et l'afficheur n'ont que celles que le pack rend `visible`. Chaque changement part en direct : `{"type": "reserves", "reserves"}`.
 
 ## Combats
 

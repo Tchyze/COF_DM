@@ -40,9 +40,13 @@ func (p *Pack) places() []place {
 		}
 	}
 	for i, t := range p.Tests {
-		l = append(l, place{joindre("tests", i), "un test", t.Jet, test})
+		donne := test
+		if t.Sur != "caracteristiques" && (t.Avec == "" || t.Avec == "liee" && slices.ContainsFunc(p.Competences, func(c Competence) bool { return c.Carac == "" })) {
+			donne = []string{"bonus", "valeur", "divers", "difficulte"} // pas de caractéristique associée
+		}
+		l = append(l, place{joindre("tests", i), "un test", t.Jet, donne})
 		if x := oppose(t.Jet); x != "" {
-			l = append(l, place{joindre("tests", i), "un test opposé", x, test})
+			l = append(l, place{joindre("tests", i), "un test opposé", x, donne})
 		}
 	}
 	if p.Combat == nil { // les attaques se jouent quand même, avec le combat du pack minimal
@@ -76,6 +80,8 @@ func (x place) remplacer(nom string) string {
 		return "lisez « difficulte »"
 	case nom == "difficulte" && slices.Contains(x.donne, "defense"):
 		return "dites ce que vise l'attaque (« contre ») et lisez « defense »"
+	case (nom == "carac" || nom == "mod") && strings.HasPrefix(x.chemin, "tests."):
+		return `donnez au test sa caractéristique ("avec": "choix", ou "liee" avec une « carac » sur chaque compétence), ou lisez « valeur »`
 	case nom == "carac" || nom == "comp":
 		return "lisez « valeur »"
 	case nom == "mod":

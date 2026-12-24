@@ -101,10 +101,40 @@ func armesDe(f *fiches.Feuille) []fiches.Attaque {
 	l := slices.Clone(f.Attaques)
 	for _, o := range f.Inventaire {
 		if o.Arme != nil {
-			l = append(l, fiches.Attaque{Nom: o.Nom, Type: o.Arme.Type, Tables: o.Arme.Tables})
+			l = append(l, fiches.Attaque{Nom: o.Nom, Type: o.Arme.Type, Dm: o.Arme.Dm, Parts: o.Arme.Parts, Tables: o.Arme.Tables})
 		}
 	}
 	return l
+}
+
+// desConnus refuse un dé que le pack n'a pas, sur l'arme d'une feuille ou d'un objet ; le reste de ce qu'on
+// y écrit reste libre. Ce que la fiche avait déjà reste.
+func (s *Serveur) desConnus(armes, avant []fiches.Attaque) error {
+	if p := s.store.Pack().Pack; p == nil || len(p.Des) == 0 { // pas de dé à lui : la saisie reste libre
+		return nil
+	}
+	jeu, deja := s.reglesCombat().Jeu(), map[string]bool{}
+	lire := func(l []fiches.Attaque, f func(nom, dm string) error) error {
+		for _, a := range l {
+			if err := f(a.Nom, a.Dm); err != nil {
+				return err
+			}
+			for _, p := range a.Parts {
+				if err := f(a.Nom, p.Dm); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}
+	_ = lire(avant, func(_, dm string) error { deja[dm] = true; return nil })
+	return lire(armes, func(nom, dm string) error {
+		precis := des.ErrDe("")
+		if err := jeu.Verifier(dm, des.Degats); strings.TrimSpace(dm) != "" && !deja[dm] && errors.As(err, &precis) {
+			return fmt.Errorf("Dégâts de « %s » : %v.", nom, err)
+		}
+		return nil
+	})
 }
 
 // verifierDes refuse des dégâts qui ne se liraient pas en combat : une formule illisible, ou un dé que le

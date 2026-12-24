@@ -768,7 +768,7 @@ Majuscules et accents sont ignorés. La clé d'un dé ou d'un symbole commence p
 |---|---|
 | attaque | `bonus`, `valeur`, `divers`, `crit`, `defense` (avec `contre`) |
 | défense opposée | `bonus`, `valeur`, `divers` |
-| test | `bonus`, `valeur`, `carac`, `divers`, `difficulte` |
+| test | `bonus`, `valeur`, `divers`, `difficulte` ; `carac` et `mod` s'il a une caractéristique associée (`avec`, ou `sur` les caractéristiques ; `liee` : si chaque compétence déclarée a la sienne) |
 | sauvegarde, perte | `bonus`, `valeur`, `divers`, `difficulte` |
 
 `comp` et `bonus_des` ne sont donnés nulle part : pour des dés en plus, un **paramètre du jet** (`parametres`, lu sous `p.<clé>`), comme dans les exemples de dizaines de ce document, corrigés. Le message de refus donne la formule, la valeur, celles qu'on peut lire à cet endroit et la correction.

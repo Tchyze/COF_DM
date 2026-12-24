@@ -3,6 +3,7 @@
 import { $, $$, esc, toast } from "./ui.js";
 import { propre, nomType } from "./regles.js";
 import { maxZone, texteZone } from "./zone.js";
+import { texteEffets } from "./des-pack.js";
 
 const signe = n => (n >= 0 ? "+" : "−") + Math.abs(n);
 const empreinte = s => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
@@ -115,7 +116,7 @@ export function zoneCombat(E) {
     return !d ? "" : d.sur === "max" ? "dés au maximum" : d.sur === "des" && d.facteur !== 1 ? `dés × ${d.facteur}` : "";
   };
   // sans formule de dégâts, un montant peut se saisir sur toute cible atteinte
-  const agira = z => z.cibles.some(l => agit(z, l) || attend(l) || (l.touche && !aDesDegats(z)));
+  const agira = z => z.cibles.some(l => agit(z, l) || attend(l) || l.effets?.length || (l.touche && !aDesDegats(z)));
   /** L'effet affiché attend encore « Appliquer à tous » ou « Ignorer ». */
   const enAttente = () => { const st = E.st(), z = st?.zone; return !!z && !z.applique && !st.termine && agira(z); };
   // les cibles dont le serveur a réclamé les dégâts à part, pour l'effet affiché
@@ -183,6 +184,8 @@ export function zoneCombat(E) {
       const save = z.sauvegarde && V.sauvegardes.find(x => x.cle === z.sauvegarde.cle);
       if (z.dm_reel && save && !l.touche && t && !virtuel(t) && (l.permises?.length || z.permises?.length)) h += `<label class="zl-montant">Sa sauvegarde, si la dépense la touche<input type="text" inputmode="numeric" id="zd-${sig}-${esc(l.cible)}" data-zd="${esc(l.cible)}" aria-label="Dé de sauvegarde de ${esc(l.nom)}"></label>`;
     }
+    if (l.effets?.length) h += `<div class="calc">${l.effets_faits ? "Appliqué" : "Avec « Appliquer à tous »"} : ${esc(texteEffets(l.effets))}</div>`;
+    if (l.table && !st.termine) h += `<button type="button" class="petit" data-a="table" data-cle="${esc(l.table.cle)}" data-id="${esc(l.cible)}" data-att="${esc(z.att)}">Lancer la table « ${esc(l.table.nom)} »</button>`;
     if (ouvert && s && !s.reussi && l.touche) h += E.depenses(s.permises, s.jet, "zDepSauv", t, false, l.cible);
     return h + `</li>`;
   }
