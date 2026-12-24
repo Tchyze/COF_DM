@@ -239,8 +239,14 @@ func garderDegats(recues []fiches.Attaque, brut []map[string]json.RawMessage, av
 				a.Parts = avant[j].Parts
 			}
 		}
+		if _, ok := brut[i]["zone"]; !ok && j >= 0 {
+			a.Zone = avant[j].Zone
+		}
 		if err := modele.VerifierParts(a.TypeDegats, a.Parts); err != nil {
 			return ErrAction(fmt.Sprintf("« %s » : %v.", a.Nom, err))
+		}
+		if e := a.Zone.Verifier(); e != nil {
+			return ErrAction(fmt.Sprintf("« %s » : zone.%v.", a.Nom, e))
 		}
 	}
 	return nil

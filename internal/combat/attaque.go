@@ -10,6 +10,7 @@ import (
 	"github.com/Tchyze/cof_dm/internal/fiches"
 	"github.com/Tchyze/cof_dm/internal/formules"
 	"github.com/Tchyze/cof_dm/internal/jets"
+	"github.com/Tchyze/cof_dm/internal/modele"
 	"github.com/Tchyze/cof_dm/internal/pack"
 )
 
@@ -174,10 +175,160 @@ func (st *Etat) classe(jet string, v jets.Verdict) string {
 	return "hit"
 }
 
+// coup : l'attaque demandée, avant tout jet : sa ligne, son type et ce qu'elle inflige.
+type coup struct {
+	atk        fiches.Attaque
+	nom        string
+	def        *pack.Attaque
+	jet        *jets.Jet
+	exprDm     string
+	typeDegats string
+	parts      []modele.PartDegats
+	modAtt     int
+}
+
+// ligneAttaque : la ligne d'attaque de a que désigne l'action.
+func (st *Etat) ligneAttaque(a *Combattant, rang int) fiches.Attaque {
+	// sans ligne d'attaque : le premier type d'attaque du pack
+	atk := fiches.Attaque{Nom: "Attaque"}
+	if len(st.rg.Pack.Attaques) > 0 {
+		atk.Type = st.rg.Pack.Attaques[0].Cle
+	}
+	if rang >= 0 && rang < len(a.Attaques) {
+		atk = a.Attaques[rang]
+	}
+	return atk
+}
+
+func (st *Etat) preparerCoup(atk fiches.Attaque) (coup, error) {
+	k := coup{atk: atk, nom: atk.Nom}
+	if k.nom == "" {
+		k.nom = "Attaque"
+	}
+	if k.def = st.rg.Attaque(atk.Type); k.def == nil {
+		return k, ErrAction(fmt.Sprintf("« %s » : le pack système n'a pas ce type d'attaque.", k.nom))
+	}
+	var err error
+	k.jet, err = st.jetDe(k.def.Jet, "« "+k.nom+" »")
+	return k, err
+}
+
+// degatsDuCoup : les dégâts, leurs types et le bonus d'attaque, états de l'attaquant compris.
+func (st *Etat) degatsDuCoup(a *Combattant, p Action, k *coup) error {
+	etats := st.bonusEtats(a)
+	k.exprDm = k.atk.Dm
+	if p.Dm != nil {
+		k.exprDm = *p.Dm
+	}
+	var err error
+	k.typeDegats, k.parts, err = a.degatsDemandes(p, k.exprDm, k.atk.TypeDegats, k.atk.Parts)
+	if err != nil {
+		return err
+	}
+	if k.typeDegats == "" {
+		k.typeDegats = k.def.TypeDegats
+	}
+	for _, b := range etats {
+		if (b.cible == "degats" || b.cible == "degats."+k.atk.Type) && strings.TrimSpace(k.exprDm) != "" {
+			k.exprDm = ajouterDm(k.exprDm, b.n)
+		}
+	}
+	k.modAtt = st.ecartAttaque(a, k.atk.Type, etats)
+	return nil
+}
+
+// demandeAttaque : la situation du jet de a contre t ; faces : celles du dé, avant les états.
+func (st *Etat) demandeAttaque(a, t *Combattant, k coup, p Action) (d jets.Demande, annulees []string, faces int, err error) {
+	d = jets.Demande{Valeurs: st.lus(a, t, nil), ModDe: modDe(a)}
+	d.Valeurs["bonus"], d.Valeurs["valeur"], d.Valeurs["divers"] = k.atk.Bonus+k.modAtt, k.atk.Bonus+k.modAtt, p.Divers
+	if f := st.rg.prog.Formule(fmt.Sprintf("attaques.%d.contre", st.rg.place["attaque."+k.def.Cle])); f != nil {
+		n, err := f.Entier(formules.Contexte{Valeurs: d.Valeurs, ModDe: d.ModDe})
+		if err != nil {
+			return d, nil, 0, refusDuJet(err)
+		}
+		d.Valeurs["defense"] = n
+	} else if slices.Contains(st.rg.nomsDuJet(k.def.Jet), "defense") {
+		return d, nil, 0, ErrAction(fmt.Sprintf("« %s » : le pack système ne dit pas ce que vise ce type d'attaque (« contre »).", k.nom))
+	}
+	// crit : le plus petit résultat du dé qui est un critique ; par défaut, son maximum
+	if faces, err = k.jet.Faces(d); err != nil {
+		return d, nil, 0, refusDuJet(err)
+	}
+	// « critique sur » : 0 part du maximum du dé, les bonus « crit » s'y ajoutent, entre 2 et ce maximum
+	crit := faces
+	if a.Crit >= 2 && a.Crit < faces {
+		crit = a.Crit
+	}
+	d.Valeurs["crit"] = min(faces, max(2, crit+a.BonusCrit))
+	if err := st.reglerJet(a, k.def.Jet, &d); err != nil {
+		return d, nil, 0, err
+	}
+	annulees, err = reglerVariantes(k.jet, &d, p.Variantes)
+	return d, annulees, faces, err
+}
+
+// resultatAttaque : ce que montre l'écran du jet « lance » de a contre t, avant de le juger.
+func (st *Etat) resultatAttaque(a, t *Combattant, k coup, p Action, d jets.Demande, annulees []string, faces int, lance jets.Resultat) *Resultat {
+	morceaux := []string{montrerDes(lance)}
+	if lance.Faces != faces {
+		morceaux[0] += fmt.Sprintf(" (d%d)", lance.Faces)
+	}
+	if lance.Modificateur == 0 && st.rg.sansModificateur(k.def.Jet) {
+		// rien à ajouter au dé
+	} else if lance.Modificateur == k.atk.Bonus+k.modAtt+p.Divers {
+		morceaux = append(morceaux, signe(k.atk.Bonus))
+		for _, n := range []int{k.modAtt, p.Divers} {
+			if n != 0 {
+				morceaux = append(morceaux, signe(n))
+			}
+		}
+	} else {
+		morceaux = append(morceaux, signe(lance.Modificateur))
+	}
+	autoCrit := false
+	for e := range t.Etats {
+		x, _ := st.rg.etat(e)
+		autoCrit = autoCrit || x.CritiqueAuto
+	}
+	r := &Resultat{Calc: strings.Join(morceaux, " "), Nat: lance.Nat, Attaque: k.nom, Cible: t.ID, Att: a.ID,
+		TypeDegats: typeEffectif(k.typeDegats), Parts: k.parts,
+		De: lance.Faces, SeuilNom: st.rg.nomContre(k.def), DmExpr: k.exprDm, AutoCrit: autoCrit, Type: k.def.Cle, DmReel: p.Mode == "reel",
+		Variantes: nomsVariantes(k.jet, lance.Variantes), Annulees: nomsVariantes(k.jet, annulees),
+		Jet: &JetEnCours{Resultat: lance, Lus: d.Valeurs, FacesMax: d.FacesMax, Plus: d.Plus}}
+	r.Mention = mention(r.Variantes, p.Variantes)
+	return r
+}
+
+// saisieAttaque : qui lance les dés : l'application (mode par défaut), le joueur pour le dé d'attaque
+// seulement (« manuel » : les dégâts sont tirés ici), ou la table pour tout (« reel » : dé et dégâts saisis).
+func saisieAttaque(mode string, nat *int, des []int) []int {
+	if mode != "manuel" && mode != "reel" {
+		return nil
+	}
+	if s := saisis(nat, des); s != nil {
+		return s
+	}
+	return []int{}
+}
+
 func (st *Etat) attaquer(p Action) error {
+	cible := p.Cible
+	if cible == "" && len(p.Cibles) > 0 {
+		cible = p.Cibles[0]
+	}
 	a, okA := st.Cbts[p.Att]
-	t, okT := st.Cbts[p.Cible]
-	if !okA || !okT {
+	if !okA {
+		return ErrAction("Choisissez un attaquant et une cible.")
+	}
+	atk := st.ligneAttaque(a, p.Attaque)
+	if z := a.zoneDe(p, atk.Zone); z != nil {
+		return st.attaquerZone(p, a, atk, z)
+	}
+	if err := uneCible(p); err != nil {
+		return err
+	}
+	t, okT := st.Cbts[cible]
+	if !okT {
 		return ErrAction("Choisissez un attaquant et une cible.")
 	}
 	if a.ID == t.ID {
@@ -186,23 +337,7 @@ func (st *Etat) attaquer(p Action) error {
 	if err := st.solde(a, p.Cout); err != nil {
 		return err
 	}
-	// sans ligne d'attaque : le premier type d'attaque du pack
-	atk := fiches.Attaque{Nom: "Attaque"}
-	if len(st.rg.Pack.Attaques) > 0 {
-		atk.Type = st.rg.Pack.Attaques[0].Cle
-	}
-	if p.Attaque >= 0 && p.Attaque < len(a.Attaques) {
-		atk = a.Attaques[p.Attaque]
-	}
-	nomAtk := atk.Nom
-	if nomAtk == "" {
-		nomAtk = "Attaque"
-	}
-	def := st.rg.Attaque(atk.Type)
-	if def == nil {
-		return ErrAction(fmt.Sprintf("« %s » : le pack système n'a pas ce type d'attaque.", nomAtk))
-	}
-	jet, err := st.jetDe(def.Jet, "« "+nomAtk+" »")
+	k, err := st.preparerCoup(atk)
 	if err != nil {
 		return err
 	}
@@ -217,110 +352,43 @@ func (st *Etat) attaquer(p Action) error {
 	}
 	st.payer(a, p.Cout) // même si l'attaque rate ; « Annuler » rend tout
 
-	etats := st.bonusEtats(a)
-	exprDm := atk.Dm
-	if p.Dm != nil {
-		exprDm = *p.Dm
+	if err := st.degatsDuCoup(a, p, &k); err != nil {
+		return err
 	}
-	typeDegats, parts, err := a.degatsDemandes(p, exprDm, atk.TypeDegats, atk.Parts)
+	d, annulees, faces, err := st.demandeAttaque(a, t, k, p)
 	if err != nil {
 		return err
 	}
-	if typeDegats == "" {
-		typeDegats = def.TypeDegats
-	}
-	for _, b := range etats {
-		if (b.cible == "degats" || b.cible == "degats."+atk.Type) && strings.TrimSpace(exprDm) != "" {
-			exprDm = ajouterDm(exprDm, b.n)
-		}
-	}
-	modAtt := st.ecartAttaque(a, atk.Type, etats)
-	d := jets.Demande{Valeurs: st.lus(a, t, nil), ModDe: modDe(a)}
-	d.Valeurs["bonus"], d.Valeurs["valeur"], d.Valeurs["divers"] = atk.Bonus+modAtt, atk.Bonus+modAtt, p.Divers
-	if f := st.rg.prog.Formule(fmt.Sprintf("attaques.%d.contre", st.rg.place["attaque."+def.Cle])); f != nil {
-		n, err := f.Entier(formules.Contexte{Valeurs: d.Valeurs, ModDe: d.ModDe})
-		if err != nil {
-			return refusDuJet(err)
-		}
-		d.Valeurs["defense"] = n
-	} else if slices.Contains(st.rg.nomsDuJet(def.Jet), "defense") {
-		return ErrAction(fmt.Sprintf("« %s » : le pack système ne dit pas ce que vise ce type d'attaque (« contre »).", nomAtk))
-	}
-	// crit : le plus petit résultat du dé qui est un critique ; par défaut, son maximum
-	faces, err := jet.Faces(d)
+	d.Saisie = saisieAttaque(p.Mode, p.Nat, p.Des)
+	lance, err := k.jet.Lancer(d)
 	if err != nil {
 		return refusDuJet(err)
 	}
-	// « critique sur » : 0 part du maximum du dé, les bonus « crit » s'y ajoutent, entre 2 et ce maximum
-	crit := faces
-	if a.Crit >= 2 && a.Crit < faces {
-		crit = a.Crit
-	}
-	crit = min(faces, max(2, crit+a.BonusCrit))
-	d.Valeurs["crit"] = crit
-	if err := st.reglerJet(a, def.Jet, &d); err != nil {
-		return err
-	}
-	annulees, err := reglerVariantes(jet, &d, p.Variantes)
-	if err != nil {
-		return err
-	}
-	// Qui lance les dés : l'application (mode par défaut), le joueur pour le dé d'attaque seulement
-	// (« manuel » : les dégâts sont tirés ici), ou la table pour tout (« reel » : dé et dégâts saisis).
-	if p.Mode == "manuel" || p.Mode == "reel" {
-		if d.Saisie = saisis(p.Nat, p.Des); d.Saisie == nil {
-			d.Saisie = []int{}
-		}
-	}
-	lance, err := jet.Lancer(d)
-	if err != nil {
-		return refusDuJet(err)
-	}
-	morceaux := []string{montrerDes(lance)}
-	if lance.Faces != faces {
-		morceaux[0] += fmt.Sprintf(" (d%d)", lance.Faces)
-	}
-	if lance.Modificateur == 0 && st.rg.sansModificateur(def.Jet) {
-		// rien à ajouter au dé
-	} else if lance.Modificateur == atk.Bonus+modAtt+p.Divers {
-		morceaux = append(morceaux, signe(atk.Bonus))
-		for _, n := range []int{modAtt, p.Divers} {
-			if n != 0 {
-				morceaux = append(morceaux, signe(n))
-			}
-		}
-	} else {
-		morceaux = append(morceaux, signe(lance.Modificateur))
-	}
-	autoCrit := false
-	for e := range t.Etats {
-		x, _ := st.rg.etat(e)
-		autoCrit = autoCrit || x.CritiqueAuto
-	}
-	r := &Resultat{Calc: strings.Join(morceaux, " "), Nat: lance.Nat, Attaque: nomAtk + suffixe, Cible: t.ID, Att: a.ID,
-		TypeDegats: typeEffectif(typeDegats), Parts: parts,
-		De: lance.Faces, SeuilNom: st.rg.nomContre(def), DmExpr: exprDm, AutoCrit: autoCrit, Type: def.Cle, DmReel: p.Mode == "reel",
-		Variantes: nomsVariantes(jet, lance.Variantes), Annulees: nomsVariantes(jet, annulees),
-		Jet: &JetEnCours{Resultat: lance, Lus: d.Valeurs, FacesMax: d.FacesMax, Plus: d.Plus}}
-	r.Mention = mention(r.Variantes, p.Variantes)
-	if !autoCrit { // touchée d'office : la cible n'oppose rien
-		if r.Defense, err = st.opposerDefense(p, a, t, def, jet); err != nil {
+	r := st.resultatAttaque(a, t, k, p, d, annulees, faces, lance)
+	r.Attaque += suffixe
+	if !r.AutoCrit { // touchée d'office : la cible n'oppose rien
+		if r.Defense, err = st.opposerDefense(p, a, t, k.def, k.jet); err != nil {
 			return err
 		}
 	}
 	if err := st.resoudre(r); err != nil {
 		return err
 	}
+	r.Evt = st.noterAttaque(a, t, atk, r)
+	cible = t.ID
+	a.Cible = &cible
+	st.Resultat, st.Zone = r, nil
+	return nil
+}
+
+// noterAttaque : l'événement d'une attaque, pour le récapitulatif ; rend son numéro.
+func (st *Etat) noterAttaque(a, t *Combattant, atk fiches.Attaque, r *Resultat) int {
 	ev := st.evt("atk", a, t)
 	ev.V, ev.Nat, ev.De, ev.Ec, ev.Atk = r.Verdict, r.Nat, r.De, r.echecDuDe(), atk.Nom
 	if ev.Atk == "" {
 		ev.Atk = "une attaque"
 	}
-	r.Evt = len(st.Evts)
-	cible := t.ID
-	a.Cible = &cible
-	st.Resultat = r
-	return nil
+	return len(st.Evts)
 }
 
 // opposerDefense : le jet que la cible oppose à l'attaque, au choix du MJ (absent : la première défense
@@ -479,9 +547,10 @@ func plusJet(brut, n int, detail string) (int, string) {
 	return max(0, brut+n), detail + " " + signe(n) + " (jet)"
 }
 
-// resoudre fixe le verdict d'une attaque et lance les dégâts.
-func (st *Etat) resoudre(r *Resultat) error {
-	v := r.Jet.Verdict
+// juger fixe le verdict d'une attaque : critique d'office, seuil, défense, et ce que le jet ajoute aux
+// dégâts. touche : l'attaque porte.
+func (st *Etat) juger(r *Resultat) (v jets.Verdict, touche bool, err error) {
+	v = r.Jet.Verdict
 	if r.AutoCrit { // l'état de la cible : touchée d'office, au mieux
 		if m, ok := st.rg.jets[r.Jet.Jet].Meilleur(); ok {
 			v = m
@@ -498,14 +567,14 @@ func (st *Etat) resoudre(r *Resultat) error {
 	if r.Defense != nil { // il faut réussir son jet et l'emporter sur la défense
 		issue, err := st.rg.jets[r.Jet.Jet].Opposer(r.Jet.Resultat, r.Defense.Jet.Resultat)
 		if err != nil {
-			return refusDuJet(err)
+			return v, false, refusDuJet(err)
 		}
 		r.Defense.Ecart, r.Defense.Gagne = issue.Ecart, issue.Gagnant == "defenseur"
 		if v.Reussite && r.Defense.Gagne {
 			r.Verdict, r.Contree = "miss", true
 		}
 	}
-	touche := v.Reussite && !r.Contree
+	touche = v.Reussite && !r.Contree
 	if touche {
 		r.Localisation = r.Jet.Localisation
 	}
@@ -513,9 +582,18 @@ func (st *Etat) resoudre(r *Resultat) error {
 	if touche {
 		n, err := st.degatsJet(r)
 		if err != nil {
-			return err
+			return v, false, err
 		}
 		r.DmJet = n
+	}
+	return v, touche, nil
+}
+
+// resoudre fixe le verdict d'une attaque et lance les dégâts.
+func (st *Etat) resoudre(r *Resultat) error {
+	v, touche, err := st.juger(r)
+	if err != nil {
+		return err
 	}
 	r.DmDetail, r.Brut, r.Final, r.Retire, r.DegatsParts = nil, nil, nil, st.retire(r), nil
 	if touche && r.typee() && r.DmReel {
@@ -549,6 +627,33 @@ func (st *Etat) resoudre(r *Resultat) error {
 		r.Brut, r.Final, r.DmDetail = &brut, &final, &d
 	}
 	r.SansDm = touche && r.Brut == nil && !r.DmReel
+	libelle := st.libelle(r, v)
+	nomA, nomT := "?", "?"
+	if a, ok := st.Cbts[r.Att]; ok {
+		nomA = a.Nom
+	}
+	if t, ok := st.Cbts[r.Cible]; ok {
+		nomT = t.Nom
+	}
+	if len(r.Jet.Depenses) > 0 {
+		st.log(fmt.Sprintf("%s dépense %s : %s → %s", gras(nomA), strings.Join(st.nomsDepenses(r.Jet), ", "), r.CalcAffiche, libelle), "atk")
+	} else {
+		st.log(fmt.Sprintf("%s attaque %s (%s, %s) : %s → %s", gras(nomA), gras(nomT), r.Attaque, st.nomType(r.Type), r.CalcAffiche, libelle), "atk")
+	}
+	r.Depenses, r.Permises = st.nomsDepenses(r.Jet), st.permises(st.Cbts[r.Att], r.Jet)
+	return nil
+}
+
+// nomType : le nom d'un type d'attaque, pour le journal.
+func (st *Etat) nomType(cle string) string {
+	if x := st.rg.Attaque(cle); x != nil && x.Nom != "" {
+		return strings.ToLower(x.Nom)
+	}
+	return cle
+}
+
+// libelle : ce que le journal dit d'une attaque jugée ; fixe aussi le calcul qu'affiche l'écran.
+func (st *Etat) libelle(r *Resultat, v jets.Verdict) string {
 	ajout := ""
 	if r.Jet.Ajout != 0 {
 		ajout = " " + signe(r.Jet.Ajout) + " (" + strings.Join(st.nomsDepenses(r.Jet), ", ") + ")"
@@ -573,24 +678,7 @@ func (st *Etat) resoudre(r *Resultat) error {
 	if r.Localisation != "" {
 		libelle += " (" + r.Localisation + ")"
 	}
-	nomA, nomT := "?", "?"
-	if a, ok := st.Cbts[r.Att]; ok {
-		nomA = a.Nom
-	}
-	if t, ok := st.Cbts[r.Cible]; ok {
-		nomT = t.Nom
-	}
-	if len(r.Jet.Depenses) > 0 {
-		st.log(fmt.Sprintf("%s dépense %s : %s → %s", gras(nomA), strings.Join(st.nomsDepenses(r.Jet), ", "), r.CalcAffiche, libelle), "atk")
-	} else {
-		typ := r.Type
-		if x := st.rg.Attaque(r.Type); x != nil && x.Nom != "" {
-			typ = strings.ToLower(x.Nom)
-		}
-		st.log(fmt.Sprintf("%s attaque %s (%s, %s) : %s → %s", gras(nomA), gras(nomT), r.Attaque, typ, r.CalcAffiche, libelle), "atk")
-	}
-	r.Depenses, r.Permises = st.nomsDepenses(r.Jet), st.permises(st.Cbts[r.Att], r.Jet)
-	return nil
+	return libelle
 }
 
 // ---------------------------------------------------------------- dépenses
@@ -634,9 +722,20 @@ func (st *Etat) permises(c *Combattant, j *JetEnCours) []DepensePermise {
 
 // depenser : un PJ paie, après avoir vu son jet, ce que le pack permet (un point de chance…).
 func (st *Etat) depenser(c *Combattant, j *JetEnCours, cle string) error {
+	r, ressource, cout, err := st.essaiDepense(c, j, cle)
+	if err != nil {
+		return err
+	}
+	st.payerDepense(c, ressource, cout)
+	j.Resultat = r
+	return nil
+}
+
+// essaiDepense : ce que donnerait la dépense cle de c sur ce jet, sans rien payer ni changer.
+func (st *Etat) essaiDepense(c *Combattant, j *JetEnCours, cle string) (r jets.Resultat, ressource string, cout int, err error) {
 	jet := st.rg.jets[j.Jet]
 	if jet == nil || len(jet.Depenses()) == 0 {
-		return ErrAction("Les règles de cet univers ne prévoient rien à dépenser sur ce jet.")
+		return r, "", 0, ErrAction("Les règles de cet univers ne prévoient rien à dépenser sur ce jet.")
 	}
 	if cle == "" {
 		cle = jet.Depenses()[0].Cle
@@ -644,20 +743,21 @@ func (st *Etat) depenser(c *Combattant, j *JetEnCours, cle string) error {
 	d := j.demande(c)
 	x, cout, err := jet.Possible(cle, d, j.Resultat)
 	if err != nil {
-		return refusDuJet(err)
+		return r, "", 0, refusDuJet(err)
 	}
 	if c == nil || c.Camp != "pj" || st.compteur(c, x.Ressource).Actuel < cout {
-		return ErrAction(fmt.Sprintf("Seul un PJ qui a encore de quoi payer (%s) peut le faire.", st.rg.nomRessource(x.Ressource)))
+		return r, "", 0, ErrAction(fmt.Sprintf("Seul un PJ qui a encore de quoi payer (%s) peut le faire.", st.rg.nomRessource(x.Ressource)))
 	}
-	r, err := jet.Depenser(cle, d, j.Resultat)
-	if err != nil {
-		return refusDuJet(err)
+	if r, err = jet.Depenser(cle, d, j.Resultat); err != nil {
+		return r, "", 0, refusDuJet(err)
 	}
-	k := st.compteur(c, x.Ressource)
+	return r, x.Ressource, cout, nil
+}
+
+func (st *Etat) payerDepense(c *Combattant, ressource string, cout int) {
+	k := st.compteur(c, ressource)
 	k.Actuel -= cout
-	st.poserCompteur(c, x.Ressource, k)
-	j.Resultat = r
-	return nil
+	st.poserCompteur(c, ressource, k)
 }
 
 // depenseAttaque : une dépense sur l'attaque en cours.

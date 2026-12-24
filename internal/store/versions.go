@@ -100,9 +100,11 @@ import "strconv"
 // « type_degats » d'un type d'attaque et d'une action, et les « parts » ; les attaques (feuille,
 // monstre, arme) portent « type_degats » et « parts » ; feuilles et monstres, « resistances » ; les
 // bonus, la cible « resiste.<type>.<mode> ».
+//
+// Modèle 22 : effets de zone. L'action d'une capacité et l'attaque d'un monstre portent « zone ».
 const (
 	VersionProtocole = 1
-	VersionModele    = 21
+	VersionModele    = 22
 )
 
 // MetaModele : le modèle le plus récent qui a ouvert cet univers. Une application plus ancienne

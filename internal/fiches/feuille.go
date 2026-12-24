@@ -449,6 +449,7 @@ func (f *Feuille) verifier(rg *Regles, emplacements []pack.Emplacement) error {
 		if err := modele.VerifierParts(a.TypeDegats, a.Parts); err != nil {
 			return invalide("attaques.%d.%v.", i, err)
 		}
+		a.Zone = nil // les zones d'un PJ sont celles de ses capacités
 		if a.BonusDm < -20 || a.BonusDm > 20 {
 			return invalide("attaques.%d.bonus_dm : de -20 à +20.", i)
 		}
@@ -624,7 +625,7 @@ func (f Feuille) Stockage() []byte {
 	f.Attaques = sansAttaquesObjets(slices.Clone(f.Attaques))
 	for i := range f.Attaques {
 		a := &f.Attaques[i]
-		a.DmTotal, a.DmDetail, a.BonusTemp, a.DmTemp, a.Temp, a.Indisponible = "", "", 0, 0, nil, false
+		a.DmTotal, a.DmDetail, a.BonusTemp, a.DmTemp, a.Temp, a.Indisponible, a.Zone = "", "", 0, 0, nil, false, nil
 	}
 	return f.JSON()
 }

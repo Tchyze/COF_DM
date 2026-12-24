@@ -223,6 +223,7 @@ type Etat struct {
 	Resultat    *Resultat              `json:"resultat"`
 	Test        *ResultatTest          `json:"test"`
 	Serie       *Serie                 `json:"serie,omitempty"` // sauvegarde ou perte demandée à des combattants
+	Zone        *ResultatZone          `json:"zone,omitempty"`  // l'effet de zone en cours
 	Termine     bool                   `json:"termine"`
 	RencontreID *int64                 `json:"rencontre_id,omitempty"` // fiche de la rencontre jouée
 	CampagneID  int64                  `json:"campagne,omitempty"`     // campagne dont viennent les PJ
@@ -317,14 +318,23 @@ func (c *Combattant) active(cle string) (CapaciteActive, bool) {
 	return CapaciteActive{}, false
 }
 
-// utiliser compte une utilisation de la capacité cle par c (refusée quand il n'en reste plus).
-func (st *Etat) utiliser(c *Combattant, cle string) (CapaciteActive, error) {
+// utilisable : c a cette capacité et peut encore l'employer.
+func (st *Etat) utilisable(c *Combattant, cle string) (CapaciteActive, error) {
 	cap, ok := c.active(cle)
 	if !ok {
 		return cap, ErrAction(c.Nom + " n'a pas cette capacité.")
 	}
 	if c.Restantes(cap) == 0 {
 		return cap, ErrAction(fmt.Sprintf("%s n'a plus d'utilisation de « %s »%s.", c.Nom, cap.Nom, periode(cap.Par)))
+	}
+	return cap, nil
+}
+
+// utiliser compte une utilisation de la capacité cle par c (refusée quand il n'en reste plus).
+func (st *Etat) utiliser(c *Combattant, cle string) (CapaciteActive, error) {
+	cap, err := st.utilisable(c, cle)
+	if err != nil {
+		return cap, err
 	}
 	if c.Usages == nil {
 		c.Usages = map[string]int{}
@@ -618,7 +628,7 @@ func (st *Etat) debutTour() {
 		return
 	}
 	c.Act = nouvellesActions()
-	st.Resultat = nil
+	st.Resultat, st.Zone = nil, nil
 	st.log("Tour de "+gras(c.Nom), "turn")
 	for _, e := range st.etatsTries(c) {
 		if x, _ := st.rg.etat(e); x.Fin == "tour" {
@@ -707,7 +717,7 @@ func (st *Etat) precedent() error {
 			break
 		}
 	}
-	st.Resultat = nil
+	st.Resultat, st.Zone = nil, nil
 	return nil
 }
 
@@ -810,6 +820,8 @@ type Action struct {
 	Saisies  map[string][]int   `json:"saisies"`
 	Montants map[string]string  `json:"montants"`
 	Pose     *fiches.EffetActif `json:"-"`
+	// attaque, capacite d'une zone (« cibles ») : ce qui est propre à chaque cible, par identifiant
+	ParCible map[string]SaisieCible `json:"par_cible"`
 	// attaque, capacite : le type des dégâts et leurs parts, à la place de ceux de l'arme ou de la
 	// capacité (absents : les siens) ; appliquer_dm avec « des » : Valeurs, un total par part
 	TypeDegats *string              `json:"type_degats"`
@@ -911,6 +923,7 @@ func (st *Etat) appliquer(p Action) error {
 		etaitCourant := i == st.Tour
 		st.Ordre = append(st.Ordre[:i], st.Ordre[i+1:]...)
 		delete(st.Cbts, c.ID)
+		st.retirerDeZone(c.ID)
 		// ses jets d'effets récurrents attendus partent avec lui
 		if st.Jets = slices.DeleteFunc(st.Jets, func(j JetAttendu) bool { return j.Cbt == c.ID }); len(st.Jets) == 0 {
 			st.Jets = nil
@@ -968,10 +981,16 @@ func (st *Etat) appliquer(p Action) error {
 		return st.perte(p)
 	case "depense":
 		if p.Sur == "sauvegarde" {
+			if st.Zone != nil {
+				return st.depenseSauvegardeZone(p)
+			}
 			return st.depenseSerie(p.ID, p.Cle)
 		}
 		if p.Sur == "test" {
 			return st.depenseTest(p.Cle)
+		}
+		if st.Zone != nil {
+			return st.depenseZone(p)
 		}
 		return st.depenseAttaque(p.Cle)
 	case "test":
@@ -979,6 +998,9 @@ func (st *Etat) appliquer(p Action) error {
 	case "fermer_test":
 		st.Test, st.Serie = nil, nil
 	case "appliquer_dm":
+		if st.Zone != nil {
+			return st.appliquerZone(p)
+		}
 		if p.Cle == "des" {
 			if p.Valeurs != nil {
 				return st.appliquerDes(p.Valeurs)
@@ -987,7 +1009,7 @@ func (st *Etat) appliquer(p Action) error {
 		}
 		return st.appliquerDm(p.valeurInt())
 	case "ignorer_dm":
-		st.Resultat = nil
+		st.Resultat, st.Zone = nil, nil
 	case "defense":
 		return st.defense(p.Etat)
 	case "etat":
@@ -1270,6 +1292,15 @@ func (st *Etat) capacite(p Action) error {
 	if err != nil {
 		return err
 	}
+	if z := c.zoneDe(p, nil); z != nil {
+		return st.capaciteZone(p, c, z)
+	}
+	if err := uneCible(p); err != nil {
+		return err
+	}
+	if p.Cible == "" && len(p.Cibles) == 1 {
+		p.Cible = p.Cibles[0]
+	}
 	if err := st.solde(c, p.Cout); err != nil {
 		return err
 	}
@@ -1352,13 +1383,7 @@ func (st *Etat) capacite(p Action) error {
 		}
 	}
 	if etat != "" {
-		d := max(0, p.Duree)
-		t.Etats[etat] = Duree(d)
-		duree := ""
-		if d > 0 {
-			duree = fmt.Sprintf(" (%d round%s)", d, map[bool]string{true: "s"}[d > 1])
-		}
-		st.log(fmt.Sprintf("%s : %s%s.", gras(t.Nom), etat, duree), "")
+		st.poserEtatCapacite(t, etat, p.Duree)
 	}
 	return nil
 }

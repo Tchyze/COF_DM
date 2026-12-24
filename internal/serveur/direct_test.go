@@ -147,6 +147,38 @@ func TestRelaisCombat(t *testing.T) {
 	}
 }
 
+// Une attaque de zone lancée depuis le bureau relié se joue sur le serveur : ses cibles passent telles quelles.
+func TestRelaisZone(t *testing.T) {
+	d := nouveauBancDirect(t)
+	var pj []int64
+	for _, nom := range []string{"Aldric", "Brune"} {
+		_, v := d.b.local("POST", "/api/entites", map[string]any{"type": "pj", "nom": nom})
+		pj = append(pj, int64(v["id"].(float64)))
+		d.pjPret(pj[len(pj)-1])
+	}
+	c, v := d.b.local("POST", "/api/bestiaire", map[string]any{"nom": "Chose", "pv": 30,
+		"attaques": []any{map[string]any{"nom": "Souffle", "type": "contact", "bonus": 5, "dm": "1d6", "zone": map[string]any{"cibles_max": 2}}}})
+	if c != 201 {
+		t.Fatalf("monstre : %d %v", c, v)
+	}
+	monstre := v["id"]
+	c, v = d.b.local("POST", "/api/combats", map[string]any{"nom": "Au gué", "pj": pj})
+	if c != 201 {
+		t.Fatalf("lancement : %d %v", c, v)
+	}
+	url := fmt.Sprintf("/api/combats/%d/actions", idLance(v))
+	c, v = d.b.local("POST", url, map[string]any{"type": "ajouter", "kind": "monstre", "ref_id": monstre})
+	if c != 200 {
+		t.Fatalf("ajout : %d %v", c, v)
+	}
+	l := cbts(v)
+	c, v = d.b.local("POST", url, map[string]any{"type": "attaque", "att": l["Chose"]["id"], "cibles": []any{l["Aldric"]["id"], l["Brune"]["id"]}, "act": "G"})
+	z, _ := v["etat"].(map[string]any)["zone"].(map[string]any)
+	if lignes, _ := z["cibles"].([]any); c != 200 || len(lignes) != 2 {
+		t.Fatalf("zone relayée : %d %v", c, v)
+	}
+}
+
 func listeCombats(t *testing.T, b *bancAppli) (int, []map[string]any) {
 	t.Helper()
 	ts := httptest.NewServer(b.a)

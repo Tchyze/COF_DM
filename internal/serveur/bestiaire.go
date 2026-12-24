@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/Tchyze/cof_dm/internal/fiches"
+	"github.com/Tchyze/cof_dm/internal/modele"
 	"github.com/Tchyze/cof_dm/internal/pack"
 	"github.com/Tchyze/cof_dm/internal/store"
 )
@@ -61,13 +62,13 @@ func docMonstre(d store.Document) map[string]any {
 	return m
 }
 
-// vueMonstre : docMonstre, avec « inconnues » : les types de dégâts et les résistances que le pack n'a
-// pas, gardés et sans effet.
+// vueMonstre : docMonstre, avec « inconnues » : les types de dégâts, les résistances et ce que désignent les
+// zones que le pack n'a pas, gardés et sans effet.
 func (s *Serveur) vueMonstre(d store.Document) map[string]any {
 	m := docMonstre(d)
 	var x fiches.Monstre
 	if json.Unmarshal(d.Data, &x) == nil {
-		if l := degatsInconnus(s.store.Pack().Pack, &x); len(l) > 0 {
+		if l := append(degatsInconnus(s.store.Pack().Pack, &x), s.zonesInconnues(&x)...); len(l) > 0 {
 			m["inconnues"] = l
 		}
 	}
@@ -126,6 +127,10 @@ func (s *Serveur) bestiaireCreer(w http.ResponseWriter, r *http.Request) {
 		erreurStore(w, err)
 		return
 	}
+	if err := s.verifierZones(m, nil); err != nil {
+		erreurStore(w, err)
+		return
+	}
 	data, _ := json.Marshal(m)
 	d, err := s.store.CreerDoc(collMonstres, data, m.Nom, auteurDe(r))
 	if err != nil {
@@ -148,6 +153,40 @@ func (s *Serveur) verifierPertes(m, ancien *fiches.Monstre) error {
 		}
 	}
 	return nil
+}
+
+// verifierZones : la zone d'une attaque ne désigne que ce que le pack a. Une zone que la fiche avait déjà
+// passe telle quelle : le pack a pu changer depuis.
+func (s *Serveur) verifierZones(m, ancien *fiches.Monstre) error {
+	rg := s.reglesCombat()
+	for _, a := range m.Attaques {
+		if a.Zone == nil || ancien != nil && slices.ContainsFunc(ancien.Attaques, func(x fiches.Attaque) bool { return memeSauvegarde(x.Zone, a.Zone) }) {
+			continue
+		}
+		if err := rg.VerifierZone(a.Zone); err != nil {
+			return store.ErrValidation{Msg: "Zone. " + err.Error()}
+		}
+	}
+	return nil
+}
+
+// memeSauvegarde : ce que deux zones disent au pack est pareil.
+func memeSauvegarde(a, b *modele.Zone) bool {
+	return a != nil && a.Sauvegarde == b.Sauvegarde && a.Difficulte == b.Difficulte && a.SiReussie == b.SiReussie
+}
+
+// zonesInconnues : ce que les zones d'un monstre désignent et que le pack n'a pas, sans doublon.
+func (s *Serveur) zonesInconnues(m *fiches.Monstre) []string {
+	rg := s.reglesCombat()
+	var out []string
+	for _, a := range m.Attaques {
+		for _, k := range rg.ZoneInconnues(a.Zone) {
+			if !slices.Contains(out, k) {
+				out = append(out, k)
+			}
+		}
+	}
+	return out
 }
 
 // Plier : comparaison sans accents ni casse.
@@ -204,6 +243,10 @@ func (s *Serveur) bestiaireModifier(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.verifierPertes(m, ancien); err != nil {
+		erreurStore(w, err)
+		return
+	}
+	if err := s.verifierZones(m, ancien); err != nil {
 		erreurStore(w, err)
 		return
 	}

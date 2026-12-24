@@ -176,7 +176,7 @@ func (st *Etat) test(p Action) error {
 		}
 		r.Opposant = &jo
 	}
-	st.Test, st.Serie = r, nil
+	st.Test, st.Serie, st.Zone = r, nil, nil
 	return st.trancherTest()
 }
 

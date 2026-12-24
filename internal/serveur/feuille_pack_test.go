@@ -156,13 +156,15 @@ func TestFeuilleChampMJSansFuite(t *testing.T) {
 	 "jets":[{"cle":"attaque","des":[{"nombre":"1","faces":"20"}],"modificateur":"bonus","seuil":"defense","opposition":{"jet":"garde","compare":["marge"]},
 	   "paliers":[{"cle":"touche","si":"reussi","reussite":true,"rang":1},{"cle":"rate","si":"true","reussite":false,"rang":0}]},
 	  {"cle":"garde","des":[{"nombre":"1","faces":"20"}],"seuil":"valeur","sens":"au_plus",
-	   "paliers":[{"cle":"tient","si":"reussi","reussite":true,"rang":1},{"cle":"cede","si":"true","reussite":false,"rang":0}]}],
+	   "paliers":[{"cle":"tient","si":"reussi","reussite":true,"rang":1},{"cle":"cede","si":"true","reussite":false,"rang":0}]},
+	  {"cle":"sauve","des":[{"nombre":"1","faces":"20"}],"seuil":"difficulte"}],
 	 "attaques":[{"cle":"contact","nom":"Contact","jet":"attaque","bonus":"v.att_contact","contre":"cible.champ.ombre + 3","degats_jet":"max(0, ecart) + 4321",
 	  "defenses":[{"cle":"parade","nom":"SECRET-PARADE","valeur":"cible.v.defense + 8765"}]}],
 	 "groupes":[{"cle":"melange","nom":"Mélange","cibles":["v.secrete","v.defense"]}],
 	 "repos":[{"cle":"halte","nom":"Halte","cout":{"pr":"1"},"rend":{"pv":"de_lance + champ.ombre"},"de":"champ.dv"},{"cle":"cher","nom":"Cher","cout":{"pr":"champ.ombre"}}],
 	 "progression":{"niveau_max":9,"gains":[{"cible":"ressource.pv.max","formule":"1 + champ.ombre"}]},
-	 "combat":{"types_degats":[{"cle":"sel","nom":"Sel"},{"cle":"gel","nom":"Gel"}],"modes_degats":[{"cle":"amorti","nom":"Amorti","formule":"degats - valeur - 6543"}]}}`)
+	 "combat":{"types_degats":[{"cle":"sel","nom":"Sel"},{"cle":"gel","nom":"Gel"}],"modes_degats":[{"cle":"amorti","nom":"Amorti","formule":"degats - valeur - 6543"}],
+	   "sauvegardes":[{"cle":"plonger","nom":"Plonger","jet":"sauve"}]}}`)
 	b, reg := bancServeur(t)
 	mj := b.connecter("meneur")
 	if c, v, _ := b.proxy("POST", "/api/pack/import", json.RawMessage(regles), mj); c != 200 {
@@ -170,8 +172,9 @@ func TestFeuilleChampMJSansFuite(t *testing.T) {
 	}
 	// types et résistances : un bonus qui lit le champ réservé, un mode dont la formule ne sort pas
 	if c, v, _ := b.proxy("POST", "/api/pack/parcours", map[string]any{"type": "voie", "nom": "Voie du givre", "rangs": []any{map[string]any{"nom": "Écorce",
-		"bonus":  []any{map[string]any{"cible": "resiste.sel.amorti", "valeur": "champ.ombre + 2"}, map[string]any{"cible": "resiste.gel.amorti", "valeur": "4"}},
-		"action": map[string]any{"genre": "attaque", "degats": "1d6", "type_degats": "sel", "parts": []any{map[string]any{"dm": "1d4", "type_degats": "gel"}}}}}}, mj); c != 201 {
+		"bonus": []any{map[string]any{"cible": "resiste.sel.amorti", "valeur": "champ.ombre + 2"}, map[string]any{"cible": "resiste.gel.amorti", "valeur": "4"}},
+		"action": map[string]any{"genre": "attaque", "degats": "1d6", "type_degats": "sel", "parts": []any{map[string]any{"dm": "1d4", "type_degats": "gel"}},
+			"zone": map[string]any{"sauvegarde": "plonger", "difficulte": "10 + att.champ.ombre"}}}}}, mj); c != 201 {
 		t.Fatalf("voie : %d %v", c, v)
 	}
 	pj := pjPartage(t, b, mj, "Aldric")
@@ -195,7 +198,7 @@ func TestFeuilleChampMJSansFuite(t *testing.T) {
 	}
 	joueuse := joueurDe(t, b, reg, pj)
 	b.proxy("PUT", "/api/joueurs/edition", map[string]any{"active": true}, mj)
-	fuite := regexp.MustCompile(`SECRET-|\bombre\b|\bsecrete\b|\bflair\b|"reserve"|"defenses"|"degats_jet"|4321|8765|6543`)
+	fuite := regexp.MustCompile(`SECRET-|\bombre\b|\bsecrete\b|\bflair\b|"reserve"|"defenses"|"degats_jet"|"zone"|4321|8765|6543`)
 	lire := func(quoi, methode, url string, corps any) map[string]any {
 		t.Helper()
 		c, v, _ := b.proxy(methode, url, corps, joueuse)

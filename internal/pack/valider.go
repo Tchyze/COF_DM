@@ -51,7 +51,8 @@ type validation struct {
 	autre map[string][]*formules.Formule
 
 	caracs, ressources, competences, champs, derivees, attaques, jets, types, etats, repos, groupes map[string]int
-	typesDegats, modesDegats                                                                        map[string]int
+	typesDegats, modesDegats, sauvegardes                                                           map[string]int
+	difficulte                                                                                      formules.Portee
 
 	fiche, rang, combat, jet, bonusStable, bonusLibre formules.Portee
 	bonusCarac, bonusChamp, progressionRang           formules.Portee
@@ -230,6 +231,10 @@ func (v *validation) cles() {
 		v.etats = v.section("combat.etats", len(x.Etats), func(i int) string { return x.Etats[i].Cle })
 		v.typesDegats = v.section("combat.types_degats", len(x.TypesDegats), func(i int) string { return x.TypesDegats[i].Cle })
 		v.modesDegats = v.section("combat.modes_degats", len(x.ModesDegats), func(i int) string { return x.ModesDegats[i].Cle })
+		v.sauvegardes = map[string]int{} // les doublons et les clés se disent avec les sauvegardes
+		for i, s := range x.Sauvegardes {
+			v.sauvegardes[s.Cle] = i
+		}
 	}
 }
 
@@ -286,6 +291,9 @@ func (v *validation) portees() {
 	for k, t := range base {
 		v.combat["att."+k], v.combat["cible."+k] = t, t
 	}
+	// La difficulté d'une zone ne lit que l'attaquant.
+	v.difficulte = maps.Clone(v.combat)
+	maps.DeleteFunc(v.difficulte, func(k string, _ formules.Type) bool { return strings.HasPrefix(k, "cible.") })
 	v.jet = maps.Clone(v.combat)
 	for _, k := range entrees {
 		v.jet[k] = formules.Nombre

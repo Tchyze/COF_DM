@@ -90,6 +90,8 @@ type Action struct {
 	// TypeDegats : le type des dégâts (« degats ») ; Parts : les dégâts en plus.
 	TypeDegats string              `json:"type_degats,omitempty"`
 	Parts      []modele.PartDegats `json:"parts,omitempty"`
+	// Zone : la capacité vise plusieurs combattants à la fois (absente : un seul).
+	Zone *modele.Zone `json:"zone,omitempty"`
 }
 
 // Utilisations : « Fois fois par » combat, jour, repos (« repos:<clé> ») ou remise à zéro à la main.
@@ -243,7 +245,7 @@ func (v *validation) unRang(ou string, r *Rang) {
 	v.court(ou+".nom", r.Nom)
 	v.bonus(ou+".bonus", r.Bonus, nil)
 	if a := r.Action; a != nil {
-		if a.Genre == "" && len(a.Cout) == 0 && a.Attaque == "" && a.Bonus == 0 && a.Degats == "" && a.Soin == "" && a.Etat == "" && a.TypeDegats == "" && len(a.Parts) == 0 {
+		if a.Genre == "" && len(a.Cout) == 0 && a.Attaque == "" && a.Bonus == 0 && a.Degats == "" && a.Soin == "" && a.Etat == "" && a.TypeDegats == "" && len(a.Parts) == 0 && a.Zone == nil {
 			r.Action = nil // « action »: {} : comme absente
 		} else {
 			v.action(ou+".action", a)
@@ -315,6 +317,7 @@ func (v *validation) action(ou string, a *Action) {
 	if a.Etat != "" {
 		v.connu(ou+".etat", a.Etat, v.etats, "état")
 	}
+	v.zone(ou+".zone", a.Zone)
 }
 
 func (v *validation) immediat(ou string, m Immediat) {

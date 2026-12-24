@@ -512,6 +512,19 @@ En combat et **hors combat, depuis la feuille, par le MJ seul** (`POST /api/feui
 
 L'action reçoit `cibles` (liste d'identifiants, au plus `cibles_max`) ; `cible` seule reste lue. Avec `jet: commun` et des `defenses` opposées, chaque cible oppose la sienne au même jet. Une seule action au journal du combat, une ligne par cible ; « Annuler » rend tout. Une dépense (chance) sur un jet commun le recalcule pour toutes les cibles. L'afficheur n'en montre que ce qu'il montre déjà d'une attaque.
 
+**Tel que codé.**
+
+- Le résultat est `etat.zone`, une ligne par cible ; il exclut `resultat`, `test` et `serie`. Une zone visée par `cible` seule reste une zone.
+- `si_reussie` sans `sauvegarde` est refusé. `cibles_max` absent vaut 20 ; écrit, de 1 à 20.
+- La difficulté est lue une fois, sur le lanceur, états compris ; `cible.…` y est refusé.
+- Jet commun : les dés sont ceux de la première cible, rejugés pour les autres (le nombre et les faces des dés ne changent pas d'une cible à l'autre).
+- La sauvegarde réussie s'applique à chaque part avant les modes de son type ; avec `aucun`, ni dégât ni réduction, et l'état de la capacité n'est pas posé. Avec un mode, l'état est posé à tous ceux que l'effet atteint.
+- L'état d'une attaque de zone (`etat`, `duree` de l'action) se pose à l'application.
+- Dégâts communs : mêmes dés pour toutes les cibles, facteur de chaque palier. Vrais dés : un total par part pour toutes ; quand des cibles n'ont pas le même facteur sur les dés (`des`, `max`), celles qui l'ont ont leur propre total.
+- Une zone sans attaque s'applique aussitôt, sauf si des dégâts sont à saisir : un PJ ne peut alors dépenser sur sa sauvegarde qu'avec les vrais dés (dés virtuels : la dépense arriverait après les dégâts).
+- Sauvegarde, difficulté ou mode que le pack n'a plus : la zone se joue sans sauvegarde et le dit.
+- Une feuille de PJ ne porte pas de zone (ses capacités en portent).
+
 ### Monnaies du pack
 
 `monnaies` (`cle`, `nom`, `vaut` : sa valeur dans la plus petite ; nouveau, facultatif : `abrege`) devient lue. **Absente : `po`, `pa`, `pc`**, que `minimal.json` déclare désormais ; d'où aucune reprise pour un univers COF, et le script les écrit. Entiers seulement, sans règle de centimes : un pack en dollars déclare deux pièces.
