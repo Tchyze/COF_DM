@@ -60,13 +60,28 @@ func fautifs() map[string]func(p map[string]any) {
 		"résistance inconnue": func(p map[string]any) {
 			sectionCombat(p)["etats"] = []any{map[string]any{"cle": "e", "nom": "E", "bonus": []any{map[string]any{"cible": "resiste.nul.nul", "valeur": "1"}}}}
 		},
-		"trop lourd":  func(p map[string]any) { p["titre"] = strings.Repeat("a", pack.TailleMax) },
-		"profondeur":  func(p map[string]any) { p["textes"] = map[string]any{"a": profond(200)} },
-		"énumération": func(p map[string]any) { p["ressources"] = grandeListe(5000) },
+		// projet 20 : zones de capacités
+		"zone trop large":            zoneFautive(map[string]any{"cibles_max": 21}),
+		"zone, sauvegarde inconnue":  zoneFautive(map[string]any{"sauvegarde": "nulle", "difficulte": "10"}),
+		"zone, difficulté illisible": zoneFautive(map[string]any{"sauvegarde": "s", "difficulte": "10 + cible.v.defense"}),
+		"zone, mode inconnu":         zoneFautive(map[string]any{"sauvegarde": "s", "difficulte": "10", "si_reussie": "nul"}),
+		"trop lourd":                 func(p map[string]any) { p["titre"] = strings.Repeat("a", pack.TailleMax) },
+		"profondeur":                 func(p map[string]any) { p["textes"] = map[string]any{"a": profond(200)} },
+		"énumération":                func(p map[string]any) { p["ressources"] = grandeListe(5000) },
 	}
 }
 
 func jet(p map[string]any) map[string]any { return p["jets"].([]any)[0].(map[string]any) }
+
+// zoneFautive : une capacité de parcours dont la zone est celle-ci.
+func zoneFautive(zone map[string]any) func(map[string]any) {
+	return func(p map[string]any) {
+		p["jets"] = append(p["jets"].([]any), map[string]any{"cle": "tenir", "des": []any{map[string]any{"nombre": "1", "faces": "20"}}, "seuil": "difficulte"})
+		sectionCombat(p)["sauvegardes"] = []any{map[string]any{"cle": "s", "nom": "S", "jet": "tenir"}}
+		p["parcours"] = map[string]any{"types": []any{map[string]any{"cle": "voie", "nom": "Voie"}},
+			"elements": []any{map[string]any{"type": "voie", "nom": "V", "rangs": []any{map[string]any{"nom": "R", "action": map[string]any{"genre": "sort", "zone": zone}}}}}}
+	}
+}
 
 func sectionCombat(p map[string]any) map[string]any { return p["combat"].(map[string]any) }
 

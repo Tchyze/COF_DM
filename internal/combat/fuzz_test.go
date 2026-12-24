@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"runtime/debug"
+	"slices"
 	"testing"
 
 	"github.com/Tchyze/cof_dm/internal/fiches"
+	"github.com/Tchyze/cof_dm/internal/pack"
 )
 
 // TestActionsAleatoires enchaîne des milliers d'actions comme pendant une vraie partie :
@@ -74,6 +76,81 @@ func TestActionsAleatoires(t *testing.T) {
 			var copie Etat
 			if err := json.Unmarshal([]byte(mustJSON(st)), &copie); err != nil {
 				t.Fatalf("état non relisible après %s : %v", a.Type, err)
+			}
+		}
+	}
+}
+
+// TestActionsZoneAleatoires : de même avec les zones : capacités et attaques, vrais dés, saisies par cible,
+// dépenses, application et combattants qui partent. Une action refusée ne change rien.
+func TestActionsZoneAleatoires(t *testing.T) {
+	r := rand.New(rand.NewPCG(3, 4))
+	rg := reglesZone("des")
+	types := []string{"attaque", "attaque", "capacite", "capacite", "depense", "depense", "appliquer_dm", "appliquer_dm", "ignorer_dm", "suivant", "retirer", "etat", "sauvegarde"}
+	hasard := func(l ...string) string { return l[r.IntN(len(l))] }
+	des := func() []int {
+		if r.IntN(3) == 0 {
+			return nil
+		}
+		return []int{r.IntN(22)}
+	}
+	for partie := range 200 {
+		_, m, a, b := sceneZone(t, "des", zn(hasard("", "commun"), hasard("", "chaque"), r.IntN(4)), 0)
+		if partie%2 == 0 {
+			avecSauvegarde(m.Attaques[0].Zone, hasard("10", "10 + att.niveau"), hasard("", "tenace", "amorti"))
+		}
+		act := &pack.Action{Degats: "1d6", Zone: avecSauvegarde(zn("", hasard("", "chaque"), 0), "10", hasard("", "tenace"))}
+		a.Actives = []CapaciteActive{{Cle: "v_1", Nom: "Onde", Action: act}}
+		a.Ressources["pc"] = Compteur{Actuel: 20, Max: 20}
+		a.Attaques = []fiches.Attaque{{Nom: "Gerbe", Type: "arme", Dm: hasard("2d6", "", "x")}}
+		st := Nouveau("Fuzz", []*Combattant{m, a, b}, rg)
+		for n := range 100 {
+			ids := append([]string{"zzz"}, st.Ordre...)
+			id := func() string { return ids[r.IntN(len(ids))] }
+			cibles := []string{id(), id(), id()}[:r.IntN(4)]
+			nat := r.IntN(23) - 1
+			dm := hasard("", "1d6", "abc", "2d8+3")
+			p := Action{Type: hasard(types...), ID: id(), Att: id(), Cible: hasard("", id()), Cibles: cibles, Act: "G", Capacite: hasard("", "v_1"),
+				Mode: hasard("", "manuel", "reel"), Sur: hasard("", "zone", "sauvegarde", "test"), Cle: hasard("", "plus", "des"),
+				OppAuto: r.IntN(2) == 0, Etat: hasard("", "Gris"), Soin: hasard("", "", "1d4")}
+			if r.IntN(2) == 0 {
+				p.Nat = &nat
+			}
+			if r.IntN(2) == 0 {
+				p.Dm = &dm
+			}
+			if r.IntN(2) == 0 {
+				p.Valeurs = des()
+			}
+			if r.IntN(3) == 0 {
+				x := id()
+				montant := r.IntN(12) - 2
+				p.Saisies = map[string][]int{x: des()}
+				p.ParCible = map[string]SaisieCible{x: {Nat: &nat, DesOpp: des(), Valeurs: des()}}
+				if r.IntN(2) == 0 {
+					p.ParCible = map[string]SaisieCible{x: {Montant: &montant}}
+				}
+			}
+			avant := mustJSON(st)
+			func() {
+				defer func() {
+					if e := recover(); e != nil {
+						t.Fatalf("partie %d, action %d %s : panique %v\n%s\n%s", partie, n, mustJSON(p), e, debug.Stack(), avant)
+					}
+				}()
+				zone := st.Zone != nil && (p.Type == "depense" || p.Type == "appliquer_dm") || (p.Type == "attaque" || p.Type == "capacite") && len(slices.Compact(slices.Clone(cibles))) > 1
+				if err := st.Appliquer(p); err != nil && zone && mustJSON(st) != avant {
+					t.Fatalf("partie %d, action %d %s refusée (%v) mais l'état a changé\n%s\n%s", partie, n, mustJSON(p), err, avant, mustJSON(st))
+				}
+			}()
+			var copie Etat
+			if err := json.Unmarshal([]byte(mustJSON(st)), &copie); err != nil {
+				t.Fatalf("état non relisible après %s : %v", p.Type, err)
+			}
+			for _, c := range st.Cbts {
+				if c.Pv < 0 || c.Pv > c.PvMax || c.res("pc").Actuel < 0 {
+					t.Fatalf("hors bornes après %s : %s", p.Type, mustJSON(c))
+				}
 			}
 		}
 	}

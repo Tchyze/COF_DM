@@ -263,9 +263,10 @@
           },
           {
             "nom": "Brasier",
-            "texte": "Le feu gronde. Une mesure du cercle 2.",
+            "texte": "Le feu gronde sur quatre cibles au plus : un bond de côté n'en laisse que la moitié. Une mesure du cercle 2.",
             "sort": true,
-            "action": {"genre": "sort", "attaque": "flamme", "degats": "3d6", "parts": [{"dm": "2d6", "type_degats": "suie"}], "cout": {"huile_2": 1}}
+            "action": {"genre": "sort", "degats": "3d6", "type_degats": "braise", "parts": [{"dm": "2d6", "type_degats": "suie"}], "cout": {"huile_2": 1},
+                       "zone": {"cibles_max": 4, "degats": "commun", "sauvegarde": "souffle", "difficulte": "10 + att.niveau", "si_reussie": "tenace"}}
           },
           {
             "nom": "Chaleur du foyer",

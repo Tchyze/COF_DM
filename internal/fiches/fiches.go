@@ -50,6 +50,8 @@ type Attaque struct {
 	// sans type. Parts : les dégâts en plus.
 	TypeDegats string              `json:"type_degats,omitempty"`
 	Parts      []modele.PartDegats `json:"parts,omitempty"`
+	// Zone : monstres seulement, l'attaque vise plusieurs combattants à la fois (une feuille n'en a pas).
+	Zone *modele.Zone `json:"zone,omitempty"`
 }
 
 // ---------------------------------------------------------------- monstres
@@ -138,6 +140,9 @@ func (m *Monstre) valider() error {
 		}
 		if err := modele.VerifierParts(a.TypeDegats, a.Parts); err != nil {
 			return invalide("attaques.%d.%v.", i, err)
+		}
+		if e := a.Zone.Verifier(); e != nil {
+			return invalide("attaques.%d.zone.%v.", i, e)
 		}
 	}
 	if err := modele.VerifierResistances(m.Resistances); err != nil {

@@ -63,7 +63,7 @@ function capacite(r, etats) {
     nom: r.nom || "", texte: r.texte || "", limitee: !!r.limitee, sort: !!r.sort,
     bonus: r.bonus ? bonusAnciens(r.bonus) : undefined,
     action: a && { genre: a.genre, cout: a.cout, attaque: a.attaque, bonus: a.bonus, degats: a.degats, type_degats: a.type_degats, parts: a.parts, soin: a.soin,
-      etat: a.etat && (etats.find(e => e.cle === a.etat)?.nom || a.etat.replace(/_/g, " ")) },
+      etat: a.etat && (etats.find(e => e.cle === a.etat)?.nom || a.etat.replace(/_/g, " ")), zone: a.zone },
     utilisations: r.utilisations,
     effet: effetAncien(r.effet),
   };

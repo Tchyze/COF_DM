@@ -101,7 +101,7 @@ func (st *Etat) sauvegarde(p Action) error {
 		s.Lignes = append(s.Lignes, LigneSerie{Lance: l, Permises: st.permises(c, l.Jet)})
 		st.log(fmt.Sprintf("%s de %s (difficulté %d) : %s → %s", x.Nom, gras(c.Nom), p.Difficulte, l.Calc, strings.ToLower(l.Palier)), "etat")
 	}
-	st.Serie, st.Test = s, nil
+	st.Serie, st.Test, st.Zone = s, nil, nil
 	return nil
 }
 
@@ -238,6 +238,6 @@ func (st *Etat) perte(p Action) error {
 		}
 		s.Lignes = append(s.Lignes, ligne)
 	}
-	st.Serie, st.Test = s, nil
+	st.Serie, st.Test, st.Zone = s, nil, nil
 	return nil
 }

@@ -70,6 +70,20 @@ Ajoutez une section à la fois et réimportez : un import refusé ne change rien
 - **Résistances** : un bonus sur `resiste.<type>.<mode>` (une capacité, un état, un objet porté, un effet), la formule donnant `valeur`. Exception au cumul : un même mode sur un même type ne compte qu'une fois, avec la plus grande valeur. Les monstres et les feuilles en saisissent aussi.
 - **Calcul** : critique sur chaque part, puis les modes de son type, puis la somme, puis `combat.reduction` une seule fois.
 
+## Effets de zone
+
+`zone`, dans l'action d'une capacité (ou sur l'attaque d'un monstre, dans le bestiaire), vise plusieurs combattants d'un coup. Tout y est facultatif :
+
+| Clé | Ce qu'elle dit | Sans elle |
+|---|---|---|
+| `cibles_max` | cibles au plus, de 1 à 20 | 20 |
+| `jet` | `commun` (un jet d'attaque comparé à chaque cible) ou `chaque` ; sans attaque, ignoré | `chaque` |
+| `degats` | `commun` (les dés lancés une fois) ou `chaque` | `commun` |
+| `sauvegarde`, `difficulte` | une clé de `combat.sauvegardes` et une formule qui ne lit que l'attaquant (`att.…`) ; l'une ne va pas sans l'autre | pas de sauvegarde |
+| `si_reussie` | un mode de `combat.modes_degats`, appliqué avec `valeur` 0 à qui réussit, ou `aucun` | `aucun` : aucun dégât |
+
+Dans `lanternes.json`, « Brasier » : une sauvegarde pour chacun, moitié pour qui réussit. Dans `compagnie.json`, « Grand fauchage » : un seul jet, chaque cible y oppose sa défense.
+
 ## Les formules
 
 Du texte : `+ - * /`, comparaisons, `&&`, `||`, `!`, `condition ? a : b`, et `min`, `max`, `abs`, `div` (division arrondie vers le bas), `ceil`, `mod_de`. Elles lisent `niveau`, `rang`, `carac.x`, `mod.x`, `comp.x`, `v.x` (valeur dérivée), `champ.x`, `ressource.x.max`. Le résultat est un entier.

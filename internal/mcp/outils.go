@@ -319,7 +319,7 @@ func outils() []outil {
 		},
 		{
 			Nom: "monstre", Titre: "Lire un monstre", Lecture: true,
-			Description: "Un monstre du bestiaire en entier : PV, « valeurs » (sous leurs noms dans le pack système : v.…, champ.…, mod.…), attaques (« type_degats » et « parts » [{dm, type_degats}]), « resistances » [{type, mode, valeur}] (types et modes du pack), capacités, description.",
+			Description: "Un monstre du bestiaire en entier : PV, « valeurs » (sous leurs noms dans le pack système : v.…, champ.…, mod.…), attaques (« type_degats » et « parts » [{dm, type_degats}] ; « zone » : {cibles_max, jet, degats, sauvegarde, difficulte, si_reussie}, quand l'attaque vise plusieurs combattants), « resistances » [{type, mode, valeur}] (types et modes du pack), capacités, description.",
 			Proprietes:  map[string]any{"id": entier("Identifiant du monstre")},
 			Requis:      []string{"id"},
 			Faire: func(c *Client, a arguments) (any, error) {
@@ -359,7 +359,7 @@ func outils() []outil {
 				"Élément : type (clé d'un type de parcours, qui ne change pas), nom, etiquette (officielle ou maison), ref, description, liens ([\"type:nom\"]), infos ([{nom, texte}]), " +
 				"champs (valeurs proposées pour des champs de la feuille), modificateurs ({clé de caractéristique: nombre}), " +
 				"rangs : [{nom, texte, limitee, sort, bonus: [{cible (carac.<clé>, v.<valeur dérivée>, champ.<clé>, ressource.<clé>.max), valeur (formule en texte, ex. \"1 * rang\")}], " +
-				"action: {genre (sort, attaque, soin, etat, autre), cout ({clé de ressource: nombre}), attaque (clé d'une attaque), bonus, degats, type_degats (clé de combat.types_degats, ou aucun), parts ([{dm, type_degats}] : dégâts en plus, 10 au plus), soin, etat (clé d'un état du pack)}, utilisations: {fois, par (combat, jour, repos:<clé>, main)}, " +
+				"action: {genre (sort, attaque, soin, etat, autre), cout ({clé de ressource: nombre}), attaque (clé d'une attaque), bonus, degats, type_degats (clé de combat.types_degats, ou aucun), parts ([{dm, type_degats}] : dégâts en plus, 10 au plus), soin, etat (clé d'un état du pack), zone (la capacité vise plusieurs combattants : {cibles_max (1 à 20), jet (commun ou chaque), degats (commun ou chaque), sauvegarde (clé de combat.sauvegardes), difficulte (formule de l'attaquant, att.…), si_reussie (clé de combat.modes_degats, ou aucun)})}, utilisations: {fois, par (combat, jour, repos:<clé>, main)}, " +
 				"effet: {immediat: [{cible (clé de ressource), formule, perte}], bonus: [{cible, valeur}], recurrent, duree: {genre (rounds, combat, repos, jour, main), rounds, repos}}}]. " +
 				"Renommer une voie la renomme aussi sur les feuilles et dans les liens. N'utiliser que ce que le MJ fournit : aucun texte des livres.",
 			Proprietes: map[string]any{

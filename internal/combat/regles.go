@@ -33,6 +33,9 @@ type Regles struct {
 	libre bool
 	// minimal : le pack ne dit rien du combat, qui prend celui du pack minimal
 	minimal bool
+	// difficulte : de quoi compiler la difficulté d'une zone (voir compilerDifficulte)
+	difficulteFaite sync.Once
+	difficulte      func(string) (*formules.Formule, error)
 }
 
 var minimales = sync.OnceValue(func() *Regles {
@@ -134,6 +137,21 @@ func compiler(p *pack.Pack) (*Regles, error) {
 		for _, n := range deFiche(l) {
 			if !strings.HasPrefix(n, "ressource.") && n != "niveau" && !slices.Contains(rg.valeurs, n) && rg.entiere(n) {
 				rg.valeurs = append(rg.valeurs, n)
+			}
+		}
+	}
+	// les difficultés des zones de capacités : ce qu'elles lisent d'une feuille suit le combattant
+	for _, e := range p.Elements() {
+		for _, r := range e.Rangs {
+			if r.Action == nil || r.Action.Zone == nil || r.Action.Zone.Difficulte == "" {
+				continue
+			}
+			if f, err := rg.compilerDifficulte(r.Action.Zone.Difficulte); err == nil {
+				for _, n := range deFiche(f.Noms()) {
+					if !slices.Contains(rg.lus, n) {
+						rg.lus = append(rg.lus, n)
+					}
+				}
 			}
 		}
 	}
@@ -378,9 +396,11 @@ func (st *Etat) bonusEtats(c *Combattant) []bonusEtat {
 }
 
 // brutes : les valeurs de c que lisent les formules, sans ses états.
-func (st *Etat) brutes(c *Combattant) map[string]any {
-	m := make(map[string]any, len(st.rg.lus)+2)
-	for _, n := range st.rg.lus {
+func (st *Etat) brutes(c *Combattant) map[string]any { return st.brutesDe(c, st.rg.lus) }
+
+func (st *Etat) brutesDe(c *Combattant, noms []string) map[string]any {
+	m := make(map[string]any, len(noms)+2)
+	for _, n := range noms {
 		if k, ok := strings.CutPrefix(n, "ressource."); ok {
 			if r, ok := strings.CutSuffix(k, ".max"); ok {
 				m[n] = st.compteur(c, r).Max
@@ -417,8 +437,10 @@ func modDe(c *Combattant) func(string) (int, error) {
 
 // effectives : les mêmes, avec ses états. Un état qui change une valeur ne change qu'elle, et le
 // modificateur quand c'est une caractéristique.
-func (st *Etat) effectives(c *Combattant) map[string]any {
-	m := st.brutes(c)
+func (st *Etat) effectives(c *Combattant) map[string]any { return st.effectivesDe(c, st.rg.lus) }
+
+func (st *Etat) effectivesDe(c *Combattant, noms []string) map[string]any {
+	m := st.brutesDe(c, noms)
 	for _, b := range st.bonusEtats(c) {
 		if v, ok := m[b.cible].(int); ok {
 			m[b.cible] = v + b.n

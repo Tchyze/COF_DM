@@ -80,7 +80,7 @@
     "elements": [
       {"type": "emploi", "nom": "Piquière", "description": "Elle tient la ligne quand les autres reculent."},
       {"type": "emploi", "nom": "Convoyeur", "description": "Il sait ce que pèse chaque sac, et ce qu'il vaut."},
-      {"type": "tour", "nom": "Art du feu", "rangs": [{"nom": "Poignée de braises", "texte": "Des braises jetées au visage : elles se passent de jet, mais le cuir protège.", "action": {"genre": "sort", "degats": "1d10", "cout": {"aplomb": 1}}}, {"nom": "Peau tannée", "texte": "Des années de fumée.", "bonus": [{"cible": "champ.armure", "valeur": "1"}]}]}
+      {"type": "tour", "nom": "Art du feu", "rangs": [{"nom": "Poignée de braises", "texte": "Des braises jetées au visage : elles se passent de jet, mais le cuir protège.", "action": {"genre": "sort", "degats": "1d10", "cout": {"aplomb": 1}}}, {"nom": "Peau tannée", "texte": "Des années de fumée.", "bonus": [{"cible": "champ.armure", "valeur": "1"}]}, {"nom": "Grand fauchage", "texte": "Un seul geste pour trois adversaires : chacun pare ou s'écarte à sa façon.", "action": {"genre": "attaque", "attaque": "lame", "degats": "1d8", "type_degats": "tranchant", "zone": {"cibles_max": 3, "jet": "commun", "degats": "commun"}}}]}
     ]
   },
   "feuille": {

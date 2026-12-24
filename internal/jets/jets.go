@@ -723,6 +723,54 @@ func (j *Jet) Depenser(cle string, d Demande, r Resultat) (Resultat, error) {
 	return r, err
 }
 
+// Rejuger : les mêmes dés, jugés sur une autre situation (une autre cible d'une zone) : total, seuil,
+// marge, palier et localisation. Ce que les dépenses ont fait à r reste.
+func (j *Jet) Rejuger(d Demande, r Resultat) (Resultat, error) {
+	c, err := j.avec(r.Variantes)
+	if err != nil {
+		return r, err
+	}
+	d.Variantes = r.Variantes
+	r.Des = slices.Clone(r.Des)
+	if len(r.Des) > 0 { // sinon le total a été saisi à la table : il reste
+		if err := c.compter(d, &r); err != nil {
+			return r, err
+		}
+	}
+	avant := d.contexte(nil, nil)
+	r.Modificateur = 0
+	if c.modificateur != nil {
+		if r.Modificateur, err = c.modificateur.Entier(avant); err != nil {
+			return r, err
+		}
+	}
+	r.Modificateur += d.Plus
+	r.Seuil, r.Marge = nil, 0
+	if c.seuil != nil {
+		n, err := c.seuil.Entier(avant)
+		if err != nil {
+			return r, err
+		}
+		r.Seuil = &n
+	}
+	if err = c.classer(d, &r); err != nil {
+		return r, err
+	}
+	for _, cle := range r.Depenses { // un palier acheté vaut pour toutes les situations, sans en rabaisser une meilleure
+		i := slices.IndexFunc(j.depenses, func(x Depense) bool { return x.Cle == cle })
+		if i < 0 || j.depenses[i].Genre != "palier" {
+			continue
+		}
+		for _, p := range c.paliers {
+			mieux := p.Reussite && !r.Verdict.Reussite || p.Reussite == r.Verdict.Reussite && p.Rang > r.Verdict.Rang
+			if p.Cle == j.depenses[i].Palier && mieux {
+				r.Verdict = p.verdict()
+			}
+		}
+	}
+	return r, j.localiser(d, &r)
+}
+
 // ---------------------------------------------------------------- localisation
 
 // localiser : la zone que le jet désigne, si le jet a une localisation et que le verdict est une

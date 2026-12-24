@@ -31,6 +31,11 @@ func Lancer(expr string, mult int) (Jet, bool) { return lancerDm(expr, mult, "to
 // (les bonus fixes ne comptent qu'une fois), ou « max » : chaque dé vaut son maximum, puis le facteur
 // multiplie les dés.
 func lancerDm(expr string, mult int, sur string) (Jet, bool) {
+	return lancerDmAvec(expr, mult, sur, De)
+}
+
+// lancerDmAvec : lancerDm, les faces tirées par de (une zone relit les mêmes).
+func lancerDmAvec(expr string, mult int, sur string, de func(int) int) (Jet, bool) {
 	s := strings.ToLower(strings.Join(strings.Fields(expr), ""))
 	if s == "" {
 		return Jet{}, false
@@ -61,7 +66,7 @@ func lancerDm(expr string, mult int, sur string) (Jet, bool) {
 			for i := range n {
 				r := f
 				if sur != "max" {
-					r = De(f)
+					r = de(f)
 				}
 				somme += r
 				rs[i] = strconv.Itoa(r)

@@ -353,6 +353,9 @@ func (c caches) element(e pack.Element) pack.Element {
 		r := &x.Rangs[i]
 		r.Bonus = bonus(r.Bonus)
 		if a := r.Action; a != nil {
+			if c.joueurs { // la zone, sa sauvegarde et sa difficulté ne servent qu'au combat, que mène le MJ
+				a.Zone = nil
+			}
 			if c.cite(a.Degats) {
 				a.Degats = ""
 			}
