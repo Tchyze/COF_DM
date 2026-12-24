@@ -67,6 +67,20 @@ class Projections(unittest.TestCase):
         apres["mod.DEX"] = 1
         self.assertNotEqual(avant, apres)
 
+    def test_critique_au_maximum(self):
+        self.assertEqual([20, 20, 19, cu.ABSENT], [cu.critique(x) for x in ({"crit": 0}, {"crit": 20}, {"crit": 19}, {})])
+
+    def test_nouveautes_du_format(self):
+        self.assertEqual(cu.nouveautes({"resistances": [], "attaques": [{"nom": "Croc", "type_degats": "", "parts": []}]}), {})
+        p = cu.nouveautes({"resistances": [{"type": "sel"}], "attaques": [{"nom": "Croc", "zone": {}, "type_degats": "sel"}]})
+        self.assertEqual(sorted(p), ["att.Croc.type_degats", "resistances"])
+        self.assertEqual({x["classe"] for x in cu.classer("monstre x", {"pv": 1}, {"pv": 1, **p}, {"pv": 1, **p})}, {"defaut"})
+
+    def test_pieces_et_pot(self):
+        self.assertEqual(cu.pieces({"po": 3, "pa": 0}), cu.pieces({"po": 3}))
+        pot = {"pieces": {"po": 4, "pc": 1}, "objets": [{"nom": "Corde", "quantite": 2}], "historique": [{"id": 7, "pieces": {"pa": 5}}]}
+        self.assertEqual(cu.pot_projeter(pot), {"pieces.po": 4, "pieces.pc": 1, "objets": 2, "historique.7.pa": 5})
+
     def test_harmoniser_att(self):
         self.assertEqual(cu.harmoniser_att({"def": 1}, {"def": 1, "att_C": 3, "att_M": 2}), {"def": 1})
         self.assertEqual(cu.harmoniser_att({"att_C": 3}, {"att_C": 3, "att_M": 2}), {"att_C": 3})
@@ -176,6 +190,9 @@ BOB = {"pv": 14, "pv_actuel": 10, "pm_max": 0, "valeurs": {"FOR": 16, "DEX": 8, 
        "attaques": [{"nom": "Masse", "type": "C", "dm": "1d8"}, {"nom": "Étincelle", "type": "M", "dm": "1d4"}],
        "equipement": "- 3 torches", "armure": {"nom": "", "bonus": 2}, "bouclier": {"nom": "", "bonus": 1}}
 GOBELIN = {"nom": "Rôdeur des tourbes", "pv": 4, "attaques": [{"nom": "Lame", "type": "C", "bonus": 2, "dm": "1d4"}]}
+BUTIN = {"pieces": {"po": 30, "pa": 0, "pc": 4}, "objets": [{"nom": "Torche", "quantite": 3}]}
+POT = {"campagne": 3, "pieces": {"po": 11, "pa": 2, "pc": 0}, "objets": [{"id": 1, "nom": "Corde", "quantite": 2}], "propositions": [],
+       "historique": [{"id": 2, "genre": "entree", "le": 1, "par": "MJ", "pieces": {"po": 11, "pa": 2, "pc": 0}}], "suivant": 2}
 FICHIER_REGLES = copy.deepcopy(REGLES)
 FICHIER_REGLES["personnage"]["defense_base"] = 12  # la DEF de base de l'univers est 9
 
@@ -204,9 +221,12 @@ class BoutEnBout(unittest.TestCase):
             db.execute("INSERT INTO entites (id, type, nom, cle_nom, data, cree, modifie) VALUES (?,?,?,?,?,1,1)",
                        (i, "pj", nom, nom.lower(), json.dumps({"niveau": niveau})))
             db.execute("INSERT INTO feuilles VALUES (?,?,1)", (i, json.dumps(f)))
+        for i, typ, nom, data in ((3, "campagne", "Les tourbes", {}), (4, "rencontre", "Au gué", {"butin_chiffre": BUTIN})):
+            db.execute("INSERT INTO entites (id, type, nom, cle_nom, data, cree, modifie) VALUES (?,?,?,?,?,1,1)",
+                       (i, typ, nom, nom.lower(), json.dumps(data)))
         i = tc.PLAGE
         for coll, liste in (("profils", tc.PROFILS), ("peuples", tc.PEUPLES), ("voies", tc.VOIES),
-                            ("monstres", [tc.MONSTRE, GOBELIN])):
+                            ("monstres", [tc.MONSTRE, GOBELIN]), ("pots", [POT])):
             for x in liste:
                 i += 1
                 db.execute("INSERT INTO documents VALUES (?,?,?,1,1)", (i, coll, json.dumps(x)))
@@ -235,10 +255,22 @@ class BoutEnBout(unittest.TestCase):
             self.assertEqual(par_nom["ancien.cofdm"]["statut"], "ignore", texte)
             r = par_nom["monde.cofdm"]
             self.assertEqual(r["statut"], "compare", r)
-            self.assertEqual((r["feuilles"], r["monstres"]), (2, 2))
+            self.assertEqual((r["feuilles"], r["monstres"], r["pots"]), (2, 2, 1))
+            self.assertGreaterEqual(r["butins"], 1)
             self.assertEqual(r["defauts"], [], texte)
             self.assertEqual(r["regles"], [])
             self.assertEqual(code, 0, texte)
+
+            # les montants sont bien lus, pas seulement égaux parce que vides
+            copie = Path(d + ".copie") / monde.name
+            copie.parent.mkdir()
+            self.addCleanup(shutil.rmtree, copie.parent, True)
+            shutil.copyfile(monde, copie)
+            with cu.serveur(self.v171, copie, copie.parent / "s") as base:
+                lu = cu.lire_univers_ouvert(base, True)
+            self.assertEqual({3: "bourse.po", 7: "bourse.pc"}, {v: k for k, v in lu["pj"][1]["chiffres"].items() if k.startswith("bourse")})
+            self.assertEqual((30, 3), tuple(lu["butins"][4]["chiffres"][f"butin_chiffre.{k}"] for k in ("po", "objets")))
+            self.assertEqual((11, 2, 2), tuple(lu["pots"][3]["chiffres"][k] for k in ("pieces.po", "pieces.pa", "objets")))
 
             fichier = Path(d + ".regles.json")
             self.addCleanup(fichier.unlink, True)

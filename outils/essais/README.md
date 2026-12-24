@@ -28,7 +28,7 @@ Limite : l'application n'écoute que sur `127.0.0.1`, donc le navigateur est « 
 python3 -I outils/essais/comparer_univers.py <dossier> [--regles r.json] [--profils p.json]
 ```
 
-Compare les chiffres des univers au format 1.7.1 avec ceux de la version de la branche après leur conversion en pack système (voir l'en-tête du fichier pour toutes les options). Il travaille sur des copies. Code de sortie 1 s'il y a un défaut.
+Compare les chiffres des univers au format 1.7.1 avec ceux de la version de la branche après leur conversion en pack système (voir l'en-tête du fichier pour toutes les options). Il lit les feuilles (bourse comprise), les monstres, les butins et les pots communs. « Critique sur » 0 (le maximum du dé) vaut le 20 d'avant ; un type de dégâts, une résistance ou une zone apparus à la conversion sont des défauts. Il travaille sur des copies. Code de sortie 1 s'il y a un défaut.
 
 ## `echange_versions.py` : un poste et un serveur de versions différentes
 

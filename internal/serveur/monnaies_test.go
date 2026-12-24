@@ -237,3 +237,72 @@ func TestMonnaiesInconnuesJoueur(t *testing.T) {
 	m.bourse(`{"ambre":0,"grain":0,"nacre":0,"po":7777,"sel":8}`)
 	lire(200, "GET", fmt.Sprintf("/api/joueur/pot?pj=%v", m.pj), nil)
 }
+
+// La séance se lit chez les joueurs : le butin versé n'y note pas une monnaie que le pack n'a plus.
+func TestMonnaieInconnueSeance(t *testing.T) {
+	b := nouveau(t)
+	m := nouveauMonnaies(t, b)
+	seance := b.fiche("seance", "Séance 3", map[string]any{"campagne": m.camp})
+	verser := func(nom string, pieces map[string]any) string {
+		renc := b.fiche("rencontre", nom, map[string]any{"campagne": m.camp, "seance": seance, "butin_chiffre": map[string]any{"pieces": pieces}})
+		if pieces["sel"] == nil {
+			m.importer(quatreMonnaies)
+		} else {
+			m.faire(200, "PATCH", fmt.Sprintf("/api/entites/%v", renc), map[string]any{"data": map[string]any{"butin_chiffre": map[string]any{"pieces": pieces}}})
+		}
+		m.faire(200, "POST", fmt.Sprintf("/api/entites/%v/verser-butin", renc), map[string]any{})
+		return toJSON(m.faire(200, "GET", fmt.Sprintf("/api/entites/%v", seance), nil)["data"])
+	}
+	if x := verser("Gué", map[string]any{"po": 6543}); strings.Contains(x, "6543") || strings.Contains(x, "Gué") {
+		t.Fatalf("séance : %s", x)
+	}
+	if x := verser("Pont", map[string]any{"sel": 4}); !strings.Contains(x, "Pont : 4 sl") {
+		t.Fatalf("séance : %s", x)
+	}
+	if x := toJSON(m.faire(200, "GET", "/api/journal", nil)); !strings.Contains(x, "6543 po") {
+		t.Fatal("le journal du MJ garde le montant")
+	}
+}
+
+// Un écran ouvert avant un changement de pack enregistre sans les monnaies qu'il ne connaît pas : elles
+// restent.
+func TestBourseEcranPerime(t *testing.T) {
+	b := nouveau(t)
+	m := nouveauMonnaies(t, b)
+	b.local("PUT", "/api/fonctionnalites", map[string]any{"feuilles": true})
+	m.faire(200, "PUT", m.feuille, map[string]any{"bourse": map[string]any{"po": 77}})
+	m.importer(quatreMonnaies)
+	m.faire(200, "DELETE", "/api/pack?confirmer=1", nil)
+	m.faire(200, "PUT", m.feuille, map[string]any{"bourse": map[string]any{"pa": 1}})
+	m.bourse(`{"pa":1,"pc":0,"po":77}`)
+	m.faire(200, "PUT", m.feuille, map[string]any{"bourse": map[string]any{"po": 0}})
+	m.bourse(`{"pa":1,"pc":0,"po":0}`)
+}
+
+// Beaucoup de monnaies gardées ne rendent pas un pot illisible ; un pot illisible n'est pas remplacé.
+func TestPotJamaisPerdu(t *testing.T) {
+	b := nouveau(t)
+	m := nouveauMonnaies(t, b)
+	pieces := map[string]int{}
+	for i := range 900 {
+		pieces[fmt.Sprintf("m%d", i)] = i + 1
+	}
+	brut, _ := json.Marshal(map[string]any{"campagne": m.camp, "pieces": pieces})
+	id, err := b.s.store.CreerDoc("pots", brut, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := m.faire(200, "POST", m.pot+"/ajouter", map[string]any{"pieces": map[string]any{"po": 1}})
+	if len(v["pieces"].(map[string]any)) != 903 {
+		t.Fatalf("%d monnaies", len(v["pieces"].(map[string]any)))
+	}
+	if _, err := b.s.store.MajDoc("pots", id.ID, []byte(fmt.Sprintf(`{"campagne":%v,"pieces":{"po":-4}}`, m.camp)), "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := b.local("POST", m.pot+"/ajouter", map[string]any{"pieces": map[string]any{"po": 1}}); c < 400 {
+		t.Fatal("pot illisible remplacé :", c)
+	}
+	if l, _ := b.s.store.ListerDocs("pots"); len(l) != 1 {
+		t.Fatal(len(l), "pots")
+	}
+}

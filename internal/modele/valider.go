@@ -56,8 +56,9 @@ type Pieces map[string]int
 const (
 	MaxPieces = 1_000_000_000
 	MaxTotal  = 1_000_000_000_000_000
-	// MonnaiesMax : les monnaies d'une table, celles d'un pack et les anciennes gardées.
-	MonnaiesMax = 400
+	// MonnaiesMax : les monnaies d'une table, celles d'un pack (200 au plus) et les anciennes gardées ;
+	// très au-delà de ce que des changements de pack laissent, pour ne jamais rendre illisible un pot.
+	MonnaiesMax = 10_000
 )
 
 // Vide : aucune pièce.

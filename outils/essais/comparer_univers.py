@@ -11,10 +11,14 @@ des copies, jamais sur l'original (il en vérifie l'empreinte SHA-256 avant et a
   - copie U : convertie sans aucun fichier (l'univers seul). Sans --regles, R est U.
 
 R et U sont ouvertes par la version de la branche. Tout se lit par des GET (aucune écriture) : feuilles
-des PJ, monstres du bestiaire. Chaque chiffre est ramené aux mêmes noms des deux côtés, puis classé :
+des PJ (bourse comprise), monstres du bestiaire, butins et pots communs. Chaque chiffre est ramené aux mêmes noms des deux côtés, puis classé :
 
   - défaut      : U diffère de la 1.7.1 (la conversion seule change le chiffre), ou l'élément manque ;
   - dû aux règles : U égale la 1.7.1 mais R diffère (le fichier de règles donné change le chiffre).
+
+« Critique sur » : 0 dans le nouveau format dit « le maximum du dé », 20 en 1.7.1 ; les deux sont égaux ici.
+Ce que la 1.7.1 n'avait pas (types de dégâts, parts, résistances, zones) doit manquer après la conversion :
+en trouver est un défaut.
 
 Code de sortie : 1 s'il y a au moins un défaut (ou une erreur imprévue), 2 pour une erreur d'usage, 0 sinon.
 Rien n'est écrit dans <dossier>.
@@ -58,6 +62,38 @@ def entier(v, defaut=0):
     return v if isinstance(v, (int, float)) and not isinstance(v, bool) else defaut
 
 
+def critique(x):
+    """« Critique sur » tel qu'il se compare : le nouveau format range 0 pour le maximum du dé (d20)."""
+    c = x.get("crit", ABSENT)
+    return 20 if c == 0 and not isinstance(c, bool) else c
+
+
+def nouveautes(x):
+    """Ce que seul le nouveau format connaît, sur une feuille ou un monstre : rien, après une conversion."""
+    p = {"resistances": x.get("resistances_effectives") or x.get("resistances") or []}
+    for a in x.get("attaques") or []:
+        if isinstance(a, dict):
+            for k in ("type_degats", "parts", "zone"):
+                if a.get(k):
+                    p[f"att.{a.get('nom') or '?'}.{k}"] = a[k]
+    return {k: json.dumps(v, ensure_ascii=False, sort_keys=True) for k, v in p.items() if v}
+
+
+def pieces(x, prefixe="pieces"):
+    """Les pièces d'une bourse, d'un pot ou d'un butin, par monnaie ; un zéro ne se compare pas."""
+    return {f"{prefixe}.{k}": n for k, n in (x or {}).items() if n}
+
+
+def pot_projeter(pot):
+    """Un pot commun : ses pièces, celles de ses propositions et de son historique, ses objets."""
+    p = pieces(pot.get("pieces"))
+    p["objets"] = sum(entier(o.get("quantite")) for o in pot.get("objets") or [])
+    for nom in ("propositions", "historique"):
+        for x in pot.get(nom) or []:
+            p.update(pieces(x.get("pieces"), f"{nom}.{x.get('id')}"))
+    return p
+
+
 def attaques_projetees(liste, lettre_de, sans_magie):
     """Les attaques par nom (le même nom revenant : nom#2), avec type, bonus et dégâts. Une attaque de
     magie d'une feuille sans caractéristique de magie ne s'emploie pas : elle n'est pas comparée."""
@@ -83,7 +119,7 @@ def feuille_avant(f):
     bonus = (f.get("effets") or {}).get("bonus") or {}
     valeurs = f.get("valeurs") or {}
     carac = f.get("carac") or {}
-    p = {"def": f.get("defense", ABSENT), "init": f.get("init", ABSENT), "crit": f.get("crit", ABSENT),
+    p = {"def": f.get("defense", ABSENT), "init": f.get("init", ABSENT), "crit": critique(f),
          "rd": entier(f.get("rd")) + entier(bonus.get("rd")),
          "pv_max": entier(f.get("pv")) + entier(bonus.get("pv")),
          "pm_max": entier(f.get("pm_max")) + entier(bonus.get("pm")),
@@ -103,6 +139,7 @@ def feuille_avant(f):
             if n is not None:
                 p[f"att_{lettre}"] = entier(n) + entier(bonus.get(f"att_{lettre}"))
     p.update(attaques_projetees(f.get("attaques"), lambda t: t, not f.get("carac_magie")))
+    p.update(pieces(f.get("bourse"), "bourse"))
     return p
 
 
@@ -114,7 +151,7 @@ def feuille_apres(f):
     def ressource(cle, champ):
         return (r.get(cle) or {}).get(champ, ABSENT) if cle in r else ABSENT
 
-    p = {"def": v.get("v.defense", ABSENT), "init": v.get("v.initiative", ABSENT), "crit": f.get("crit", ABSENT),
+    p = {"def": v.get("v.defense", ABSENT), "init": v.get("v.initiative", ABSENT), "crit": critique(f),
          "rd": v.get("champ.rd", ABSENT), "pv_max": v.get("ressource.pv.max", ABSENT),
          "pm_max": v.get("ressource.pm.max", ABSENT), "pc_max": v.get("ressource.pc.max", ABSENT),
          "pr_max": v.get("ressource.pr.max", ABSENT), "pv_actuel": ressource("pv", "actuel"),
@@ -128,6 +165,8 @@ def feuille_apres(f):
         p[f"att_{lettre}"] = v.get(f"v.att_{cle}", ABSENT)
     sans_magie = not (f.get("champs") or {}).get("carac_magie")
     p.update(attaques_projetees(f.get("attaques"), lambda t: LETTRES.get(t, t), sans_magie))
+    p.update(pieces(f.get("bourse"), "bourse"))
+    p.update(nouveautes(f))
     return p
 
 
@@ -148,7 +187,7 @@ def monstre_avant(m):
     """Un monstre du bestiaire tel que la route le rend : un chiffre absent reste absent des deux côtés (les
     monstres rangés par l'API ont tous leurs chiffres)."""
     c = m.get("carac") or {}
-    p = {"pv": m.get("pv", ABSENT), "crit": m.get("crit", ABSENT), "def": m.get("defense", ABSENT),
+    p = {"pv": m.get("pv", ABSENT), "crit": critique(m), "def": m.get("defense", ABSENT),
          "init": m.get("init", ABSENT), "rd": m.get("rd", ABSENT),
          "superieures": ",".join(sorted(str(x).upper() for x in m.get("superieures") or []))}
     for k in CARACS:
@@ -159,12 +198,13 @@ def monstre_avant(m):
 
 def monstre_apres(m):
     v = m.get("valeurs") or {}
-    p = {"pv": m.get("pv", ABSENT), "crit": m.get("crit", ABSENT), "def": v.get("v.defense", ABSENT),
+    p = {"pv": m.get("pv", ABSENT), "crit": critique(m), "def": v.get("v.defense", ABSENT),
          "init": v.get("v.initiative", ABSENT), "rd": v.get("champ.rd", ABSENT),
          "superieures": ",".join(sorted(str(x).upper() for x in m.get("superieures") or []))}
     for k in CARACS:
         p[f"mod.{k}"] = v.get(f"mod.{k.lower()}", ABSENT)
     p.update(attaques_projetees(m.get("attaques"), lambda t: LETTRES.get(t, t), False))
+    p.update(nouveautes(m))
     return p
 
 
@@ -268,7 +308,8 @@ def serveur(binaire, univers, dossier):
 
 
 def lire_univers_ouvert(base, avant):
-    """Feuilles des PJ et monstres, projetés : {"pj": {id: {nom, chiffres}}, "monstres": {…}}. Seulement des GET."""
+    """Feuilles des PJ, monstres, butins et pots, projetés : {"pj": {id: {nom, chiffres}}, "monstres": {…},
+    "butins": {…}, "pots": {…}}. Seulement des GET."""
     pjs = {}
     for e in http_get(base, "/api/entites?type=pj"):
         f = http_get(base, f"/api/entites/{e['id']}/feuille")
@@ -279,7 +320,21 @@ def lire_univers_ouvert(base, avant):
     for m in http_get(base, "/api/bestiaire"):
         d = http_get(base, f"/api/bestiaire/{m['id']}")
         monstres[d["id"]] = {"nom": d.get("nom", ""), "chiffres": (monstre_avant if avant else monstre_apres)(d)}
-    return {"pj": pjs, "monstres": monstres}
+    butins, pots = {}, {}
+    if any(x["cle"] == "butin" and x["active"] for x in http_get(base, "/api/fonctionnalites")):
+        for t in http_get(base, "/api/schema")["types"]:
+            champs = [c["cle"] for c in t.get("champs") or [] if c.get("genre") == "butin"]
+            for e in http_get(base, f"/api/entites?type={quote(t['cle'])}") if champs else []:
+                data = http_get(base, f"/api/entites/{e['id']}").get("data") or {}
+                p = {}
+                for c in champs:
+                    b = data.get(c) or {}
+                    p.update(pieces(b.get("pieces"), c))
+                    p[f"{c}.objets"] = sum(entier(o.get("quantite"), 1) for o in b.get("objets") or [])
+                butins[e["id"]] = {"nom": e["nom"], "chiffres": p}
+        for e in http_get(base, "/api/entites?type=campagne"):
+            pots[e["id"]] = {"nom": e["nom"], "chiffres": pot_projeter(http_get(base, f"/api/campagnes/{e['id']}/pot"))}
+    return {"pj": pjs, "monstres": monstres, "butins": butins, "pots": pots}
 
 
 # ---------------------------------------------------------------- compilation
@@ -385,7 +440,7 @@ def comparer_un(chemin, travail, ctx):
     if empreinte(chemin) != avant_sha:
         return {**res, "statut": "erreur", "raison": "l'original a changé pendant la comparaison"}
     ecarts, comptes = [], {}
-    for genre, etiquette in (("pj", "PJ"), ("monstres", "monstre")):
+    for genre, etiquette in (("pj", "PJ"), ("monstres", "monstre"), ("butins", "butin de"), ("pots", "pot de")):
         vus_r, vus_u = rapprocher(lu_a[genre], lu_r[genre]), rapprocher(lu_a[genre], lu_u[genre])
         comptes[genre] = len(lu_a[genre])
         for i, x in lu_a[genre].items():
@@ -399,6 +454,7 @@ def comparer_un(chemin, travail, ctx):
         for e in regles:
             e["provenances"] = provenances
     return {**res, "statut": "compare", "feuilles": comptes["pj"], "monstres": comptes["monstres"],
+            "butins": comptes["butins"], "pots": comptes["pots"],
             "defauts": [e for e in ecarts if e["classe"] == "defaut"], "regles": regles,
             "rapport_conversion": {"R": rapport_json(rapport_r), "U": rapport_json(rapport_u)}}
 
@@ -409,7 +465,8 @@ def texte(resultats, sortie):
     lignes = []
     for r in resultats:
         if r["statut"] == "compare":
-            lignes.append(f"{r['univers']} : {r['feuilles']} feuilles, {r['monstres']} monstres comparés ; "
+            lignes.append(f"{r['univers']} : {r['feuilles']} feuilles, {r['monstres']} monstres, "
+                          f"{r['butins']} butins, {r['pots']} pots comparés ; "
                           f"{len(r['defauts'])} défauts, {len(r['regles'])} écarts dus aux règles")
             for e in r["defauts"]:
                 lignes.append(f"  DÉFAUT {e['element']} / {e['chiffre']} : 1.7.1={e['v171']} R={e['R']} U={e['U']}")
