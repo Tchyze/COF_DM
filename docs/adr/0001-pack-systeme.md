@@ -490,6 +490,8 @@ En combat et **hors combat, depuis la feuille, par le MJ seul** (`POST /api/feui
 - La feuille garde un type ou un mode inconnu et le signale (`inconnues`) sans le refuser ; la créature et l'objet du monde refusent un inconnu nouveau. L'import d'un bestiaire ne vérifie pas les clés, comme pour `pertes`.
 - Un bonus `resiste.…` garde la valeur 0. Il compte comme un malus si son mode augmente les dégâts : un repos demandé par un joueur ne le termine pas.
 - `combat.cibles` ne liste pas les résistances : un écran compose `resiste.<type>.<mode>` à partir des types et des modes.
+- Deux effets qui donnent la même résistance n'ouvrent pas le choix du cumul : la plus grande valeur compte.
+- Un joueur ne reçoit pas une résistance dont le pack n'a plus la clé ; elle est gardée à l'écriture.
 - Une formule de dés ne lit aucun champ : retirer une part qui citerait un champ réservé n'est qu'une précaution.
 
 ### Projet 20 : effets de zone

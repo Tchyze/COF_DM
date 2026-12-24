@@ -169,8 +169,8 @@ type BonusOrigine struct {
 
 // cibleEgale : deux bonus visent-ils la même valeur ? Pour l'arme choisie, la même arme.
 func cibleEgale(a EffetActif, ca string, b EffetActif, cb string) bool {
-	if ca != cb {
-		return false
+	if _, _, resiste := modele.CibleResistance(ca); ca != cb || resiste {
+		return false // deux résistances pareilles ne se cumulent pas : la plus grande compte, sans rien demander
 	}
 	return !strings.HasPrefix(ca, "arme.") || armeEgale(a.Arme, b.Arme)
 }

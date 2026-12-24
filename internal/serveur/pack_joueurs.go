@@ -31,6 +31,8 @@ type caches struct {
 	groupes     map[string]bool
 	// montrees : les valeurs (« champ.x », « v.x », « comp.x », « groupe.x ») que le pack déclare
 	montrees map[string]bool
+	// types, modes : les types et les modes de dégâts que le pack déclare
+	types, modes map[string]bool
 	// noms : les noms des champs et des valeurs réservés, qu'aucun texte envoyé ne doit citer
 	noms []string
 }
@@ -84,6 +86,11 @@ func (c caches) tue(cible string) bool {
 		return c.competences[cle] || !c.montrees[cible]
 	case "groupe":
 		return c.groupes[cle] || !c.montrees[cible]
+	case "type_degats":
+		return !c.types[cle]
+	case "resiste":
+		t, m, _ := strings.Cut(cle, ".")
+		return !c.types[t] || !c.modes[m]
 	}
 	return false
 }
@@ -95,7 +102,7 @@ func (c caches) nomme(texte string) bool {
 
 func champsCaches(p *pack.Pack) caches {
 	c := caches{joueurs: true, champs: map[string]bool{}, derivees: map[string]bool{}, competences: map[string]bool{},
-		groupes: map[string]bool{}, montrees: map[string]bool{}}
+		groupes: map[string]bool{}, montrees: map[string]bool{}, types: map[string]bool{}, modes: map[string]bool{}}
 	if p == nil {
 		return c
 	}
@@ -104,6 +111,14 @@ func champsCaches(p *pack.Pack) caches {
 			if n != "" {
 				c.noms = append(c.noms, n)
 			}
+		}
+	}
+	if p.Combat != nil {
+		for _, x := range p.Combat.TypesDegats {
+			c.types[x.Cle] = true
+		}
+		for _, x := range p.Combat.ModesDegats {
+			c.modes[x.Cle] = true
 		}
 	}
 	for _, x := range p.Champs {

@@ -22,3 +22,15 @@ func TestResistanceAZeroParCapacite(t *testing.T) {
 		t.Fatalf("résistances : %v", l)
 	}
 }
+
+// Deux effets qui donnent la même résistance n'ouvrent aucun choix de cumul : la plus grande compte.
+func TestResistancesSansConflit(t *testing.T) {
+	bonus := func(v int) []BonusActif {
+		return []BonusActif{{Cible: "resiste.suie.amorti", Valeur: v}, {Cible: "v.defense", Valeur: v}}
+	}
+	f := &Feuille{EffetsActifs: []EffetActif{{ID: 1, Origine: "Baume", Bonus: bonus(3)}}}
+	l := f.Conflits(EffetActif{Origine: "Onguent", Bonus: bonus(2)})
+	if len(l) != 1 || l[0].Cible != "v.defense" {
+		t.Fatalf("conflits : %+v", l)
+	}
+}

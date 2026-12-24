@@ -24,6 +24,9 @@ func (p *Pack) NomCible(c string) string {
 		return modele.NomSans(c)
 	}
 	genre, cle, compose := strings.Cut(c, ".")
+	if x, ok := p.TypeDegats(cle); ok && genre == "type_degats" {
+		return x.Nom
+	}
 	if !compose {
 		genre, cle = "", c
 	}

@@ -222,7 +222,7 @@ func (st *Etat) attaquer(p Action) error {
 	if p.Dm != nil {
 		exprDm = *p.Dm
 	}
-	typeDegats, parts, err := a.degatsDemandes(p, exprDm, atk.TypeDegats, atk.Parts)
+	typeDegats, parts, err := st.degatsDemandes(a, p, exprDm, atk.TypeDegats, atk.Parts)
 	if err != nil {
 		return err
 	}
@@ -736,6 +736,9 @@ func (st *Etat) appliquerDes(valeurs []int) error {
 			return ErrAction(fmt.Sprintf("Saisissez le total de chacune des %d parts de dégâts.", attendues))
 		}
 		return ErrAction("Saisissez le total des dés de dégâts.")
+	}
+	if slices.ContainsFunc(valeurs, func(v int) bool { return v > formules.ResultatMax }) {
+		return ErrAction("Ce total de dégâts est trop grand.")
 	}
 	if slices.ContainsFunc(valeurs, func(v int) bool { return v < 0 }) {
 		return ErrAction("Saisissez le total des dés de dégâts.")
