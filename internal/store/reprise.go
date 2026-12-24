@@ -76,6 +76,10 @@ func sauvegarderAvantReprise(chemin string, o OptionsOuverture) (copie bool, err
 	if o.Sauvegardes == nil || id == "" {
 		return false, msgSauvegardeReprise(errors.New("aucun dossier de sauvegardes pour cet univers"))
 	}
+	// l'identifiant vient du fichier et nomme un dossier : il ne doit pas en désigner un autre
+	if id != "" && !IdentifiantSur(id) {
+		return false, msgSauvegardeReprise(errors.New("identifiant d'univers illisible"))
+	}
 	if err := rangerCopie(db, o.Sauvegardes(id)); err != nil {
 		return false, msgSauvegardeReprise(err)
 	}
@@ -253,4 +257,11 @@ func inventaireBase(db *sql.DB) (map[string]string, error) {
 		out[k] = v
 	}
 	return out, nil
+}
+
+// IdentifiantSur : cet identifiant d'univers peut nommer un dossier (ni séparateur, ni « .. »).
+func IdentifiantSur(id string) bool {
+	return id != "" && len(id) <= 64 && !strings.ContainsFunc(id, func(r rune) bool {
+		return r != '-' && r != '_' && (r < '0' || r > '9') && (r < 'a' || r > 'z') && (r < 'A' || r > 'Z')
+	})
 }

@@ -2,6 +2,7 @@ package serveur
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/Tchyze/cof_dm/internal/combat"
 )
@@ -41,7 +42,13 @@ func (s *Serveur) perdre(w http.ResponseWriter, r *http.Request) {
 	reste := jet.Reste
 	f.Fixer(s.ressourcePerdue(in.Cle), &reste)
 	s.deriver(e, f)
-	detail := st.Log[len(st.Log)-1].T
+	// la ligne de ce jet, pas la dernière : le moteur peut noter après elle la chute du PJ
+	detail := ""
+	for _, l := range st.Log {
+		if strings.Contains(l.T, jet.Calc) {
+			detail = l.T
+		}
+	}
 	modifie, err := s.store.EcrireFeuilleNotee(e.ID, f.Stockage(), in.Modifie, "perte", detail, auteurDe(r))
 	if err != nil {
 		erreurStore(w, err)

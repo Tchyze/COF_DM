@@ -35,8 +35,8 @@ type LigneSerie struct {
 	Permises []DepensePermise `json:"permises,omitempty"`
 	Montant  string           `json:"montant,omitempty"`
 	Detail   string           `json:"detail,omitempty"`
-	Perdu    int              `json:"perdu,omitempty"`
-	Reste    int              `json:"reste,omitempty"`
+	Perdu    int              `json:"perdu"`
+	Reste    int              `json:"reste"`
 }
 
 // demandes : les combattants visés, chacun une fois, dans l'ordre reçu.

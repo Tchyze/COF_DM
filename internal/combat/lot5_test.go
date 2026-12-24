@@ -1,6 +1,7 @@
 package combat
 
 import (
+	"encoding/json"
 	"os"
 	"slices"
 	"strings"
@@ -177,6 +178,9 @@ func TestEpreuveOpposeeParLePack(t *testing.T) {
 	if r := opposer(60, 91); !r.Reussi { // les deux ratent : la marge départage
 		t.Errorf("marge −3 contre −6 : %+v", r)
 	}
+	if err := st.Appliquer(Action{Type: "test", ID: a.ID, Carac: "bras", Opposant: b.ID, Nat: ptr(30), NatOpp: ptr(40), Difficulte: 10}); err != nil || st.Test.Difficulte != 0 {
+		t.Errorf("la difficulté ne compte pas dans un test opposé : %v", err)
+	}
 	if err := st.Appliquer(Action{Type: "test", ID: a.ID, Carac: "bras", Nat: ptr(30), Difficulte: 10}); err != nil {
 		t.Fatal(err)
 	}
@@ -220,6 +224,9 @@ func TestSauvegardesEtPertes(t *testing.T) {
 		if err == nil {
 			t.Errorf("%s : accepté", nom)
 		}
+	}
+	if x, _ := json.Marshal(LigneSerie{}); !strings.Contains(string(x), `"reste":0`) {
+		t.Error("ce qui reste doit partir même à 0")
 	}
 	// dégâts sans jet : seul le cuir protège
 	dm := "10"

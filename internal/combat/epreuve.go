@@ -144,6 +144,9 @@ func (st *Etat) test(p Action) error {
 		}
 	}
 	cle := st.rg.Pack.Combat.Test.Jet
+	if p.Opposant != "" {
+		p.Difficulte = 0 // les deux se jugent sur le même pied, quoi qu'envoie l'écran
+	}
 	j, err := st.jet(c, cle, p.Carac, saisis(p.Nat, p.Des), p.Divers, p.Difficulte, p.Variantes)
 	if err != nil {
 		return err

@@ -843,7 +843,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
         ${chiffree ? `
         <div class="bst-grille">${caracs().map(c => saisie(nomB(court(c), "carac." + c.cle), "carac", c.cle, propre(f.carac, c.cle) ?? 0, `type="number" ${borne(c.min || null, c.max || null)}`)).join("")}</div>
         <div class="bst-grille">
-          ${listeRes.filter(r => r === vie).map(resHTML).join("")}${listeChamps.filter(enListe).map(champHTML).join("")}${F.critique === false ? "" : nombre("Critique sur", "crit", 'min="2" max="20"')}
+          ${listeRes.filter(r => r === vie).map(resHTML).join("")}${listeChamps.filter(enListe).map(champHTML).join("")}${F.critique === false ? "" : nombre("Critique sur <small>0 : le maximum du dé</small>", "crit", 'min="0"')}
           ${listeRes.filter(r => r !== vie).map(resHTML).join("")}${listeChamps.filter(c => !enListe(c)).map(champHTML).join("")}
         </div>
         ${defense.length ? `<h3>${esc(defense.map((d, i) => (i ? d.nom.toLowerCase() : d.nom)).join(" et "))}</h3>

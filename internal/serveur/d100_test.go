@@ -66,6 +66,16 @@ func TestCombatD100SansFuite(t *testing.T) {
 	if v = ok(200, "POST", u, map[string]any{"cle": "effroi", "montants": map[string]any{"echec": "4"}, "des": []int{12}}); calme(v) != 39.0 {
 		t.Fatalf("réussie, rien n'est perdu : %v", calme(v))
 	}
+	// un PJ à terre : le jet reste dit, pas la fin du combat fictif
+	f := ok(200, "GET", url, nil)
+	f["ressources"].(map[string]any)["sante"] = jauge(10, 0)
+	ok(200, "PUT", url, f)
+	if v = ok(200, "POST", u, map[string]any{"cle": "effroi", "montants": map[string]any{"echec": "0"}, "des": []int{80}}); !strings.Contains(v["message"].(string), "Effroi de") {
+		t.Fatalf("message d'une perte à 0 PV : %v", v["message"])
+	}
+	f = ok(200, "GET", url, nil)
+	f["ressources"].(map[string]any)["sante"] = jauge(10, 10)
+	ok(200, "PUT", url, f)
 	for quoi, x := range map[string]map[string]any{"perte inconnue": {"cle": "ennui"}, "palier inconnu": {"cle": "effroi", "montants": map[string]any{"panique": "1"}},
 		"dé impossible": {"cle": "effroi", "des": []int{101}}, "variante inconnue": {"cle": "effroi", "variantes": []string{"rien"}}} {
 		if c, _, _ := b.proxy("POST", u, x, mj); c != 422 {

@@ -159,7 +159,7 @@ D&D 5e, L'Appel de Cthulhu, Warhammer Fantasy, en gardant le nom COF DM. Un « p
 | 2 | `feat/caracs-dynamiques` | Caractéristiques en table, valeurs dérivées par formules | fait |
 | 3 | `feat/moteur-jets` | Moteur de jet et combat générique ; chiffres COF identiques | fait |
 | 4 | `feat/mode-libre` | Mode libre, puis un pack d'exemple | fait |
-| 5 | `feat/moteur-d100` | Jet sous la valeur à degrés, opposition | en cours (bêta 2) : moteur, pack, « critique sur », reprise faits ; combat, écrans, packs d100 à faire |
+| 5 | `feat/moteur-d100` | Jet sous la valeur à degrés, opposition | codé et relu (bêta 2), PR à essayer par le MJ |
 
 ---
 

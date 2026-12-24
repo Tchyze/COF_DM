@@ -402,18 +402,26 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
   let perdue = false, timerRetour = null;
   const MSG_PERDUE = "Connexion perdue : le combat reprendra dès le retour du serveur.";
   const send = a => {
-    if (ferme) return;
-    if (lectureSeule()) { toast("Votre compte suit ce combat sans pouvoir y agir.", true); return; }
-    if (perdue) { toast(MSG_PERDUE, true); return; }
-    file = file.then(async () => {
-      if (perdue) { toast(MSG_PERDUE, true); return; }
-      try { recevoir(await api("POST", `/api/combats/${cid}/actions`, a)); }
+    if (ferme) return Promise.resolve(false);
+    if (lectureSeule()) { toast("Votre compte suit ce combat sans pouvoir y agir.", true); return Promise.resolve(false); }
+    if (perdue) { toast(MSG_PERDUE, true); return Promise.resolve(false); }
+    return file = file.then(async () => {
+      if (perdue) { toast(MSG_PERDUE, true); return false; }
+      try { recevoir(await api("POST", `/api/combats/${cid}/actions`, a)); return true; }
       catch (e) {
-        if (ferme) return;
+        if (ferme) return false;
         if (e.status === 503) connexionPerdue();
         else toast(e.message, true);
+        return false;
       }
     });
+  };
+  // Un jet saisi : un seul à la fois (double clic), et la saisie ne s'efface que s'il est accepté.
+  let jetParti = false;
+  const lancerJet = async (a, vider) => {
+    if (jetParti) return;
+    jetParti = true;
+    try { if (await send(a) && !ferme) vider(); } finally { jetParti = false; }
   };
   // Un effet sur un PJ va sur sa feuille (le serveur l'y pose, et le combat suit) ; sur un autre
   // combattant, le combat le porte : bonus en valeurs fixes, durée de combat seulement. Dans les
@@ -1058,24 +1066,33 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
   /* --- sauvegardes et pertes --- */
   const demandeChoisie = () => { const [g, ...k] = ($e("#dQuoi")?.value || "").split(":"), cle = k.join(":"); return { perte: g === "p", ...((g === "p" ? V.pertes : V.sauvegardes).find(x => x.cle === cle) || {}) }; };
   // la créature dont on reprend les montants : la première qui en a pour cette perte
+  // ce qu'il a de la ressource d'une perte (la vie n'est pas rangée avec les autres) ; null : il n'en a pas
+  const jaugeDe = (c, r) => { const j = r?.cle === V.vie.cle ? { actuel: c.pv, max: c.pvMax } : c.ressources?.[r?.cle]; return j?.max > 0 ? j : null; };
   const sources = cle => st.ordre.map(i => st.cbts[i]).filter(c => propre(c.pertes, cle));
   function rendreDemande() {
     if (!DEMANDES.length || !st) return;
     const d = demandeChoisie(), tous = st.ordre.map(i => st.cbts[i]), box = $e("#dForm"), jet = jetDe(d.jet);
     // le formulaire se refait quand la demande ou les combattants changent
-    const cle = JSON.stringify([d.perte, d.cle, tous.map(c => [c.id, c.nom, virtuel(c), d.perte && !(c.ressources?.[d.ressource?.cle]?.max > 0)]), sources(d.cle).map(c => c.id)]);
+    const cle = JSON.stringify([d.perte, d.cle, tous.map(c => [c.id, c.nom, virtuel(c), d.perte && !jaugeDe(c, d.ressource)]), sources(d.cle).map(c => c.id)]);
     if (box.dataset.cle !== cle) {
-      const quoi = JSON.stringify([d.perte, d.cle]), garde = box.dataset.quoi === quoi ? lireMontants(box) : null;
+      const quoi = JSON.stringify([d.perte, d.cle]), meme = box.dataset.quoi === quoi, garde = meme ? lireMontants(box) : null;
+      // un combattant entre ou sort : ce qui est déjà saisi reste
+      const saisi = meme ? { ids: $$("input[id]", box).map(i => [i.id, i.type === "checkbox" ? i.checked : i.value]), des: $$("[data-de]", box).map(i => [i.dataset.de, i.value]), v: variantesCochees(box) } : null;
       box.dataset.cle = cle; box.dataset.quoi = quoi;
       const src = d.perte ? sources(d.cle) : [];
       box.innerHTML = `<div class="demande-qui">${tous.map(c => {
-          const sans = d.perte && !(c.ressources?.[d.ressource?.cle]?.max > 0);
-          return `<div class="demande-un"><label class="case" title="${sans ? `N'a pas de ${esc(d.ressource?.nom || "")}` : ""}"><input type="checkbox" data-qui="${esc(c.id)}"${ui.dCibles.has(c.id) && !sans ? " checked" : ""}${sans ? " disabled" : ""}> ${esc(c.nom)}${d.perte && !sans ? ` <span class="hint">${c.ressources[d.ressource.cle].actuel}/${c.ressources[d.ressource.cle].max}</span>` : ""}</label>${virtuel(c) || sans ? "" : `<input data-de="${esc(c.id)}" type="number" min="1" inputmode="numeric" aria-label="Dé de ${esc(c.nom)}">`}</div>`;
+          const j = d.perte ? jaugeDe(c, d.ressource) : null, sans = d.perte && !j, v = variantesDe(c, d.jet).map(k => jet?.variantes?.find(x => x.cle === k)?.nom || k);
+          return `<div class="demande-un"><label class="case" title="${sans ? `N'a pas de ${esc(d.ressource?.nom || "")}` : ""}"><input type="checkbox" data-qui="${esc(c.id)}"${ui.dCibles.has(c.id) && !sans ? " checked" : ""}${sans ? " disabled" : ""}> ${esc(c.nom)}${j ? ` <span class="hint">${j.actuel}/${j.max}</span>` : ""}${v.length ? ` <span class="hint" title="Donné par ses états">· ${esc(v.join(", "))}</span>` : ""}</label>${virtuel(c) || sans ? "" : `<input data-de="${esc(c.id)}" type="number" min="1" inputmode="numeric" aria-label="Dé de ${esc(c.nom)}">`}</div>`;
         }).join("")}</div>
         <div class="row">${d.perte ? "" : `<label class="s">Difficulté<input type="number" id="dDiff" value="10" inputmode="numeric"></label>`}<label class="s">Bonus divers<input type="number" id="dDiv" value="0"></label></div>
-        ${jet?.variantes?.length ? `<div class="options-jet">${casesVariantes(jet)}</div>` : ""}
+        ${jet?.variantes?.length ? `<div class="options-jet"><label class="variante"><input type="checkbox" id="dEtats" checked> Ce que donnent les états de chacun</label>${casesVariantes(jet)}</div>` : ""}
         ${d.perte ? `${src.length ? `<label>Montants de<select id="dSource"><option value="">À saisir</option>${src.map((c, i) => `<option value="${esc(c.id)}"${!garde && !i ? " selected" : ""}>${esc(c.nom)}</option>`).join("")}</select></label>` : ""}<div id="dMontants">${champsMontants(d, garde || (src[0] && propre(src[0].pertes, d.cle)) || {})}</div>` : ""}
-        <p class="hint">${jet?.variantes?.length ? "Rien de coché : les états de chacun décident. " : ""}${d.perte ? `Le jet retire du ${esc(d.ressource?.nom || "")} à chacun, jamais sous 0 ; « Annuler » le rend.` : "Un jet par combattant coché."}</p>`;
+        <p class="hint">${jet?.variantes?.length ? "Une variante cochée vaut pour tous et remplace ce que donnent les états. " : ""}${d.perte ? `Le jet retire du ${esc(d.ressource?.nom || "")} à chacun, jamais sous 0 ; « Annuler » le rend.` : "Un jet par combattant coché."}</p>`;
+      if (saisi) {
+        for (const [i, v] of saisi.ids) { const x = $("#" + i, box); if (x) x[x.type === "checkbox" ? "checked" : "value"] = v; }
+        for (const [id, v] of saisi.des) { const x = $$("[data-de]", box).find(y => y.dataset.de === id); if (x) x.value = v; }
+        $$("[data-variantes] input", box).forEach(i => { i.checked = saisi.v.includes(i.value); });
+      }
     }
     direDes();
     $e("#bDemande").disabled = st.termine;
@@ -1089,7 +1106,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
   function direDes() {
     const d = demandeChoisie(), box = $e("#dForm"), jet = jetDe(d.jet), choix = variantesCochees(box);
     direAnnulees(box, jet);
-    $$("[data-de]", box).forEach(i => champDes(i, jet, choix.length ? choix : variantesDe(st.cbts[i.dataset.de], d.jet), facesMax(st.cbts[i.dataset.de], d.jet, 1000)));
+    $$("[data-de]", box).forEach(i => champDes(i, jet, !$e("#dEtats")?.checked ? choix : variantesDe(st.cbts[i.dataset.de], d.jet), facesMax(st.cbts[i.dataset.de], d.jet, 1000)));
   }
   function demander() {
     const d = demandeChoisie(), box = $e("#dForm"), cibles = $$("[data-qui]:checked", box).map(i => i.dataset.qui), saisies = {}, choix = variantesCochees(box);
@@ -1101,9 +1118,8 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
       if (!l) return;
       saisies[id] = l;
     }
-    send({ type: d.perte ? "perte" : "sauvegarde", cle: d.cle, cibles, saisies, divers: +$e("#dDiv").value || 0,
-      ...(choix.length ? { variantes: choix } : {}), ...(d.perte ? { montants: lireMontants(box) } : { difficulte: +$e("#dDiff").value || 0 }) });
-    $$("[data-de]", box).forEach(i => { i.value = ""; });
+    lancerJet({ type: d.perte ? "perte" : "sauvegarde", cle: d.cle, cibles, saisies, divers: +$e("#dDiv").value || 0,
+      ...($e("#dEtats") && !$e("#dEtats").checked ? { variantes: choix } : {}), ...(d.perte ? { montants: lireMontants(box) } : { difficulte: +$e("#dDiff").value || 0 }) }, () => $$("[data-de]", box).forEach(i => { i.value = ""; }));
   }
 
   // Journal complet dans sa fenêtre ; à côté, sur un grand écran, les dernières lignes seulement.
@@ -1343,10 +1359,11 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     }
     if (att && $e("#aOpt").dataset.varA) opp.variantes = variantesCochees(att);
     ui.resFerme = 0;
-    send({ type: "attaque", att: ui.att, cible: ui.tgt, attaque: ui.atk, mode: reel ? "reel" : "auto", ...(reel ? { des } : {}), ...opp,
-      divers: +$e("#aDiv").value || 0, dm: $e("#aDm").value.trim(), act: ui.act, cout: lireCouts($e("#aCouts")), capacite: ui.capa || "" });
-    $e("#aNat").value = ""; poserCouts({}); oublierOptions();
-    if (ui.capa) { ui.capa = null; $e("#aDiv").value = "0"; ui.dmAuto = true; rendreCapaAtk(); }
+    lancerJet({ type: "attaque", att: ui.att, cible: ui.tgt, attaque: ui.atk, mode: reel ? "reel" : "auto", ...(reel ? { des } : {}), ...opp,
+      divers: +$e("#aDiv").value || 0, dm: $e("#aDm").value.trim(), act: ui.act, cout: lireCouts($e("#aCouts")), capacite: ui.capa || "" }, () => {
+      $e("#aNat").value = ""; poserCouts({}); oublierOptions();
+      if (ui.capa) { ui.capa = null; $e("#aDiv").value = "0"; ui.dmAuto = true; rendreCapaAtk(); }
+    });
   };
   // après un jet, les réglages repartent de ce que disent les états
   function oublierOptions() { const o = $e("#aOpt"); o.dataset.cle = ""; o.dataset.varA = o.dataset.varD = ""; rendreVs(); }
@@ -1360,6 +1377,9 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     $e("#dQuoi").onchange = rendreDemande;
     $e("#dForm").addEventListener("change", e => {
       const i = e.target;
+      // les variantes choisies remplacent celles des états, et inversement
+      if (i.closest("[data-variantes]") && i.checked) $e("#dEtats").checked = false;
+      if (i.id === "dEtats" && i.checked) $$("[data-variantes] input", $e("#dForm")).forEach(x => { x.checked = false; });
       if (i.dataset.qui) ui.dCibles[i.checked ? "add" : "delete"](i.dataset.qui);
       if (i.id === "dSource") $e("#dMontants").innerHTML = champsMontants(demandeChoisie(), propre(st.cbts[i.value]?.pertes, demandeChoisie().cle) || {});
       direDes();
@@ -1390,13 +1410,15 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     const desOpp = reelOpp ? saisirDes($e("#tNatOpp"), " par l'opposant") : null;
     if (reelOpp && !desOpp) return;
     const boxV = $e("#tVar"), vA = $(".opt-att", boxV), vO = $(".opt-def", boxV);
-    send({ type: "test", id: $e("#tWho").value, carac: $e("#tCar").value, difficulte: +$e("#tDiffV").value || 0,
+    lancerJet({ type: "test", id: $e("#tWho").value, carac: $e("#tCar").value, difficulte: +$e("#tDiffV").value || 0,
       opposant: opp ? $e("#tOppWho").value : "", carac_opp: $e("#tOppCar").value,
       ...(des ? { des } : {}), ...(desOpp ? { des_opp: desOpp } : {}),
       ...(vA && boxV.dataset.varA ? { variantes: variantesCochees(vA) } : {}), ...(vO && boxV.dataset.varD ? { variantes_opp: variantesCochees(vO) } : {}),
-      etat_echec: $e("#tEtat").value.trim(), duree: +$e("#tDuree").value || 0 });
-    $e("#tNat").value = ""; $e("#tNatOpp").value = "";
-    boxV.dataset.cle = boxV.dataset.varA = boxV.dataset.varD = "";
+      etat_echec: $e("#tEtat").value.trim(), duree: +$e("#tDuree").value || 0 }, () => {
+      $e("#tNat").value = ""; $e("#tNatOpp").value = "";
+      boxV.dataset.cle = boxV.dataset.varA = boxV.dataset.varD = "";
+      rendreTest();
+    });
   };
   $e("#tVar").onchange = e => { $e("#tVar").dataset[e.target.closest(".opt-att") ? "varA" : "varD"] = "1"; rendreTest(); };
   $e("#bNext").onclick = () => send({ type: "suivant" });

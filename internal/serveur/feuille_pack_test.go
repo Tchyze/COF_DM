@@ -290,7 +290,7 @@ func TestFeuilleBonusReserve(t *testing.T) {
 	appel("POST", "/api/pack/import", json.RawMessage(packEssai(`{"champs":[{"cle":"dv","nom":"Dé","genre":"de"},{"cle":"carac_magie","nom":"Magie","genre":"carac"},{"cle":"ombre","nom":"SECRET-OMBRE","genre":"nombre","mj":true}]}`)), mj)
 	duree := map[string]any{"genre": "main"}
 	appel("POST", "/api/pack/parcours", map[string]any{"type": "voie", "nom": "Voie du gué", "rangs": []any{
-		map[string]any{"nom": "Peau", "bonus": []any{map[string]any{"cible": "v.defense", "valeur": "champ.ombre"}, map[string]any{"cible": "v.initiative", "valeur": "2"}}},
+		map[string]any{"nom": "Peau", "bonus": []any{map[string]any{"cible": "v.defense", "valeur": "champ.ombre"}, map[string]any{"cible": "crit", "valeur": "-champ.ombre"}, map[string]any{"cible": "v.initiative", "valeur": "2"}}},
 		map[string]any{"nom": "Élan", "effet": map[string]any{"duree": duree, "bonus": []any{
 			map[string]any{"cible": "v.initiative", "valeur": "champ.ombre + 40"}, map[string]any{"cible": "arme.attaque", "valeur": "champ.ombre + 50"}, map[string]any{"cible": "degats", "valeur": "champ.ombre + 60"}}}}}}, mj)
 	pj := pjPartage(t, b, mj, "Aldric")
@@ -298,7 +298,7 @@ func TestFeuilleBonusReserve(t *testing.T) {
 	appel("PUT", u, map[string]any{"champs": map[string]any{"ombre": 37}, "ressources": vie(10), "voies": []any{map[string]any{"nom": "Voie du gué", "rang": 2}},
 		"attaques": []any{map[string]any{"nom": "Gaule", "type": "contact", "dm": "1d6"}}}, mj)
 	joueuse := joueurDe(t, b, reg, pj)
-	montant := regexp.MustCompile(`"reserve"|SECRET-|[^0-9.](37|77|87)[^0-9]|\+97 |"(bonus_temp|dm_temp|temp)":[^0n]`)
+	montant := regexp.MustCompile(`"reserve"|SECRET-|bonus\.crit|"crit"[^:]|[^0-9.](37|77|87)[^0-9]|\+97 |"(bonus_temp|dm_temp|temp)":[^0n]`)
 	// la voie seule
 	if x := toJSON(appel("GET", u, nil, joueuse)); montant.MatchString(x) {
 		t.Fatalf("fuite par la voie « %s » : %s", montant.FindString(x), x)

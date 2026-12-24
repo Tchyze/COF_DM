@@ -365,3 +365,24 @@ func journalDe(t *testing.T, s *Store) []string {
 	}
 	return out
 }
+
+// L'identifiant vient du fichier : un univers d'un tiers ne fait pas écrire sa copie ailleurs.
+func TestRepriseIdentifiantHostile(t *testing.T) {
+	chemin, _, _ := universDix(t)
+	db, err := sql.Open("sqlite3", chemin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE meta SET valeur='../../ailleurs' WHERE cle='univers_id'`); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	avant, _ := os.ReadFile(chemin)
+	if s, err := Ouvrir(chemin, OptionsOuverture{Sauvegardes: func(id string) string { t.Errorf("dossier demandé pour %q", id); return t.TempDir() }}); err == nil {
+		s.Fermer()
+		t.Fatal("univers ouvert")
+	}
+	if apres, _ := os.ReadFile(chemin); string(apres) != string(avant) {
+		t.Fatal("univers modifié")
+	}
+}

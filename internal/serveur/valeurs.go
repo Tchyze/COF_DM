@@ -176,6 +176,10 @@ func (c caches) joueur(m map[string]any, p *pack.Pack) {
 	table(m["divers"], "v.")
 	table(m["competences"], "comp.")
 	table(m["valeurs"], "")
+	// la somme des bonus « critique sur » n'est pas un total : elle ne sert qu'au combat
+	if t, _ := m["valeurs"].(map[string]any); t != nil {
+		delete(t, fiches.CleBonusCrit)
+	}
 	table(m["erreurs"], "")
 	if t, _ := m["erreurs"].(map[string]any); t != nil {
 		maps.DeleteFunc(t, func(_ string, v any) bool { x, _ := v.(string); return c.nomme(x) || c.cite(x) })

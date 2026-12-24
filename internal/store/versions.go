@@ -93,7 +93,8 @@ import "strconv"
 // « masques ». Rien de rangé ne change de forme : un univers au modèle 18 s'ouvre tel quel.
 //
 // Modèle 20 : le « critique sur » d'une feuille vaut 0 pour le maximum du dé (versionDonnees 11) et la
-// cible de bonus « crit » s'y ajoute.
+// cible de bonus « crit » s'y ajoute ; un monstre porte « pertes » ; le pack connaît l'opposition, les
+// défenses, les dégâts selon le jet, la localisation, les sauvegardes, les pertes et « annule ».
 const (
 	VersionProtocole = 1
 	VersionModele    = 20

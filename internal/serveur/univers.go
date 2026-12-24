@@ -117,7 +117,11 @@ func NouvelleApplication(opt Options) *Application {
 func (a *Application) DossierUnivers() string { return filepath.Join(a.opt.DossierDon, "univers") }
 
 func (a *Application) dossierSauvegardes(st *store.Store) string {
-	return filepath.Join(a.opt.DossierDon, "sauvegardes", st.ID())
+	id := st.ID()
+	if !store.IdentifiantSur(id) { // il vient du fichier : il ne sort pas du dossier des sauvegardes
+		id = "identifiant-illisible"
+	}
+	return filepath.Join(a.opt.DossierDon, "sauvegardes", id)
 }
 
 // ouvrirStore ouvre un univers du poste ou du serveur ; s'il est plus ancien que la forme des données,
