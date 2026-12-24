@@ -1131,6 +1131,7 @@ async function depensesDeZone(ctx) {
   for (let k = 0; k < 10; k++) {
     await capacite("Brasier", "#cpZone");
     await cocher(moi.id, "#cpZone");
+    await cocher(betes[0].id, "#cpZone");
     await p.eval(`document.querySelector("#cpOk").click()`);
     await p.attendreSel("#result .zone-res");
     e = await etat();
@@ -1141,8 +1142,16 @@ async function depensesDeZone(ctx) {
   avant = reste(e);
   const pvMoi = e.cbts[moi.id].pv;
   ctx.verifier(e.zone.applique === false && !ligne(e, moi.id).sauvegarde.reussi, "la capacité avec sauvegarde devait attendre");
+  // rien ne la remplace par mégarde, viser ne la cache pas, et le montant corrigé d'une autre cible reste
+  const montant = dansLigne(betes[0].id, "[data-zm]");
+  await p.saisir(montant, "7");
+  await p.eval(`document.querySelector("#bNext").click()`);
+  await p.attendre(`document.body.innerText.includes("n'est pas encore appliquée")`, 5000, "la zone en attente retient le tour suivant");
+  await p.eval(`document.querySelector('[data-a=viser][data-id="${betes[0].id}"]').click()`);
+  ctx.verifier((await etat()).zone?.applique === false && await p.eval(`!!document.querySelector("#result .zone-res")`), "la zone en attente a disparu");
   await p.cliquer(dansLigne(moi.id, "[data-a=zDepSauv][data-cle=sursaut]"));
   await p.attendre(`!document.querySelector("#result [data-a=zDepSauv]")`, 5000, "la dépense sur la sauvegarde de la capacité");
+  ctx.verifier(await p.eval(`document.querySelector(${JSON.stringify(montant)}).value`) === "7", "la dépense d'une cible efface la saisie d'une autre");
   e = await etat();
   ctx.verifier(ligne(e, moi.id).sauvegarde.reussi && e.cbts[moi.id].pv === pvMoi && reste(e) === avant - 1, "la dépense devait précéder les dégâts");
   await ctx.etape("capacite-depense");
@@ -1423,8 +1432,13 @@ async function monnaies(ctx) {
   const page = await texteDe(".pot-joueur");
   ctx.verifier(!/inconnue|\d (po|pa|pc)\b/.test(page), "page des joueurs : une ancienne monnaie se voit : " + page);
   await p.saisir(piece(".pot-form", "goutte"), "1");
+  await p.saisir(".pot-form [data-note]", "Pour la corde");
+  // le pot change pendant la saisie : elle reste ; un double clic ne propose qu'une fois
+  await app.api("POST", `/api/campagnes/${camp}/pot/ajouter`, { pieces: { goutte: 5 }, libelle: "Trouvé en route" });
+  await p.attendre(`document.querySelector(".pot-joueur").textContent.includes("Trouvé en route")`, 8000, "le pot suit chez le joueur");
+  ctx.verifier(await p.eval(`document.querySelector(${JSON.stringify(piece(".pot-form", "goutte"))}).value+"|"+document.querySelector(".pot-form [data-note]").value`) === "1|Pour la corde", "la saisie du joueur s'efface quand le pot change");
   await ctx.etape("joueur-proposition");
-  await p.cliquer(".pot-form button[type=submit]");
+  await p.eval(`{const b=document.querySelector(".pot-form button[type=submit]");b.click();b.click()}`);
   await p.attendreSel(".pot-attente");
   await ctx.etape("joueur-en-attente");
   await pause(500);
@@ -1488,6 +1502,17 @@ async function aSaisir(ctx) {
   await enregistrer();
   let f = await app.api("GET", url);
   ctx.verifier(f.capacites === "Sait nager et lire les marées." && f.a_saisir?.length === PACK.caracteristiques.length + 1 && !Object.keys(f.carac).length, "enregistrement sans saisie : " + JSON.stringify([f.capacites, f.a_saisir, f.carac]));
+
+  // une valeur refusée, puis effacée, ne revient pas
+  ctx.attend(new RegExp(url + "$"), 422);
+  await editer();
+  await p.saisir('#fp-form [data-t=carac][data-k="carrure"]', "40");
+  await p.eval(`document.querySelector("#fp-form").noValidate=true;document.querySelector("#fp-form button[type=submit]").click()`);
+  await pause(600);
+  ctx.verifier(await p.eval(`!!document.querySelector("#fp-form")`), "une caractéristique hors bornes est acceptée");
+  await p.saisir('#fp-form [data-t=carac][data-k="carrure"]', "");
+  await enregistrer();
+  ctx.verifier(!Object.keys((await app.api("GET", url)).carac).length, "une valeur effacée est restée");
 
   // la vie et une attaque seules : il peut se battre
   await editer();

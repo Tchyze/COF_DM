@@ -75,6 +75,9 @@ func (st *Etat) jet(c *Combattant, cle, carac string, saisie []int, divers, diff
 	j.Mod = st.rg.mod(c, carac)
 	for _, b := range st.bonusEtats(c) {
 		if b.cible == "carac."+carac {
+			if b.inconnue != "" {
+				return j, refusDuJet(b.inconnue)
+			}
 			valeur += b.n
 			j.Mod += st.rg.ecartMod(c, carac, b.n)
 		}

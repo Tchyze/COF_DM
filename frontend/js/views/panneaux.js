@@ -347,9 +347,12 @@ export async function potCommun(box, f, apres) {
         <div><button type="submit" class="primary petit">Ajouter</button></div></form></details>` : ""}
     ${historique ? `<details class="pot-volet"><summary>Historique</summary><ul class="pot-histo">${historique}</ul></details>` : ""}`;
 
+  let parti = false; // double clic : une seule écriture à la fois
   const action = async (chemin, corps, message) => {
-    try { await api("POST", `/api/campagnes/${f.id}/pot/${chemin}`, corps); toast(message); change(); apres(); }
-    catch (err) { toast(err.message, true); }
+    if (parti) return;
+    parti = true;
+    try { await api("POST", `/api/campagnes/${f.id}/pot/${chemin}`, corps); toast(message); change(); await apres(); }
+    catch (err) { toast(err.message, true); } finally { parti = false; }
   };
   $$("[data-valider]", zone).forEach(b => b.onclick = () => action(`propositions/${b.dataset.valider}/valider`, {}, "Partage validé : le PJ a reçu sa part."));
   $$("[data-refuser]", zone).forEach(b => armer(b, "Refuser ?", () => action(`propositions/${b.dataset.refuser}/refuser`, {}, "Proposition refusée.")));

@@ -1,6 +1,7 @@
 package combat
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -365,8 +366,9 @@ func (rg *Regles) suivie(cle string) bool {
 }
 
 type bonusEtat struct {
-	cible string
-	n     int
+	cible    string
+	n        int
+	inconnue formules.Inconnue // il lit une valeur que la feuille n'a pas : ce qu'il vise n'est pas connu non plus
 }
 
 // bonusEtats : ce que les états de c ajoutent à ses valeurs.
@@ -384,11 +386,18 @@ func (st *Etat) bonusEtats(c *Combattant) []bonusEtat {
 				continue
 			}
 			n, err := f.Entier(ctx)
+			var manque formules.Inconnue
+			if errors.As(err, &manque) {
+				for _, k := range st.rg.cibles(b.Cible) {
+					out = append(out, bonusEtat{cible: k, inconnue: manque})
+				}
+				continue
+			}
 			if err != nil || n == 0 {
 				continue // une formule impossible ici (division par zéro) ne donne rien
 			}
 			for _, k := range st.rg.cibles(b.Cible) {
-				out = append(out, bonusEtat{k, n})
+				out = append(out, bonusEtat{cible: k, n: n})
 			}
 		}
 	}
@@ -451,6 +460,14 @@ func (st *Etat) effectives(c *Combattant) map[string]any { return st.effectivesD
 func (st *Etat) effectivesDe(c *Combattant, noms []string) map[string]any {
 	m := st.brutesDe(c, noms)
 	for _, b := range st.bonusEtats(c) {
+		if b.inconnue != "" {
+			for _, k := range []string{b.cible, strings.Replace(b.cible, "carac.", "mod.", 1)} {
+				if _, ok := m[k].(int); ok {
+					m[k] = b.inconnue
+				}
+			}
+			continue
+		}
 		if v, ok := m[b.cible].(int); ok {
 			m[b.cible] = v + b.n
 		}

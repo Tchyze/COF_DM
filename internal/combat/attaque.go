@@ -229,6 +229,12 @@ func (st *Etat) degatsDuCoup(a *Combattant, p Action, k *coup) error {
 		k.typeDegats = k.def.TypeDegats
 	}
 	for _, b := range etats {
+		if b.inconnue != "" {
+			if slices.Contains([]string{"degats", "degats." + k.atk.Type, "attaque." + k.atk.Type}, b.cible) {
+				return refusDuJet(b.inconnue)
+			}
+			continue // une autre valeur : le jet qui la lit est refusé
+		}
 		if (b.cible == "degats" || b.cible == "degats."+k.atk.Type) && strings.TrimSpace(k.exprDm) != "" {
 			k.exprDm = ajouterDm(k.exprDm, b.n)
 		}

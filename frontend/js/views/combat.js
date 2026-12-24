@@ -411,6 +411,17 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
   let timerReco = null, timerPing = null, dernierPong = Date.now(), file = Promise.resolve();
   let perdue = false, timerRetour = null;
   const MSG_PERDUE = "Connexion perdue : le combat reprendra dès le retour du serveur.";
+  // Ce qui remplacerait une zone pas encore appliquée ne part qu'une fois redemandé : son coût est payé.
+  const REMPLACE_ZONE = ["suivant", "precedent", "attaque", "capacite", "test", "sauvegarde", "perte"];
+  let zPasse = null;
+  const zoneOubliee = a => {
+    if (!REMPLACE_ZONE.includes(a.type) || !Z.enAttente()) return false;
+    const sig = signature(st.zone), meme = zPasse?.sig === sig && zPasse.type === a.type, t = Date.now() - (zPasse?.le || 0);
+    if (meme && t > 600 && t < 10000) { zPasse = null; return false; }
+    if (!meme || t > 600) zPasse = { sig, type: a.type, le: Date.now() }; // un double clic ne vaut pas confirmation
+    toast(`« ${st.zone.attaque} » n'est pas encore appliquée : « Appliquer à tous » ou « Ignorer ». Recommencez pour passer outre.`, true);
+    return true;
+  };
   // refus(message) : l'écran peut répondre à ce que le serveur refuse
   const send = (a, refus) => {
     if (ferme) return Promise.resolve(false);
@@ -418,6 +429,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     if (perdue) { toast(MSG_PERDUE, true); return Promise.resolve(false); }
     return file = file.then(async () => {
       if (perdue) { toast(MSG_PERDUE, true); return false; }
+      if (zoneOubliee(a)) return false;
       try { recevoir(await api("POST", `/api/combats/${cid}/actions`, a)); return true; }
       catch (e) {
         if (ferme) return false;
@@ -823,7 +835,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     $e("#fCbt h2").textContent = c.nom;
     patch($e("#ficheCbt"), `<div class="table-vue">${c.cache ? `<button data-a="reveler" data-id="${id}" class="primary">👁 Révéler aux joueurs</button>` : `<button data-a="cacher" data-id="${id}" class="ghost">🙈 Cacher aux joueurs</button>`}${c.alias ? ` <span class="hint">À la table : « ${esc(c.alias)} »</span>` : ""}${c.sbire ? ` <span class="hint">· disparaît en tombant</span>` : ""}</div>
       <div class="stats">${CAMP[c.camp]} · ${[`${esc(V.valeurs.find(v => v.cle === V.initiative)?.nom || "Init")} ${init(c)}`, `${c.pv} / ${c.pvMax} ${esc(PV)}`, ...chiffres(c), ...enReserve(c)].join(" · ")}${CRIT && critDe(c) < DE ? ` · critique sur ${critDe(c)}–${DE}` : ""}</div>
-      ${c.a_saisir?.length ? `<div class="warnbox">À saisir sur sa feuille : ${esc(nomsASaisir(c))}. Un jet qui en a besoin est refusé. Complétez et enregistrez <a href="#/f/${c.ref.id}">sa feuille</a>, ou donnez la valeur ici par « Modifier ».</div>` : ""}
+      ${c.a_saisir?.length ? `<div class="warnbox">À saisir sur sa feuille : ${esc(nomsASaisir(c))}. Un jet qui en a besoin est refusé. Complétez et enregistrez <a href="#/f/${c.ref.id}">sa feuille</a>, ou donnez ici, par « Modifier », une valeur pour ce combat (jamais une caractéristique).</div>` : ""}
       <div class="quick" data-pv><input type="number" min="1" inputmode="numeric" class="q" id="fichePv" placeholder="${esc(PV.length > 4 ? "±" : PV)}" aria-label="Valeur pour ${esc(c.nom)}"><button data-a="dmg" data-id="${id}">− Dégâts</button><button data-a="heal" data-id="${id}">+ Soins</button></div>
       ${reserves(c).map(r => `<div class="quick" data-pm><input type="number" min="1" inputmode="numeric" class="q" id="ficheRes-${esc(r.cle)}" placeholder="${esc(r.nom)}" aria-label="${esc(r.nom)} pour ${esc(c.nom)}"><button data-a="resMoins" data-res="${esc(r.cle)}" data-id="${id}">− ${esc(r.nom)}</button><button data-a="resPlus" data-res="${esc(r.cle)}" data-id="${id}">+ ${esc(r.nom)}</button></div>`).join("")}
       ${chips ? `<div class="chips">${chips}</div>` : ""}
@@ -1394,7 +1406,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     else if (a === "reveler" || a === "cacher") send({ type: "modifier", id, champs: { cache: a === "cacher" } });
     else if (a === "fiche") { ouvrir("fCbt"); ui.fiche = id; rendreFiche(); }
     else if (a === "etatPour") { ouvrir("fEtat"); $e("#eWho").value = id; }
-    else if (a === "viser") { fermerFenetres(); ui.tgt = id; ui.tgtAuto = false; ui.resFerme = st.resultat?.evt || 0; if (st.zone) ui.zFerme = signature(st.zone); if (ui.att === id) ui.att = cur()?.id;
+    else if (a === "viser") { fermerFenetres(); ui.tgt = id; ui.tgtAuto = false; ui.resFerme = st.resultat?.evt || 0; if (st.zone && !Z.enAttente()) ui.zFerme = signature(st.zone); if (ui.att === id) ui.att = cur()?.id;
       const zone = zoneAttaque(st.cbts[ui.att]); if (zone && ui.zSel.size < maxZone(zone)) ui.zSel.add(id); rendreSelects(); rendreVs(); rendreResultat(); setPane("action"); toast(`Cible : ${st.cbts[id].nom}`); }
     else if (a === "rmEtat") send({ type: "retirer_etat", id, etat: b.dataset.e });
     else if (a === "effetPour") poserEffet(id);

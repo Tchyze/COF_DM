@@ -290,6 +290,7 @@ func (s *Serveur) packImporter(w http.ResponseWriter, r *http.Request) {
 		erreurPack(w, err)
 		return
 	}
+	s.salles.packChange()
 	lu := s.store.Pack()
 	manque := manquesPack(lu)
 	if manque == nil {

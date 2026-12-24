@@ -186,9 +186,12 @@ Tranché par le MJ (24 décembre 2026), codé sur `feat/monnaies-pack` :
 - Un joueur dont la feuille est ouverte à l'édition peut changer ses **résistances saisies**, comme ses attaques : **voulu**, à ne pas « corriger ».
 - Un pack importé sur des feuilles qui n'ont pas ses caractéristiques n'empêche plus de les enregistrer : ce qui manque est « à saisir », ce qui en dépend n'est pas calculé, aucun chiffre n'est inventé ni rangé ; un combat le signale au MJ seul (`TestFeuilleASaisir`, `TestCombatASaisir`, `TestTableASaisir`, parcours `a-saisir`). La feuille enregistrée par le MJ complète le combat en cours, jamais une écriture d'un joueur.
 
+Relecteur passé sur ces corrections et sur les écrans des zones et des monnaies (24 décembre 2026) : aucune fuite ; dix défauts, tous corrigés avec un test ou un parcours, sauf mention. Moteur : une ressource donnée au combat seul rangeait un maximum 0 sur la feuille (`TestCombatDonneSansFeuille`), un pack importé en plein combat se jouait à 0 (`TestPackImporteEnCombat`), un état lisant une valeur manquante était ignoré (`TestEtatSurValeurASaisir`), une initiative inconnue s'écrivait 0 au journal. Écrans : une zone en attente n'est plus cachée par « Viser », ni remplacée par le tour suivant ou un autre jet sans le redemander ; une dépense n'efface plus les saisies des autres cibles ; le joueur garde sa proposition quand le pot change ; plus de double envoi au pot (côté MJ, garde ajoutée sans parcours) ; une valeur refusée puis effacée ne revient pas.
+
 Parcours d'écran rejoués le 24 décembre 2026 dans un Chrome sans fenêtre : les douze, à 1300 et 390 px, sans erreur (univers inventés). Rien vu sur les univers du MJ.
 
 Connu, non corrigé :
+- Une attaque dont le bonus est « ? », faute de caractéristiques, montre ses dégâts sans la part qui en dépend, et ne le dit pas (elle ne se joue pas en combat).
 - Une valeur déjà rangée **hors des bornes** du nouveau pack reste refusée à l'enregistrement, avec ses bornes : à corriger à la main.
 - Un pack qui déclare ses monnaies sans `abrege` montre leur nom entier (« 12 Pièce d'or »).
 - La fiche d'un combattant ne montre pas les résistances que lui donne un état ou un effet ; elles comptent bien dans le calcul.

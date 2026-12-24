@@ -12,6 +12,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -418,21 +419,32 @@ func DepuisFiche(f FicheCombat, camp, nom, kind string) *Combattant {
 
 // InitEffective : l'initiative, états compris.
 func (st *Etat) InitEffective(c *Combattant) int {
-	f := st.rg.prog.Formule("combat.initiative")
-	if f == nil {
-		return 0
-	}
-	n, err := f.Entier(formules.Contexte{Valeurs: st.effectives(c), ModDe: st.rg.modDe(c)})
-	if err != nil {
-		return 0
-	}
+	n, _ := st.initiative(c)
 	return n
 }
 
-// avant : ordre d'initiative — la plus haute d'abord ; à égalité, ce que dit le pack, dans l'ordre :
+// initiative : la même, et si elle est connue (la feuille d'un PJ peut ne pas la donner).
+func (st *Etat) initiative(c *Combattant) (int, bool) {
+	f := st.rg.prog.Formule("combat.initiative")
+	if f == nil {
+		return 0, true
+	}
+	n, err := f.Entier(formules.Contexte{Valeurs: st.effectives(c), ModDe: st.rg.modDe(c)})
+	var manque formules.Inconnue
+	if err != nil {
+		return 0, !errors.As(err, &manque)
+	}
+	return n, true
+}
+
+// avant : ordre d'initiative — la plus haute d'abord, une initiative inconnue en dernier ; à égalité, ce que dit le pack, dans l'ordre :
 // le camp (PJ, alliés, adversaires) ou une formule, qui ne départage que deux PJ ; puis le nom.
 func (st *Etat) avant(a, b *Combattant) bool {
-	ia, ib := st.InitEffective(a), st.InitEffective(b)
+	ia, oka := st.initiative(a)
+	ib, okb := st.initiative(b)
+	if oka != okb {
+		return oka
+	}
 	if ia != ib {
 		return ia > ib
 	}
@@ -916,7 +928,12 @@ func (st *Etat) appliquer(p Action) error {
 		if p.Cache {
 			txt += ", caché aux joueurs"
 		}
-		st.log(fmt.Sprintf("%s (initiative %d)", txt, st.InitEffective(groupe[0])), "")
+		if n, ok := st.initiative(groupe[0]); ok {
+			txt += fmt.Sprintf(" (initiative %d)", n)
+		} else {
+			txt += " (initiative à saisir : en dernier d'ici là)"
+		}
+		st.log(txt, "")
 		if vide {
 			st.Tour = 0
 			st.debutTour()

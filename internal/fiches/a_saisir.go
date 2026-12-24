@@ -181,3 +181,9 @@ func (f *Feuille) manques(rg *Regles, inconnus map[string]bool) map[string]bool 
 	}
 	return m
 }
+
+// MaxSaisi : le maximum de cette ressource se saisit sur la feuille (le pack ne le calcule pas).
+func (rg *Regles) MaxSaisi(cle string) bool {
+	i, ok := rg.place["ressource."+cle]
+	return ok && rg.Pack.Ressources[i].Max == ""
+}

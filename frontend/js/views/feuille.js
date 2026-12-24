@@ -1068,7 +1068,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
       const carac = table("carac"), res = table("ressources"), ch = table("champs"), divers = table("divers"), comp = table("competences");
       for (const i of $$("[data-t]", box)) {
         const k = i.dataset.k;
-        if ("manque" in i.dataset && i.value.trim() === "") continue;
+        if ("manque" in i.dataset && i.value.trim() === "") { ({ carac, ressources: res })[i.dataset.t]?.delete(k); continue; } // même après un refus
         if (i.dataset.t === "carac") carac.set(k, +i.value || 0);
         else if (i.dataset.t === "divers") divers.set(k, +i.value || 0);
         else if (i.dataset.t === "ressources") res.set(k, { actuel: null, ...res.get(k), max: +i.value || 0 });

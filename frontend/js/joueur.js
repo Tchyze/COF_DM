@@ -338,7 +338,25 @@ async function vueDocument(id) {
 const texteObjets = l => (l || []).map(o => (o.quantite > 1 ? `${o.quantite} × ` : "") + o.nom).join(", ");
 const ligneButin = (p, l) => [textePieces(p), texteObjets(l)].filter(Boolean).join(", ") || "rien";
 
-async function vuePot() {
+// ce que le joueur a commencé à saisir, repris quand le pot change sous ses yeux
+let potParti = false; // une proposition en cours d'envoi
+const cleSaisie = i => (i.dataset.m !== undefined ? "m:" + i.dataset.m : i.dataset.ligne !== undefined ? "l:" + i.dataset.ligne : i.dataset.note !== undefined ? "note" : "");
+function saisiePot() {
+  const l = $$(".pot-form input", vue).filter(cleSaisie);
+  return { valeurs: new Map(l.map(i => [cleSaisie(i), i.value])), active: l.includes(document.activeElement) ? cleSaisie(document.activeElement) : "" };
+}
+function rendreSaisiePot({ valeurs, active }) {
+  for (const i of $$(".pot-form input", vue)) {
+    const v = valeurs.get(cleSaisie(i));
+    if (v !== undefined && v !== i.value) {
+      i.value = i.max !== "" && +v > +i.max ? i.max : v;
+      i.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    if (active && cleSaisie(i) === active) i.focus();
+  }
+}
+
+async function vuePot(garder = true) {
   vue.className = "combat";
   if (!vue.querySelector(".pot-joueur")) vue.innerHTML = `<section class="panel pot-joueur"><h1>Pot commun</h1><p class="hint">Chargement…</p></section>`;
   let p;
@@ -348,6 +366,7 @@ async function vuePot() {
   poserMonnaies(p.monnaies);
   const vide = !textePieces(p.pieces) && !p.objets.length;
   const miennes = p.propositions.filter(x => x.mienne).length;
+  const commencee = garder && saisiePot();
   vue.innerHTML = `<section class="panel pot-joueur">
       <h1>Pot commun</h1><span class="hint">${esc(p.campagne)} · ce que le groupe a gagné et pas encore partagé</span>
       ${vide ? `<p class="empty">Le pot est vide. Le butin des combats y arrive quand le MJ le verse.</p>`
@@ -370,16 +389,19 @@ async function vuePot() {
     </section>`;
   const form = $(".pot-form", vue);
   const saisie = form && saisiePieces($("[data-pieces]", form), {}, undefined, { stock: p.pieces, borner: true });
+  if (form && commencee) rendreSaisiePot(commencee);
   if (form) form.onsubmit = async e => {
     e.preventDefault();
+    if (potParti) return; // double clic
     const pieces = saisie.lire();
     const objets = $$("[data-ligne]", form).map(i => ({ ligne: +i.dataset.ligne, quantite: Math.trunc(+i.value || 0) })).filter(o => o.quantite > 0);
     if (!Object.values(pieces).some(Boolean) && !objets.length) { toast("Choisissez des pièces ou un objet.", true); return; }
+    potParti = true;
     try {
       await api("POST", lien("/api/joueur/pot/propositions"), { pj: etat.pj.id, pieces, objets, note: $("[data-note]", form).value.trim() });
       toast("Proposition envoyée au MJ.");
-      vuePot();
-    } catch (err) { toast(err.message, true); }
+      await vuePot(false);
+    } catch (err) { toast(err.message, true); } finally { potParti = false; }
   };
   $$("[data-retirer]", vue).forEach(b => b.onclick = async () => {
     try { await api("POST", lien(`/api/joueur/pot/propositions/${b.dataset.retirer}/retirer`), { pj: etat.pj.id }); toast("Proposition retirée."); vuePot(); }

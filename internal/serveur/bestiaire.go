@@ -482,6 +482,7 @@ func (s *Serveur) recevoirBibliotheque(b Bibliotheque, confirmer bool, auteur st
 		if err != nil {
 			return nil, err
 		}
+		s.salles.packChange()
 		out["pack"], out["total"] = bilan, totalElements(s.store.Pack().Pack)
 	}
 	existants, err := s.store.ListerDocs(collMonstres)

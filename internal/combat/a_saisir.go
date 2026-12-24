@@ -3,6 +3,7 @@ package combat
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -109,4 +110,66 @@ func (c *Combattant) completer(apres FicheCombat) (connues []string) {
 		return len(c.Inconnues) == 0 || !slices.ContainsFunc(apres.ASaisir, func(y Nomme) bool { return y.Cle == x.Cle })
 	})
 	return connues
+}
+
+// SuivrePack : le pack a changé en plein combat ; le combattant du PJ pj prend de sa fiche ce que le
+// nouveau pack demande et qu'il n'avait pas, ou le dit à saisir. Ce qu'il avait déjà ne change pas.
+// change : le pack vient de changer sous ce combat ; sinon (combat repris), seul un combattant à qui
+// manque une donnée que toute feuille donne est concerné.
+func (st *Etat) SuivrePack(pj int64, fiche FicheCombat, change bool) bool {
+	fait := false
+	for _, c := range st.Cbts {
+		if c.porteParFeuille() && c.Ref.ID == pj && c.suivrePack(st.rg, fiche, change) {
+			fait = true
+		}
+	}
+	return fait
+}
+
+func (c *Combattant) suivrePack(rg *Regles, fiche FicheCombat, change bool) bool {
+	connu := func(k string) bool {
+		if r, ok := strings.CutPrefix(k, "ressource."); ok {
+			r = strings.TrimSuffix(strings.TrimSuffix(r, ".max"), ".actuel")
+			_, ok := c.Ressources[r]
+			return ok || r == rg.vie // il se bat : sa vie est celle du combat
+		}
+		if strings.HasPrefix(k, "attaque.") {
+			return len(c.Attaques) > 0 // celles que le MJ lui a laissées
+		}
+		_, ok := c.Valeurs[k]
+		return ok
+	}
+	noms := slices.Clone(fiche.Inconnues)
+	for k := range fiche.Valeurs {
+		noms = append(noms, k)
+	}
+	for k := range fiche.Ressources {
+		noms = append(noms, "ressource."+k+".max")
+	}
+	for _, a := range fiche.Attaques {
+		noms = append(noms, "attaque."+a.Type)
+	}
+	slices.Sort(noms)
+	noms = slices.DeleteFunc(slices.Compact(noms), func(k string) bool { return connu(k) || c.Inconnue(k) })
+	base := func(k string) bool { return strings.HasPrefix(k, "carac.") || strings.HasPrefix(k, "ressource.") }
+	if len(noms) == 0 || !change && !slices.ContainsFunc(noms, base) {
+		return false
+	}
+	deja, dejaSaisir := c.Inconnues, c.ASaisir
+	c.Valeurs, c.Ressources = maps.Clone(c.Valeurs), maps.Clone(c.Ressources)
+	if c.Valeurs == nil {
+		c.Valeurs = map[string]int{}
+	}
+	if c.Ressources == nil {
+		c.Ressources = map[string]Compteur{}
+	}
+	c.Inconnues, c.ASaisir = noms, slices.Clone(fiche.ASaisir)
+	c.completer(fiche)
+	c.Inconnues = append(slices.Clone(deja), c.Inconnues...)
+	for _, x := range dejaSaisir {
+		if !slices.Contains(c.ASaisir, x) {
+			c.ASaisir = append(c.ASaisir, x)
+		}
+	}
+	return true
 }

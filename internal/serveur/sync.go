@@ -139,6 +139,9 @@ func (s *Serveur) syncEchanger(w http.ResponseWriter, r *http.Request) {
 		erreurStore(w, err)
 		return
 	}
+	if slices.ContainsFunc(in.Changements, func(c store.Changement) bool { return c.Objet == store.ObjReglage && c.Cle == store.MetaPack }) {
+		s.salles.packChange()
+	}
 	s.recalerRecues(in.Changements)
 	if e := s.editionJoueurs(); e != edition { // réglée sur un bureau relié : les pages des joueurs suivent
 		s.joueurs.envoyer(map[string]any{"type": "edition", "active": e})

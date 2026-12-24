@@ -159,7 +159,7 @@ func (st *Etat) appliquerEffet(c *Combattant, e *EffetCombat, sens int) {
 				case surArme(k):
 					a.Bonus += b.Valeur * sens
 				default:
-					a.Bonus += st.ecartAttaque(c, a.Type, []bonusEtat{{k, b.Valeur * sens}})
+					a.Bonus += st.ecartAttaque(c, a.Type, []bonusEtat{{cible: k, n: b.Valeur * sens}})
 				}
 				if sens > 0 && !slices.Contains(e.Attaques, a.Nom) {
 					e.Attaques = append(e.Attaques, a.Nom)

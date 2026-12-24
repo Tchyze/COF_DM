@@ -72,6 +72,7 @@ type salle struct {
 	hist    [][]byte
 	ecarts  []map[int64]ecartEffets // par instantané de hist : ce que l'action a changé aux effets des feuilles
 	ecrans  map[*ecran]bool
+	regles  *combat.Regles   // celles que le combat a suivies en dernier (suivrePack)
 	reporte map[int64]string // dernières valeurs (PV, PC, PM, utilisations) reportées sur les feuilles des PJ
 }
 
@@ -176,7 +177,7 @@ func (h *salles) agir(id int64, a combat.Action, auteur string) (sa *salle, err 
 	}
 	sa.mu.Lock()
 	defer sa.mu.Unlock()
-	sa.etat.Regler(h.s.reglesCombat())
+	h.suivrePack(sa, id)
 	avant, _ := json.Marshal(sa.etat)
 	var fini *combat.Combattant
 	// ecarts : ce que l'action change aux effets des feuilles, que « Annuler » défera
@@ -293,8 +294,8 @@ func (s *Serveur) reporterSurFeuilles(st *combat.Etat, deja map[int64]string) {
 				continue // sans feuille chiffrée, rien ne s'y écrit ; ou le pack a changé en plein combat
 			}
 			x, _ := ressources[k].(map[string]any)
-			if x == nil && c.Inconnue("ressource."+k+".max") {
-				continue // elle reste à saisir
+			if x == nil && (c.Inconnue("ressource."+k+".max") || rg.MaxSaisi(k)) {
+				continue // elle reste à saisir : une valeur donnée au combat seul ne dit pas son maximum
 			}
 			if a, ok := x["actuel"].(float64); ok && int(a) == n || x == nil && k != vie && n == 0 {
 				continue
