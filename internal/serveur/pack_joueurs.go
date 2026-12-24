@@ -205,7 +205,9 @@ func packPourJoueurs(p *pack.Pack, c caches) *pack.Pack {
 		}
 	}
 	for _, x := range p.Attaques {
-		x.Contre = "" // ce que vise l'attaque ne sert qu'au combat, que mène le MJ
+		// ce que vise l'attaque, ce qu'on lui oppose et ce que le jet ajoute aux dégâts ne servent qu'au
+		// combat, que mène le MJ
+		x.Contre, x.Defenses, x.DegatsJet = "", nil, ""
 		if c.cite(x.Bonus) {
 			x.Bonus = ""
 		}

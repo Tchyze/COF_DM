@@ -77,10 +77,83 @@ func (st *Etat) jetDe(cle, quoi string) (*jets.Jet, error) {
 	if j == nil {
 		return nil, ErrAction(quoi + " : le pack système ne dit pas quel jet lancer.")
 	}
-	if p := j.EnCombat(); p != "" {
-		return nil, ErrAction(quoi + " : le combat ne sait pas lancer ce jet (" + p + ").")
-	}
 	return j, nil
+}
+
+// reglerVariantes : les variantes choisies par le MJ remplacent celles des états et de la fiche, déjà
+// dans d ; absentes (nil), celles-ci restent. Deux variantes qui s'annulent ne s'appliquent ni l'une ni
+// l'autre : annulees les donne.
+func reglerVariantes(j *jets.Jet, d *jets.Demande, choisies []string) (annulees []string, err error) {
+	if choisies != nil {
+		d.Variantes, annulees, err = j.Resoudre(choisies)
+		if err != nil {
+			return nil, refusDuJet(err)
+		}
+		return annulees, nil
+	}
+	if _, annulees, err = j.Resoudre(d.Variantes); err != nil {
+		return nil, nil // le lancer le dira
+	}
+	d.Variantes = slices.DeleteFunc(d.Variantes, func(k string) bool { return slices.Contains(annulees, k) })
+	return annulees, nil
+}
+
+// nomsVariantes : leurs noms, pour l'écran et le journal.
+func nomsVariantes(j *jets.Jet, cles []string) []string {
+	var out []string
+	for _, x := range j.Variantes() {
+		if slices.Contains(cles, x[0]) {
+			out = append(out, x[1])
+		}
+	}
+	return out
+}
+
+// mention : « , avec Avantage » ; vide quand le MJ n'a rien choisi, ou rien coché.
+func mention(noms []string, choisies []string) string {
+	if choisies == nil || len(noms) == 0 {
+		return ""
+	}
+	return ", avec " + strings.Join(noms, ", ")
+}
+
+// saisis : les vrais dés, donnés un par un ou en un seul nombre ; nil : rien n'est saisi.
+func saisis(nat *int, des []int) []int {
+	if des == nil && nat != nil {
+		return []int{*nat}
+	}
+	return des
+}
+
+// montrerDes : ce que montrent les dés gardés : le dé quand il est seul, sinon tous, avec ce qu'ils valent.
+func montrerDes(r jets.Resultat) string {
+	var l []string
+	for _, d := range r.Des {
+		if d.Garde {
+			l = append(l, strconv.Itoa(d.Valeur))
+		}
+	}
+	switch {
+	case len(l) == 1 && r.Brut == r.Nat:
+		return strconv.Itoa(r.Nat)
+	case len(l) == 0:
+		return strconv.Itoa(r.Brut)
+	}
+	return "[" + strings.Join(l, ", ") + "] " + strconv.Itoa(r.Brut)
+}
+
+// contreSeuil : « = 14 vs DEF 12 » ; sans seuil, le total seul.
+func contreSeuil(r jets.Resultat, nom string) string {
+	if r.Seuil == nil {
+		return fmt.Sprintf("= %d", r.Total)
+	}
+	return fmt.Sprintf("= %d vs %s %d", r.Total, nom, *r.Seuil)
+}
+
+// sansModificateur : ce jet n'ajoute rien à ses dés (il se compare à une valeur, par exemple).
+func (rg *Regles) sansModificateur(cle string) bool {
+	i := slices.IndexFunc(rg.Pack.Jets, func(j pack.Jet) bool { return j.Cle == cle })
+	return i >= 0 && slices.Contains([]string{"", "0"}, strings.TrimSpace(rg.Pack.Jets[i].Modificateur))
 }
 
 // classe : hit, crit ou miss. Une réussite d'un rang au-dessus de la plus simple est un critique.
@@ -171,31 +244,38 @@ func (st *Etat) attaquer(p Action) error {
 	if err != nil {
 		return refusDuJet(err)
 	}
+	// « critique sur » : 0 part du maximum du dé, les bonus « crit » s'y ajoutent, entre 2 et ce maximum
 	crit := faces
 	if a.Crit >= 2 && a.Crit < faces {
 		crit = a.Crit
 	}
+	crit = min(faces, max(2, crit+a.BonusCrit))
 	d.Valeurs["crit"] = crit
 	if err := st.reglerJet(a, def.Jet, &d); err != nil {
+		return err
+	}
+	annulees, err := reglerVariantes(jet, &d, p.Variantes)
+	if err != nil {
 		return err
 	}
 	// Qui lance les dés : l'application (mode par défaut), le joueur pour le dé d'attaque seulement
 	// (« manuel » : les dégâts sont tirés ici), ou la table pour tout (« reel » : dé et dégâts saisis).
 	if p.Mode == "manuel" || p.Mode == "reel" {
-		d.Saisie = []int{}
-		if p.Nat != nil {
-			d.Saisie = []int{*p.Nat}
+		if d.Saisie = saisis(p.Nat, p.Des); d.Saisie == nil {
+			d.Saisie = []int{}
 		}
 	}
 	lance, err := jet.Lancer(d)
 	if err != nil {
 		return refusDuJet(err)
 	}
-	morceaux := []string{strconv.Itoa(lance.Nat)}
+	morceaux := []string{montrerDes(lance)}
 	if lance.Faces != faces {
 		morceaux[0] += fmt.Sprintf(" (d%d)", lance.Faces)
 	}
-	if lance.Modificateur == atk.Bonus+modAtt+p.Divers {
+	if lance.Modificateur == 0 && st.rg.sansModificateur(def.Jet) {
+		// rien à ajouter au dé
+	} else if lance.Modificateur == atk.Bonus+modAtt+p.Divers {
 		morceaux = append(morceaux, signe(atk.Bonus))
 		for _, n := range []int{modAtt, p.Divers} {
 			if n != 0 {
@@ -212,7 +292,14 @@ func (st *Etat) attaquer(p Action) error {
 	}
 	r := &Resultat{Calc: strings.Join(morceaux, " "), Nat: lance.Nat, Attaque: nomAtk + suffixe, Cible: t.ID, Att: a.ID,
 		De: lance.Faces, SeuilNom: st.rg.nomContre(def), DmExpr: exprDm, AutoCrit: autoCrit, Type: def.Cle, DmReel: p.Mode == "reel",
+		Variantes: nomsVariantes(jet, lance.Variantes), Annulees: nomsVariantes(jet, annulees),
 		Jet: &JetEnCours{Resultat: lance, Lus: d.Valeurs, FacesMax: d.FacesMax, Plus: d.Plus}}
+	r.Mention = mention(r.Variantes, p.Variantes)
+	if !autoCrit { // touchée d'office : la cible n'oppose rien
+		if r.Defense, err = st.opposerDefense(p, a, t, def, jet); err != nil {
+			return err
+		}
+	}
 	if err := st.resoudre(r); err != nil {
 		return err
 	}
@@ -226,6 +313,83 @@ func (st *Etat) attaquer(p Action) error {
 	a.Cible = &cible
 	st.Resultat = r
 	return nil
+}
+
+// opposerDefense : le jet que la cible oppose à l'attaque, au choix du MJ (absent : la première défense
+// que donne le pack ; vide : aucune).
+func (st *Etat) opposerDefense(p Action, a, t *Combattant, def *pack.Attaque, attaque *jets.Jet) (*JetDefense, error) {
+	i := 0
+	if p.Defense != nil {
+		if *p.Defense == "" {
+			return nil, nil
+		}
+		i = slices.IndexFunc(def.Defenses, func(x pack.Defense) bool { return x.Cle == *p.Defense })
+	}
+	if len(def.Defenses) == 0 && p.Defense == nil {
+		return nil, nil
+	}
+	if i < 0 {
+		return nil, ErrAction("Ce type d'attaque n'a pas cette défense.")
+	}
+	x := def.Defenses[i]
+	f := st.rg.prog.Formule(fmt.Sprintf("attaques.%d.defenses.%d.valeur", st.rg.place["attaque."+def.Cle], i))
+	n, err := f.Entier(formules.Contexte{Valeurs: st.lus(a, t, nil), ModDe: modDe(a)})
+	if err != nil {
+		return nil, refusDuJet(err)
+	}
+	saisie := saisis(p.NatOpp, p.DesOpp)
+	if p.Mode == "reel" && !p.OppAuto && saisie == nil {
+		return nil, ErrAction(fmt.Sprintf("Saisissez aussi le jet de %s de %s, lancé à la table.", x.Nom, t.Nom))
+	}
+	l, err := st.lancerPour(t, a, attaque.Opposant(), x.Nom, map[string]any{"valeur": n, "bonus": n, "divers": p.DiversOpp}, p.VariantesOpp, saisie)
+	if err != nil {
+		return nil, err
+	}
+	return &JetDefense{Cle: x.Cle, Nom: x.Nom, Lance: l}, nil
+}
+
+// lancerPour : un jet du pack lancé par c (face à autre, ou seul), réglé par ses états.
+func (st *Etat) lancerPour(c, autre *Combattant, cle, quoi string, plus map[string]any, variantes []string, saisie []int) (Lance, error) {
+	l := Lance{ID: c.ID, Nom: c.Nom}
+	jet, err := st.jetDe(cle, "« "+quoi+" »")
+	if err != nil {
+		return l, err
+	}
+	d := jets.Demande{Valeurs: st.lus(c, autre, plus), ModDe: modDe(c), Saisie: saisie}
+	if err := st.reglerJet(c, cle, &d); err != nil {
+		return l, err
+	}
+	annulees, err := reglerVariantes(jet, &d, variantes)
+	if err != nil {
+		return l, err
+	}
+	r, err := jet.Lancer(d)
+	if err != nil {
+		return l, ErrAction(c.Nom + " : " + refusDuJet(err).Error())
+	}
+	l.Variantes, l.Annulees = nomsVariantes(jet, r.Variantes), nomsVariantes(jet, annulees)
+	l.Mention = mention(l.Variantes, variantes)
+	l.Jet = &JetEnCours{Resultat: r, Lus: d.Valeurs, FacesMax: d.FacesMax, Plus: d.Plus}
+	st.lireLance(&l)
+	return l, nil
+}
+
+// lireLance recopie le jet dans ce que montre l'écran.
+func (st *Etat) lireLance(l *Lance) {
+	r := l.Jet.Resultat
+	l.De, l.Nat, l.Total, l.Seuil, l.Reussi = r.Faces, r.Nat, r.Total, r.Seuil, r.Verdict.Reussite
+	if l.Palier = r.Verdict.Nom; l.Palier == "" {
+		l.Palier = map[bool]string{true: "Réussi", false: "Raté"}[l.Reussi]
+	}
+	l.Depenses = st.nomsDepenses(l.Jet)
+	calc := montrerDes(r)
+	if r.Modificateur != 0 || !st.rg.sansModificateur(r.Jet) {
+		calc += " " + signe(r.Modificateur)
+	}
+	if r.Ajout != 0 {
+		calc += " " + signe(r.Ajout) + " (" + strings.Join(l.Depenses, ", ") + ")"
+	}
+	l.Calc = calc + " " + contreSeuil(r, "seuil") + l.Mention
 }
 
 // nomContre : le nom court de ce que vise une attaque (« DEF »).
@@ -245,7 +409,7 @@ func (rg *Regles) nomsDuJet(cle string) []string {
 
 // echecDuDe : raté quel que soit le total (« échec critique »).
 func (r *Resultat) echecDuDe() bool {
-	return r.Verdict == "miss" && r.Jet != nil && r.Jet.Verdict.DuDe
+	return r.Verdict == "miss" && r.Jet != nil && r.Jet.Verdict.DuDe && !r.Jet.Verdict.Reussite
 }
 
 // retire : ce que la réduction enlève à tous dégâts, si c'est un nombre fixe (0 : rien, ou autre chose).
@@ -279,6 +443,34 @@ func (st *Etat) reduire(r *Resultat, brut int) (int, error) {
 	return max(0, n), nil
 }
 
+// degatsJet : ce que le jet ajoute aux dégâts (« degats_jet » du type d'attaque), après le facteur du
+// palier ; 0 quand le pack n'en dit rien.
+func (st *Etat) degatsJet(r *Resultat) (int, error) {
+	f := st.rg.prog.Formule(fmt.Sprintf("attaques.%d.degats_jet", st.rg.place["attaque."+r.Type]))
+	if f == nil {
+		return 0, nil
+	}
+	v := maps.Clone(r.Jet.Lus)
+	v["rang_jet"], v["total"] = r.Jet.Verdict.Rang, r.Jet.Total
+	v["marge"], v["ecart"] = r.Jet.Marge, r.Jet.Marge
+	if r.Defense != nil {
+		v["ecart"] = r.Defense.Ecart
+	}
+	n, err := f.Entier(formules.Contexte{Valeurs: v, ModDe: r.Jet.demande(st.Cbts[r.Att]).ModDe})
+	if err != nil {
+		return 0, refusDuJet(err)
+	}
+	return n, nil
+}
+
+// plusJet ajoute aux dégâts ce que donne le jet.
+func plusJet(brut, n int, detail string) (int, string) {
+	if n == 0 {
+		return brut, detail
+	}
+	return max(0, brut+n), detail + " " + signe(n) + " (jet)"
+}
+
 // resoudre fixe le verdict d'une attaque et lance les dégâts.
 func (st *Etat) resoudre(r *Resultat) error {
 	v := r.Jet.Verdict
@@ -294,9 +486,31 @@ func (st *Etat) resoudre(r *Resultat) error {
 	if r.Jet.Seuil != nil {
 		r.Seuil = *r.Jet.Seuil
 	}
-	r.Verdict, r.Palier = st.classe(r.Jet.Jet, v), v.Nom
+	r.Verdict, r.Palier, r.Contree, r.Localisation = st.classe(r.Jet.Jet, v), v.Nom, false, ""
+	if r.Defense != nil { // il faut réussir son jet et l'emporter sur la défense
+		issue, err := st.rg.jets[r.Jet.Jet].Opposer(r.Jet.Resultat, r.Defense.Jet.Resultat)
+		if err != nil {
+			return refusDuJet(err)
+		}
+		r.Defense.Ecart, r.Defense.Gagne = issue.Ecart, issue.Gagnant == "defenseur"
+		if v.Reussite && r.Defense.Gagne {
+			r.Verdict, r.Contree = "miss", true
+		}
+	}
+	touche := v.Reussite && !r.Contree
+	if touche {
+		r.Localisation = r.Jet.Localisation
+	}
+	r.DmJet = 0
+	if touche {
+		n, err := st.degatsJet(r)
+		if err != nil {
+			return err
+		}
+		r.DmJet = n
+	}
 	r.DmDetail, r.Brut, r.Final, r.Retire = nil, nil, nil, st.retire(r)
-	if v.Reussite && !r.DmReel && strings.TrimSpace(r.DmExpr) != "" {
+	if touche && !r.DmReel && strings.TrimSpace(r.DmExpr) != "" {
 		facteur, sur := 1, ""
 		if v.Degats != nil {
 			facteur, sur = v.Degats.Facteur, v.Degats.Sur
@@ -305,20 +519,19 @@ func (st *Etat) resoudre(r *Resultat) error {
 		if !ok {
 			return ErrAction(fmt.Sprintf("Formule de dégâts illisible : « %s ». Exemple : 1d8+2.", r.DmExpr))
 		}
-		brut := j.Total
+		brut, d := plusJet(j.Total, r.DmJet, j.Detail)
 		final, err := st.reduire(r, brut)
 		if err != nil {
 			return err
 		}
-		d := j.Detail
 		r.Brut, r.Final, r.DmDetail = &brut, &final, &d
 	}
-	r.SansDm = v.Reussite && r.Brut == nil && !r.DmReel
+	r.SansDm = touche && r.Brut == nil && !r.DmReel
 	ajout := ""
 	if r.Jet.Ajout != 0 {
 		ajout = " " + signe(r.Jet.Ajout) + " (" + strings.Join(st.nomsDepenses(r.Jet), ", ") + ")"
 	}
-	r.CalcAffiche = fmt.Sprintf("%s%s = %d vs %s %d", r.Calc, ajout, r.Total, r.SeuilNom, r.Seuil)
+	r.CalcAffiche = r.Calc + ajout + " " + contreSeuil(r.Jet.Resultat, r.SeuilNom) + r.Mention
 	libelle := map[string]string{"hit": "touché", "crit": "critique", "miss": "raté"}[r.Verdict]
 	if r.echecDuDe() {
 		libelle = "échec critique"
@@ -328,6 +541,15 @@ func (st *Etat) resoudre(r *Resultat) error {
 	}
 	if r.AutoCrit {
 		libelle += " d'office par l'état de la cible"
+	}
+	if r.Defense != nil {
+		libelle += fmt.Sprintf(" ; %s : %s → %s", r.Defense.Nom, r.Defense.Calc, strings.ToLower(r.Defense.Palier))
+		if v.Reussite {
+			libelle += map[bool]string{true: " ; l'attaque est contrée", false: " ; l'attaque passe"}[r.Contree]
+		}
+	}
+	if r.Localisation != "" {
+		libelle += " (" + r.Localisation + ")"
 	}
 	nomA, nomT := "?", "?"
 	if a, ok := st.Cbts[r.Att]; ok {
@@ -489,6 +711,7 @@ func (st *Etat) appliquerDes(v int) error {
 	if d := r.Jet.Verdict.Degats; d != nil && d.Sur == "total" && d.Facteur > 1 {
 		brut, detail = d.Facteur*v, fmt.Sprintf("(%d) × %d", v, d.Facteur)
 	}
+	brut, detail = plusJet(brut, r.DmJet, detail)
 	final, err := st.reduire(r, brut)
 	if err != nil {
 		return err

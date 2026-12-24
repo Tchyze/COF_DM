@@ -264,3 +264,29 @@ func TestReprisesEtEchangeLimites(t *testing.T) {
 		}
 	}
 }
+
+// La copie d'avant une reprise (store.MotifReprise) ne part jamais : ni par le plafond du nombre de
+// sauvegardes, ni par le quota de volume, même la plus ancienne.
+func TestPurgeEpargneLaRepriseDesDonnees(t *testing.T) {
+	dir := t.TempDir()
+	poser := func(jour, motif string) string {
+		nom := "2026-10-" + jour + "_10-00-00_" + motif + ".cofdm"
+		if err := os.WriteFile(filepath.Join(dir, nom), make([]byte, 10), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return nom
+	}
+	r1, r2, r3 := poser("01", motifReprise), poser("02", motifReprise), poser("03", motifReprise)
+	a1, a2 := poser("04", "avant-import"), poser("05", "avant-import")
+	for _, l := range []*Limites{NouvellesLimites(1, 0, 0, 1), NouvellesLimites(1, 0, 15, 1)} {
+		l.ranger(dir, a2, false)
+		for _, n := range []string{r1, r2, r3, a2} {
+			if _, err := os.Stat(filepath.Join(dir, n)); err != nil {
+				t.Errorf("%s effacée : %v", n, err)
+			}
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, a1)); err == nil {
+		t.Error("une sauvegarde ordinaire aurait dû partir")
+	}
+}

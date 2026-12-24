@@ -52,9 +52,21 @@ func listeDe(v any) []map[string]any {
 	return out
 }
 
+// vieSaisie : le maximum de la ressource de vie se saisit (sinon une formule le calcule).
+func vieSaisie(pk map[string]any) bool {
+	for _, r := range listeDe(pk["ressources"]) {
+		if r["role"] == "vie" {
+			return r["max_saisi"] == true
+		}
+	}
+	return false
+}
+
 func TestParcoursCompletPacks(t *testing.T) {
 	cas := []struct{ nom, fichier string }{
 		{"lanternes", "../../exemples/lanternes.json"},
+		{"veilleurs", "../../exemples/veilleurs.json"},
+		{"compagnie", "../../exemples/compagnie.json"},
 		{"etincelles", "testdata/etincelles.json"},
 		{"facon-cof", "../pack/testdata/facon-cof.json"},
 		{"brumes", "../pack/testdata/brumes.json"},
@@ -128,6 +140,11 @@ func (p *parcoursPack) parcours(libre bool) {
 			attaque, _ = a["cle"].(string)
 		}
 	}
+	bonus, nat := 4, 15
+	if x := listeDe(cb["attaques"]); attaque == "" && len(x) > 0 && cb["de"] == 100.0 {
+		attaque, _ = x[0]["cle"].(string) // un jet sous la valeur ne vise rien
+		bonus, nat = 60, 10
+	}
 	if attaque == "" {
 		t.Fatalf("aucune attaque du pack ne vise une valeur : %v", cb["attaques"])
 	}
@@ -183,6 +200,11 @@ func (p *parcoursPack) parcours(libre bool) {
 		if _, e := p.b.local("GET", fmt.Sprintf("/api/entites/%v", pj), nil); e["data"].(map[string]any)["niveau"] != 3.0 {
 			t.Fatalf("niveau de la fiche : %v", e["data"])
 		}
+	} else if !libre && !vieSaisie(pk) {
+		// un maximum de vie calculé suit seul le niveau
+		if f = p.ok(200, "POST", montee, map[string]any{"modifie": f["modifie"]}); f["niveau"] != 3.0 {
+			t.Fatalf("niveau après la montée, vie calculée : %v", f["niveau"])
+		}
 	} else if !libre {
 		// un pack sans progression ne dit rien des gains : la montée est refusée tant que le gain de vie
 		// n'est pas saisi à la main, puis passe
@@ -210,7 +232,11 @@ func (p *parcoursPack) parcours(libre bool) {
 	lesRepos := listeDe(pk["repos"])
 	if len(lesRepos) > 0 {
 		avant := res(f, vie, "actuel")
-		f = p.ok(200, "POST", repos, map[string]any{"cle": lesRepos[0]["cle"], "de": 3, "modifie": f["modifie"]})
+		demande := map[string]any{"cle": lesRepos[0]["cle"], "modifie": f["modifie"]}
+		if lesRepos[0]["de"] != nil {
+			demande["de"] = 3
+		}
+		f = p.ok(200, "POST", repos, demande)
 		if f["message"] == nil || f["message"] == "" {
 			t.Fatalf("repos sans compte rendu : %v", f)
 		}
@@ -231,7 +257,7 @@ func (p *parcoursPack) parcours(libre bool) {
 			vals["v."+d] = 10
 		}
 		monstre["valeurs"] = vals
-		monstre["attaques"] = []any{map[string]any{"nom": "Morsure d'essai", "type": attaque, "bonus": 4, "dm": "1d6"}}
+		monstre["attaques"] = []any{map[string]any{"nom": "Morsure d'essai", "type": attaque, "bonus": bonus, "dm": "1d6"}}
 	}
 	m := p.ok(201, "POST", "/api/bestiaire", monstre)["id"]
 	renc := p.fiche("rencontre", "Au détour", map[string]any{"campagne": camp, "adversaires": []any{map[string]any{"monstre": m, "nom": "Bête d'essai", "qte": 1}}})
@@ -255,7 +281,7 @@ func (p *parcoursPack) parcours(libre bool) {
 	// un coup du PJ (s'il a une attaque : sans pack, sa feuille n'en range pas), puis un coup du monstre
 	if len(listeDe(l["Ysolde"]["attaques"])) > 0 {
 		avant := pv("Bête d'essai")
-		r := agir(coup(idPJ, idBete, 0, 15, "G"))
+		r := agir(coup(idPJ, idBete, 0, nat, "G"))
 		if r == nil || r["palier"] == nil || r["final"] == nil {
 			t.Fatalf("coup du PJ : %v", r)
 		}
@@ -267,7 +293,7 @@ func (p *parcoursPack) parcours(libre bool) {
 		t.Fatal("le PJ n'a aucune attaque en combat")
 	}
 	avant := pv("Ysolde")
-	r := agir(coup(idBete, idPJ, 0, 15, "G"))
+	r := agir(coup(idBete, idPJ, 0, nat, "G"))
 	if r == nil || r["palier"] == nil || r["final"] == nil {
 		t.Fatalf("coup de la bête : %v", r)
 	}

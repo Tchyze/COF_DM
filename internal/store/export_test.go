@@ -107,7 +107,7 @@ func TestRestaurationValidee(t *testing.T) {
 		}, "négatif"},
 		{"image d'une fiche absente", func(x *Export) { x.Medias[0].Entite = 9999 }, "absente"},
 		{"nom d'image refusé", func(x *Export) { x.Medias[0].Fichier = "../../secret.png" }, "nom de fichier"},
-		{"feuille invalide", func(x *Export) { x.Feuilles[0].Data = json.RawMessage(`{"crit":0}`) }, "Feuille"},
+		{"feuille invalide", func(x *Export) { x.Feuilles[0].Data = json.RawMessage(`{"crit":1}`) }, "Feuille"},
 	}
 	for _, c := range cas {
 		t.Run(c.nom, func(t *testing.T) {

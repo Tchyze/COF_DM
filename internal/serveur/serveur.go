@@ -1216,7 +1216,7 @@ func (s *Serveur) importerUnivers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer libere()
-	st, err := store.Ouvrir(fichier)
+	st, err := ouvrirJetable(fichier)
 	if errors.Is(err, store.ErrUniversAncien) {
 		erreurStore(w, err)
 		return

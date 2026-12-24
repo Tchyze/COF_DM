@@ -13,7 +13,6 @@ import (
 	"strings"
 
 	"github.com/Tchyze/cof_dm/internal/comptes"
-	"github.com/Tchyze/cof_dm/internal/store"
 )
 
 // Administration du serveur (mode serveur) : /api/admin/… L'administrateur crée, renomme, archive
@@ -292,7 +291,7 @@ func (a *Application) desarchiver(f ficheAdmin) (int, string) {
 
 // rouvrir ouvre un fichier d'univers du dossier du serveur (a.gestion tenu).
 func (a *Application) rouvrir(chemin string) *universOuvert {
-	st, err := store.Ouvrir(chemin)
+	st, err := a.ouvrirStore(chemin)
 	if err != nil {
 		log.Printf("univers %s non rouvert : %v", filepath.Base(chemin), err)
 		return nil

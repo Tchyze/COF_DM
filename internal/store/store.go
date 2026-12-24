@@ -162,11 +162,22 @@ CREATE TABLE IF NOT EXISTS meta (cle TEXT PRIMARY KEY, valeur TEXT);
 // Ouvrir ouvre un univers, ou le crée si le fichier n'existe pas. Le journal de SQLite est en mode
 // DELETE (et non WAL) : en dehors d'une écriture, tout l'univers tient dans son seul fichier, qui se
 // copie tel quel.
-func Ouvrir(chemin string) (*Store, error) {
+//
+// Un univers plus ancien que versionDonnees est d'abord copié en entier (voir OptionsOuverture) ; si la
+// copie échoue, il ne s'ouvre pas et reste intact.
+func Ouvrir(chemin string, options ...OptionsOuverture) (*Store, error) {
+	var opt OptionsOuverture
+	if len(options) > 0 {
+		opt = options[0]
+	}
 	if err := os.MkdirAll(filepath.Dir(chemin), 0o700); err != nil {
 		return nil, err
 	}
 	if err := verifierAnciennete(chemin); err != nil {
+		return nil, err
+	}
+	copie, err := sauvegarderAvantReprise(chemin, opt)
+	if err != nil {
 		return nil, err
 	}
 	if err := reserver(chemin); err != nil {
@@ -177,6 +188,10 @@ func Ouvrir(chemin string) (*Store, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
+	if err := exigerCopie(db, copie, opt); err != nil {
+		db.Close()
+		return nil, err
+	}
 	if err := reconnaitre(db); err != nil {
 		db.Close()
 		return nil, err

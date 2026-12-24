@@ -1,6 +1,6 @@
 # Essais de bout en bout
 
-Deux outils, sans dépendance à installer (Node et Python 3 seuls). Ils travaillent sur des univers et des règles inventés, dans des dossiers temporaires, et ne touchent à aucun univers du MJ.
+Trois outils, sans dépendance à installer (Node et Python 3 seuls). Ils travaillent sur des univers et des règles inventés, dans des dossiers temporaires, et ne touchent à aucun univers du MJ.
 
 ## `parcours_ecrans.mjs` : les écrans dans un vrai navigateur
 
@@ -13,7 +13,7 @@ node outils/essais/parcours_ecrans.mjs [--binaire <cof-dm nogui>] [--chrome <che
 - `--binaire` : un binaire déjà compilé (sinon compilation depuis la racine du dépôt).
 - `--chrome` : le navigateur (sinon `/usr/bin/google-chrome`, puis Chromium).
 - `--sortie` : dossier des captures PNG et de `rapport.json` (sinon un dossier temporaire, affiché et gardé).
-- `--seul` : un seul parcours parmi `libre`, `lanternes`, `pack-faux`, `joueurs`, `afficheur`, `fichier`.
+- `--seul` : un seul parcours parmi `libre`, `lanternes`, `pack-faux`, `joueurs`, `afficheur`, `d100-enquete`, `d100-mercenaires`, `fichier`.
 - `--garder` : garde le dossier de travail (données, journal de l'application).
 
 Chaque parcours tourne à 1300 px puis à 390 px. Sont relevés comme défauts : exceptions JavaScript, `console.error` et `console.warn`, requêtes en échec ou en 4xx/5xx (sauf celles qu'un parcours attend), débordement horizontal à 390 px. Une ligne `OK` ou `ÉCHEC` par parcours et par largeur, le détail à la fin, code de sortie 1 s'il y a un échec. Un passage complet dure environ une minute.
@@ -29,3 +29,11 @@ python3 -I outils/essais/comparer_univers.py <dossier> [--regles r.json] [--prof
 ```
 
 Compare les chiffres des univers au format 1.7.1 avec ceux de la version de la branche après leur conversion en pack système (voir l'en-tête du fichier pour toutes les options). Il travaille sur des copies. Code de sortie 1 s'il y a un défaut.
+
+## `echange_versions.py` : un poste et un serveur de versions différentes
+
+```
+python3 -I outils/essais/echange_versions.py --ref v1.8.0-test.75
+```
+
+Compile l'ancienne version et celle de la branche, relie un poste à un serveur, puis met à jour l'un des deux : l'échange, une nouvelle copie et l'envoi d'un univers sont refusés avec un message clair, le serveur ne change pas, et tout repart sans conflit une fois l'autre côté à jour.

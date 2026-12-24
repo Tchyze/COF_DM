@@ -16,7 +16,7 @@ Les numéros des projets ne changent pas (`SUIVI.md` et les PR y renvoient) ; le
 
 - **Fait** : P1 entier (projets 1 à 5), projet 10 (voies et capacités), projet 11 (inventaire structuré, 1.2.5), projet 12 (montée de niveau guidée, 1.2.4), projet 14 (butin et pot commun, 1.2.5), projet 15 (afficheur de table, 1.4.0), projet 45 (agenda des séances, 1.5.0), lot 1 du projet 9 (aides de jeu), projet 33 (dépôt public), et l'installation sur tablette du projet 29 (1.3.1). Le détail, PR par PR, est dans `SUIVI.md`.
 - **Hors de cette liste, aussi fait** : image Docker Hub, menu repliable, installation Windows, rôles du serveur et page d'administration, combat et dés en direct (1.3.0) ; durcissement de sécurité et double authentification des administrateurs (1.3.1) ; fenêtre « Mes univers » du bureau (1.3.2).
-- **Chantier en cours** : projet 46, ouvrir COF DM à d'autres jeux (lots 1 et 2 fusionnés, lot 3 sur sa branche, 23 décembre 2026). Le projet 41 (ambiance sonore) est conçu, puis mis de côté par le MJ (15 novembre 2026).
+- **Chantier en cours** : projet 46, ouvrir COF DM à d'autres jeux (lots 1 à 4 fusionnés, bêta 1 essayée, 23 décembre 2026). Programme de la 1.8.0 ci-dessous. Le projet 41 (ambiance sonore) est conçu, puis mis de côté par le MJ (15 novembre 2026).
 - **Au fil de l'eau** : projet 6, les essais qui ne se font qu'à la main.
 
 ## Vue d'ensemble
@@ -66,7 +66,20 @@ Les numéros des projets ne changent pas (`SUIVI.md` et les PR y renvoient) ; le
 | 43 | Version macOS, installeur Windows signé | P4 | M | ★ | — | |
 | 44 | Paquets communautaires (bestiaires, aventures maison) | P4 | M | ★ | 38 (conseillé) | |
 | 45 | Agenda des séances (dates réelles, abonnement iCal, conflits) | P2 | L | ★★★ | — | fait (1.5.0) |
-| 46 | Ouvrir COF DM à d'autres jeux (pack système) | P2 | L | ★★★ | — | en cours (lot 3 sur 5) |
+| 46 | Ouvrir COF DM à d'autres jeux (pack système) | P2 | L | ★★★ | — | en cours (lot 5 sur 5) |
+
+## Programme de la 1.8.0 (décision du MJ, 23 décembre 2026)
+
+Bêtas sur le canal Test (`canal=test`, base 1.8.0), chacune avec l'accord du MJ. Une branche et une PR par lot.
+
+- **Bêta 1** : lots 1 à 4 du projet 46, fusionnés ; essais du MJ bons.
+- **Bêta 2**, dans cet ordre, en PR empilées (`feat/moteur-d100` → `feat/types-degats` → `feat/effets-zone` → `feat/monnaies-pack`), la bêta partant de la dernière ; format des quatre lots dans l'ADR (« Format de la bêta 2 »), état au jour dans `SUIVI.md` :
+  1. Lot 5 du projet 46 (`feat/moteur-d100`) : jet sous la valeur en d20 et d100, degrés, dizaines, opposition, pertes de ressource, réserve et 2d6 en combat, sauvegardes, choix de l'avantage, « critique sur » sans borne à 20 ; deux packs d'exemple inventés en d100 ; réduction d'une capacité sans jet déclarée par le pack (COF inchangé).
+  2. Projet 21 : types de dégâts déclarés par le pack, résistances et vulnérabilités.
+  3. Projet 20 : effets de zone, plusieurs cibles, un jet commun ou un par cible selon le pack.
+  4. Monnaies déclarées par le pack (projet 37 en partie) ; un univers COF garde po, pa et pc.
+- **Bêta 3** (à préciser) : assistant de création de PJ (27), tables aléatoires (16), PNJ express (17), notes rapides (18), groupes de sbires (19), impression et PDF (13).
+- **Version 1.9** : annuler / rétablir (28), aller-retour Obsidian (31), joueurs actifs en combat (34, à rediscuter).
 
 ## Ordre conseillé
 
@@ -143,10 +156,10 @@ D&D 5e, L'Appel de Cthulhu, Warhammer Fantasy, en gardant le nom COF DM. Un « p
 | Lot | Branche | Contenu | État |
 |---|---|---|---|
 | 1 | `feat/pack-systeme` | Format, import, suppression des anciens formats, script de conversion | fait |
-| 2 | `feat/caracs-dynamiques` | Caractéristiques en table, valeurs dérivées par formules | à faire |
-| 3 | `feat/moteur-jets` | Moteur de jet et combat générique ; chiffres COF identiques | à faire |
-| 4 | `feat/mode-libre` | Mode libre, puis un pack d'exemple | à faire |
-| 5 | `feat/moteur-d100` | Jet sous la valeur à degrés, opposition | à faire |
+| 2 | `feat/caracs-dynamiques` | Caractéristiques en table, valeurs dérivées par formules | fait |
+| 3 | `feat/moteur-jets` | Moteur de jet et combat générique ; chiffres COF identiques | fait |
+| 4 | `feat/mode-libre` | Mode libre, puis un pack d'exemple | fait |
+| 5 | `feat/moteur-d100` | Jet sous la valeur à degrés, opposition | codé et relu (bêta 2), PR à essayer par le MJ |
 
 ---
 

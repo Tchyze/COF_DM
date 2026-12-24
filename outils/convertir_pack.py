@@ -36,9 +36,9 @@ from pathlib import Path
 from urllib.parse import quote
 
 VERSION_DONNEES_LUE = 7
-VERSION_DONNEES = 10
+VERSION_DONNEES = 11
 VERSION_MODELE_LUE = 15
-VERSION_MODELE = 18
+VERSION_MODELE = 20
 
 # Structure d'une feuille de la famille COF.
 CARACS = [("for", "Force"), ("dex", "Dextérité"), ("con", "Constitution"),
@@ -214,7 +214,7 @@ def convertir_bestiaire(source, destination):
     for m in liste:
         if "valeurs" in m:
             raise Impossible("ce bestiaire est déjà converti")
-        for k, n in (("defense", 10), ("init", 10), ("rd", 0), ("crit", 20)):
+        for k, n in (("defense", 10), ("init", 10), ("rd", 0), ("crit", 0)):
             m[k] = n if m.get(k) is None else m[k]
         t.creature(m)
     with open(destination, "x", encoding="utf-8") as f:
@@ -1141,6 +1141,8 @@ class Feuilles:
     def feuille(self, f):
         self.reprendre_equipement(f)
         valeurs = f.pop("valeurs", None) or {}
+        if f.get("crit") == 20:  # « critique sur » : 0 est le maximum du dé, quel qu'il soit (donnees 11)
+            f["crit"] = 0
         f["carac"] = {c: valeurs.get(c.upper()) or 0 for c, _ in CARACS}
         f["ressources"] = {"pv": {"actuel": f.pop("pv_actuel", None), "max": f.pop("pv", None) or 0},
                            **{k: {"actuel": f.pop(k, None) or 0, "max": f.pop(k + "_max", None) or 0}

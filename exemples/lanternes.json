@@ -141,7 +141,7 @@
         {"cle": "rate", "nom": "Raté", "si": "true", "reussite": false, "rang": 0}
       ],
       "variantes": [
-        {"cle": "avantage", "nom": "Avantage", "des": [{"nombre": "2", "faces": "20", "garder": {"quoi": "haut", "nombre": "1"}}]},
+        {"cle": "avantage", "nom": "Avantage", "des": [{"nombre": "2", "faces": "20", "garder": {"quoi": "haut", "nombre": "1"}}], "annule": ["desavantage"]},
         {"cle": "desavantage", "nom": "Désavantage", "des": [{"nombre": "2", "faces": "20", "garder": {"quoi": "bas", "nombre": "1"}}]}
       ],
       "depenses": [{"cle": "eclat", "nom": "Éclat", "ressource": "eclat", "cout": "1", "genre": "relancer", "si": "!reussi"}]
@@ -157,7 +157,7 @@
         {"cle": "echec", "nom": "Échec", "si": "true", "reussite": false, "rang": 0}
       ],
       "variantes": [
-        {"cle": "avantage", "nom": "Avantage", "des": [{"nombre": "2", "faces": "20", "garder": {"quoi": "haut", "nombre": "1"}}]},
+        {"cle": "avantage", "nom": "Avantage", "des": [{"nombre": "2", "faces": "20", "garder": {"quoi": "haut", "nombre": "1"}}], "annule": ["desavantage"]},
         {"cle": "desavantage", "nom": "Désavantage", "des": [{"nombre": "2", "faces": "20", "garder": {"quoi": "bas", "nombre": "1"}}]}
       ]
     }
@@ -399,6 +399,14 @@
     "initiative": "v.initiative",
     "egalite": ["carac.souplesse", "camp"],
     "budget": [["mouvement", "attaque"], ["mouvement", "limitee"]],
+    "sauvegardes": [
+      {"cle": "carrure", "nom": "Sauvegarde : Carrure", "jet": "epreuve", "bonus": "comp.sauv_carrure"},
+      {"cle": "souplesse", "nom": "Sauvegarde : Souplesse", "jet": "epreuve", "bonus": "comp.sauv_souplesse"},
+      {"cle": "souffle", "nom": "Sauvegarde : Souffle", "jet": "epreuve", "bonus": "comp.sauv_souffle"},
+      {"cle": "savoir", "nom": "Sauvegarde : Savoir", "jet": "epreuve", "bonus": "comp.sauv_savoir"},
+      {"cle": "flair", "nom": "Sauvegarde : Flair", "jet": "epreuve", "bonus": "comp.sauv_flair"},
+      {"cle": "verve", "nom": "Sauvegarde : Verve", "jet": "epreuve", "bonus": "comp.sauv_verve"}
+    ],
     "test": {"jet": "epreuve"},
     "ressources": ["eclat", "huile_1", "huile_2", "huile_3"],
     "etats": [

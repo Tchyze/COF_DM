@@ -2,7 +2,10 @@
 
 Un **pack** est un fichier JSON qui décrit un jeu : ses caractéristiques, ses calculs, ses jets, ses classes, l'allure de sa feuille. COF DM ne contient aucune règle ; sans pack, un univers est en **mode libre** (le monde, les campagnes, les dés, sans feuille chiffrée).
 
-`lanternes.json` est un jeu inventé, complet, à d20 : bonus de maîtrise, compétences et sauvegardes cochées, classes, emplacements de sorts, avantage et désavantage. Copiez-le et changez-le.
+`lanternes.json` est un jeu inventé, complet, à d20 : bonus de maîtrise, compétences et sauvegardes cochées, classes, emplacements de sorts, avantage et désavantage. Copiez-le et changez-le. Deux autres jeux inventés, plus petits, montrent le d100 « sous la valeur » :
+
+- `veilleurs.json` (enquête) : réussites nette et éclatante par fractions de la valeur, dés d'aide et d'entrave, défense opposée au rang puis à la marge, et une jauge, le calme, que l'effroi fait baisser ;
+- `compagnie.json` (mercenaires) : degrés de réussite par dizaines, trois défenses au choix, dégâts qui grandissent avec l'écart, zone touchée, protection différente quand il n'y a pas eu de jet.
 
 **L'essayer** : à la création d'un univers, « Importer un pack » ; ou, dans un univers existant, Paramètres → Bestiaire et règles → « Importer un pack système ». Activez ensuite les feuilles de personnage dans Paramètres → Fonctionnalités, si elles ne le sont pas.
 
@@ -44,10 +47,20 @@ Ajoutez une section à la fois et réimportez : un import refusé ne change rien
 | `parcours` | classes, origines, voies, et leurs capacités par rang ; `champs` remplit des champs de la feuille | trois classes, trois savoir-faire |
 | `progression`, `repos` | ce que donne un niveau, ce que rend un repos | un dé de vie par niveau |
 | `feuille` | la mise en page | trois onglets |
-| `combat` | initiative, actions, états, ressources suivies | six états, dont l'avantage |
+| `combat` | initiative, actions, états, ressources suivies, sauvegardes, pertes | six états, dont l'avantage ; six sauvegardes |
 | `emplacements`, `listes`, `creatures`, `rencontre` | où se portent les objets, choix proposés, créateur de monstre, difficulté | les deux premières |
 
 `monnaies` est accepté mais pas encore utilisé : la bourse compte des pièces d'or, d'argent et de cuivre.
+
+## Un jeu en d100, ou à défense opposée
+
+- **Sous la valeur** : `"sens": "au_plus"` et `"seuil": "valeur + divers"`. L'attaque donne `valeur` par sa formule `bonus`.
+- **Degrés** : des `paliers` qui comparent `total` à `seuil` (`total <= div(seuil, 2)`), ou une `marge` écrite par vous (`div(seuil, 10) - div(total, 10)`). `dizaine` et `unite` lisent les chiffres du dé.
+- **Défense opposée** : `opposition` dans le jet (ce qu'on compare, à qui va l'égalité) et `defenses` dans l'attaque. Le MJ choisit la défense, ou aucune.
+- **Dégâts selon le jet** : `degats_jet` dans l'attaque lit `marge`, `ecart` ou `rang_jet`.
+- **Variantes** : des cases à cocher sur chaque jet ; un état peut les cocher d'avance. `annule` nomme celles qui se neutralisent.
+- **Sauvegardes** : `combat.sauvegardes`, un jet contre la difficulté que dit le MJ, demandé à plusieurs combattants à la fois.
+- **Pertes** : `combat.pertes`, un jet qui fait baisser une ressource (sang-froid, moral…). Le montant n'est pas dans le pack : le MJ le saisit, ou le range sur la créature du bestiaire.
 
 ## Les formules
 
@@ -72,9 +85,9 @@ Du texte : `+ - * /`, comparaisons, `&&`, `||`, `!`, `condition ? a : b`, et `mi
 
 ## Limites actuelles
 
-- En combat, un jet se compare à un seuil et ne garde qu'un dé : ni réserve de dés, ni 2d6. Ces jets se décrivent, mais leur combat viendra plus tard.
-- L'écran de combat ne propose pas de choisir une variante : l'avantage s'y pose comme un état, qui règle le jet (`"jets": {"attaque": {"variante": "avantage"}}`).
-- Le test du combat porte sur une caractéristique ; la maîtrise d'une sauvegarde s'ajoute dans « divers ».
+- Le test du combat porte sur une caractéristique ; pour une compétence, ajoutez la différence dans « divers », ou déclarez une sauvegarde.
+- La zone touchée est donnée pour information : l'application ne retire rien par membre et ne connaît pas d'armure par zone.
+- Pas de types de dégâts, ni de résistances.
 
 Ce qu'un pack ne peut pas dépasser : 8 Mo ; 4 Mo de textes, dont 512 Ko hors des éléments de parcours ; 5 000 éléments ; niveau 100. Les caractères invisibles (souvent collés depuis un PDF) sont refusés, avec l'endroit où ils se trouvent.
 

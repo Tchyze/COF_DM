@@ -1,0 +1,86 @@
+{
+  "format": "cof-dm-pack",
+  "version": 1,
+  "cle": "veilleurs",
+  "titre": "Veilleurs du phare (exemple inventé)",
+  "revision": "1",
+  "termes": {"origine": "Port d'attache", "metier": "Gagne-pain", "niveau": ""},
+  "caracteristiques": [
+    {"cle": "vigueur", "nom": "Vigueur", "abrege": "VIG", "min": 1, "max": 95, "defaut": 50},
+    {"cle": "doigte", "nom": "Doigté", "abrege": "DOI", "min": 1, "max": 95, "defaut": 50},
+    {"cle": "tete", "nom": "Tête", "abrege": "TÊT", "min": 1, "max": 95, "defaut": 50},
+    {"cle": "coeur", "nom": "Cœur", "abrege": "CŒU", "min": 1, "max": 95, "defaut": 50}
+  ],
+  "ressources": [
+    {"cle": "sante", "nom": "Santé", "role": "vie", "max": "4 + div(carac.vigueur, 8)", "depart": "max"},
+    {"cle": "calme", "nom": "Calme", "max": "carac.coeur", "depart": "max"},
+    {"cle": "aubaine", "nom": "Aubaines", "max_saisi": true, "defaut": 3}
+  ],
+  "champs": [
+    {"cle": "epaisseur", "nom": "Vêtements épais", "genre": "nombre", "defaut": 0, "min": 0, "max": 6},
+    {"cle": "manie", "nom": "Manie", "genre": "texte"},
+    {"cle": "hantise", "nom": "Hantise (réservé au MJ)", "genre": "nombre", "min": 0, "max": 10, "mj": true}
+  ],
+  "competences": [
+    {"cle": "observer", "nom": "Observer", "carac": "tete", "base": "25", "saisie": "points"},
+    {"cle": "registres", "nom": "Fouiller les registres", "carac": "tete", "base": "15", "saisie": "points"},
+    {"cle": "baratin", "nom": "Baratin", "carac": "coeur", "base": "20", "saisie": "points"},
+    {"cle": "serrures", "nom": "Serrures", "carac": "doigte", "base": "5", "saisie": "points"},
+    {"cle": "empoigner", "nom": "Empoigner", "carac": "vigueur", "base": "30", "saisie": "points"},
+    {"cle": "tirer", "nom": "Tirer", "carac": "doigte", "base": "20", "saisie": "points"},
+    {"cle": "se_derober", "nom": "Se dérober", "carac": "doigte", "base": "div(carac.doigte, 2)", "saisie": "points"}
+  ],
+  "derivees": [
+    {"cle": "vivacite", "nom": "Vivacité", "abrege": "VIV", "formule": "carac.doigte", "divers": true},
+    {"cle": "poids", "nom": "Poids des coups", "formule": "max(0, div(carac.vigueur - 50, 15))", "divers": true}
+  ],
+  "jets": [
+    {"cle": "d100", "nom": "Sous la valeur", "des": [{"nombre": "1", "faces": "100"}], "seuil": "valeur + divers", "sens": "au_plus", "paliers": [{"cle": "fiasco", "nom": "Fiasco", "si": "nat >= 97", "reussite": false, "rang": 0}, {"cle": "eclatante", "nom": "Réussite éclatante", "si": "total <= div(seuil, 10)", "reussite": true, "rang": 3, "degats": {"facteur": 1, "sur": "max"}}, {"cle": "nette", "nom": "Réussite nette", "si": "total <= div(seuil, 2)", "reussite": true, "rang": 2}, {"cle": "reussite", "nom": "Réussite", "si": "reussi", "reussite": true, "rang": 1}, {"cle": "echec", "nom": "Échec", "si": "true", "reussite": false, "rang": 0}], "opposition": {"jet": "d100", "compare": ["rang", "marge"], "egalite": "defenseur"}, "variantes": [{"cle": "aide", "nom": "Dé d'aide", "des": [{"nombre": "1", "faces": "100", "dizaines": {"plus": "1", "garder": "bas"}}], "annule": ["entrave"]}, {"cle": "entrave", "nom": "Dé d'entrave", "des": [{"nombre": "1", "faces": "100", "dizaines": {"plus": "1", "garder": "haut"}}]}], "depenses": [{"cle": "aubaine", "nom": "une aubaine", "ressource": "aubaine", "cout": "1", "genre": "ajouter", "valeur": "-10", "si": "!reussi"}]},
+    {"cle": "tenir", "nom": "Contre une difficulté", "des": [{"nombre": "1", "faces": "100"}], "seuil": "bonus + divers - difficulte", "sens": "au_plus", "paliers": [{"cle": "fiasco", "nom": "Fiasco", "si": "nat >= 97", "reussite": false, "rang": 0}, {"cle": "eclatante", "nom": "Réussite éclatante", "si": "total <= div(seuil, 10)", "reussite": true, "rang": 3, "degats": {"facteur": 1, "sur": "max"}}, {"cle": "nette", "nom": "Réussite nette", "si": "total <= div(seuil, 2)", "reussite": true, "rang": 2}, {"cle": "reussite", "nom": "Réussite", "si": "reussi", "reussite": true, "rang": 1}, {"cle": "echec", "nom": "Échec", "si": "true", "reussite": false, "rang": 0}], "variantes": [{"cle": "aide", "nom": "Dé d'aide", "des": [{"nombre": "1", "faces": "100", "dizaines": {"plus": "1", "garder": "bas"}}], "annule": ["entrave"]}, {"cle": "entrave", "nom": "Dé d'entrave", "des": [{"nombre": "1", "faces": "100", "dizaines": {"plus": "1", "garder": "haut"}}]}]}
+  ],
+  "attaques": [
+    {"cle": "corps_a_corps", "nom": "Corps à corps", "jet": "d100", "bonus": "comp.empoigner", "degats_plus": "v.poids", "defenses": [{"cle": "derobade", "nom": "Dérobade", "valeur": "cible.comp.se_derober"}, {"cle": "parade", "nom": "Rendre le coup", "valeur": "cible.comp.empoigner"}]},
+    {"cle": "tir", "nom": "Tir", "jet": "d100", "bonus": "comp.tirer", "defenses": [{"cle": "abri", "nom": "Se jeter à l'abri", "valeur": "cible.comp.se_derober"}]}
+  ],
+  "repos": [
+    {"cle": "nuit", "nom": "Une nuit de sommeil", "aide": "Un peu de santé et de calme reviennent.", "nouveau_jour": true, "rend": {"sante": "1", "calme": "5"}}
+  ],
+  "combat": {
+    "initiative": "v.vivacite",
+    "egalite": ["carac.tete", "camp"],
+    "test": {"jet": "d100"},
+    "ressources": ["aubaine"],
+    "reduction": "max(0, degats - cible.champ.epaisseur)",
+    "reduction_sans_jet": "max(0, degats - div(cible.champ.epaisseur, 2))",
+    "sauvegardes": [
+      {"cle": "encaisser", "nom": "Encaisser", "jet": "tenir", "bonus": "carac.vigueur"},
+      {"cle": "se_rattraper", "nom": "Se rattraper", "jet": "tenir", "bonus": "comp.se_derober"}
+    ],
+    "pertes": [
+      {"cle": "effroi", "nom": "Effroi", "ressource": "calme", "jet": "d100", "valeur": "ressource.calme.actuel"}
+    ],
+    "etats": [
+      {"cle": "appuye", "nom": "Appuyé", "description": "Il a pris le temps de viser ou d'être aidé.", "jets": {"d100": {"variante": "aide"}}, "fin": "tour"},
+      {"cle": "dans_le_noir", "nom": "Dans le noir", "description": "Il agit à tâtons.", "jets": {"d100": {"variante": "entrave"}, "tenir": {"variante": "entrave"}}},
+      {"cle": "transi", "nom": "Transi", "description": "Le froid ralentit ses gestes.", "bonus": [{"cible": "v.vivacite", "valeur": "-20"}]},
+      {"cle": "evanoui", "nom": "Évanoui", "description": "Il ne réagit plus.", "bloque": true, "critique_automatique": true}
+    ]
+  },
+  "parcours": {
+    "types": [
+      {"cle": "metier", "nom": "Gagne-pain", "pluriel": "Gagne-pain", "champ_pj": "metier", "affichage": "texte"},
+      {"cle": "port", "nom": "Port d'attache", "pluriel": "Ports d'attache", "champ_pj": "origine", "affichage": "texte"}
+    ],
+    "elements": [
+      {"type": "metier", "nom": "Gardienne de phare", "description": "Elle connaît chaque marche et chaque ombre de la tour."},
+      {"type": "metier", "nom": "Archiviste du port", "description": "Il a lu les registres que personne ne redemande."},
+      {"type": "port", "nom": "L'Anse-aux-Cordes", "description": "Trois rues, une jetée, et une cloche qu'on ne sonne plus."}
+    ]
+  },
+  "feuille": {
+    "pages": [
+      {"titre": "Enquête", "colonnes": [[{"bloc": "caracteristiques"}, {"bloc": "ressources"}, {"bloc": "repos"}, {"bloc": "effets"}], [{"bloc": "competences"}]]},
+      {"titre": "Danger", "colonnes": [[{"bloc": "attaques"}, {"bloc": "derivees"}], [{"bloc": "inventaire"}, {"bloc": "champs"}, {"bloc": "identite"}, {"bloc": "parcours", "type": "metier"}, {"bloc": "parcours", "type": "port"}]]}
+    ]
+  }
+}

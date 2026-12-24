@@ -112,7 +112,15 @@ func compiler(p *pack.Pack) (*Regles, error) {
 	for i, x := range p.Derivees {
 		rg.place["v."+x.Cle] = i
 	}
+	for i, x := range p.Competences {
+		rg.place["comp."+x.Cle] = i
+	}
 	if p.Combat != nil {
+		for _, x := range p.Combat.Pertes { // suivie même si le pack ne la met pas dans combat.ressources
+			if x.Ressource != rg.vie && !slices.Contains(rg.suivi, x.Ressource) {
+				rg.suivi = append(slices.Clone(rg.suivi), x.Ressource)
+			}
+		}
 		for i, x := range p.Combat.Etats {
 			if _, ok := rg.place["etat."+x.Nom]; !ok {
 				rg.place["etat."+x.Nom] = i
@@ -120,7 +128,8 @@ func compiler(p *pack.Pack) (*Regles, error) {
 		}
 	}
 	rg.lus = deFiche(prog.Noms("attaques.", "jets.", "combat."))
-	for _, l := range [][]string{prog.Noms("combat.initiative"), rg.contres(), prog.Noms("combat.reduction"), prog.Noms("jets.")} {
+	for _, l := range [][]string{prog.Noms("combat.initiative"), rg.contres(), prog.Noms("combat.reduction"), prog.Noms("jets."),
+		rg.lusParDegatsJet(), prog.Noms("combat.sauvegardes."), prog.Noms("combat.pertes.")} {
 		for _, n := range deFiche(l) {
 			if !strings.HasPrefix(n, "ressource.") && n != "niveau" && !slices.Contains(rg.valeurs, n) && rg.entiere(n) {
 				rg.valeurs = append(rg.valeurs, n)
@@ -134,6 +143,15 @@ func (rg *Regles) contres() []string {
 	var out []string
 	for i := range rg.Pack.Attaques {
 		out = append(out, rg.prog.Noms(fmt.Sprintf("attaques.%d.contre", i))...)
+		out = append(out, rg.prog.Noms(fmt.Sprintf("attaques.%d.defenses.", i))...)
+	}
+	return out
+}
+
+func (rg *Regles) lusParDegatsJet() []string {
+	var out []string
+	for i := range rg.Pack.Attaques {
+		out = append(out, rg.prog.Noms(fmt.Sprintf("attaques.%d.degats_jet", i))...)
 	}
 	return out
 }
@@ -200,8 +218,8 @@ func (rg *Regles) NonGerees() []string {
 	for i, a := range rg.Pack.Attaques {
 		p := "aucun jet"
 		if j := rg.jets[a.Jet]; j != nil {
-			p = j.EnCombat()
-			if p == "" && rg.prog.Formule(fmt.Sprintf("attaques.%d.contre", i)) == nil && slices.Contains(rg.nomsDuJet(a.Jet), "defense") {
+			p = ""
+			if rg.prog.Formule(fmt.Sprintf("attaques.%d.contre", i)) == nil && slices.Contains(rg.nomsDuJet(a.Jet), "defense") {
 				p = "le pack ne dit pas ce qu'elle vise"
 			}
 		}
@@ -239,6 +257,8 @@ func (rg *Regles) Nom(cle string) string {
 		return court(rg.Pack.Derivees[i].Abrege, rg.Pack.Derivees[i].Nom, k)
 	case strings.HasPrefix(cle, "champ."):
 		return court("", rg.Pack.Champs[i].Nom, k)
+	case strings.HasPrefix(cle, "comp."):
+		return court("", rg.Pack.Competences[i].Nom, k)
 	case strings.HasPrefix(cle, "carac."):
 		return court(rg.Pack.Caracteristiques[i].Abrege, rg.Pack.Caracteristiques[i].Nom, k)
 	}

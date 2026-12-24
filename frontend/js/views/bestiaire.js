@@ -2,6 +2,7 @@
 // des monstres maison, import de fichiers.
 import { $, $$, esc, api, toast, armer } from "../ui.js";
 import { poserRegles, reglesCombat, caracsMonstre, chiffresMonstre, profilMonstre, propre } from "../regles.js";
+import { champsMontants, lireMontants, textePertes } from "../demandes.js";
 
 const FILTRES_VIDES = { q: "", source: "", categorie: "", taille: "", ncMin: "", ncMax: "", tri: "nc" };
 const PREFS = "cof-dm-filtres-bestiaire";
@@ -134,6 +135,7 @@ export async function mount(el, arg) {
       <div class="ligne"><h2 style="flex:1;margin:0">${esc(m.nom)}</h2><span class="badge">${esc(m.source)}</span></div>
       ${verrouillee(m) ? `<p class="hint">${esc(m.livre || "")}${m.page ? `, page ${esc(m.page)}` : ""} · fiche verrouillée. Dupliquez-la pour en faire une version maison modifiable.</p>` : ""}
       ${blocStats(m)}
+      ${textePertes(m.pertes, reglesCombat()).map(t => `<p class="hint">${esc(t)}</p>`).join("")}
       ${lecture ? (m.sbire ? `<p class="hint">Disparaît en tombant (sbire, invocation).</p>` : "") : `<form id="b-sbire"><label class="bst-case"><input type="checkbox" name="sbire"${m.sbire ? " checked" : ""}> Disparaît en tombant <small>(sbire, invocation : il quitte l'afficheur de table et la page des joueurs dès qu'il tombe, au lieu d'y rester grisé)</small></label></form>`}
       ${m.capacites ? `<h3>Capacités</h3><div class="bst-texte">${esc(m.capacites)}</div>` : ""}
       ${m.description ? `<h3>Description</h3><div class="bst-texte">${esc(m.description)}</div>` : ""}
@@ -165,6 +167,7 @@ export async function mount(el, arg) {
     if (lecture || (!estNouveau && verrouillee(f))) return afficher(f);
     sel = f.id ?? null; rendreListe();
     const caracs = caracsMonstre(f.valeurs), chiffres = chiffresMonstre(), superieures = reglesCombat()?.superieures !== false;
+    const critique = (reglesCombat()?.attaques || []).some(a => a.critique), pertes = reglesCombat()?.pertes || [];
     const nombre = (nom, libelle, valeur, plus = "") => `<label class="champ"><span>${libelle}</span><input name="${nom}" type="number" value="${esc(valeur)}" ${plus}></label>`;
     fiche.innerHTML = `
       <form id="b-form" class="colonne" style="gap:12px" novalidate>
@@ -178,7 +181,7 @@ export async function mount(el, arg) {
         </div>
         <h3>Combat</h3>
         <div class="bst-grille">
-          ${nombre("pv", esc(reglesCombat()?.vie?.nom || "PV"), f.pv, 'min="1"')}${chiffres.map(v => nombre("v_" + v.cle, esc(v.nom), valeur(f, v.cle), v.cle.startsWith("champ.") ? 'min="0"' : "")).join("")}${nombre("crit", "Critique sur <small>vide : maximum du dé</small>", f.crit || "", 'min="2"')}
+          ${nombre("pv", esc(reglesCombat()?.vie?.nom || "PV"), f.pv, 'min="1"')}${chiffres.map(v => nombre("v_" + v.cle, esc(v.nom), valeur(f, v.cle), v.cle.startsWith("champ.") ? 'min="0"' : "")).join("")}${critique ? nombre("crit", "Critique sur <small>vide : maximum du dé</small>", f.crit || "", 'min="2"') : ""}
         </div>
         <label class="bst-case"><input type="checkbox" name="sbire"${f.sbire ? " checked" : ""}> Disparaît en tombant <small>(sbire, invocation : il quitte l'afficheur de table et la page des joueurs dès qu'il tombe, au lieu d'y rester grisé)</small></label>
         <div class="bst-grille">${caracs.map(([k, n, cle]) => `<label class="champ"><span>${esc(n)}${superieures ? ` <small><input type="checkbox" name="s_${esc(k)}"${sup(f, k) ? " checked" : ""}> sup.</small>` : ""}</span><input name="v_${esc(cle)}" type="number" value="${esc(valeur(f, cle))}"></label>`).join("")}</div>
@@ -186,6 +189,7 @@ export async function mount(el, arg) {
         <h3>Attaques</h3>
         <div class="colonne" style="gap:6px" id="b-atks"></div>
         <div><button type="button" class="petit" id="b-atk">＋ Attaque</button></div>
+        ${pertes.map(p => `<fieldset class="bst-perte" data-perte="${esc(p.cle)}"><legend>${esc(p.nom)} <small>ce que l'affronter coûte en ${esc(p.ressource?.nom || "")}, selon le jet ; vide : rien</small></legend>${champsMontants(p, propre(f.pertes, p.cle) || {})}</fieldset>`).join("")}
         <label class="champ"><span>Capacités <small>affichées pendant le combat</small></span><textarea name="capacites" rows="5">${esc(f.capacites)}</textarea></label>
         <label class="champ"><span>Description</span><textarea name="description" rows="3">${esc(f.description)}</textarea></label>
         ${POUR_JOUER.map(([k, t, n]) => `<label class="champ"><span>${t}</span>${n > 1 ? `<textarea name="${k}" rows="${n}">${esc(f[k] || "")}</textarea>` : `<input name="${k}" value="${esc(f[k] || "")}">`}</label>`).join("")}
@@ -203,12 +207,18 @@ export async function mount(el, arg) {
     $("#b-atk", fiche).onclick = () => { atks.insertAdjacentHTML("beforeend", ligneAtk({ nom: "", type: typesAttaque()[0]?.cle || "", bonus: 0, dm: "" })); atks.lastElementChild.querySelector("input").focus(); };
     atks.onclick = e => { if (e.target.closest("[data-retirer]")) e.target.closest(".bst-atk").remove(); };
     const form = $("#b-form", fiche);
+    // celles que le pack ne connaît plus sont gardées telles quelles
+    const lirePertes = () => {
+      const l = { ...f.pertes };
+      for (const x of $$("[data-perte]", form)) { const m = lireMontants(x); if (Object.keys(m).length) l[x.dataset.perte] = m; else delete l[x.dataset.perte]; }
+      return Object.keys(l).length ? l : undefined;
+    };
     const lire = () => {
       const fd = new FormData(form), g = k => fd.get(k);
       return {
         ...f, nom: (g("nom") || "").trim(), source: "maison", ref: undefined, nc: Math.max(0, +g("nc") || 0), categorie: (g("categorie") || "").trim(), taille: (g("taille") || "").trim(),
         tags: g("tags").split(",").map(s => s.trim()).filter(Boolean),
-        pv: Math.max(1, +g("pv") || 1), crit: +g("crit") ? Math.max(2, +g("crit")) : 0,
+        pv: Math.max(1, +g("pv") || 1), crit: !critique ? f.crit || 0 : +g("crit") ? Math.max(2, +g("crit")) : 0, pertes: lirePertes(),
         valeurs: { ...f.valeurs, ...Object.fromEntries([...chiffres.map(v => v.cle), ...caracs.map(c => c[2])].map(k => [k, +g("v_" + k) || 0])) },
         superieures: superieures ? caracs.map(([k]) => k).filter(k => fd.get("s_" + k)) : f.superieures,
         attaques: $$(".bst-atk", atks).map(r => ({ nom: $("[data-k=nom]", r).value.trim() || "Attaque", type: $("[data-k=type]", r).value,

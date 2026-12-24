@@ -6,7 +6,9 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/Tchyze/cof_dm/internal/store"
 	"github.com/Tchyze/cof_dm/internal/synchro"
@@ -137,10 +139,34 @@ func (s *Serveur) syncEchanger(w http.ResponseWriter, r *http.Request) {
 		erreurStore(w, err)
 		return
 	}
+	s.recalerRecues(in.Changements)
 	if e := s.editionJoueurs(); e != edition { // réglée sur un bureau relié : les pages des joueurs suivent
 		s.joueurs.envoyer(map[string]any{"type": "edition", "active": e})
 	}
 	repondre(w, 200, rep)
+}
+
+// recalerRecues : le MJ a changé, depuis son bureau relié, les ressources, les effets ou les utilisations
+// d'une feuille (perte, repos, objet utilisé) ; un combat en cours ici les adopte, comme s'il l'avait
+// fait sur place, faute de quoi son prochain report les déferait.
+func (s *Serveur) recalerRecues(chs []store.Changement) {
+	vus := map[int64]bool{}
+	for _, c := range chs {
+		pj, err := strconv.ParseInt(c.Cle, 10, 64)
+		cle, _, _ := strings.Cut(strings.TrimPrefix(c.Champ, "data."), ".")
+		if c.Objet != store.ObjFeuille || err != nil || vus[pj] || !slices.Contains([]string{"ressources", "effets_actifs", "utilisations"}, cle) {
+			continue
+		}
+		vus[pj] = true
+		e, err := s.store.Lire(pj)
+		if err != nil {
+			continue
+		}
+		if f, _, existe, err := s.feuilleDe(e); err == nil && existe {
+			s.salles.recaler(pj, f.Utilisations)
+			s.salles.recalerFeuille(pj, true)
+		}
+	}
 }
 
 // msgBureauEnRetard : la réponse du serveur à un bureau plus ancien que lui (un bureau d'avant les

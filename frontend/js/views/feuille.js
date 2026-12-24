@@ -8,11 +8,12 @@ import { selecteur, optionsArmes } from "../composants.js";
 import { monterNiveau, annulerMontee, accorderNiveau, texteMontee } from "../niveau.js";
 import { actif as fonctionActive } from "../schema.js";
 import { editeurEffet, editeurUtilisation, texteActif, texteDuree, texteUtilisation } from "../effets.js";
-import { libelleJet, lignesAvertissements, texteRestantes } from "../jets-choix.js";
+import { libelleJet, lignesAvertissements, texteRestantes, desASaisir, lireDes } from "../jets-choix.js";
+import { casesVariantes, champsMontants, direAnnulees, lireMontants, variantesCochees } from "../demandes.js";
 import { touchee, ligneSomme } from "../valeurs-choix.js";
 import { lireParcours } from "../parcours.js";
 import { disposer } from "../blocs.js";
-import { poserRegles, propre, court, nomCible, cibles, deriveeAttaque, terme, niveauN, niveauEn } from "../regles.js";
+import { poserRegles, propre, court, nomCible, cibles, deriveeAttaque, terme, niveauN, niveauEn, lirePack, reglesCombat } from "../regles.js";
 
 const signe = n => (n >= 0 ? "+" : "−") + Math.abs(n);
 const nomCap = c => c.nom ? c.nom + (c.limitee ? " (L)" : "") + (c.sort ? "*" : "") : "";
@@ -35,6 +36,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
   poserRegles(F.regles);
   // le MJ lit toute la bibliothèque ; un joueur, les voies de ce PJ, son profil et son peuple
   let enLecture = false; // la vue de lecture est affichée (et non le formulaire)
+  if (!joueur && peutEcrire && !reglesCombat()) lirePack().then(() => { if (enLecture && reglesCombat()?.pertes?.length) lire(); });
   lireParcours(fiche.id).then(r => { REF = r; if (enLecture) lire(); }, () => {});
   const R = () => F.regles || {};
   // bonus calculés par le serveur, des capacités atteintes et des objets portés : la valeur totale, en
@@ -234,7 +236,10 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
   const competencesHTML = (comps, libres) => (comps.length || libres.length ? `<ul class="fp-comps">${comps.map(c => `<li>${propre(F.competences, c.cle)?.coche ? "✔ " : ""}${esc(c.nom)} <b>${AB("comp." + c.cle, val("comp." + c.cle) ?? propre(F.competences, c.cle)?.points ?? 0)}</b></li>`).join("")}${libres.map(c => `<li>${esc(c.nom)} <b>${esc(c.valeur)}</b></li>`).join("")}</ul>` : "");
   const dmFixesHTML = () => (peutEcrire && dmFixes().length ? `<p class="hint fp-doublon">⚠ À vérifier : ${dmFixes().map(esc).join(", ")}. Les règles ajoutent déjà une caractéristique aux DM : un bonus écrit dans la formule compterait deux fois. Mettez les dés seuls dans « DM » et le reste dans le bonus de DM de l'arme.</p>` : "");
   const doublonsHTML = () => (peutEcrire && doublons().length ? `<p class="hint fp-doublon">⚠ À vérifier : ${doublons().map(esc).join(", ")} s'ajoute${doublons().length > 1 ? "nt" : ""} aux bonus des capacités. Un bonus saisi à la main pour la même capacité compterait deux fois.</p>` : "");
-  const reposHTML = () => (peutEcrire && (R().repos?.length || comptees().length || effetsJour()) ? `<div class="ligne">${(F.existe && R().repos || []).map((r, i) => `<button class="petit" data-repos="${i}" title="${esc(r.aide || "")}">${esc(r.nom)}</button>`).join("")}
+  // les pertes du pack (une ressource qui baisse selon un jet) : demandées par le MJ seul
+  const lesPertes = () => (peutEcrire && !joueur && F.existe && F.chiffree !== false && reglesCombat()?.pertes || []);
+  const reposHTML = () => (peutEcrire && (R().repos?.length || lesPertes().length || comptees().length || effetsJour()) ? `<div class="ligne">${(F.existe && R().repos || []).map((r, i) => `<button class="petit" data-repos="${i}" title="${esc(r.aide || "")}">${esc(r.nom)}</button>`).join("")}
+          ${lesPertes().map((p, i) => `<button class="petit" data-perte="${i}" title="Un jet qui peut faire perdre : ${esc(p.ressource?.nom || "")}">🎲 ${esc(p.nom)}</button>`).join("")}
           ${comptees().some(x => x.par === "jour") || effetsJour() ? `<button class="petit" id="fp-jour" title="Les capacités « par jour » redeviennent utilisables ; les effets « jusqu'au Nouveau jour » prennent fin">☀ Nouveau jour</button>` : ""}</div>` : "");
   const voiesHTML = () => (F.voies.length ? `<h3 style="margin-top:12px">${esc(nomVoies())}</h3>${grilleLecture()}` : "");
   const capacitesHTML = () => (F.capacites ? `<h3 style="margin-top:12px">Capacités</h3><div class="bst-texte">${esc(F.capacites)}</div>` : "");
@@ -415,6 +420,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
       if (await enregistrer(f)) lire();
     });
     $$("[data-repos]", box).forEach(b => b.onclick = () => reposer(R().repos[+b.dataset.repos]));
+    $$("[data-perte]", box).forEach(b => b.onclick = () => perdre(lesPertes()[+b.dataset.perte]));
     const jour = $("#fp-jour", box);
     if (jour) jour.onclick = async () => {
       const f = structuredClone(F), n = effetsJour();
@@ -759,6 +765,38 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
     };
   }
 
+  // une perte du pack : le MJ dit ce que coûte la scène, le serveur lance (ou lit le dé saisi) et retire
+  function perdre(p) {
+    const jet = reglesCombat()?.jets?.find(j => j.cle === p.jet), d0 = desASaisir(jet);
+    const { voile, fermer } = dialogue(`${p.nom} : ${fiche.nom}`, `<form class="colonne" style="gap:8px">
+        <p class="hint">Ce que coûte la scène en ${esc(p.ressource?.nom || "")}, selon le jet : un nombre ou des dés. Le joueur voit ce qui lui reste, jamais ce jet ni ces montants.</p>
+        ${champsMontants(p)}
+        ${casesVariantes(jet)}
+        <div class="ligne"><label class="champ"><span>Bonus divers</span><input type="number" data-p="divers" value="0" style="width:6em"></label>
+        <label class="champ"><span data-p="lib">Dé lancé</span><input data-p="des" inputmode="numeric" autocomplete="off" style="width:8em"></label></div>
+        <p class="hint">Dé vide : l'application le lance.</p>
+        <p class="alerte" data-p="err" hidden></p>
+        <div class="ligne"><button type="submit" class="primary">Valider</button><button type="button" class="ghost" data-p="annuler">Annuler</button></div></form>`, { piege: true, croix: true, classe: "fp-effet-boite" });
+    const q = k => $(`[data-p=${k}]`, voile), form = $("form", voile);
+    const dire = () => { const d = jet ? desASaisir(jet, variantesCochees(form)) : d0; q("lib").textContent = d.n === 1 ? "Dé lancé" : "Dés gardés"; q("des").placeholder = d.faces ? `${d.n > 1 ? d.n : ""}d${d.faces}` : ""; direAnnulees(form, jet); };
+    form.addEventListener("change", dire); dire();
+    q("annuler").onclick = fermer;
+    $("[data-montant]", form).focus();
+    form.onsubmit = async e => {
+      e.preventDefault();
+      const saisi = q("des").value.trim(), des = lireDes(saisi);
+      try {
+        if (saisi && !des) throw new Error("Le dé lancé est un nombre.");
+        const rep = await api("POST", `/api/feuilles/${fiche.id}/pertes`, { cle: p.cle, montants: lireMontants(form), variantes: variantesCochees(form),
+          divers: Math.trunc(+q("divers").value) || 0, ...(saisi ? { des } : {}), modifie: F.modifie || undefined });
+        F = rep; fermer(); toast(rep.message.replace(/\*\*/g, "")); lire();
+      } catch (ex) {
+        if (ex.status === 409) { fermer(); toast("La feuille a été modifiée ailleurs : elle est rechargée.", true); F = await api("GET", url); lire(); return; }
+        q("err").textContent = ex.message; q("err").hidden = false;
+      }
+    };
+  }
+
   // ---------------------------------------------------------------- édition
   function editer() {
     enLecture = false;
@@ -805,7 +843,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
         ${chiffree ? `
         <div class="bst-grille">${caracs().map(c => saisie(nomB(court(c), "carac." + c.cle), "carac", c.cle, propre(f.carac, c.cle) ?? 0, `type="number" ${borne(c.min || null, c.max || null)}`)).join("")}</div>
         <div class="bst-grille">
-          ${listeRes.filter(r => r === vie).map(resHTML).join("")}${listeChamps.filter(enListe).map(champHTML).join("")}${nombre("Critique sur", "crit", 'min="2" max="20"')}
+          ${listeRes.filter(r => r === vie).map(resHTML).join("")}${listeChamps.filter(enListe).map(champHTML).join("")}${F.critique === false ? "" : nombre("Critique sur <small>0 : le maximum du dé</small>", "crit", 'min="0"')}
           ${listeRes.filter(r => r !== vie).map(resHTML).join("")}${listeChamps.filter(c => !enListe(c)).map(champHTML).join("")}
         </div>
         ${defense.length ? `<h3>${esc(defense.map((d, i) => (i ? d.nom.toLowerCase() : d.nom)).join(" et "))}</h3>

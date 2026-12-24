@@ -24,6 +24,18 @@ type VueAttaque struct {
 	// Lit : les valeurs de l'attaquant que comprend son bonus ; Critique : le jet lit le « critique sur »
 	Lit      []string `json:"lit"`
 	Critique bool     `json:"critique"`
+	// Defenses : ce que la cible peut opposer, au choix du MJ ; JetDefense : le jet qu'elle lance alors
+	Defenses   []Nomme `json:"defenses"`
+	JetDefense string  `json:"jet_defense,omitempty"`
+}
+
+// VueDemande : une sauvegarde ou une perte que le MJ peut demander. Ressource : celle que coûte une
+// perte ; Paliers : ceux de son jet, à qui un montant peut être donné.
+type VueDemande struct {
+	Nomme
+	Jet       string  `json:"jet"`
+	Ressource *Nomme  `json:"ressource,omitempty"`
+	Paliers   []Nomme `json:"paliers,omitempty"`
 }
 
 // VueEtat : un état du pack ; Modifs : ce qu'il ajoute à chaque valeur, quand c'est un nombre.
@@ -45,17 +57,20 @@ type Vue struct {
 	Afficheur  []Nomme `json:"afficheur"`
 	// Valeurs : celles d'un combattant sans feuille, à montrer et à saisir ; Caracs : celles qui se
 	// testent, sous le nom de la valeur que lit le test (« mod.x » ou « carac.x »)
-	Valeurs     []Nomme    `json:"valeurs"`
-	Caracs      []Nomme    `json:"caracs"`
-	Test        string     `json:"test"` // jet du test de caractéristique (vide : aucun)
-	Superieures bool       `json:"superieures"`
-	Initiative  string     `json:"initiative"` // la valeur qui sert d'initiative (vide : une formule)
-	Egalite     []string   `json:"egalite"`    // comment elle se départage, en clair
-	Budget      [][]string `json:"budget"`     // vide : libre
-	Reduction   string     `json:"reduction"`  // la valeur que lit la réduction des dégâts (« RD »), si elle est seule
-	Etats       []VueEtat  `json:"etats"`
-	Jets        []pack.Jet `json:"jets"`
-	Cibles      []Nomme    `json:"cibles"` // ce qu'un effet peut viser en combat
+	Valeurs     []Nomme      `json:"valeurs"`
+	Caracs      []Nomme      `json:"caracs"`
+	Test        string       `json:"test"` // jet du test de caractéristique (vide : aucun)
+	Superieures bool         `json:"superieures"`
+	Superieure  string       `json:"superieure,omitempty"` // la variante d'une caractéristique supérieure
+	Sauvegardes []VueDemande `json:"sauvegardes"`
+	Pertes      []VueDemande `json:"pertes"`
+	Initiative  string       `json:"initiative"` // la valeur qui sert d'initiative (vide : une formule)
+	Egalite     []string     `json:"egalite"`    // comment elle se départage, en clair
+	Budget      [][]string   `json:"budget"`     // vide : libre
+	Reduction   string       `json:"reduction"`  // la valeur que lit la réduction des dégâts (« RD »), si elle est seule
+	Etats       []VueEtat    `json:"etats"`
+	Jets        []pack.Jet   `json:"jets"`
+	Cibles      []Nomme      `json:"cibles"` // ce qu'un effet peut viser en combat
 }
 
 // SansCombat : le pack n'a pas de section « combat », et celle du mini-pack ne va pas à ses valeurs.
@@ -70,7 +85,8 @@ func (rg *Regles) Vue() Vue {
 func (rg *Regles) faireVue() Vue {
 	p := rg.Pack
 	v := Vue{Regles: !rg.minimal && !rg.SansCombat(), Vie: Nomme{rg.vie, rg.nomRessource(rg.vie)}, De: rg.De(), Attaques: []VueAttaque{}, NonGerees: rg.NonGerees(),
-		Ressources: []Nomme{}, Afficheur: []Nomme{}, Valeurs: []Nomme{}, Caracs: []Nomme{}, Egalite: []string{}, Budget: rg.budget(), Etats: []VueEtat{}, Jets: p.Jets, Cibles: []Nomme{}}
+		Ressources: []Nomme{}, Afficheur: []Nomme{}, Valeurs: []Nomme{}, Caracs: []Nomme{}, Egalite: []string{}, Budget: rg.budget(), Etats: []VueEtat{}, Jets: p.Jets, Cibles: []Nomme{},
+		Sauvegardes: []VueDemande{}, Pertes: []VueDemande{}}
 	if v.NonGerees == nil {
 		v.NonGerees = []string{}
 	}
@@ -90,6 +106,13 @@ func (rg *Regles) faireVue() Vue {
 			}
 		}
 		x.Critique = slices.Contains(rg.nomsDuJet(a.Jet), "crit")
+		x.Defenses = []Nomme{}
+		for _, d := range a.Defenses {
+			x.Defenses = append(x.Defenses, Nomme{d.Cle, d.Nom})
+		}
+		if j := rg.jets[a.Jet]; j != nil && len(a.Defenses) > 0 {
+			x.JetDefense = j.Opposant()
+		}
 		v.Attaques = append(v.Attaques, x)
 	}
 	for _, k := range rg.suivi {
@@ -144,7 +167,13 @@ func (rg *Regles) faireVue() Vue {
 			v.Etats = append(v.Etats, x)
 		}
 		if c.Test != nil {
-			v.Test, v.Superieures = c.Test.Jet, c.Test.Superieure != ""
+			v.Test, v.Superieures, v.Superieure = c.Test.Jet, c.Test.Superieure != "", c.Test.Superieure
+		}
+		for _, x := range c.Sauvegardes {
+			v.Sauvegardes = append(v.Sauvegardes, VueDemande{Nomme: Nomme{x.Cle, x.Nom}, Jet: x.Jet})
+		}
+		for _, x := range c.Pertes {
+			v.Pertes = append(v.Pertes, VueDemande{Nomme: Nomme{x.Cle, x.Nom}, Jet: x.Jet, Ressource: &Nomme{x.Ressource, rg.nomRessource(x.Ressource)}, Paliers: rg.paliers(x.Jet)})
 		}
 	}
 	return v

@@ -25,6 +25,7 @@ func (s *Serveur) routesFeuille() {
 	s.mux.HandleFunc("PUT /api/entites/{id}/feuille", s.feuilleEcrire)
 	s.mux.HandleFunc("POST /api/feuilles/nouveau-jour", s.nouveauJour)
 	s.mux.HandleFunc("POST /api/feuilles/{id}/repos", s.reposer)
+	s.mux.HandleFunc("POST /api/feuilles/{id}/pertes", s.perdre)
 	s.mux.HandleFunc("POST /api/feuilles/{id}/niveau", s.monterNiveau)
 	s.mux.HandleFunc("POST /api/feuilles/{id}/niveau/annuler", s.annulerNiveau)
 	s.mux.HandleFunc("POST /api/feuilles/{id}/niveau/accorder", s.accorderNiveau)
@@ -199,6 +200,8 @@ func (s *Serveur) vueFeuille(e store.Entite, f fiches.Feuille, modifie float64, 
 	m["emplacements"] = lu.Pack.LesEmplacements() // ceux du pack, sinon ceux par défaut
 	// chiffree : les chiffres se saisissent et se calculent ; sinon ils restent ceux qui sont rangés
 	m["chiffree"] = lu.Regles.Chiffree()
+	// critique : un jet d'attaque lit le « critique sur » ; sinon l'écran n'en montre pas le champ
+	m["critique"] = slices.ContainsFunc(s.reglesCombat().Vue().Attaques, func(a combat.VueAttaque) bool { return a.Critique })
 	if l := manquesFeuille(lu); len(l) > 0 {
 		m["regles_manquent"] = l
 	}

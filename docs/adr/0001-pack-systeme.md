@@ -241,7 +241,7 @@ Un paquet, `internal/jets`, et **un seul pipeline** :
 - Saisie `garde` : les dés gardés, dans l'ordre des groupes ; `chaque` : tous les dés dans l'ordre où ils sont lancés, relances comprises.
 - Dans `depenses[].si`, `reussi` est le **verdict** du jet, pas la seule comparaison au seuil. Chaque dépense sert une fois par jet, et le seuil reste celui du jet.
 - Une dépense `ajouter` est refusée par le code quand l'échec ne tient qu'aux dés : ni son palier ni ceux d'avant ne lisent `total`, `marge` ou `reussi` (décision du MJ).
-- Des dizaines en plus sont refusées au lancer jusqu'au lot 5.
+- Des dizaines en plus se lancent depuis le lot 5 (voir « Format de la bêta 2 ») : au plus 10, un dé réduit par un état qui n'est plus un d100 n'en lance pas.
 
 ### Couverture vérifiée
 
@@ -357,6 +357,161 @@ Pas de `seuil`, donc ni `marge` ni `reussi` : un palier qui les emploie est refu
 
 **Hors du schéma**, assumé : dés à symboles (faces non numériques, deux axes de résultat), tirage de cartes, tables croisées à deux entrées, jets étalés sur plusieurs lancers. Rien n'est prévu d'avance pour eux.
 
+## Format de la bêta 2 (lot 5 et projets 21, 20, monnaies)
+
+Arrêté le 23 décembre 2026 avec le MJ, pour les quatre lots ensemble, avant tout code : le format ne change qu'une fois. **Règle commune** : une clé absente garde le comportement d'avant, donc un pack déjà rangé reste valide sans être réécrit, et les références COF ne bougent pas ; `outils/convertir_pack.py` écrit pourtant les nouvelles clés en clair. Toute nouvelle section passe par `pack.Lire` et `pack.LireRange` (mêmes plafonds : 200 clés par section, formules compilées à l'import, chemin dans chaque erreur), et une clé qui en désigne une autre (jet, ressource, sauvegarde, mode, type, variante) est vérifiée à l'import ; chaque nouveau chemin rejoint `TestPackFautifParSynchro` et `TestPackFautifParUnivers`. Une clé inconnue rangée sur une fiche (monstre, feuille, arme) après un changement de pack est gardée, signalée et sans effet.
+
+| Lot | Branche | `VersionModele` | `versionDonnees` |
+|---|---|---|---|
+| 5 | `feat/moteur-d100` | 20 | 11 (« critique sur » des feuilles) |
+| Projet 21 | `feat/types-degats` | 21 | 11 |
+| Projet 20 | `feat/effets-zone` | 22 | 11 |
+| Monnaies | `feat/monnaies-pack` | 23 | 11 |
+
+PR empilées, chacune partant de la précédente ; la bêta 2 part de la dernière. Bureau et serveur doivent avoir la même bêta. Les extraits ci-dessous sont en `jsonc` : `TestJetsDeLADR` (`internal/pack`) et `TestCasDeLADR` (`internal/jets`) ne lisent que les blocs `json`, qui sont des jets complets.
+
+**Ce qui part chez les joueurs** (`packPourJoueurs`, `internal/serveur/pack_joueurs.go`) : la section `combat` n'y va toujours pas, sauf `types_degats` et `modes_degats` réduits à clé et nom (projet 21) ; dans `attaques[]`, `defenses` et `degats_jet` sont vidés comme `contre` ; dans l'action d'une capacité, `zone` est vidée, et `parts[].dm` est retirée si elle cite un champ réservé (`c.cite`), comme `degats`. Chaque ajout a son marqueur dans `TestFeuilleChampMJSansFuite`. L'afficheur et la page des joueurs ne reçoivent du combat que ce que `reduire` leur laisse : ni défense choisie, ni montant de perte, ni résistance d'un adversaire.
+
+### Lot 5 : jets, degrés, opposition, sauvegardes, pertes
+
+**Tous les jets en combat.** Le refus des jets sans seuil, ou qui gardent plusieurs dés, disparaît : une attaque touche quand son palier est une réussite (`reussite`). Sans seuil, `contre` est facultatif (le jet ne lit pas `defense`). Le seul refus qui reste est celui d'un jet que le pack ne permet pas de calculer (une raison par attaque, comme avant).
+
+**Dégâts selon le jet** : `attaques[].degats_jet`, formule ajoutée aux dégâts de la part principale, **après** le facteur du palier, aussi quand les dés sont saisis. Elle lit `rang_jet` (le rang du palier ; `rang` reste celui d'une capacité), `total`, et, si le jet a un seuil, `marge` et `ecart` (la marge moins celle du défenseur ; sans opposition, la marge) : sans seuil, une formule qui les lit est refusée à l'import. Absente : rien.
+
+```jsonc
+{"cle": "melee", "nom": "Mêlée", "jet": "d100_degres", "bonus": "comp.armes", "degats_jet": "max(0, ecart)"}
+```
+
+**Dizaines** (`des[].dizaines`) : elles se lancent. On compare les valeurs finales (dizaine × 10 + unité, « 00 » avec l'unité 0 valant 100) et l'on garde la plus haute ou la plus basse. `dizaine` et `unite` (0 à 9) se lisent sur le premier dé gardé ; un 100 se lit dizaine 0, unité 0. Saisie de vrais dés, une seule notation, celle des cas de l'ADR : `garde`, le résultat gardé ; `chaque`, le d100 puis le chiffre de chaque dizaine en plus (0 à 9).
+
+```jsonc
+{"cle": "d100", "des": [{"nombre": "1", "faces": "100", "dizaines": {"plus": "bonus_des", "garder": "bas"}}],
+ "seuil": "valeur", "sens": "au_plus"}
+```
+
+**Localisation, seulement affichée** : `jets[].localisation`, une formule du contexte du jet (`dizaine` et `unite` comprises) et des zones par plage, sans trou ni chevauchement. Montrée après une réussite, au MJ et dans son journal ; ni armure, ni table de blessures.
+
+```jsonc
+"localisation": {"formule": "unite * 10 + dizaine == 0 ? 100 : unite * 10 + dizaine",
+                 "zones": [{"de": 1, "a": 40, "nom": "Haut"}, {"de": 41, "a": 100, "nom": "Bas"}]}
+```
+
+**Opposition** (`jets[].opposition`) : enfin évaluée. Comparaisons dans l'ordre de `compare` : `rang` et `marge`, le plus grand l'emporte ; `total`, le plus grand en `au_moins`, le plus petit en `au_plus`. Égalité partout : `egalite` (défaut `defenseur`). Sans `opposition`, le test opposé garde la règle actuelle (critiques, puis total, égalité au défenseur) : COF ne bouge pas.
+
+**Défense opposée d'une attaque** : `attaques[].defenses`, que le MJ choisit au jet (la première par défaut, « aucune » possible : le jet de l'attaquant décide seul). Il faut que le jet de l'attaque ait une `opposition`. Le défenseur lance le jet de `opposition.jet`, qui lit `valeur` et `bonus` (tous deux la formule de la défense, évaluée sur la cible) et `divers`. L'attaquant touche s'il réussit son jet **et** gagne l'opposition. Un état `critique_automatique` de la cible fait toucher sans opposition. Une riposte qui blesse l'attaquant reste au MJ (hors du format).
+
+```jsonc
+{"cle": "melee", "jet": "d100_degres", "bonus": "comp.armes",
+ "defenses": [{"cle": "parade", "nom": "Parade", "valeur": "cible.comp.armes"},
+              {"cle": "esquive", "nom": "Esquive", "valeur": "cible.comp.esquive"}]}
+```
+
+**Variantes choisies par le MJ.** L'écran propose toutes les variantes du jet (attaque, test, sauvegarde, perte), en cases cumulables appliquées dans l'ordre du pack ; sont précochées celles qu'imposent les états **et la fiche** (caractéristique supérieure d'un test). Le MJ coche ou décoche. Nouveau : `variantes[].annule`, les clés de variantes du même jet qu'elle annule (pas elle-même ; il suffit de le dire d'un côté). Deux variantes qui s'annulent ne s'appliquent ni l'une ni l'autre ; l'écran le dit, et le MJ peut décocher l'une pour garder l'autre. L'action reçoit `variantes` (liste de clés ; une clé inconnue du jet est refusée) ; absente : exactement le comportement d'aujourd'hui (états et fiche).
+
+```jsonc
+"variantes": [{"cle": "avantage", "des": [{"nombre": "2", "faces": "20", "garder": {"quoi": "haut", "nombre": "1"}}], "annule": ["desavantage"]},
+              {"cle": "desavantage", "des": [{"nombre": "2", "faces": "20", "garder": {"quoi": "bas", "nombre": "1"}}]}]
+```
+
+**Sauvegardes** : `combat.sauvegardes`, à côté de `combat.test` qui ne change pas. `bonus` est une formule du contexte d'un combattant (celui de `combat.initiative`) ; le jet lit `bonus`, `divers` et `difficulte`. Le MJ la demande à un ou plusieurs combattants, avec une difficulté ; une ligne de journal par combattant.
+
+```jsonc
+"sauvegardes": [{"cle": "reflexes", "nom": "Réflexes", "jet": "d20", "bonus": "mod.souplesse + v.aguerri"}]
+```
+
+**Pertes de ressource** : `combat.pertes`, un jet qui fait perdre une ressource selon son verdict. `valeur` : formule du contexte du combattant (souvent la ressource elle-même), lue par le jet sous `valeur` et `bonus`. Les montants sont des formules de dés, donnés à la demande, ou repris d'un monstre (`pertes` d'une créature : clé de perte → montants) : `reussite`, `echec`, ou la clé d'un palier du jet, qui l'emporte. Une clé de perte ou de palier inconnue est refusée à la saisie du monstre (gardée et sans effet si le pack change ensuite). Une perte est refusée à un combattant qui n'a pas la ressource. La ressource ne descend pas sous 0 ; en combat, elle est suivie même hors de `combat.ressources`, et reportée sur la feuille d'un PJ comme les PV.
+
+```jsonc
+"pertes": [{"cle": "effroi", "nom": "Effroi", "ressource": "sang_froid", "jet": "d100", "valeur": "ressource.sang_froid.actuel"}]
+// sur un monstre : "pertes": {"effroi": {"reussite": "0", "echec": "1d6"}}
+```
+
+En combat et **hors combat, depuis la feuille, par le MJ seul** (`POST /api/feuilles/{id}/pertes`, refusée aux joueurs et aux auditeurs, hors de la page des joueurs). Le joueur voit la ressource changée sur sa feuille, jamais les montants prévus ni le jet du MJ ; le monstre et ses montants ne partent jamais chez lui. Écriture par le store, avec son auteur.
+
+**Réduction sans jet** : `combat.reduction_sans_jet`, formule de `degats` et du contexte de la cible, comme `combat.reduction`. Pour des dégâts sans jet d'attaque (capacité, zone sans attaque), elle **remplace** `combat.reduction`, une fois sur le total. Absente : aucune réduction (comportement d'avant, référence `magie.json` intacte).
+
+```jsonc
+"combat": {"reduction": "max(0, degats - cible.champ.resistance)", "reduction_sans_jet": "max(0, degats - cible.champ.resistance)"}
+```
+
+**« Critique sur » d'une feuille** : comme pour un monstre, 0 veut dire le maximum du dé ; défaut 0, plus de borne à 20 (0, ou de 2 à 1 000). Nouvelle cible de bonus `crit`, ajoutée au « critique sur » ; sur 0, elle part du maximum du dé lancé (−1 sur un d20 : critique sur 19) ; le résultat est ramené entre 2 et le maximum du dé, comme aujourd'hui (`attaque.go`). Le champ est masqué à l'écran si aucun jet du pack ne lit `crit`, sa donnée gardée. **Reprise 10 → 11**, seule, à l'ouverture : une feuille à 20 passe à 0 (même chiffre sur un d20), les autres valeurs restent.
+
+**Sauvegarde avant reprise.** À l'ouverture d'un univers plus ancien que `versionDonnees`, bureau et serveur en font d'abord une copie complète ; si elle échoue, l'univers ne s'ouvre pas, n'est pas modifié, et le message le dit. Rangée comme une sauvegarde d'avant opération : jamais effacée ni refusée pour le quota. Le test reprend un univers 10 et le restaure depuis cette copie.
+
+**Tel que codé (étapes A et B, 23 décembre 2026)** — précisions tranchées en codant, qui font foi :
+
+- Dizaines : 10 au plus (0 ou moins : aucune) ; seulement sur un dé de 100 faces exactement. Au lancer, une dizaine est un d10 lu modulo 10 (la face 10 donne 0) ; en saisie `chaque`, le chiffre 0 à 9 (les cas de l'ADR donnent 0 comme face 10). `dizaine` et `unite` se lisent sur `nat`.
+- Localisation : 50 zones au plus, bornes à ±100 000, sans trou ni chevauchement ; recalculée après une dépense « palier » ; `Resultat.Localisation`, vide sur un échec.
+- `Jet.Opposer(attaquant, defenseur) (Issue{Gagnant, Ecart}, error)` : compare selon `opposition`, avec le `sens` du jet de l'attaquant pour `total` ; ne juge pas la réussite de chacun (au combat de le faire) ; refuse un jet sans `opposition`.
+- `Jet.Resoudre(choisies) (appliquees, annulees, err)` : retire les paires qui s'annulent, clés dans l'ordre du pack, clé inconnue refusée. `Lancer` ne l'appelle pas : le combat le fait avant.
+- `degats_jet` exige que l'attaque ait un `jet` ; `rang_jet` et `ecart` n'existent que dans sa portée. Une sauvegarde exige un jet à seuil ; sauvegarde et perte refusent un jet qui lit `defense`.
+- « Critique sur » d'une feuille : 0, ou de 2 au **maximum du dé des jets du pack qui lisent `crit`** (variantes comprises ; si aucun ne le lit, tous les jets ; sans jet, ou faces en formule : 1 000). Décision du MJ : 21 reste refusé sur un pack en d20, 100 permis en d100. La somme des bonus `crit` est dans `valeurs["bonus.crit"]` (`fiches.CleBonusCrit`) et arrive au combat par `bonus_crit` ; le combat calcule `min(faces, max(2, base + bonus))`, la base 0 valant le maximum du dé lancé. L'écran sait si le champ se montre par `combat.attaques[].critique` de `GET /api/pack`.
+- Copie avant reprise : `store.Ouvrir(chemin, OptionsOuverture{Sauvegardes, SansSauvegarde})`, `VACUUM INTO` depuis le fichier ouvert en lecture seule, vers `<dossier des sauvegardes de l'univers>/<date>_reprise.cofdm` (0600), avant toute écriture ; motif `reprise` épargné par `Limites.ranger`. La copie s'écrit sous un nom provisoire, est relue (`integrity_check`, mêmes tables, mêmes nombres de lignes, même version, même identifiant), puis renommée ; toute erreur, à n'importe quelle étape, refuse l'ouverture sans rien écrire dans l'univers.
+
+**Tel que codé (combat, pertes et écrans, 24 décembre 2026)** :
+
+- Tous les jets se jouent en combat : plusieurs dés gardés se saisissent (`des`), un jet sans seuil se juge par ses paliers. `NonGerees` ne refuse plus qu'une attaque sans jet.
+- Défense : la première du type d'attaque par défaut, ou celle que le MJ choisit, ou aucune. Elle est lancée par le jet `opposition.jet` avec `valeur` = sa formule, même si l'attaque a raté (l'écran la montre) ; une attaque ratée n'est jamais « contrée ». Une cible touchée d'office (`critique_automatique`) n'oppose rien. Une dépense rejuge l'opposition avec le même jet de défense.
+- `ecart` vaut la différence des marges quand la cible se défend, sinon la marge de l'attaque. `degats_jet` s'ajoute après le facteur du palier, et aussi au total de vrais dés saisi.
+- Test opposé : si le jet du test a une `opposition`, elle seule départage (l'un des deux l'emporte même si les deux ratent) ; sinon, la règle d'avant.
+- Les variantes que choisit le MJ remplacent celles des états et de la fiche ; les paires qui s'annulent valent pour les unes comme pour les autres.
+- Une sauvegarde donne sa formule `bonus` au jet sous les deux noms `bonus` et `valeur` ; une perte, sa `valeur`, de même. Un PJ peut dépenser sur sa sauvegarde ; pas sur une perte, déjà retirée : « Annuler », puis redemander.
+- La ressource d'une perte est suivie en combat même si `combat.ressources` ne la cite pas. L'afficheur ne montre que `combat.afficheur`.
+- `pertes` d'un monstre : `{perte: {palier, reussite ou echec: montant}}`, vérifié contre le pack à l'enregistrement (une clé déjà rangée et inchangée reste). `reussite` et `echec` sont réservés : un palier de ce nom se confond avec eux.
+- Hors combat, `POST /api/feuilles/{id}/pertes` joue la perte par le même moteur, sur le PJ seul.
+
+### Projet 21 : types de dégâts, résistances et vulnérabilités
+
+**Types et modes**, dans `combat` : `types_degats` (clé, nom) et `modes_degats` (clé, nom, formule de `degats` et `valeur`). La clé `aucun` est réservée. L'ordre de `modes_degats` est l'ordre d'application ; chaque résultat est ramené à 0 au moins, l'arrondi est celui de la formule (`div`, `ceil`).
+
+```jsonc
+"types_degats": [{"cle": "braise", "nom": "Braise"}, {"cle": "taille", "nom": "Taille"}],
+"modes_degats": [{"cle": "amorti", "nom": "Amorti", "formule": "degats - valeur"},
+                 {"cle": "tenace", "nom": "Tenace", "formule": "div(degats, 2)"},
+                 {"cle": "fragile", "nom": "Fragile", "formule": "degats * 2"},
+                 {"cle": "insensible", "nom": "Insensible", "formule": "0"}]
+```
+
+**Parts de dégâts.** Une attaque (de monstre, d'une feuille, d'une arme de l'inventaire) et l'action d'une capacité gardent leur formule (`dm`, `degats`) et prennent `type_degats` : c'est la part principale. S'y ajoutent des `parts` `{dm, type_degats}`. Les attaques du pack donnent un `type_degats` par défaut. Sans type : la part ne subit aucun mode. Le facteur du palier (`sur` : `total`, `des` ou `max`) porte sur chaque part ; `degats_plus` et `degats_jet` vont à la part principale. Les vrais dés se saisissent part par part.
+
+```jsonc
+{"nom": "Lame couvante", "type": "contact", "dm": "1d8", "type_degats": "taille", "parts": [{"dm": "1d6", "type_degats": "braise"}]}
+```
+
+**Résistances d'un combattant** : `resistances`, une liste `{type, mode, valeur}` (valeur 0 si le mode ne la lit pas). Monstre : rangées sur la créature. PJ : saisies sur la feuille, et données par un objet, un effet ou une capacité (cible de bonus `resiste.<type>.<mode>`, la formule donnant `valeur`). **Exception au cumul des bonus** (décision du MJ) : quand plusieurs sources (saisie comprise) donnent le même mode au même type, il ne compte qu'une fois, avec la plus grande valeur ; des modes différents s'appliquent dans l'ordre du pack. Une valeur qui lit un champ réservé ne se montre au joueur qu'en total.
+
+**Calcul** : facteur du palier ; puis, part par part, les modes de son type ; puis la somme ; puis `combat.reduction` (ou `reduction_sans_jet`) une seule fois sur le total. Le journal du MJ donne le détail. Les résistances d'un adversaire ne partent jamais chez les joueurs ni sur l'afficheur (ni le mot, ni le mode) ; un joueur voit celles de son PJ sur sa feuille, avec les noms de types et de modes.
+
+### Projet 20 : effets de zone
+
+**`zone`** sur l'action d'une capacité (`rangs[].action.zone`) et sur l'attaque d'un monstre :
+
+| Clé | Sens | Défaut |
+|---|---|---|
+| `cibles_max` | entier, cibles au plus ; au-delà de 20, refusé à l'import | 20 |
+| `jet` | `commun` (un jet d'attaque, comparé à chaque cible) ou `chaque` ; ignoré sans attaque | `chaque` |
+| `degats` | `commun` (un seul lancer) ou `chaque` | `commun` |
+| `sauvegarde` | clé de `combat.sauvegardes` que chaque cible lance, contre `difficulte`, formule du contexte de l'attaquant (`att.…`) | aucune |
+| `si_reussie` | clé d'un mode de `modes_degats` appliqué (avec `valeur` 0) à toute cible qui réussit, ou `aucun` : aucun dégât | `aucun` |
+
+```jsonc
+"action": {"genre": "sort", "degats": "4d6", "type_degats": "braise",
+           "zone": {"cibles_max": 6, "degats": "commun", "sauvegarde": "reflexes",
+                    "difficulte": "10 + att.mod.esprit", "si_reussie": "tenace"}}
+```
+
+L'action reçoit `cibles` (liste d'identifiants, au plus `cibles_max`) ; `cible` seule reste lue. Avec `jet: commun` et des `defenses` opposées, chaque cible oppose la sienne au même jet. Une seule action au journal du combat, une ligne par cible ; « Annuler » rend tout. Une dépense (chance) sur un jet commun le recalcule pour toutes les cibles. L'afficheur n'en montre que ce qu'il montre déjà d'une attaque.
+
+### Monnaies du pack
+
+`monnaies` (`cle`, `nom`, `vaut` : sa valeur dans la plus petite ; nouveau, facultatif : `abrege`) devient lue. **Absente : `po`, `pa`, `pc`**, que `minimal.json` déclare désormais ; d'où aucune reprise pour un univers COF, et le script les écrit. Entiers seulement, sans règle de centimes : un pack en dollars déclare deux pièces.
+
+```jsonc
+"monnaies": [{"cle": "dollar", "nom": "Dollar", "abrege": "$", "vaut": 100}, {"cle": "cent", "nom": "Cent", "abrege": "c", "vaut": 1}]
+```
+
+Bourse, pot commun, butin (`internal/modele`, qui n'en vérifie que la forme : clés et entiers positifs ; les clés sont vérifiées contre le pack par `serveur`) et propositions de partage deviennent une table clé → entier positif ; la bourse rangée avait déjà cette forme, donc rien ne change dans le fichier. Plus aucune clé de monnaie dans le code (`modele/valider.go`, `fiches/pot.go`, `composants.js`, `joueur.js`, `schema.js`, `mcp/outils.go`). Une clé que le pack ne déclare pas est gardée et signalée, jamais effacée. Partage du pot : monnaie par monnaie, sans conversion ; ce qui ne se divise pas reste au pot. `vaut` ne sert qu'à afficher un total ; pas de change automatique.
+
 ## Où vit quoi
 
 | Dans le pack | Dans le code |
@@ -386,7 +541,7 @@ Chaque lot : `VersionModele` augmentée, `docs/API.md`, `SUIVI.md`, `CLAUDE.md` 
 | **2. `feat/caracs-dynamiques`** | `fiches/derivees.go`, `js/blocs.js` (blocs de la feuille) | `fiches/*.go` sauf `pot.go` (monnaies seulement), `modele/{effets,valider,modele}.go`, `store/{reparer,export}.go`, `serveur/{feuille,table,effets,utiliser,propositions,inventaire,butin,pagejoueurs}.go`, `mcp/outils.go`, `combat/{combat,effets}.go` (type `Carac`) ; `feuille.js`, `niveau.js`, `effets.js`, `composants.js`, `monstres.js`, `valeurs-choix.js`, `joueur.js`, `table.js`, `bestiaire.js` | `Carac`, `Modificateur`, `AttDivers`, `CiblesBonus` ; `FeuilleAncienne` |
 | **3. `feat/moteur-jets`** | `internal/jets/` | `des/des.go` (dés partagés), `combat/{combat,actions,effets,recap,des}.go`, `serveur/{combats,effets_combat,des,montre}.go` ; `views/combat.js`, `afficheur.js`, `joueur.js`, `jets-choix.js`, `outils.js` | `attaquer`, `resoudre` et `jet` dans leur forme actuelle ; `CombatAncien` et `internal/pack/ancien` |
 | **4. `feat/mode-libre`** | choix du système à la création d'un univers | `modele/fonctionnalites.go`, `serveur/{fonctionnalites,gestion_actions,feuille,combats}.go` ; `schema.js`, `univers.js`, `fiche.js`, `views/panneaux.js` | |
-| **5. `feat/moteur-d100`** | un pack inventé d100 | `internal/jets` (`dizaines`, `opposition`), `combat/combat.go`, `serveur/des.go` ; `views/combat.js`, `feuille.js` (compétences) | |
+| **5. `feat/moteur-d100`** | deux packs inventés d100 dans `exemples/` | `internal/jets` (`dizaines`, `opposition`, localisation), `pack/{pack,jets,valider}.go`, `combat/{attaque,epreuve,regles,vue,combat,des}.go`, `fiches/feuille.go` (crit), `store/{reparer,versions,store}.go`, `serveur/{combats,feuille,pack,pagejoueurs}.go`, `outils/convertir_pack.py` ; `views/combat.js`, `afficheur.js`, `feuille.js` | |
 
 Le pipeline du lot 3 est complet dès le départ, sauf `dizaines` et `opposition`, qui n'ont d'usage qu'au lot 5. Les quatre familles y ont chacune un test, même si seul le d20 sert alors en combat.
 
@@ -404,7 +559,7 @@ Un univers et le fichier de règles dont il vient peuvent avoir divergé, chacun
 
 `outils/convertir_pack.py` (bibliothèque standard) lit l'univers et le fichier de règles **sans les modifier**. Il écrit un pack, puis une **copie** convertie du `.cofdm` (pack, parcours, feuilles, bonus des objets). Il marche pour tout univers. L'application, elle, ne convertit rien : un univers ancien est refusé avec un message clair, sans être modifié.
 
-Le format bouge aux lots 1, 2 et 3. Le script suit chaque lot, mais la conversion pour de bon ne se fait **qu'une fois, après le lot 3**, depuis les originaux. D'ici là, le MJ reste en 1.7.1.
+Le format bouge aux lots 1, 2 et 3. Le script suit chaque lot, mais la conversion pour de bon ne se fait **qu'une fois, après le lot 3**, depuis les originaux. D'ici là, sa production reste en 1.7.2.
 
 **Après cette conversion**, toute évolution du format rangé se fait seule à l'ouverture de l'univers, après une sauvegarde automatique, sans repasser par le script (décision du MJ, 23 décembre 2026).
 
@@ -413,7 +568,7 @@ Le format bouge aux lots 1, 2 et 3. Le script suit chaque lot, mais la conversio
 - **Gagné** : un jeu de plus est un fichier. Les listes de caractéristiques recopiées disparaissent, les sept du frontend comprises.
 - **Perdu** : le typage. Une faute de clé se voit à l'import du pack, plus à la compilation. D'où une validation stricte, avec chemins, et un pack inventé qui exerce toutes les sections.
 - **Dépendance ajoutée** : `expr-lang/expr` 1.18.2 (MIT ; elle n'a tiré aucun autre module dans un projet d'essai), au cœur d'un serveur qui reçoit des fichiers. Ses failles deviennent les nôtres : la suivre.
-- **`main` n'est pas publiable entre les lots 1 et 3.** Un correctif urgent partirait du tag `v1.7.1`.
+- Un correctif urgent de la version stable part du tag `v1.7.2` (`main` porte déjà le pack système).
 
 ## Écarté
 
@@ -424,7 +579,7 @@ Le format bouge aux lots 1, 2 et 3. Le script suit chaque lot, mais la conversio
 
 ## Décisions du MJ (22 décembre 2026)
 
-1. **Conversion et gel** : le MJ reste en 1.7.1 jusqu'à la fin du lot 3, puis convertit une fois ses univers (bureau et serveur ensemble, liaison refaite).
+1. **Conversion et gel** : le MJ garde sa version stable (1.7.2) jusqu'à la 1.8.0, puis convertit une fois ses univers (bureau et serveur ensemble, liaison refaite).
 2. **Champs du PJ** : le pack donne leur nom ou les masque (`niveau` compris), le schéma reste dans `internal/modele`. Le renommage des clés `peuple` et `profil` en `origine` et `metier`, d'abord prévu, est **abandonné** (23 décembre 2026) : `termes.origine` nomme `peuple`, `termes.metier` nomme `profil`. De même, `voies` ne devient pas `parcours`.
 3. **Pack D&D 5e du lot 4** : hors du dépôt, avec les fichiers du MJ. Le dépôt reçoit un pack inventé de même mécanique.
 4. **Lot 5** : jets, degrés, opposition et pertes de ressource. La localisation est seulement affichée ; ni armure par localisation, ni table de blessures critiques.

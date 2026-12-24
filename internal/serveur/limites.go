@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/Tchyze/cof_dm/internal/store"
 )
 
 // Ce qu'un seul MJ peut demander à un serveur qu'il partage avec d'autres groupes. Sur le bureau, il
@@ -20,6 +22,9 @@ const (
 const tailleMaxExport = 256 << 20
 
 const motifAvantSuppression = "avant-suppression"
+
+// motifReprise : la copie d'avant la reprise d'un univers (store.MotifReprise), jamais purgée.
+const motifReprise = store.MotifReprise
 
 const (
 	msgOccupeImport = "Un traitement lourd est déjà en cours sur ce serveur : réessayez dans un instant."
@@ -66,7 +71,7 @@ func familleSauvegarde(motif string) string {
 	switch {
 	case motif == "manuelle":
 		return motif
-	case motif == motifAvantSuppression:
+	case motif == motifAvantSuppression, motif == motifReprise:
 		return ""
 	case strings.HasPrefix(motif, "avant-"):
 		return "avant"
@@ -96,7 +101,7 @@ func (l *Limites) ranger(dossier, garder string, refusable bool) bool {
 		case s.Fichier != garder && famille != "" && l.SauvegardesMax > 0 && vues[sorte] > l.SauvegardesMax:
 			effacer = append(effacer, s)
 			continue
-		case s.Fichier == garder || vues[sorte] == 1 || s.Motif == motifAvantSuppression:
+		case s.Fichier == garder || vues[sorte] == 1 || s.Motif == motifAvantSuppression || s.Motif == motifReprise:
 			intouchable += s.Taille
 		default:
 			candidats = append(candidats, s)

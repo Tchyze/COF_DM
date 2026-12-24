@@ -328,7 +328,7 @@ export async function parametres(el, voulu = "") {
   });
 
   // données
-  const MOTIFS = { auto: "automatique", manuelle: "demandée", "avant-restauration": "avant une restauration", "avant-import": "avant un import", "avant-envoi": "avant l'envoi au serveur" };
+  const MOTIFS = { auto: "automatique", manuelle: "demandée", "avant-restauration": "avant une restauration", "avant-import": "avant un import", "avant-envoi": "avant l'envoi au serveur", reprise: "avant la reprise des données par une nouvelle version" };
   const peindreSauvegardes = async () => {
     const box = $("#sauvegardes", el);
     if (!box) return;

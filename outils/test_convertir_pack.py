@@ -165,7 +165,7 @@ class Conversion(unittest.TestCase):
         _, pack, db = self.convertir()
         metas = dict(db.execute("SELECT cle, valeur FROM meta"))
         self.assertNotIn("regles", metas)
-        self.assertEqual(("10", "18", "abc"), (metas["version_donnees"], metas["version_modele"], metas["univers_id"]))
+        self.assertEqual(("11", "20", "abc"), (metas["version_donnees"], metas["version_modele"], metas["univers_id"]))
         range_ = json.loads(metas["pack"])
         self.assertNotIn("elements", range_["parcours"])
         self.assertEqual(range_["parcours"]["types"], pack["parcours"]["types"])
@@ -244,13 +244,21 @@ class Conversion(unittest.TestCase):
         self.assertFalse(self.sortie.exists())
         self.assertEqual(avant, empreinte(self.univers))
 
+    def test_critique_sur_de_la_feuille(self):
+        """Un « critique sur » de 20 devient 0 (le maximum du dé) ; les autres valeurs restent."""
+        for avant, apres in ((20, 0), (19, 19), (0, 0)):
+            f = cp.Feuilles(cp.Rapport())
+            feuille = {"crit": avant, "valeurs": {}, "inventaire": [], "attaques": []}
+            f.feuille(feuille)
+            self.assertEqual(apres, feuille["crit"])
+
     def test_fichier_de_bestiaire(self):
         f = self.univers.with_name("monstres.json")
         f.write_text(json.dumps({"monstres": [MONSTRE, {"nom": "Ver"}]}), encoding="utf-8")
         cp.convertir(self.univers, self.sortie, self.regles, bestiaire=f)
         bete, ver = json.loads((self.sortie / "bestiaire.json").read_text(encoding="utf-8"))["monstres"]
         self.assertEqual(("contact", 12), (bete["attaques"][0]["type"], bete["valeurs"]["v.defense"]))
-        self.assertEqual((20, {"v.defense": 10, "v.initiative": 10, "champ.rd": 0}), (ver["crit"], ver["valeurs"]))
+        self.assertEqual((0, {"v.defense": 10, "v.initiative": 10, "champ.rd": 0}), (ver["crit"], ver["valeurs"]))
 
     def test_liaison_retiree(self):
         rapport, _, db = self.convertir()

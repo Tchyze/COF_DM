@@ -30,6 +30,9 @@ type Regles struct {
 	bonifiees map[string]bool
 	groupes   map[string][]string
 	origines  []string
+	// critMax : la plus grande valeur du « critique sur » d'une feuille, le maximum du dé des jets
+	// du pack qui lisent « crit » (1000 si aucun, ou si ses faces sont une formule)
+	critMax int
 }
 
 // NouvellesRegles compile le pack (nil : pas de règles).
@@ -63,6 +66,7 @@ func NouvellesRegles(p *pack.Pack) (*Regles, error) {
 	for _, x := range p.Groupes {
 		rg.groupes["groupe."+x.Cle] = x.Cibles
 	}
+	rg.critMax = critMax(p, prog)
 	if p.Parcours != nil {
 		for _, t := range p.Parcours.Types {
 			if t.Origine {
@@ -125,7 +129,7 @@ func (rg *Regles) CibleConnue(c string) bool {
 	if rg == nil {
 		return false
 	}
-	if _, ok := rg.groupes[c]; ok || c == "degats" || c == "arme.attaque" || c == "arme.degats" {
+	if _, ok := rg.groupes[c]; ok || c == "crit" || c == "degats" || c == "arme.attaque" || c == "arme.degats" {
 		return true
 	}
 	if k, ok := strings.CutPrefix(c, "degats."); ok {
@@ -473,6 +477,9 @@ func (f *Feuille) resoudre(niveau int, rg *Regles) (Table, []EffetDetail) {
 	return bonus, detail
 }
 
+// CleBonusCrit : dans Valeurs, la somme des bonus de la cible « crit », ajoutée au « critique sur ».
+const CleBonusCrit = "bonus.crit"
+
 // Deriver recalcule toutes les valeurs de la feuille, bonus compris, ses attaques, et borne les
 // ressources. Ce qui est saisi ne change pas : les totaux se lisent dans Valeurs. Sans règles, les
 // chiffres rangés restent tels quels.
@@ -507,6 +514,10 @@ func (f *Feuille) Deriver(niveau int, rg *Regles) {
 			}
 		}
 		f.Effets = &Effets{Base: base, Bonus: ecarts, Detail: detail, Sources: rg.sources(f, detail)}
+	}
+	// la somme des bonus « crit » : le dé lancé seul dit ce qu'elle donne (combat)
+	if n := bonus["crit"]; n != 0 {
+		f.Valeurs[CleBonusCrit] = n
 	}
 	// relue sans les capacités du PJ, une feuille garde ses ressources actuelles : elles peuvent
 	// dépasser le maximum connu, grâce à elles
@@ -694,4 +705,37 @@ func (rg *Regles) detailSomme(f *formules.Formule, c contexte, nomDe, de string)
 		b.WriteString(texte + suffixe)
 	}
 	return b.String()
+}
+
+// critMax : le maximum du dé des jets qui lisent « crit » (variantes comprises), ou de tous les jets
+// si aucun ne le lit ; 1000 sans jet, ou si des faces sont une formule.
+func critMax(p *pack.Pack, prog *pack.Programmes) int {
+	faces := func(lit bool) (int, bool) {
+		m := 0
+		for i, j := range p.Jets {
+			if lit && !slices.Contains(prog.Noms(fmt.Sprintf("jets.%d.", i)), "crit") {
+				continue
+			}
+			des := slices.Clone(j.Des)
+			for _, v := range j.Variantes {
+				des = append(des, v.Des...)
+			}
+			for _, d := range des {
+				n, err := strconv.Atoi(strings.TrimSpace(d.Faces))
+				if err != nil {
+					return 1000, true
+				}
+				m = max(m, n)
+			}
+		}
+		return m, m >= 2
+	}
+	m, ok := faces(true)
+	if !ok {
+		m, ok = faces(false)
+	}
+	if !ok {
+		return 1000
+	}
+	return min(m, 1000)
 }

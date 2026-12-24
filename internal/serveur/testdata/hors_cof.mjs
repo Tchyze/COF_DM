@@ -12,7 +12,7 @@ const seve = ordre.find(p => p.nom === "Sève"), automate = ordre.find(p => p.no
 voir("combattants vus (le caché n'y est pas)", ordre.map(p => p.nom), ["Sève", "Automate"]);
 voir("qui joue", [courant?.nom, suivant?.nom], ["Automate", "Sève"]);
 voir("vie du PJ", seve?.pv, { n: 10, max: 18 });
-voir("la seule ressource que le pack montre", seve?.ressources, [{ n: 6, max: 6 }]);
+voir("la seule ressource que le pack montre", seve?.ressources, [{ nom: "Flux", n: 6, max: 6 }]);
 voir("sans indication du pack, la vie seule", vueOrdre(etat).ordre[0].ressources, []);
 voir("l'adversaire, sans aucun chiffre", [automate?.pv, automate?.ressources], [null, []]);
 voir("rien d'autre d'un combattant", Object.keys(automate || {}), ["id", "nom", "camp", "fiche", "courant", "tombe", "etats", "effets", "pv", "ressources"]);

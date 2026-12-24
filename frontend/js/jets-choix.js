@@ -27,3 +27,49 @@ export function trancheeAilleurs(ouverte, liste, { cle, enCours = false }) {
   if (!ouverte || enCours) return false;
   return !(liste || []).some(p => cle(p) === ouverte);
 }
+
+/**
+ * Les vrais dés à saisir pour un jet du pack avec ces variantes : { n, faces } ; n = 0 : le nombre n'est
+ * pas connu d'avance (une formule, ou chaque dé lancé). Le serveur vérifie.
+ */
+export function desASaisir(jet, variantes = []) {
+  let { des = [], garder, saisie } = jet || {};
+  for (const v of jet?.variantes || []) if (variantes.includes(v.cle)) {
+    if (v.des) des = v.des;
+    if (v.garder) garder = v.garder;
+    if (v.saisie) saisie = v.saisie;
+  }
+  const nombre = x => (/^\s*\d+\s*$/.test(String(x ?? "")) ? +x : 0);
+  const faces = nombre(des[0]?.faces);
+  if (saisie === "chaque") return { n: 0, faces };
+  const lances = des.map(d => nombre(d.garder ? d.garder.nombre : d.nombre));
+  let n = lances.some(x => !x) ? 0 : lances.reduce((a, b) => a + b, 0);
+  if (garder) n = nombre(garder.nombre) && n ? Math.min(n, nombre(garder.nombre)) : 0;
+  // un seul nombre : le total de la poignée, plus grand que les faces d'un dé
+  if (saisie === "total" || saisie === "valeur") return { n: 1, faces: n === 1 && saisie === "total" ? faces : 0 };
+  return { n, faces };
+}
+
+/** Des dés saisis : « 12 », « 3 4 5 », « 3, 4 » ; null : rien, ou autre chose que des nombres. */
+export function lireDes(texte) {
+  const l = String(texte ?? "").split(/[\s,;+]+/).filter(Boolean).map(Number);
+  return l.length && l.every(Number.isInteger) ? l : null;
+}
+
+/** Les variantes cochées qui s'annulent : ni l'une ni l'autre ne s'applique. */
+export function variantesAnnulees(jet, cochees) {
+  const out = new Set();
+  for (const v of jet?.variantes || []) for (const k of v.annule || []) if (cochees.includes(v.cle) && cochees.includes(k)) { out.add(v.cle); out.add(k); }
+  return (jet?.variantes || []).filter(v => out.has(v.cle)).map(v => v.nom || v.cle);
+}
+
+/**
+ * Ce qu'une dépense « ajouter » change au jet, et s'il suffit : { plus, manque }, ou null quand ce n'est
+ * pas un nombre fixe. Sous la valeur (« au plus »), c'est retirer au total qui aide.
+ */
+export function aideDepense(jet, depense, seuil, total) {
+  const v = String(depense?.valeur ?? "").trim();
+  if (depense?.genre !== "ajouter" || !/^-?\d+$/.test(v)) return null;
+  const sens = jet?.sens === "au_plus" ? -1 : 1;
+  return { plus: +v, manque: seuil == null ? 0 : (seuil - total) * sens, gain: +v * sens };
+}

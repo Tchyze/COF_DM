@@ -24,7 +24,7 @@ export function vueCombattant(c, i, st, visibles) {
     effets: effetsDe(c),
     pv: pj ? { n: Math.max(0, c.pv), max: c.pvMax } : null,
     // les ressources que le pack met sur l'afficheur, et elles seules
-    ressources: pj ? visibles.map(r => c.ressources?.[r.cle]).filter(r => r?.max > 0).map(r => ({ n: Math.max(0, r.actuel || 0), max: r.max })) : [],
+    ressources: pj ? visibles.map(r => [r.nom || r.cle, c.ressources?.[r.cle]]).filter(([, r]) => r?.max > 0).map(([nom, r]) => ({ nom, n: Math.max(0, r.actuel || 0), max: r.max })) : [],
   };
 }
 
