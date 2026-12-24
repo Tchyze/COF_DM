@@ -828,11 +828,14 @@ type Action struct {
 	// vrais dés quand le jet en garde plusieurs. …Opp : la défense de la cible, ou l'opposant d'un test.
 	Variantes    []string `json:"variantes"`
 	VariantesOpp []string `json:"variantes_opp"`
-	Des          []int    `json:"des"`
-	DesOpp       []int    `json:"des_opp"`
-	DiversOpp    int      `json:"divers_opp"`
-	OppAuto      bool     `json:"opp_auto"` // l'application lance les dés de la cible, même en dés réels
-	Defense      *string  `json:"defense"`  // attaque : la défense de la cible (absent : la première ; vide : aucune)
+	// Parametres : ceux du jet, tels que réglés pour ce lancer (absent : leur défaut)
+	Parametres    map[string]int `json:"parametres"`
+	ParametresOpp map[string]int `json:"parametres_opp"`
+	Des           []int          `json:"des"`
+	DesOpp        []int          `json:"des_opp"`
+	DiversOpp     int            `json:"divers_opp"`
+	OppAuto       bool           `json:"opp_auto"` // l'application lance les dés de la cible, même en dés réels
+	Defense       *string        `json:"defense"`  // attaque : la défense de la cible (absent : la première ; vide : aucune)
 	// sauvegarde, perte : ceux qui lancent, leurs vrais dés par combattant ; Montants : ce que coûte une
 	// perte, par palier du jet, ou « reussite » et « echec »
 	Cibles   []string           `json:"cibles"`

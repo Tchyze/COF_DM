@@ -288,7 +288,8 @@ Cas : égalité, juste en dessous, échec naturel malgré un gros bonus, critiqu
 **2b. d100 sous la valeur, à degrés**
 
 ```json
-{"cle": "sous100", "des": [{"nombre": "1", "faces": "100", "dizaines": {"plus": "bonus_des", "garder": "bas"}}],
+{"cle": "sous100", "parametres": [{"cle": "des_bonus", "nom": "Dés bonus", "min": 0, "max": 10}], 
+ "des": [{"nombre": "1", "faces": "100", "dizaines": {"plus": "p.des_bonus", "garder": "bas"}}],
  "seuil": "valeur", "sens": "au_plus",
  "marge": "div(seuil, 10) - div(total, 10)",
  "paliers": [
@@ -301,12 +302,12 @@ Cas : égalité, juste en dessous, échec naturel malgré un gros bonus, critiqu
 ```
 
 <!-- cas:sous100
-{"ctx":{"valeur":60,"bonus_des":0},"des":[[60]],"total":60,"marge":0,"palier":"reussite"}
-{"ctx":{"valeur":60,"bonus_des":0},"des":[[20]],"total":20,"marge":4,"palier":"nette"}
-{"ctx":{"valeur":60,"bonus_des":0},"des":[[15]],"total":15,"palier":"exceptionnelle"}
-{"ctx":{"valeur":60,"bonus_des":0},"des":[[61]],"total":61,"marge":0,"palier":"echec"}
-{"ctx":{"valeur":99,"bonus_des":0},"des":[[98]],"total":98,"palier":"desastre"}
-{"ctx":{"valeur":60,"bonus_des":1},"des":[[74]],"dizaines":[2],"total":24,"palier":"reussite"}
+{"ctx":{"valeur":60,"p.des_bonus":0},"des":[[60]],"total":60,"marge":0,"palier":"reussite"}
+{"ctx":{"valeur":60,"p.des_bonus":0},"des":[[20]],"total":20,"marge":4,"palier":"nette"}
+{"ctx":{"valeur":60,"p.des_bonus":0},"des":[[15]],"total":15,"palier":"exceptionnelle"}
+{"ctx":{"valeur":60,"p.des_bonus":0},"des":[[61]],"total":61,"marge":0,"palier":"echec"}
+{"ctx":{"valeur":99,"p.des_bonus":0},"des":[[98]],"total":98,"palier":"desastre"}
+{"ctx":{"valeur":60,"p.des_bonus":1},"des":[[74]],"dizaines":[2],"total":24,"palier":"reussite"}
 -->
 Les **deux façons de compter les degrés** passent : par fraction du seuil (des paliers), par écart des dizaines (`marge`). Les dizaines en plus ne se ramènent pas à « garder le plus bas de 2d100 », car l'unité est commune : d'où un paramètre à part. Une localisation lue sur les chiffres inversés s'écrit `(total - div(total, 10) * 10) * 10 + div(total, 10)`.
 
@@ -385,7 +386,8 @@ PR empilées, chacune partant de la précédente ; la bêta 2 part de la derniè
 **Dizaines** (`des[].dizaines`) : elles se lancent. On compare les valeurs finales (dizaine × 10 + unité, « 00 » avec l'unité 0 valant 100) et l'on garde la plus haute ou la plus basse. `dizaine` et `unite` (0 à 9) se lisent sur le premier dé gardé ; un 100 se lit dizaine 0, unité 0. Saisie de vrais dés, une seule notation, celle des cas de l'ADR : `garde`, le résultat gardé ; `chaque`, le d100 puis le chiffre de chaque dizaine en plus (0 à 9).
 
 ```jsonc
-{"cle": "d100", "des": [{"nombre": "1", "faces": "100", "dizaines": {"plus": "bonus_des", "garder": "bas"}}],
+{"cle": "d100", "parametres": [{"cle": "des_bonus", "nom": "Dés bonus", "min": 0, "max": 10}], 
+ "des": [{"nombre": "1", "faces": "100", "dizaines": {"plus": "p.des_bonus", "garder": "bas"}}],
  "seuil": "valeur", "sens": "au_plus"}
 ```
 
@@ -547,7 +549,7 @@ Bourse, pot commun, butin (`internal/modele`, qui n'en vérifie que la forme : c
 
 ## Format de la bêta 3 (dés du pack, génération par une IA, création)
 
-**Statut : accepté par le MJ le 24 décembre 2026, avec ses changements (reportés ici). Rien n'est codé : un point est à trancher d'abord, voir « Valeur jamais fournie ».** Même principe que pour la bêta 2 : les trois lots se pensent ensemble, avant tout code, pour ne changer le format qu'une fois. But : jouer à la majorité des grands jeux, avec des packs écrits par une IA à partir d'un livre ; pas d'éditeur de pack.
+**Statut : accepté par le MJ le 24 décembre 2026, avec ses changements (reportés ici). En cours de codage (étapes A à C).** Même principe que pour la bêta 2 : les trois lots se pensent ensemble, avant tout code, pour ne changer le format qu'une fois. But : jouer à la majorité des grands jeux, avec des packs écrits par une IA à partir d'un livre ; pas d'éditeur de pack.
 
 ### Épreuve des grands jeux
 
@@ -576,8 +578,8 @@ Ce que le format de la bêta 2 sait faire de chaque jeu, avant tout ajout. ✔ c
 - Les manques 1 et 2 touchent tous les jeux et ne sont pas répétés dans la colonne « Ce qui manque ».
 - « Après les lots 1 et 3 » compte les ajouts acceptés, mais pas l'expérience dépensée (3), reportée en 1.9.
 - **Ce qui est vérifié** : la forme des jets, par des essais jetables sur le moteur (dé qui explose et meilleur de deux dés, meilleur dé avec double, dés à −1 / 0 / +1, paires, quatre degrés, dé soustrait), et les refus de l'import (test sans seuil, réduction qui lit le palier, repos à dé direct). **Ce qui ne l'est pas** : les règles des autres jeux sont citées de mémoire : **à confirmer avec le livre**.
-- **Deux jeux vérifiés en ligne, en partie** (24 décembre 2026, rien n'en est copié ici). *D&D 5e*, dans son SRD : avantage et désavantage, dés de dégâts doublés au critique, résistance, initiative lancée, repos court qui dépense un ou plusieurs dés, repos long qui n'en rend qu'une partie, jet de survie sans caractéristique. *Naheulbeuk*, dans son guide du débutant et son écran de combat : jet sous la caractéristique, attaque puis parade, critique et maladresse aux deux bouts du dé, critique qui ignore l'armure, armure abîmée, tables de critiques et de maladresses. À confirmer avec le livre pour Naheulbeuk : le repos et l'encaissement ordinaire des dégâts.
-- **Manque trouvé en vérifiant** : le critique de Naheulbeuk tire dans une table différente selon le type d'arme, alors que `paliers[].table` n'en désigne qu'une. Le contourner oblige à écrire un jet par type d'arme ; proposé : qu'une attaque puisse désigner sa table pour un palier (à trancher à l'étape C).
+- **Deux jeux vérifiés en ligne, en partie** (24 décembre 2026, rien n'en est copié ici). *D&D 5e*, dans son SRD : avantage et désavantage, dés de dégâts doublés au critique, résistance, initiative lancée, repos court qui dépense un ou plusieurs dés, repos long qui n'en rend qu'une partie, jet de survie sans caractéristique. *Naheulbeuk*, dans son guide du débutant et son écran de combat : jet sous la caractéristique, attaque puis parade, critique et maladresse aux deux bouts du dé, critique qui ignore l'armure, armure abîmée, tables de critiques et de maladresses. **À confirmer avec le livre** pour Naheulbeuk : le repos et l'encaissement ordinaire des dégâts.
+- **Manque trouvé en vérifiant** : le critique de Naheulbeuk tire dans une table différente selon le type d'arme, alors que `paliers[].table` n'en désigne qu'une. Décision du MJ : `attaques[].tables` la remplace pour un type d'attaque, et une arme (feuille, objet, attaque de monstre) peut désigner la sienne.
 
 ### Les manques, par nombre de jeux
 
@@ -701,7 +703,7 @@ Majuscules et accents sont ignorés. La clé d'un dé ou d'un symbole commence p
 // attaques[] : "effets": [{"qui": "cible", "ressource": "blindage", "valeur": "-1", "si": "subis > 0"}]
 ```
 
-**Tables** (`tables`). `des` : une notation ; `modificateur` : une formule ; des lignes par plage, sans trou ni chevauchement (les extrêmes s'ouvrent si on omet `de` ou `a`). Une ligne porte un `texte`, et au besoin `etat` (et `duree`), `degats`, `effets`, ou `table` (une autre table, 5 renvois au plus, cycle refusé à l'import). Un palier l'appelle par `table` ; `attaques[].tables` la remplace pour un type d'attaque ; le MJ la lance aussi à la main, avec un « divers ». **Rien ne s'applique seul** : la ligne sort, le MJ valide. Réservée au MJ, sauf `"joueurs": true`.
+**Tables** (`tables`). `des` : une notation ; `modificateur` : une formule ; des lignes par plage, sans trou ni chevauchement (les extrêmes s'ouvrent si on omet `de` ou `a`). Une ligne porte un `texte`, et au besoin `etat` (et `duree`), `degats`, `effets`, ou `table` (une autre table, 5 renvois au plus, cycle refusé à l'import). Un palier l'appelle par `table` ; `attaques[].tables` la remplace pour un type d'attaque, et `tables` sur une arme (ligne d'attaque de la feuille, objet, attaque d'un monstre) pour elle seule : l'arme d'abord, puis le type d'attaque, puis le palier ; une clé de palier ou de table inconnue est refusée. Le MJ la lance aussi à la main, avec un « divers ». **Rien ne s'applique seul** : la ligne sort, le MJ valide. Réservée au MJ, sauf `"joueurs": true`.
 
 ```jsonc
 "tables": [{"cle": "eclats", "nom": "Coups d'éclat", "des": "1d6", "lignes": [
@@ -757,7 +759,9 @@ Majuscules et accents sont ignorés. La clé d'un dé ou d'un symbole commence p
 | test | `bonus`, `valeur`, `carac`, `divers`, `difficulte` |
 | sauvegarde, perte | `bonus`, `valeur`, `divers`, `difficulte` |
 
-`comp` et `bonus_des` ne sont donnés nulle part. **En suspens** : `bonus_des` est pourtant dans l'exemple de dizaines de ce document (lot 5), et un pack qui l'a suivi dans une attaque, accepté en bêta 2, serait refusé.
+`comp` et `bonus_des` ne sont donnés nulle part : pour des dés en plus, un **paramètre du jet** (`parametres`, lu sous `p.<clé>`), comme dans les exemples de dizaines de ce document, corrigés. Le message de refus donne la formule, la valeur, celles qu'on peut lire à cet endroit et la correction.
+
+Seul l'**import d'un pack** refuse (fichier, univers créé avec un pack, pack repris d'un autre univers). Un pack déjà rangé garde exactement ses résultats et ses octets, à l'ouverture, par la synchronisation, par une sauvegarde ou un export JSON restaurés ; le MJ seul en est averti (tableau de bord et bibliothèque). Un test par chemin (`TestPackAverti*`). `outils/convertir_pack.py` n'écrit jamais une telle formule (`TestConversionJamaisRefusee`).
 
 ### Lot 2 : génération par une IA
 

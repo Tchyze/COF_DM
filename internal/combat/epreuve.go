@@ -60,7 +60,7 @@ func (j *JetTest) lire() {
 }
 
 // jet : le test de c, réglé par ses états et ses caractéristiques supérieures. cle : le jet du pack.
-func (st *Etat) jet(c *Combattant, cle, carac string, saisie []int, divers, difficulte int, variantes []string) (JetTest, error) {
+func (st *Etat) jet(c *Combattant, cle, carac string, saisie []int, divers, difficulte int, variantes []string, parametres map[string]int) (JetTest, error) {
 	nom, _ := st.rg.nomCarac(carac)
 	j := JetTest{ID: c.ID, Nom: c.Nom, Carac: carac, NomCarac: nom, Divers: divers}
 	reglage := st.rg.Pack.Combat.Test
@@ -82,7 +82,7 @@ func (st *Etat) jet(c *Combattant, cle, carac string, saisie []int, divers, diff
 			j.Mod += st.rg.ecartMod(c, carac, b.n)
 		}
 	}
-	d := jets.Demande{ModDe: st.rg.modDe(c), Valeurs: st.lus(c, nil, map[string]any{"valeur": valeur, "carac": valeur,
+	d := jets.Demande{ModDe: st.rg.modDe(c), Parametres: parametres, Valeurs: st.lus(c, nil, map[string]any{"valeur": valeur, "carac": valeur,
 		"bonus": j.Mod, "divers": divers, "difficulte": difficulte})}
 	if reglage.Superieure != "" && cle == reglage.Jet && slices.Contains(c.Superieures, carac) {
 		d.Variantes = append(d.Variantes, reglage.Superieure)
@@ -153,7 +153,7 @@ func (st *Etat) test(p Action) error {
 	if p.Opposant != "" {
 		p.Difficulte = 0 // les deux se jugent sur le même pied, quoi qu'envoie l'écran
 	}
-	j, err := st.jet(c, cle, p.Carac, saisis(p.Nat, p.Des), p.Divers, p.Difficulte, p.Variantes)
+	j, err := st.jet(c, cle, p.Carac, saisis(p.Nat, p.Des), p.Divers, p.Difficulte, p.Variantes, p.Parametres)
 	if err != nil {
 		return err
 	}
@@ -176,7 +176,7 @@ func (st *Etat) test(p Action) error {
 		if x := st.rg.jets[cle].Opposant(); x != "" {
 			cle = x
 		}
-		jo, err := st.jet(o, cle, co, saisis(p.NatOpp, p.DesOpp), p.DiversOpp, 0, p.VariantesOpp)
+		jo, err := st.jet(o, cle, co, saisis(p.NatOpp, p.DesOpp), p.DiversOpp, 0, p.VariantesOpp, p.ParametresOpp)
 		if err != nil {
 			return err
 		}

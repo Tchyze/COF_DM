@@ -476,7 +476,7 @@ func (s *Serveur) recevoirBibliotheque(b Bibliotheque, confirmer bool, auteur st
 	if len(b.Pack) > 0 {
 		n, err := pack.Lire(b.Pack)
 		if err != nil {
-			return nil, store.ErrValidation{Msg: "Pack système illisible : " + err.Error()}
+			return nil, store.ErrValidation{Msg: "Pack système refusé : " + err.Error()}
 		}
 		bilan, err := s.store.ImporterPack(n, confirmer, auteur)
 		if err != nil {

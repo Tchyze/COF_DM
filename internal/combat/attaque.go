@@ -245,7 +245,7 @@ func (st *Etat) degatsDuCoup(a *Combattant, p Action, k *coup) error {
 
 // demandeAttaque : la situation du jet de a contre t ; faces : celles du dé, avant les états.
 func (st *Etat) demandeAttaque(a, t *Combattant, k coup, p Action) (d jets.Demande, annulees []string, faces int, err error) {
-	d = jets.Demande{Valeurs: st.lus(a, t, nil), ModDe: st.rg.modDe(a)}
+	d = jets.Demande{Valeurs: st.lus(a, t, nil), ModDe: st.rg.modDe(a), Parametres: p.Parametres}
 	d.Valeurs["bonus"], d.Valeurs["valeur"], d.Valeurs["divers"] = k.atk.Bonus+k.modAtt, k.atk.Bonus+k.modAtt, p.Divers
 	if f := st.rg.prog.Formule(fmt.Sprintf("attaques.%d.contre", st.rg.place["attaque."+k.def.Cle])); f != nil {
 		n, err := f.Entier(formules.Contexte{Valeurs: d.Valeurs, ModDe: d.ModDe})
@@ -423,7 +423,7 @@ func (st *Etat) opposerDefense(p Action, a, t *Combattant, def *pack.Attaque, at
 	if p.Mode == "reel" && !p.OppAuto && saisie == nil {
 		return nil, ErrAction(fmt.Sprintf("Saisissez aussi le jet de %s de %s, lancé à la table.", x.Nom, t.Nom))
 	}
-	l, err := st.lancerPour(t, a, attaque.Opposant(), x.Nom, map[string]any{"valeur": n, "bonus": n, "divers": p.DiversOpp}, p.VariantesOpp, saisie)
+	l, err := st.lancerPour(t, a, attaque.Opposant(), x.Nom, map[string]any{"valeur": n, "bonus": n, "divers": p.DiversOpp}, p.VariantesOpp, p.ParametresOpp, saisie)
 	if err != nil {
 		return nil, err
 	}
@@ -431,13 +431,13 @@ func (st *Etat) opposerDefense(p Action, a, t *Combattant, def *pack.Attaque, at
 }
 
 // lancerPour : un jet du pack lancé par c (face à autre, ou seul), réglé par ses états.
-func (st *Etat) lancerPour(c, autre *Combattant, cle, quoi string, plus map[string]any, variantes []string, saisie []int) (Lance, error) {
+func (st *Etat) lancerPour(c, autre *Combattant, cle, quoi string, plus map[string]any, variantes []string, parametres map[string]int, saisie []int) (Lance, error) {
 	l := Lance{ID: c.ID, Nom: c.Nom}
 	jet, err := st.jetDe(cle, "« "+quoi+" »")
 	if err != nil {
 		return l, err
 	}
-	d := jets.Demande{Valeurs: st.lus(c, autre, plus), ModDe: st.rg.modDe(c), Saisie: saisie}
+	d := jets.Demande{Valeurs: st.lus(c, autre, plus), ModDe: st.rg.modDe(c), Parametres: parametres, Saisie: saisie}
 	if err := st.reglerJet(c, cle, &d); err != nil {
 		return l, err
 	}

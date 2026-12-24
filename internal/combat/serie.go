@@ -94,7 +94,7 @@ func (st *Etat) sauvegarde(p Action) error {
 		if err != nil {
 			return err
 		}
-		l, err := st.lancerPour(c, nil, x.Jet, x.Nom, map[string]any{"bonus": n, "valeur": n, "divers": p.Divers, "difficulte": p.Difficulte}, p.Variantes, p.Saisies[c.ID])
+		l, err := st.lancerPour(c, nil, x.Jet, x.Nom, map[string]any{"bonus": n, "valeur": n, "divers": p.Divers, "difficulte": p.Difficulte}, p.Variantes, p.Parametres, p.Saisies[c.ID])
 		if err != nil {
 			return err
 		}
@@ -208,7 +208,7 @@ func (st *Etat) perte(p Action) error {
 		if err != nil {
 			return err
 		}
-		l, err := st.lancerPour(c, nil, x.Jet, x.Nom, map[string]any{"bonus": n, "valeur": n, "divers": p.Divers, "difficulte": p.Difficulte}, p.Variantes, p.Saisies[c.ID])
+		l, err := st.lancerPour(c, nil, x.Jet, x.Nom, map[string]any{"bonus": n, "valeur": n, "divers": p.Divers, "difficulte": p.Difficulte}, p.Variantes, p.Parametres, p.Saisies[c.ID])
 		if err != nil {
 			return err
 		}

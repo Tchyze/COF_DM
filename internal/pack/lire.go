@@ -46,15 +46,16 @@ func joindre(chemin string, partie any) string {
 func Lire(data []byte) (*Pack, error) { return lire(data, false) }
 
 // LireRange lit un pack déjà rangé dans l'univers : comme Lire, mais les caractères invisibles, qu'une
-// version plus ancienne acceptait, sont retirés au lieu de rendre l'univers illisible.
+// version plus ancienne acceptait, sont retirés au lieu de rendre l'univers illisible, et une formule qui
+// lit une valeur que rien ne lui donne (JamaisFournies) garde son résultat au lieu d'être refusée.
 func LireRange(data []byte) (*Pack, error) { return lire(data, true) }
 
-func lire(data []byte, nettoyer bool) (*Pack, error) {
+func lire(data []byte, range_ bool) (*Pack, error) {
 	if len(data) > TailleMax {
 		return nil, fmt.Errorf("pack trop gros (%d Mo au plus)", TailleMax>>20)
 	}
 	data = bytes.TrimPrefix(data, []byte("\ufeff"))
-	brut, data, err := generique(data, nettoyer)
+	brut, data, err := generique(data, range_)
 	if err != nil {
 		return nil, err
 	}
@@ -69,8 +70,14 @@ func lire(data []byte, nettoyer bool) (*Pack, error) {
 	if p.Version != Version {
 		return nil, erreur("version", "version %d attendue (un nombre plus grand vient d'une version plus récente de COF DM)", Version)
 	}
-	if _, err := p.Compiler(); err != nil { // normalise aussi
+	prog, err := p.Compiler() // normalise aussi
+	if err != nil {
 		return nil, err
+	}
+	if !range_ {
+		if l := p.JamaisFournies(prog); len(l) > 0 {
+			return nil, l[0]
+		}
 	}
 	return canonique(p)
 }

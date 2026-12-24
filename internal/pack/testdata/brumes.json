@@ -58,7 +58,7 @@
        {"cle": "eclat", "si": "nat <= 2", "reussite": true, "rang": 2},
        {"cle": "reussite", "si": "reussi", "reussite": true, "rang": 1},
        {"cle": "echec", "si": "true", "reussite": false, "rang": 0}]},
-    {"cle": "sous100", "des": [{"nombre": "1", "faces": "100", "dizaines": {"plus": "bonus_des", "garder": "bas"}}],
+    {"cle": "sous100", "parametres": [{"cle": "des_bonus", "nom": "Dés bonus", "min": 0, "max": 10}], "des": [{"nombre": "1", "faces": "100", "dizaines": {"plus": "p.des_bonus", "garder": "bas"}}],
      "seuil": "valeur", "sens": "au_plus",
      "marge": "div(seuil, 10) - div(total, 10)",
      "paliers": [

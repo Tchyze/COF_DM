@@ -2,7 +2,7 @@
 
 Fichier de passation : où en est le projet, comment on y travaille, les décisions prises et ce qu'il reste à faire. À lire avant de reprendre le travail, et à tenir à jour à la fin de chaque lot. Ce fichier est public : rien sur l'installation du MJ (machine, chemins, fichiers, sauvegardes), qui va dans `LOCAL.md`, hors dépôt.
 
-Dernière mise à jour : 24 décembre 2026 (bêta 3 : format accepté par le MJ, arrêt avant l'étape A sur un pack de la bêta 2 qui serait refusé, décision attendue ; bêta 2 codée, à essayer).
+Dernière mise à jour : 24 décembre 2026 (bêta 3 : lot 1A en cours ; bêta 2 codée, à essayer).
 
 ## Où on en est
 
@@ -203,7 +203,7 @@ Connu, non corrigé :
 
 | Lot | Branche (empilée) | Contenu | Modèle | État |
 |---|---|---|---|---|
-| 1A | `feat/des-du-pack`, sur `feat/monnaies-pack` | dés et symboles du pack, tests, tables (étapes A à C) | 24 | format accepté ; **arrêté avant l'étape A, décision du MJ attendue** ; rien n'est codé, pas de PR |
+| 1A | `feat/des-du-pack`, sur `feat/monnaies-pack` | dés et symboles du pack, tests, tables (étapes A à C) | 24 | en cours, pas encore de PR |
 | 1B | `feat/combat-du-pack` | dégâts, encaissement, initiative, seize packs d'essai (étapes D et E) | 25 | à faire |
 | 2 | `feat/pack-par-ia` | guide pour une IA, toutes les erreurs d'un coup, plusieurs fichiers | 25 | à faire |
 | 3 | `feat/creation-pj` | assistant de création de PJ (27) | 26 | à faire |
@@ -229,14 +229,12 @@ Connu, non corrigé :
 - **Étape A** : l'analyseur unique donne exactement les mêmes résultats que les deux anciens, références COF comprises.
 - Consigne : enchaîner A à C, ouvrir la PR 1A, s'arrêter avec un bilan court. Aucune fusion ni publication.
 
-**ARRÊT avant l'étape A (24 décembre 2026)**, sur la condition posée par le MJ : un pack accepté en bêta 2 serait refusé. Le contrôle « valeur jamais fournie » a été écrit pour mesurer, puis retiré (rien de lui n'est dans la branche).
+**Décision du MJ sur la « valeur jamais fournie » (24 décembre 2026)** : refusée à l'import, avec la formule, la valeur, celles qu'on peut lire et la correction ; un pack déjà rangé garde ses résultats (ouverture, synchronisation, sauvegarde et export JSON restaurés), avec un avertissement au MJ seul. Table de critiques : l'arme, puis le type d'attaque, puis le palier. Un pack inventé du dépôt qui ne passe plus se corrige et se note ici ; arrêt si un pack COF ou une référence COF est touché.
 
-- **Refusé** : `internal/pack/testdata/brumes.json`, et un pack écrit dans `internal/pack/lot5_test.go`. Leurs attaques en d100 lisent `bonus_des` (dizaines en plus), que le combat ne donne jamais : elles se jouent aujourd'hui sans aucune dizaine en plus, en silence. L'exemple de dizaines de l'ADR (lot 5) écrit la même chose : un pack du MJ qui l'a suivi serait refusé aussi.
-- **Toujours acceptés** : les trois packs de `exemples/`, `minimal.json`, `facon-cof.json`.
-- **Non vérifiés** : les packs du MJ, hors du dépôt.
-- **Décision attendue** : refuser quand même à l'import, en corrigeant ces deux packs de test et l'exemple de l'ADR (recommandé), un pack déjà rangé dans un univers restant lisible, avec un avertissement au MJ ; ou donner un sens à `bonus_des` ; ou seulement avertir.
+- Packs inventés corrigés : `internal/pack/testdata/brumes.json`, le pack de `internal/pack/lot5_test.go`, et les deux exemples de dizaines de l'ADR (`bonus_des` devient le paramètre `p.des_bonus`).
+- Pour que la correction proposée existe, `jets[].parametres` est arrivé avec le refus, avant l'étape B.
 
-**Pour reprendre** : noter la décision ici, puis étape A du lot 1. Consignes de la bêta 3 : arrêt au premier chiffre COF qui bouge ; aucune clé d'un jeu dans le code ; écrans utilisables par quelqu'un qui ne connaît rien à l'informatique ; à chaque lot, tests, parcours d'écran, docs, relecteur, CI verte, et la liste des essais du MJ à jour.
+**Pour reprendre** : suite du lot 1A, étapes A à C, puis sa PR. Consignes de la bêta 3 : arrêt au premier chiffre COF qui bouge ; aucune clé d'un jeu dans le code ; écrans utilisables par quelqu'un qui ne connaît rien à l'informatique ; à chaque lot, tests, parcours d'écran, docs, relecteur, CI verte, et la liste des essais du MJ à jour.
 
 ### Lot 5 : état et reprise (24 décembre 2026)
 

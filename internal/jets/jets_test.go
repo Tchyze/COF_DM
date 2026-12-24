@@ -82,6 +82,10 @@ func TestCasDeLADR(t *testing.T) {
 			}
 			d := Demande{Valeurs: map[string]any{}}
 			for k, v := range cas.Ctx {
+				if x, ok := strings.CutPrefix(k, "p."); ok {
+					d.Parametres = map[string]int{x: v}
+					continue
+				}
 				d.Valeurs[k] = v
 			}
 			if cas.Variante != "" {

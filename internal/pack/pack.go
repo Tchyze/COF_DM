@@ -177,8 +177,10 @@ type Defense struct {
 // Jet : un réglage du pipeline unique (lancer, relancer, exploser, garder, valoir, sommer,
 // modifier, comparer, classer). Nombre, Faces et les autres textes sont des formules.
 type Jet struct {
-	Cle          string      `json:"cle"`
-	Nom          string      `json:"nom,omitempty"`
+	Cle string `json:"cle"`
+	Nom string `json:"nom,omitempty"`
+	// Parametres : des nombres demandés au moment du jet, que ses formules lisent sous « p.<clé> ».
+	Parametres   []Parametre `json:"parametres,omitempty"`
 	Des          []De        `json:"des"`
 	Garder       *Garder     `json:"garder,omitempty"` // sur l'ensemble des groupes
 	Vaut         string      `json:"vaut,omitempty"`   // ce que compte un dé gardé ; vide : « de »
@@ -193,6 +195,15 @@ type Jet struct {
 	Saisie       string      `json:"saisie,omitempty"` // garde (défaut), total, valeur, chaque
 	// Localisation : où porte une réussite, seulement affichée.
 	Localisation *Localisation `json:"localisation,omitempty"`
+}
+
+// Parametre d'un jet. Defaut : une formule (vide : 0), ramenée entre Min et Max.
+type Parametre struct {
+	Cle    string `json:"cle"`
+	Nom    string `json:"nom"`
+	Defaut string `json:"defaut,omitempty"`
+	Min    int    `json:"min,omitempty"`
+	Max    int    `json:"max"`
 }
 
 // Localisation : une formule du contexte du jet, et des zones par plage de valeurs.

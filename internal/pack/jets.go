@@ -54,7 +54,8 @@ func (v *validation) unJet(ou string, j *Jet) {
 		v.echec(ou+".des", "au moins un groupe de dés")
 	}
 	seuil := j.Seuil != ""
-	s := v.portee(seuil)
+	portee := v.parametres(ou, j)
+	s := portee(seuil)
 	v.corpsJet(ou, s, seuil, j.Des, j.Garder, j.Vaut, j.Modificateur, j.Seuil, j.Marge, j.Paliers)
 
 	cles := v.section(ou+".variantes", len(j.Variantes), func(i int) string { return j.Variantes[i].Cle })
@@ -72,7 +73,7 @@ func (v *validation) unJet(ou string, j *Jet) {
 		v.choix(o+".sens", x.Sens, "", "au_moins", "au_plus")
 		v.choix(o+".saisie", x.Saisie, "", "garde", "total", "valeur", "chaque")
 		avec := seuil || x.Seuil != ""
-		v.corpsJet(o, v.portee(avec), avec, x.Des, x.Garder, x.Vaut, x.Modificateur, x.Seuil, x.Marge, x.Paliers)
+		v.corpsJet(o, portee(avec), avec, x.Des, x.Garder, x.Vaut, x.Modificateur, x.Seuil, x.Marge, x.Paliers)
 	}
 
 	v.localisation(ou+".localisation", j.Localisation, s.classement)
@@ -114,6 +115,46 @@ func (v *validation) unJet(ou string, j *Jet) {
 		}
 		v.choix(o+".egalite", x.Egalite, "", "attaquant", "defenseur")
 	}
+}
+
+// parametresMax, parametreBorne : paramètres d'un jet, et leurs valeurs.
+const (
+	parametresMax  = 12
+	parametreBorne = 1000
+)
+
+// parametres vérifie ceux d'un jet et rend ce que ses formules peuvent lire, avec eux.
+func (v *validation) parametres(ou string, j *Jet) func(seuil bool) porteesJet {
+	if len(j.Parametres) == 0 {
+		return v.portee
+	}
+	ou += ".parametres"
+	v.taille(ou, len(j.Parametres), parametresMax)
+	v.section(ou, len(j.Parametres), func(i int) string { return j.Parametres[i].Cle })
+	plus := formules.Portee{}
+	for i := range j.Parametres {
+		x, o := &j.Parametres[i], joindre(ou, i)
+		v.nom(o+".nom", &x.Nom)
+		if x.Min < -parametreBorne || x.Max > parametreBorne || x.Min >= x.Max {
+			v.echec(o+".max", "« min » plus petit que « max », entre -%d et %d", parametreBorne, parametreBorne)
+		}
+		v.nombre(o+".defaut", x.Defaut, v.jet)
+		if n, err := strconv.Atoi(x.Defaut); err == nil && (n < x.Min || n > x.Max) {
+			v.echec(o+".defaut", "entre « min » et « max »")
+		}
+		plus["p."+x.Cle] = formules.Nombre
+	}
+	avec := func(p formules.Portee) formules.Portee {
+		p = maps.Clone(p)
+		maps.Copy(p, plus)
+		return p
+	}
+	cumul := map[bool]porteesJet{}
+	for _, seuil := range []bool{false, true} {
+		s := v.portee(seuil)
+		cumul[seuil] = porteesJet{avec(s.avant), avec(s.de), avec(s.total), avec(s.classement)}
+	}
+	return func(seuil bool) porteesJet { return cumul[seuil] }
 }
 
 // corpsJet vérifie ce qu'un jet et ses variantes ont en commun.
@@ -173,7 +214,7 @@ func (v *validation) corpsJet(ou string, s porteesJet, seuil bool, des []De, gar
 		v.obligatoire(o+".si", p.Si)
 		if !seuil && v.err == nil {
 			// Message plus clair que « nom inconnu ».
-			if f, err := formules.Compiler(p.Si, v.avecSeuil.classement); err == nil &&
+			if f, err := formules.Compiler(p.Si, avecSeuil(s.classement)); err == nil &&
 				slices.ContainsFunc(f.Noms(), func(n string) bool { return n == "marge" || n == "reussi" || n == "seuil" }) {
 				v.echec(o+".si", "sans seuil, ni « seuil », ni « marge », ni « reussi »")
 			}
@@ -186,6 +227,13 @@ func (v *validation) corpsJet(ou string, s porteesJet, seuil bool, des []De, gar
 			v.choix(o+".degats.sur", d.Sur, "total", "des", "max")
 		}
 	}
+}
+
+// avecSeuil : p, avec les noms que seul un seuil donne.
+func avecSeuil(p formules.Portee) formules.Portee {
+	p = maps.Clone(p)
+	p["seuil"], p["marge"], p["reussi"] = formules.Nombre, formules.Nombre, formules.Booleen
+	return p
 }
 
 func (v *validation) garder(ou string, g *Garder, portee formules.Portee) {

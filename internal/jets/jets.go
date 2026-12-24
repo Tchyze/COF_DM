@@ -50,15 +50,21 @@ func dizaines(v, plus int, haut bool, chiffre func() int) int {
 
 // Jet : un jet du pack, prêt à être lancé. Il ne change plus et sert à plusieurs goroutines.
 type Jet struct {
-	Cle, Nom  string
-	base      corps
-	variantes map[string]corps
-	noms      map[string]string // variante → son nom
-	ordre     []string          // les variantes, dans l'ordre du pack
-	annule    map[string][]string
-	depenses  []Depense
-	oppose    *pack.Opposition
-	locale    *localisation
+	Cle, Nom   string
+	base       corps
+	variantes  map[string]corps
+	noms       map[string]string // variante → son nom
+	ordre      []string          // les variantes, dans l'ordre du pack
+	annule     map[string][]string
+	depenses   []Depense
+	parametres []parametre
+	oppose     *pack.Opposition
+	locale     *localisation
+}
+
+type parametre struct {
+	pack.Parametre
+	defaut *formules.Formule
 }
 
 // localisation : où porte une réussite, d'après un nombre du jet.
@@ -122,6 +128,9 @@ func Preparer(p *pack.Pack, prog *pack.Programmes) map[string]*Jet {
 				}
 				j.annule[v.Cle] = v.Annule
 			}
+		}
+		for k, x := range d.Parametres {
+			j.parametres = append(j.parametres, parametre{x, prog.Formule(ou + ".parametres." + strconv.Itoa(k) + ".defaut")})
 		}
 		j.oppose = d.Opposition
 		if d.Localisation != nil {
@@ -220,6 +229,11 @@ func (j *Jet) Faces(d Demande) (int, error) {
 	if len(j.base.des) == 0 {
 		return 0, nil
 	}
+	p, err := j.regler(d)
+	if err != nil {
+		return 0, err
+	}
+	d.Parametres = p
 	return j.base.des[0].faces.Entier(d.contexte(nil, nil))
 }
 
@@ -231,8 +245,10 @@ type Demande struct {
 	Valeurs   map[string]any
 	ModDe     func(cle string) (int, error)
 	Variantes []string
-	FacesMax  int // un état réduit les dés à ce nombre de faces (0 : non)
-	Plus      int // ce qu'un état ajoute au modificateur
+	// Parametres : ceux du jet, tels que choisis ; un paramètre absent prend son défaut.
+	Parametres map[string]int
+	FacesMax   int // un état réduit les dés à ce nombre de faces (0 : non)
+	Plus       int // ce qu'un état ajoute au modificateur
 	// Saisie : les vrais dés lancés à la table, lus selon la « saisie » du jet ; nil : l'application lance.
 	Saisie []int
 }
@@ -242,6 +258,9 @@ func (d Demande) contexte(plus map[string]any, combien func(int) int) formules.C
 	v := maps.Clone(d.Valeurs)
 	if v == nil {
 		v = map[string]any{}
+	}
+	for k, n := range d.Parametres {
+		v["p."+k] = n
 	}
 	maps.Copy(v, plus)
 	return formules.Contexte{Valeurs: v, ModDe: d.ModDe, Combien: combien}
@@ -268,19 +287,21 @@ type Verdict struct {
 
 // Resultat : un jet lancé et classé.
 type Resultat struct {
-	Jet          string   `json:"jet"`
-	Variantes    []string `json:"variantes,omitempty"`
-	Des          []De     `json:"des"`
-	Nat          int      `json:"nat"` // le premier dé gardé ; 0 : aucun, ou saisi en total
-	Faces        int      `json:"faces"`
-	Brut         int      `json:"brut"` // la somme de ce que valent les dés gardés
-	Modificateur int      `json:"modificateur"`
-	Ajout        int      `json:"ajout,omitempty"` // ce que les dépenses ont ajouté
-	Total        int      `json:"total"`
-	Seuil        *int     `json:"seuil,omitempty"`
-	Marge        int      `json:"marge"`
-	Verdict      Verdict  `json:"verdict"`
-	Depenses     []string `json:"depenses,omitempty"`
+	Jet       string   `json:"jet"`
+	Variantes []string `json:"variantes,omitempty"`
+	// Parametres : ceux du jet, défauts compris.
+	Parametres   map[string]int `json:"parametres,omitempty"`
+	Des          []De           `json:"des"`
+	Nat          int            `json:"nat"` // le premier dé gardé ; 0 : aucun, ou saisi en total
+	Faces        int            `json:"faces"`
+	Brut         int            `json:"brut"` // la somme de ce que valent les dés gardés
+	Modificateur int            `json:"modificateur"`
+	Ajout        int            `json:"ajout,omitempty"` // ce que les dépenses ont ajouté
+	Total        int            `json:"total"`
+	Seuil        *int           `json:"seuil,omitempty"`
+	Marge        int            `json:"marge"`
+	Verdict      Verdict        `json:"verdict"`
+	Depenses     []string       `json:"depenses,omitempty"`
 	// Localisation : la zone touchée, seulement après une réussite.
 	Localisation string `json:"localisation,omitempty"`
 }
@@ -292,6 +313,10 @@ func (j *Jet) Lancer(d Demande) (Resultat, error) {
 	if err != nil {
 		return r, err
 	}
+	if d.Parametres, err = j.regler(d); err != nil {
+		return r, err
+	}
+	r.Parametres = d.Parametres
 	if err := c.tirer(d, &r); err != nil {
 		return r, err
 	}
@@ -313,6 +338,38 @@ func (j *Jet) Lancer(d Demande) (Resultat, error) {
 		err = j.localiser(d, &r)
 	}
 	return r, err
+}
+
+// regler : la valeur de chaque paramètre du jet : celle de la demande, sinon son défaut.
+func (j *Jet) regler(d Demande) (map[string]int, error) {
+	for k := range d.Parametres {
+		if !slices.ContainsFunc(j.parametres, func(x parametre) bool { return x.Cle == k }) {
+			return nil, refus("Ce jet n'a pas de réglage « %.40s ».", k)
+		}
+	}
+	if len(j.parametres) == 0 {
+		return nil, nil
+	}
+	sans, out := d, map[string]int{}
+	sans.Parametres = nil
+	for _, x := range j.parametres {
+		if n, ok := d.Parametres[x.Cle]; ok {
+			if n < x.Min || n > x.Max {
+				return nil, refus("« %s » : de %d à %d.", x.Nom, x.Min, x.Max)
+			}
+			out[x.Cle] = n
+			continue
+		}
+		n := 0
+		if x.defaut != nil {
+			var err error
+			if n, err = x.defaut.Entier(sans.contexte(nil, nil)); err != nil {
+				return nil, err
+			}
+		}
+		out[x.Cle] = min(max(n, x.Min), x.Max)
+	}
+	return out, nil
 }
 
 // tirer remplit les dés, Nat, Faces et Brut.
@@ -567,6 +624,7 @@ func (c *corps) compter(d Demande, r *Resultat) error {
 // ---------------------------------------------------------------- classer
 
 func (r *Resultat) contexte(d Demande) formules.Contexte {
+	d.Parametres = r.Parametres
 	return d.contexte(map[string]any{"total": r.Total, "brut": r.Brut, "nat": r.Nat, "faces": r.Faces,
 		"dizaine": r.Nat % 100 / 10, "unite": r.Nat % 10}, func(n int) int {
 		k := 0
@@ -690,7 +748,7 @@ func (j *Jet) Depenser(cle string, d Demande, r Resultat) (Resultat, error) {
 	if err != nil {
 		return r, err
 	}
-	d.Variantes = r.Variantes
+	d.Variantes, d.Parametres = r.Variantes, r.Parametres
 	c, err := j.avec(r.Variantes)
 	if err != nil {
 		return r, err
@@ -730,7 +788,7 @@ func (j *Jet) Rejuger(d Demande, r Resultat) (Resultat, error) {
 	if err != nil {
 		return r, err
 	}
-	d.Variantes = r.Variantes
+	d.Variantes, d.Parametres = r.Variantes, r.Parametres
 	r.Des = slices.Clone(r.Des)
 	if len(r.Des) > 0 { // sinon le total a été saisi à la table : il reste
 		if err := c.compter(d, &r); err != nil {

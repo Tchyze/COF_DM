@@ -30,9 +30,12 @@ type SaisieCible struct {
 	DesOpp       []int    `json:"des_opp"`
 	VariantesOpp []string `json:"variantes_opp"`
 	DiversOpp    *int     `json:"divers_opp"`
+	// ParametresOpp : les réglages du jet de défense
+	ParametresOpp map[string]int `json:"parametres_opp"`
 	// Sa sauvegarde (ses vrais dés vont dans « saisies »)
-	VariantesSauvegarde []string `json:"variantes_sauvegarde"`
-	DiversSauvegarde    int      `json:"divers_sauvegarde"`
+	VariantesSauvegarde  []string       `json:"variantes_sauvegarde"`
+	DiversSauvegarde     int            `json:"divers_sauvegarde"`
+	ParametresSauvegarde map[string]int `json:"parametres_sauvegarde"`
 	// appliquer_dm : ses dégâts lancés à la table (un total par part), ou le montant que le MJ retient
 	Valeurs []int `json:"valeurs"`
 	Montant *int  `json:"montant"`
@@ -339,7 +342,7 @@ func (st *Etat) sauvegarderZone(p Action, a, t *Combattant, z *ResultatZone, l *
 	}
 	s := p.ParCible[t.ID]
 	lance, err := st.lancerPour(t, a, x.Jet, x.Nom, map[string]any{"bonus": n, "valeur": n, "divers": s.DiversSauvegarde,
-		"difficulte": z.Sauvegarde.Difficulte}, s.VariantesSauvegarde, saisie)
+		"difficulte": z.Sauvegarde.Difficulte}, s.VariantesSauvegarde, s.ParametresSauvegarde, saisie)
 	if err != nil {
 		return err
 	}
@@ -363,6 +366,9 @@ func (p Action) pourCible(id string, seule bool) Action {
 	}
 	if s.VariantesOpp != nil {
 		p.VariantesOpp = s.VariantesOpp
+	}
+	if s.ParametresOpp != nil {
+		p.ParametresOpp = s.ParametresOpp
 	}
 	if s.DiversOpp != nil {
 		p.DiversOpp = *s.DiversOpp

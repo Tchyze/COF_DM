@@ -2,11 +2,13 @@
 import { esc, api, dateHeure } from "../ui.js";
 import { types, vignette, texteDate, valeurCourte, actif as fonctionActive } from "../schema.js";
 import { encartProchaine } from "./agenda.js";
+import { avertissementsPack } from "./bibliotheque.js";
 
 export async function mount(el) {
   // le rappel de la prochaine séance ne gêne jamais le tableau : sans lui, le reste s'affiche
-  const [st, prochaine] = await Promise.all([api("GET", "/api/stats"),
-    fonctionActive("agenda") ? api("GET", "/api/agenda/prochaine").then(r => r.seance, () => null) : null]);
+  const [st, prochaine, avertis] = await Promise.all([api("GET", "/api/stats"),
+    fonctionActive("agenda") ? api("GET", "/api/agenda/prochaine").then(r => r.seance, () => null) : null,
+    api("GET", "/api/pack").then(r => r.avertissements, () => null)]);
   const lignes = (l, meta) => l.length ? `<div class="lignes">${l.map(f => `<a href="#/f/${f.id}">${vignette(f, 30)}<span class="t">${esc(f.nom)}</span><span class="m">${meta(f)}</span></a>`).join("")}</div>` : "";
   const premier = st.total === 0;
   el.innerHTML = `
@@ -14,6 +16,7 @@ export async function mount(el) {
       ${!fonctionActive("ecran_mj") ? "" : `<a href="#/table"><button class="primary">🧭 Écran du MJ</button></a>`}
       <button id="rech">🔍 Rechercher <kbd>/</kbd></button>
     </div>
+    ${avertis?.length ? `<div style="margin-bottom:16px">${avertissementsPack(avertis)}</div>` : ""}
     ${premier ? `<div class="panneau" style="margin-bottom:16px">
       <h2>Bienvenue dans COF DM</h2>
       <p class="hint" style="font-size:.95rem">Le monde est vide. Créez une première campagne, puis les PNJ, lieux et factions qui la peuplent.

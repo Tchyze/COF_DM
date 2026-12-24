@@ -40,6 +40,18 @@ func (p *Programmes) Noms(debuts ...string) []string {
 	return slices.Sorted(maps.Keys(vus))
 }
 
+// chemins : ceux des formules qui commencent ainsi, triés.
+func (p *Programmes) chemins(debuts ...string) []string {
+	var l []string
+	for chemin, f := range p.formules {
+		if f != nil && slices.ContainsFunc(debuts, func(d string) bool { return strings.HasPrefix(chemin, d) }) {
+			l = append(l, chemin)
+		}
+	}
+	slices.Sort(l)
+	return l
+}
+
 // validation garde la première erreur ; la suite ne coûte alors presque rien.
 type validation struct {
 	p     *Pack
