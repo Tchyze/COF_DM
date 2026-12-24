@@ -1,6 +1,7 @@
 // Capacités des voies : leurs effets en clair (bonus, action en combat, utilisations), pour la
 // bulle de la feuille et l'arbre des voies de la page des joueurs.
-import { packLu, nomCible } from "./regles.js";
+import { packLu, nomCible, montantBonus } from "./regles.js";
+import { texteDm } from "./degats.js";
 
 /** Un nom sans accents ni majuscules, pour rapprocher deux écritures d'une voie. */
 export const cle = s => (s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[\s'’,-]+/g, " ").trim();
@@ -26,11 +27,11 @@ export function libellePar(par, repos = []) {
 /** Les effets d'une capacité, une ligne par effet. */
 export function lignesEffets(c, repos = []) {
   const lignes = [];
-  for (const b of c.bonus || []) lignes.push(b.formule != null ? `${nomCible(b.cible)} ${b.formule}` : `${nomCible(b.cible)} ${signe(b.valeur)}${b.par_rang ? " × rang" : ""}${b.niveau ? " + niveau" : ""}${b.carac ? ` + mod. ${nomCible("carac." + b.carac)}` : ""}`);
+  for (const b of c.bonus || []) lignes.push(b.formule != null ? `${nomCible(b.cible)} ${b.formule}` : `${nomCible(b.cible)}${montantBonus(b.cible, b.valeur)}${b.par_rang ? " × rang" : ""}${b.niveau ? " + niveau" : ""}${b.carac ? ` + mod. ${nomCible("carac." + b.carac)}` : ""}`);
   if (c.action) {
     const a = c.action;
     lignes.push([GENRES[a.genre] || a.genre, ...Object.entries(a.cout || {}).map(([k, n]) => n && `${n} ${nomCible(k)}`), a.attaque && `attaque ${(packLu()?.attaques?.find(x => x.cle === a.attaque)?.nom || a.attaque).toLowerCase()}${a.bonus ? ` ${signe(a.bonus)}` : ""}`,
-      a.degats && `DM ${a.degats}`, a.soin && `soigne ${a.soin}`, a.etat && `état : ${a.etat}`].filter(Boolean).join(" · "));
+      (a.degats || a.parts?.length) && `DM ${texteDm(a.degats, a)}`, a.soin && `soigne ${a.soin}`, a.etat && `état : ${a.etat}`].filter(Boolean).join(" · "));
   }
   if (c.utilisations) lignes.push(`${c.utilisations.fois} fois ${libellePar(c.utilisations.par, repos)}`);
   if (c.limitee) lignes.push("Action limitée");

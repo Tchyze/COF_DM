@@ -6,6 +6,7 @@ import { editeurEffet, texteEffet, reposDesRegles } from "../effets.js";
 import { poserRegles, cibles, court, nomCible } from "../regles.js";
 import { lireFormule, ecrireFormule, effetAncien, effetPack, cibleLien } from "../parcours.js";
 import { cle } from "../capacites.js";
+import { champsDegats, lireDegats, poserDegats, selectBonus } from "../degats.js";
 
 // genre : [nom d'un élément, titre de l'onglet, féminin]
 const GENRES = { voies: ["voie", "Voies", true], profils: ["profil", "Profils", false], peuples: ["peuple", "Peuples", false] };
@@ -119,7 +120,7 @@ export async function mount(el, arg) {
     const noms = caracs.map(c => [c.cle, `+ mod. ${court(c)}`]);
     if (v.carac && !noms.some(([k]) => k === v.carac)) noms.push([v.carac, `+ mod. ${v.carac}`]);
     return `<div class="v-bonus" data-formule="${esc(b.valeur)}" data-cases="${esc(JSON.stringify({ valeur: v.valeur, par_rang: v.par_rang, niveau: v.niveau, carac: v.carac }))}">
-      <select data-b="cible" aria-label="Ce qui augmente">${opts(liste, b.cible)}</select>
+      ${selectBonus(`data-b="cible" aria-label="Ce qui augmente"`, liste, b.cible)}
       <span data-cases-zone${lu ? "" : " hidden"}>
         <input data-b="valeur" type="number" value="${esc(v.valeur)}" aria-label="Valeur" style="width:5em">
         <label class="hint"><input type="checkbox" data-b="par_rang"${v.par_rang ? " checked" : ""}> × rang</label>
@@ -175,6 +176,7 @@ export async function mount(el, arg) {
           ${champ("Dégâts", `<input data-a="degats" value="${esc(a.degats || "")}" placeholder="1d6">`)}
           ${champ("Soin", `<input data-a="soin" value="${esc(a.soin || "")}" placeholder="1d8">`)}
           ${champ("État", `<select data-a="etat">${opts(liste, a.etat)}</select>`)}
+          <div style="grid-column:1/-1">${champsDegats(a, { p: pack, defaut: "Par défaut" })}</div>
         </div>
         <details class="ef-details"${c.effet ? " open" : ""}><summary>Quand le PJ l'utilise${effet ? ` : ${esc(effet)}` : ` <span class="hint">effet immédiat, bonus temporaire, effet à chaque tour</span>`}</summary>
           <div data-effet></div></details>
@@ -290,7 +292,7 @@ export async function mount(el, arg) {
   function armerRangs(x) {
     const rangs = $("#v-rangs", fiche);
     const max = types.find(t => t.cle === x.type)?.rang_max || RANGS_MAX;
-    $$(".v-rang", rangs).forEach((b, r) => monterEffet(b, x.rangs?.[r]?.effet));
+    $$(".v-rang", rangs).forEach((b, r) => { b.actionAvant = x.rangs?.[r]?.action; monterEffet(b, x.rangs?.[r]?.effet); });
     rangs.onclick = e => {
       if (e.target.closest("[data-ajouter-bonus]")) e.target.closest(".v-rang").querySelector(".v-bonus-liste").insertAdjacentHTML("beforeend", ligneBonus());
       const r = e.target.closest("[data-retirer-bonus]");
@@ -326,6 +328,7 @@ export async function mount(el, arg) {
       const cout = Object.fromEntries($$("[data-cout]", b).map(i => [i.dataset.cout, +i.value]).filter(([, n]) => n));
       c.action = { genre: genreA, cout: Object.keys(cout).length ? cout : undefined, attaque: v("attaque") || undefined, bonus: +v("bonus") || 0,
         degats: v("degats") || undefined, soin: v("soin") || undefined, etat: v("etat") || undefined };
+      poserDegats(Object.assign(c.action, { type_degats: b.actionAvant?.type_degats, parts: b.actionAvant?.parts }), lireDegats(b));
     }
     const fois = +$("[data-u=fois]", b).value;
     if (fois) c.utilisations = { fois, par: $("[data-u=par]", b).value };

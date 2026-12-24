@@ -3,7 +3,8 @@
 // (consommation, charges), et leur texte en clair. Aucune valeur du jeu n'est écrite ici : les
 // repos viennent du pack système de l'univers, tout le reste est saisi par le MJ.
 import { $, $$, esc } from "./ui.js";
-import { lirePack, packLu, cibles, nomCible, court } from "./regles.js";
+import { lirePack, packLu, cibles, nomCible, court, estResistance, montantBonus } from "./regles.js";
+import { selectBonus, remplirBonus } from "./degats.js";
 
 const DUREES = { rounds: "rounds", combat: "jusqu'à la fin du combat", repos: "jusqu'au prochain repos", jour: "jusqu'au Nouveau jour", main: "jusqu'à ce que le MJ l'arrête" };
 const CONSOS = { exemplaire: "Un exemplaire en moins", charges: "Une charge en moins", illimite: "Sans limite" };
@@ -29,7 +30,7 @@ const texteImmediat = i => `${i.perte ? "retire" : "rend"} ${i.formule} ${nomCib
 /** Un bonus en clair (« FOR +2 », « DEF +1 × rang + niveau »). */
 export function texteBonus(b) {
   if (b.formule != null) return `${nomCible(b.cible)} ${b.formule}`;
-  return `${nomCible(b.cible)} ${signe(b.valeur || 0)}${b.par_rang ? " × rang" : ""}${b.niveau ? " + niveau" : ""}${b.carac ? ` + mod. ${nomCible("carac." + b.carac)}` : ""}`;
+  return `${nomCible(b.cible)}${montantBonus(b.cible, b.valeur || 0)}${b.par_rang ? " × rang" : ""}${b.niveau ? " + niveau" : ""}${b.carac ? ` + mod. ${nomCible("carac." + b.carac)}` : ""}`;
 }
 
 /** Un effet en clair (« rend 1d8+3 PV ; FOR +2, jusqu'au prochain repos »). */
@@ -60,7 +61,7 @@ export function texteUtilisation(u, repos) {
 
 /** Un effet actif (sur la feuille) en clair : ses bonus figés, l'arme visée, l'effet récurrent. */
 export function texteActif(a) {
-  const l = (a.bonus || []).map(b => `${b.cible.startsWith("arme.") && a.arme ? (b.cible === "arme.attaque" ? "ATK" : "DM") : b.nom || nomCible(b.cible)} ${signe(b.valeur)}${b.cible.startsWith("arme.") && a.arme ? ` (${a.arme.nom})` : ""}`);
+  const l = (a.bonus || []).map(b => `${b.cible.startsWith("arme.") && a.arme ? (b.cible === "arme.attaque" ? "ATK" : "DM") : b.nom || nomCible(b.cible)}${montantBonus(b.cible, b.valeur)}${b.cible.startsWith("arme.") && a.arme ? ` (${a.arme.nom})` : ""}`);
   if (a.recurrent) l.push(texteImmediat(a.recurrent) + " à chaque tour");
   return l.join(", ");
 }
@@ -87,11 +88,12 @@ export function editeurEffet(conteneur, valeur, { capacite = false, immediat = t
       <input data-i="formule" value="${esc(i.formule || "")}" placeholder="5 ou 1d8+3" aria-label="Valeur ou formule de dés" style="width:9em">
       ${selCible('data-i="cible"', "Ressource", choixRessources(), i.cible)}
       <button type="button" class="ghost petit" data-retirer aria-label="Retirer">✕</button></div>`;
+  const selBonus = k => selectBonus('data-b="cible" aria-label="Ce qui change"', avec(choixCibles(), k), k);
   const ligneBonus = (b = { cible: choixCibles()[0]?.[0] || "", valeur: 1 }) => b.formule != null ? `<div class="ef-bonus ligne">
-      ${selCible('data-b="cible"', "Ce qui change", choixCibles(), b.cible)}
+      ${selBonus(b.cible)}
       <input data-b="formule" value="${esc(b.formule)}" aria-label="Formule du bonus" style="width:14em">
       <button type="button" class="ghost petit" data-retirer aria-label="Retirer">✕</button></div>` : `<div class="ef-bonus ligne">
-      ${selCible('data-b="cible"', "Ce qui change", choixCibles(), b.cible)}
+      ${selBonus(b.cible)}
       <input data-b="valeur" type="number" min="-20" max="20" value="${esc(b.valeur ?? 0)}" aria-label="Bonus (négatif : malus)" style="width:5em">
       ${capacite ? `<label class="hint"><input type="checkbox" data-b="par_rang"${b.par_rang ? " checked" : ""}> × rang</label>` : ""}
       ${fixe ? "" : `<label class="hint"><input type="checkbox" data-b="niveau"${b.niveau ? " checked" : ""}> + niveau</label>
@@ -99,8 +101,8 @@ export function editeurEffet(conteneur, valeur, { capacite = false, immediat = t
       <button type="button" class="ghost petit" data-retirer aria-label="Retirer">✕</button></div>`;
   // les listes déjà dessinées, remplies une fois le pack lu (la valeur choisie reste)
   const remplir = () => {
-    for (const [sel, liste, defaut] of [["[data-i=cible], [data-r=cible]", choixRessources(), vie()], ["[data-b=cible]", choixCibles(), choixCibles()[0]?.[0]]])
-      $$(sel, conteneur).forEach(s => { const k = s.value || defaut || ""; s.innerHTML = opts(avec(liste, k), k); });
+    $$("[data-i=cible], [data-r=cible]", conteneur).forEach(s => { const k = s.value || vie() || ""; s.innerHTML = opts(avec(choixRessources(), k), k); });
+    $$("[data-b=cible]", conteneur).forEach(s => { const k = s.value || choixCibles()[0]?.[0] || ""; remplirBonus(s, avec(choixCibles(), k), k); });
     $$("[data-b=carac]", conteneur).forEach(s => { const k = s.value; s.innerHTML = opts(caracs(k), k); });
   };
   const r = v.recurrent, d = v.duree || { genre: "combat" };
@@ -145,7 +147,7 @@ export function editeurEffet(conteneur, valeur, { capacite = false, immediat = t
       const imm = $$(".ef-imm", conteneur).map(x => ({ cible: $("[data-i=cible]", x).value, formule: $("[data-i=formule]", x).value.trim(), perte: !!$("[data-i=perte]", x).value || undefined })).filter(i => i.cible && i.formule);
       const bonus = $$(".ef-bonus", conteneur).map(x => $("[data-b=formule]", x) ? { cible: $("[data-b=cible]", x).value, formule: $("[data-b=formule]", x).value } : ({ cible: $("[data-b=cible]", x).value, valeur: +$("[data-b=valeur]", x).value || 0,
         par_rang: $("[data-b=par_rang]", x)?.checked || undefined, niveau: $("[data-b=niveau]", x)?.checked || undefined, carac: $("[data-b=carac]", x)?.value || undefined }))
-        .filter(b => b.cible && (b.formule || b.valeur || b.niveau || b.carac));
+        .filter(b => b.cible && (b.formule || b.valeur || b.niveau || b.carac || estResistance(b.cible)));
       const rec = $("[data-r=on]", conteneur).checked && $("[data-r=cible]", conteneur).value && $("[data-r=formule]", conteneur).value.trim()
         ? { cible: $("[data-r=cible]", conteneur).value, formule: $("[data-r=formule]", conteneur).value.trim(), perte: !!$("[data-r=perte]", conteneur).value || undefined } : undefined;
       const e = {};

@@ -279,6 +279,9 @@
 .combat .calcul-dm{font-weight:600}
 .combat .result .dmrow.des{align-items:flex-end}
 .combat .result .dmrow.des .calcul-dm{flex:1 1 100%}
+.combat .result .dmrow.parts label.s{width:auto;min-width:8em;max-width:100%}
+.combat .result .dmrow.parts input{width:8em}
+.combat .dg-eff{overflow-wrap:anywhere}
 .combat .raccourcis{display:flex;flex-wrap:wrap;gap:6px}
 .combat .raccourcis button{flex:1 1 auto}
 /* le bouton des dés, posé dans le coin, ne couvre pas le dernier raccourci */

@@ -37,12 +37,24 @@ export const identitePJ = p => [terme("origine") && p.peuple, terme("metier") &&
 
 const enMajuscules = c => String(c ?? "").replace(/_/g, " ").toUpperCase();
 
+// Les types de dégâts et les modes (résistances, vulnérabilités) du pack : [] quand il n'en a pas.
+export const typesDegats = (p = P) => p?.combat?.types_degats || G?.types_degats || [];
+export const modesDegats = (p = P) => p?.combat?.modes_degats || G?.modes_degats || [];
+export const nomType = (k, p = P) => typesDegats(p).find(x => x.cle === k)?.nom || `${k} (inconnu)`;
+export const nomMode = (k, p = P) => modesDegats(p).find(x => x.cle === k)?.nom || `${k} (inconnu)`;
+/** La cible d'un bonus qui donne une résistance : « resiste.<type>.<mode> ». */
+export const estResistance = c => String(c ?? "").startsWith("resiste.");
+/** Ce qui suit le nom d'une cible : « +2 » ; une résistance n'a pas de signe, et rien à 0. */
+export const montantBonus = (cible, n) => (estResistance(cible) ? (n ? ` ${n}` : "") : ` ${n >= 0 ? "+" : "−"}${Math.abs(n)}`);
+
 /** Le nom en clair d'une cible (« carac.x », « v.x », « ressource.x.max »…), comme le serveur. */
 export function nomCible(c, p = P) {
   c = String(c ?? "");
   if (c === "arme.attaque") return "ATK de l'arme";
   if (c === "arme.degats") return "DM de l'arme";
   if (c === "degats") return "DM";
+  if (estResistance(c)) { const [, t, m] = c.split("."); return `${nomMode(m, p)} (${nomType(t, p)})`; }
+  if (c.startsWith("type_degats.")) return "type de dégâts " + enMajuscules(c.slice(12));
   const i = c.indexOf("."), genre = i < 0 ? "" : c.slice(0, i), reste = i < 0 ? c : c.slice(i + 1);
   const max = reste.endsWith(".max"), k = max ? reste.slice(0, -4) : reste;
   const liste = { carac: p?.caracteristiques, mod: p?.caracteristiques, "": p?.ressources, ressource: p?.ressources,
@@ -78,7 +90,8 @@ export function cibles({ effet = false, fixe = false } = {}, p = P) {
   ];
   const degats = effet && p.attaques?.length ? ["degats", ...p.attaques.map(a => "degats." + a.cle), "arme.attaque", "arme.degats"] : [];
   const noms = { "arme.attaque": "ATK de l'arme choisie", "arme.degats": "DM de l'arme choisie", degats: "DM (toutes)" };
-  return (effet ? [...caracs, ...l, ...degats] : [...l, ...caracs]).map(c => [c, noms[c] || nomCible(c, p)]);
+  const resistances = typesDegats(p).flatMap(t => modesDegats(p).map(m => `resiste.${t.cle}.${m.cle}`));
+  return [...(effet ? [...caracs, ...l, ...degats] : [...l, ...caracs]), ...resistances].map(c => [c, noms[c] || nomCible(c, p)]);
 }
 
 const nue = k => k.slice(k.indexOf(".") + 1);
