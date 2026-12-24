@@ -11,6 +11,7 @@
 package formules
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -293,6 +294,17 @@ func cheminDe(n ast.Node) (string, bool) {
 	return "", false
 }
 
+// Inconnue : dans Contexte.Valeurs, une valeur que personne n'a donnée. La formule qui la lit échoue avec
+// ce texte, au lieu de compter 0.
+type Inconnue string
+
+func (i Inconnue) Error() string { return string(i) }
+
+// MarshalJSON la distingue d'un texte dans ce qui se range.
+func (i Inconnue) MarshalJSON() ([]byte, error) {
+	return json.Marshal(map[string]string{"inconnue": string(i)})
+}
+
 func (c *compilateur) nom(nom string) (noeud, Type, error) {
 	t, ok := c.portee[nom]
 	if !ok {
@@ -308,6 +320,8 @@ func (c *compilateur) nom(nom string) (noeud, Type, error) {
 			return valeur{}, fmt.Errorf("« %s » n'a pas de valeur", nom)
 		}
 		switch v := brute.(type) {
+		case Inconnue:
+			return valeur{}, v
 		case int:
 			if t == Nombre {
 				return valeur{n: float64(v)}, nil

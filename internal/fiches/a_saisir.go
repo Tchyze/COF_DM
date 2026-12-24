@@ -54,6 +54,11 @@ func (f *Feuille) Incalculables() []string {
 	return out
 }
 
+// Manques : tout ce qui n'est pas connu, faute de saisie : ce qui reste à saisir et ce qui en dépend.
+func (f *Feuille) Manques() []string {
+	return slices.DeleteFunc(slices.Sorted(maps.Keys(f.manque)), func(k string) bool { return strings.HasSuffix(k, ".actuel") })
+}
+
 // Manque : cette valeur (sous son nom dans une formule) n'est pas connue, faute de saisie.
 func (f *Feuille) Manque(nom string) bool { return f.manque[nom] }
 

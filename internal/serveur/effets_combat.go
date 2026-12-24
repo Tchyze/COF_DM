@@ -283,7 +283,16 @@ func (s *Serveur) feuillesAnnuler(st *combat.Etat, ecarts map[int64]ecartEffets,
 // l'écart des effets, et avecPv ses ressources. L'historique des annulations suit : écart des
 // effets, ressources décalées d'autant (un « Annuler » ne défait pas ce qui s'est passé hors du
 // combat). Jamais pour une écriture d'un joueur : il n'agit pas sur un combat.
-func (h *salles) recalerFeuille(pj int64, avecPv bool) {
+func (h *salles) recalerFeuille(pj int64, avecPv bool) { h.recalerSi(pj, avecPv, nil) }
+
+// completerFeuille : le MJ vient d'enregistrer la feuille du PJ pj ; les combats qui attendaient ce qui
+// lui manquait le prennent. Jamais pour une écriture d'un joueur.
+func (h *salles) completerFeuille(pj int64) {
+	h.recalerSi(pj, false, func(st *combat.Etat) bool { return st.PJASaisir(pj) })
+}
+
+// recalerSi : recalerFeuille dans les combats retenus (nil : tous).
+func (h *salles) recalerSi(pj int64, avecPv bool, si func(*combat.Etat) bool) {
 	docs, err := h.s.store.ListerDocs(collCombats)
 	if err != nil {
 		return
@@ -293,7 +302,7 @@ func (h *salles) recalerFeuille(pj int64, avecPv bool) {
 		if json.Unmarshal(d.Data, &st) != nil || st.Termine {
 			continue
 		}
-		if _, ok := st.EffetsPJ(pj); !ok {
+		if _, ok := st.EffetsPJ(pj); !ok || si != nil && !si(&st) {
 			continue
 		}
 		sa, err := h.salle(d.ID)
@@ -324,6 +333,10 @@ func (h *salles) recalerSalle(sa *salle, id, pj int64, avecPv bool) {
 	}
 	ecarts, _ := sa.etat.RessourcesPJ(pj)
 	for k := range ecarts {
+		if _, ok := avant[k]; !ok { // elle vient d'être saisie : chaque instantané la prend de la feuille
+			delete(ecarts, k)
+			continue
+		}
 		ecarts[k] -= avant[k]
 	}
 	for i, instantane := range sa.hist {

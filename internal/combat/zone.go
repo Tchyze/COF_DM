@@ -309,7 +309,7 @@ func (st *Etat) preparerSauvegarde(a *Combattant, z *modele.Zone, r *ResultatZon
 			r.Avertissement = fmt.Sprintf("La difficulté lit « %s », que %s n'a pas : comptée 0.", st.rg.Nom(n), a.Nom)
 		}
 	}
-	d, err := f.Entier(formules.Contexte{Valeurs: v, ModDe: modDe(a)})
+	d, err := f.Entier(formules.Contexte{Valeurs: v, ModDe: st.rg.modDe(a)})
 	if err != nil {
 		return ErrAction("Difficulté de la zone : " + refusDuJet(err).Error())
 	}
@@ -591,7 +591,7 @@ func (st *Etat) totaliser(z *ResultatZone, l *LigneZone, parts []PartSubie) erro
 			if a == nil { // le lanceur a quitté le combat
 				a = t
 			}
-			n, err := f.Entier(formules.Contexte{Valeurs: st.lus(a, t, map[string]any{"degats": brut}), ModDe: modDe(a)})
+			n, err := f.Entier(formules.Contexte{Valeurs: st.lus(a, t, map[string]any{"degats": brut}), ModDe: st.rg.modDe(a)})
 			if err != nil {
 				return refusDuJet(err)
 			}
@@ -1018,7 +1018,7 @@ func (st *Etat) depenseZone(p Action) error {
 				continue
 			}
 			x := *l.Jet
-			if x.Resultat, err = jet.Rejuger(x.demande(a), z.JetCommun.Resultat); err != nil {
+			if x.Resultat, err = jet.Rejuger(x.demande(st.rg, a), z.JetCommun.Resultat); err != nil {
 				return refusDuJet(err)
 			}
 			r, res, n, err := st.essaiDepense(a, &x, p.Cle)
@@ -1038,7 +1038,7 @@ func (st *Etat) depenseZone(p Action) error {
 		z.JetCommun = &base
 		for i := range z.Cibles {
 			x := *z.Cibles[i].Jet
-			if x.Resultat, err = jet.Rejuger(x.demande(a), base.Resultat); err != nil {
+			if x.Resultat, err = jet.Rejuger(x.demande(st.rg, a), base.Resultat); err != nil {
 				return refusDuJet(err)
 			}
 			z.Cibles[i].Jet = &x

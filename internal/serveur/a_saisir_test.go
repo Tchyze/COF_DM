@@ -135,3 +135,134 @@ func TestFeuilleASaisir(t *testing.T) {
 		t.Fatalf("feuille complète : %v %v", v["carac"], v["valeurs"])
 	}
 }
+
+// Le combat d'un PJ dont la feuille n'a pas tout ce que demande le pack : sans sa vie il n'entre pas ;
+// avec elle il se bat, ce qui manque est signalé au MJ seul, et un jet qui le lit est refusé.
+func TestCombatASaisir(t *testing.T) {
+	b, _ := bancReseau(t)
+	desFixes(t)
+	camp := b.fiche("campagne", "Les Forges", map[string]any{"statut": "en cours"})
+	pj, feuille := feuilleSansCaracs(t, b, camp, "Sève")
+	if c, v := b.local("POST", "/api/pack/import", packEtincelles(t)); c != 200 {
+		t.Fatalf("pack : %d %v", c, v)
+	}
+	b.local("POST", "/api/acces/mdp", map[string]any{"nouveau": "dragon-vert"})
+	b.local("POST", "/api/acces/joueurs", map[string]any{"active": true})
+	b.local("PUT", "/api/joueurs/edition", map[string]any{"active": true})
+	_, m := b.local("POST", "/api/bestiaire", map[string]any{"nom": "Automate", "pv": 20, "valeurs": map[string]any{"v.esquive": 14, "v.allant": 6},
+		"attaques": []any{map[string]any{"nom": "Pince", "type": "lame", "bonus": 5, "dm": "1d10+2"}}})
+	renc := b.fiche("rencontre", "À la fonderie", map[string]any{"campagne": camp, "adversaires": []any{map[string]any{"monstre": m["id"], "nom": "Automate", "qte": 1}}})
+
+	// sans sa vie : dehors, avec la raison
+	_, v := b.local("POST", "/api/combats", map[string]any{"rencontre": renc})
+	if a := fmt.Sprint(v["absents"]); !strings.Contains(a, "Sève") || !strings.Contains(a, "Souffle") || !strings.Contains(a, "Corps") {
+		t.Fatalf("absents : %v", v["absents"])
+	}
+	u := fmt.Sprintf("/api/combats/%v", v["combat"].(map[string]any)["id"])
+	if c, x := b.local("POST", u+"/actions", map[string]any{"type": "ajouter", "kind": "pj", "ref_id": pj, "camp": "pj"}); c != 422 && c != 400 {
+		t.Fatalf("ajout sans vie : %d %v", c, x)
+	}
+	if raw, _, _ := b.s.store.LireFeuille(int64(pj)); strings.Contains(string(raw), "souffle") {
+		t.Fatalf("une vie inventée sur la feuille : %s", raw)
+	}
+
+	// la vie seule : il se bat
+	if c, x := b.local("PUT", feuille, map[string]any{"ressources": map[string]any{"souffle": jauge(18)}, "attaques": []any{map[string]any{"nom": "Masse", "type": "lame", "dm": "1d8"}}}); c != 200 {
+		t.Fatalf("la vie : %d %v", c, x)
+	}
+	c, v := b.local("POST", "/api/combats", map[string]any{"rencontre": renc})
+	if c != 201 || len(v["absents"].([]any)) != 0 {
+		t.Fatalf("lancement : %d %v", c, v)
+	}
+	u = fmt.Sprintf("/api/combats/%v", v["combat"].(map[string]any)["id"])
+	seve := func() map[string]any {
+		_, v := b.local("GET", u, nil)
+		return cbts(v)["Sève"]
+	}
+	s := seve()
+	if s["pv"] != 18.0 || len(s["a_saisir"].([]any)) != 4 || !slices.Contains(textes(s["inconnues"]), "v.esquive") {
+		t.Fatalf("combattant : %v", s)
+	}
+	if val := s["valeurs"].(map[string]any); val["v.esquive"] != nil || val["mod.corps"] != nil || s["ressources"] != nil && len(s["ressources"].(map[string]any)) != 0 || len(s["attaques"].([]any)) != 0 {
+		t.Fatalf("chiffres inventés : %v", s)
+	}
+	_, v = b.local("GET", u, nil)
+	lame := cbts(v)["Automate"]["id"].(string)
+	id := s["id"].(string)
+	refus := func(quoi string, a map[string]any, mots ...string) {
+		t.Helper()
+		c, v := b.local("POST", u+"/actions", a)
+		for _, x := range mots {
+			if c < 400 || c >= 500 || !strings.Contains(fmt.Sprint(v["detail"]), x) {
+				t.Fatalf("%s : %d %v, « %s » attendu", quoi, c, v["detail"], x)
+			}
+		}
+	}
+	agir := func(a map[string]any) {
+		t.Helper()
+		if c, v := b.local("POST", u+"/actions", a); c != 200 {
+			t.Fatalf("%v : %d %v", a, c, v)
+		}
+	}
+	refus("viser une esquive inconnue", coup(lame, id, 0, 12, "G", nil), "Esquive", "Sève", "Main")
+	refus("tester une caractéristique inconnue", map[string]any{"type": "test", "id": id, "carac": "corps", "difficulte": 12, "nat": 8}, "Corps", "Sève")
+	refus("rendre une ressource inconnue", map[string]any{"type": "ressource", "id": id, "cle": "aplomb", "valeur": 1}, "Aplomb", "Sève")
+	agir(map[string]any{"type": "pv", "id": id, "valeur": 3, "sens": "degats"})
+
+	// personne d'autre que le MJ ne le voit
+	_, corps := b.joueurLibre("GET", "/api/joueur/etat", nil, false)
+	if !strings.Contains(corps, "Sève") || strings.Contains(corps, "saisir") || strings.Contains(corps, "inconnues") {
+		t.Fatalf("page des joueurs : %s", corps)
+	}
+
+	// un joueur complète sa feuille : le combat ne bouge pas ; le MJ l'enregistre : le combat suit
+	tout := map[string]any{"carac": map[string]any{"corps": 4, "main": 3, "esprit": 2}, "ressources": map[string]any{"aplomb": jauge(2, 1)},
+		"attaques": []any{map[string]any{"nom": "Masse", "type": "lame", "dm": "1d8"}}}
+	if c, corps := b.joueurLibre("PUT", feuille, tout, true); c != 200 {
+		t.Fatalf("feuille par le joueur : %d %s", c, corps)
+	}
+	if s := seve(); len(s["a_saisir"].([]any)) != 4 {
+		t.Fatalf("un joueur a changé le combat : %v", s)
+	}
+	if c, v := b.local("PUT", feuille, tout); c != 200 {
+		t.Fatalf("feuille par le MJ : %d %v", c, v)
+	}
+	complet := func(quoi string, pv float64) {
+		t.Helper()
+		s := seve()
+		r, _ := s["ressources"].(map[string]any)
+		if s["a_saisir"] != nil || s["inconnues"] != nil || s["pv"] != pv || s["valeurs"].(map[string]any)["v.esquive"] != 11.0 ||
+			fmt.Sprint(r["flux"]) != "map[actuel:6 max:6]" || fmt.Sprint(r["aplomb"]) != "map[actuel:1 max:2]" || len(s["attaques"].([]any)) != 1 {
+			t.Fatalf("%s : %v", quoi, s)
+		}
+	}
+	complet("complété", 15)
+	agir(coup(lame, id, 0, 12, "G", nil))
+	agir(map[string]any{"type": "annuler"})
+	agir(map[string]any{"type": "annuler"})
+	complet("après « Annuler »", 18)
+}
+
+// L'écran de table et une perte hors combat : la ressource que la feuille n'a pas y est « à saisir ».
+func TestTableASaisir(t *testing.T) {
+	b, _ := bancReseau(t)
+	camp := b.fiche("campagne", "Les Forges", map[string]any{"statut": "en cours"})
+	pj, _ := feuilleSansCaracs(t, b, camp, "Sève")
+	pack := strings.Replace(packEtincelles(t), `"budget":`, `"pertes": [{"cle": "effroi", "nom": "Effroi", "jet": "epreuve", "ressource": "aplomb", "valeur": "carac.esprit"}], "budget":`, 1)
+	if c, v := b.local("POST", "/api/pack/import", pack); c != 200 {
+		t.Fatalf("pack : %d %v", c, v)
+	}
+	e, err := b.s.store.Lire(int64(pj))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range b.s.vieDe(e).Ressources {
+		if !r.ASaisir || r.Actuel != 0 || r.Max != 0 {
+			t.Fatalf("%s sur l'écran de table : %+v", r.Cle, r)
+		}
+	}
+	c, v := b.local("POST", fmt.Sprintf("/api/feuilles/%v/pertes", pj), map[string]any{"cle": "effroi", "montants": map[string]any{"reussite": "1", "echec": "1d4"}})
+	if c != 422 || !strings.Contains(fmt.Sprint(v["detail"]), "Aplomb") {
+		t.Fatalf("perte sans ressource : %d %v", c, v)
+	}
+}

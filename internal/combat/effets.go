@@ -434,12 +434,16 @@ func (st *Etat) RafraichirPJ(pj int64, avant, apres FicheCombat, avecPv bool) bo
 		}
 		etait := fmt.Sprintf("%v", *c)
 		c.PvMax = max(1, c.PvMax+apres.Pv-avant.Pv)
-		c.Valeurs = maps.Clone(c.Valeurs) // la table est peut-être partagée avec la fiche
+		c.Valeurs, c.Ressources = maps.Clone(c.Valeurs), maps.Clone(c.Ressources) // peut-être partagées avec la fiche
+		if c.Valeurs == nil {
+			c.Valeurs = map[string]int{}
+		}
+		if c.Ressources == nil {
+			c.Ressources = map[string]Compteur{}
+		}
+		connues := c.completer(apres) // déjà avec les effets de sa feuille
 		for k, v := range apres.Valeurs {
-			if d := v - avant.Valeurs[k]; d != 0 {
-				if c.Valeurs == nil {
-					c.Valeurs = map[string]int{}
-				}
+			if d := v - avant.Valeurs[k]; d != 0 && !slices.Contains(connues, k) {
 				c.Valeurs[k] += d
 				if bas, ok := st.rg.plancher(k); ok {
 					c.Valeurs[k] = max(bas, c.Valeurs[k])
@@ -455,6 +459,10 @@ func (st *Etat) RafraichirPJ(pj int64, avant, apres FicheCombat, avecPv bool) bo
 		c.Resistances = slices.Clone(apres.Resistances)
 		ressources := map[string]Compteur{}
 		for k, x := range c.Ressources {
+			if slices.Contains(connues, "ressource."+k+".max") || c.Inconnue("ressource."+k+".max") {
+				ressources[k] = x
+				continue
+			}
 			x.Max = max(0, x.Max+apres.Ressources[k].Max-avant.Ressources[k].Max)
 			if avecPv {
 				x.Actuel = apres.Ressources[k].Actuel
@@ -469,7 +477,7 @@ func (st *Etat) RafraichirPJ(pj int64, avant, apres FicheCombat, avecPv bool) bo
 		c.Ressources = ressources
 		for i, ap := range apres.Attaques {
 			k, m := memeAttaque(avant.Attaques, apres.Attaques, i), memeAttaque(c.Attaques, apres.Attaques, i)
-			if k < 0 || m < 0 {
+			if k < 0 || m < 0 || slices.Contains(connues, "attaque."+ap.Type) {
 				continue
 			}
 			av, a := avant.Attaques[k], &c.Attaques[m]
@@ -546,6 +554,16 @@ func (st *Etat) RessourcesPJ(pj int64) (l map[string]int, ok bool) {
 		}
 	}
 	return nil, false
+}
+
+// PJASaisir : le combattant du PJ pj attend ce qui manque à sa feuille.
+func (st *Etat) PJASaisir(pj int64) bool {
+	for _, c := range st.Cbts {
+		if c.porteParFeuille() && c.Ref.ID == pj && len(c.Inconnues) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func effetsDeFeuille(l []fiches.EffetActif) []EffetCombat {

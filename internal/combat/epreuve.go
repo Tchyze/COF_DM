@@ -68,6 +68,9 @@ func (st *Etat) jet(c *Combattant, cle, carac string, saisie []int, divers, diff
 	if err != nil {
 		return j, err
 	}
+	if err := st.exiger(c, "carac."+carac, "mod."+carac); err != nil {
+		return j, err
+	}
 	valeur := c.Valeurs["carac."+carac]
 	j.Mod = st.rg.mod(c, carac)
 	for _, b := range st.bonusEtats(c) {
@@ -76,7 +79,7 @@ func (st *Etat) jet(c *Combattant, cle, carac string, saisie []int, divers, diff
 			j.Mod += st.rg.ecartMod(c, carac, b.n)
 		}
 	}
-	d := jets.Demande{ModDe: modDe(c), Valeurs: st.lus(c, nil, map[string]any{"valeur": valeur, "carac": valeur,
+	d := jets.Demande{ModDe: st.rg.modDe(c), Valeurs: st.lus(c, nil, map[string]any{"valeur": valeur, "carac": valeur,
 		"bonus": j.Mod, "divers": divers, "difficulte": difficulte})}
 	if reglage.Superieure != "" && cle == reglage.Jet && slices.Contains(c.Superieures, carac) {
 		d.Variantes = append(d.Variantes, reglage.Superieure)

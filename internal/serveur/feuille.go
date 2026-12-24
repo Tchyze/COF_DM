@@ -421,6 +421,8 @@ func (s *Serveur) enregistrerFeuille(w http.ResponseWriter, r *http.Request, e s
 	s.salles.recaler(e.ID, f.Utilisations)
 	if !garderNotes && effetsFinis {
 		s.salles.recalerFeuille(e.ID, true) // repos du MJ en combat ; jamais pour un joueur
+	} else if !garderNotes {
+		s.salles.completerFeuille(e.ID)
 	}
 	s.joueurs.fiche(e.ID)
 	if garderNotes {

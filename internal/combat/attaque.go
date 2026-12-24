@@ -239,7 +239,7 @@ func (st *Etat) degatsDuCoup(a *Combattant, p Action, k *coup) error {
 
 // demandeAttaque : la situation du jet de a contre t ; faces : celles du dé, avant les états.
 func (st *Etat) demandeAttaque(a, t *Combattant, k coup, p Action) (d jets.Demande, annulees []string, faces int, err error) {
-	d = jets.Demande{Valeurs: st.lus(a, t, nil), ModDe: modDe(a)}
+	d = jets.Demande{Valeurs: st.lus(a, t, nil), ModDe: st.rg.modDe(a)}
 	d.Valeurs["bonus"], d.Valeurs["valeur"], d.Valeurs["divers"] = k.atk.Bonus+k.modAtt, k.atk.Bonus+k.modAtt, p.Divers
 	if f := st.rg.prog.Formule(fmt.Sprintf("attaques.%d.contre", st.rg.place["attaque."+k.def.Cle])); f != nil {
 		n, err := f.Entier(formules.Contexte{Valeurs: d.Valeurs, ModDe: d.ModDe})
@@ -409,7 +409,7 @@ func (st *Etat) opposerDefense(p Action, a, t *Combattant, def *pack.Attaque, at
 	}
 	x := def.Defenses[i]
 	f := st.rg.prog.Formule(fmt.Sprintf("attaques.%d.defenses.%d.valeur", st.rg.place["attaque."+def.Cle], i))
-	n, err := f.Entier(formules.Contexte{Valeurs: st.lus(a, t, nil), ModDe: modDe(a)})
+	n, err := f.Entier(formules.Contexte{Valeurs: st.lus(a, t, nil), ModDe: st.rg.modDe(a)})
 	if err != nil {
 		return nil, refusDuJet(err)
 	}
@@ -431,7 +431,7 @@ func (st *Etat) lancerPour(c, autre *Combattant, cle, quoi string, plus map[stri
 	if err != nil {
 		return l, err
 	}
-	d := jets.Demande{Valeurs: st.lus(c, autre, plus), ModDe: modDe(c), Saisie: saisie}
+	d := jets.Demande{Valeurs: st.lus(c, autre, plus), ModDe: st.rg.modDe(c), Saisie: saisie}
 	if err := st.reglerJet(c, cle, &d); err != nil {
 		return l, err
 	}
@@ -512,7 +512,7 @@ func (st *Etat) reduire(r *Resultat, brut int) (int, error) {
 	}
 	v := maps.Clone(r.Jet.Lus)
 	v["degats"] = brut
-	n, err := f.Entier(formules.Contexte{Valeurs: v, ModDe: r.Jet.demande(st.Cbts[r.Att]).ModDe})
+	n, err := f.Entier(formules.Contexte{Valeurs: v, ModDe: r.Jet.demande(st.rg, st.Cbts[r.Att]).ModDe})
 	if err != nil {
 		return 0, refusDuJet(err)
 	}
@@ -532,7 +532,7 @@ func (st *Etat) degatsJet(r *Resultat) (int, error) {
 	if r.Defense != nil {
 		v["ecart"] = r.Defense.Ecart
 	}
-	n, err := f.Entier(formules.Contexte{Valeurs: v, ModDe: r.Jet.demande(st.Cbts[r.Att]).ModDe})
+	n, err := f.Entier(formules.Contexte{Valeurs: v, ModDe: r.Jet.demande(st.rg, st.Cbts[r.Att]).ModDe})
 	if err != nil {
 		return 0, refusDuJet(err)
 	}
@@ -713,7 +713,7 @@ func (st *Etat) permises(c *Combattant, j *JetEnCours) []DepensePermise {
 	}
 	var out []DepensePermise
 	for _, x := range jet.Depenses() {
-		if _, cout, err := jet.Possible(x.Cle, j.demande(c), j.Resultat); err == nil && st.solde(c, map[string]int{x.Ressource: cout}) == nil {
+		if _, cout, err := jet.Possible(x.Cle, j.demande(st.rg, c), j.Resultat); err == nil && st.solde(c, map[string]int{x.Ressource: cout}) == nil {
 			out = append(out, DepensePermise{Cle: x.Cle, Nom: nomDepense(x.Depense), Ressource: x.Ressource, Cout: cout})
 		}
 	}
@@ -740,7 +740,7 @@ func (st *Etat) essaiDepense(c *Combattant, j *JetEnCours, cle string) (r jets.R
 	if cle == "" {
 		cle = jet.Depenses()[0].Cle
 	}
-	d := j.demande(c)
+	d := j.demande(st.rg, c)
 	x, cout, err := jet.Possible(cle, d, j.Resultat)
 	if err != nil {
 		return r, "", 0, refusDuJet(err)
@@ -789,6 +789,8 @@ func (st *Etat) solde(c *Combattant, cout map[string]int) error {
 		case n == 0:
 		case !st.rg.suivie(k):
 			return ErrAction(fmt.Sprintf("Le combat ne suit pas la ressource « %s ».", st.rg.nomRessource(k)))
+		case c.Inconnue("ressource." + k + ".max"):
+			return st.exiger(c, "ressource."+k+".max")
 		case n > st.compteur(c, k).Actuel:
 			return ErrAction(fmt.Sprintf("%s n'a que %d %s : il en faut %d.", c.Nom, st.compteur(c, k).Actuel, st.rg.nomRessource(k), n))
 		}

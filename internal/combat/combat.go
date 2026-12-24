@@ -80,6 +80,10 @@ type Combattant struct {
 	Pertes      map[string]map[string]string `json:"pertes,omitempty"`
 	Superieures []string                     `json:"superieures,omitempty"`
 	Attaques    []fiches.Attaque             `json:"attaques"`
+	// ASaisir : ce que le pack demande et que la feuille de ce PJ n'a pas ; Inconnues : les valeurs qui en
+	// dépendent, sous leur nom dans une formule. Rien ne les remplace (a_saisir.go).
+	ASaisir   []Nomme  `json:"a_saisir,omitempty"`
+	Inconnues []string `json:"inconnues,omitempty"`
 	// Resistances : les modes de dégâts qui s'appliquent à lui (monstre, ou feuille d'un PJ)
 	Resistances []modele.Resistance `json:"resistances,omitempty"`
 	Capacites   string              `json:"capacites"`
@@ -164,9 +168,9 @@ type Resultat struct {
 // des dégâts saisis plus tard, se jugent sur la même situation.
 type JetEnCours struct {
 	jets.Resultat
-	Lus      map[string]any `json:"lus"`
-	FacesMax int            `json:"faces_max,omitempty"`
-	Plus     int            `json:"plus,omitempty"`
+	Lus      valeursLues `json:"lus"`
+	FacesMax int         `json:"faces_max,omitempty"`
+	Plus     int         `json:"plus,omitempty"`
 }
 
 // Lance : un jet du pack lancé pour un combattant (défense, sauvegarde, perte), tel qu'on le montre.
@@ -197,10 +201,10 @@ type JetDefense struct {
 	Lance `json:"jet"`
 }
 
-func (j *JetEnCours) demande(c *Combattant) jets.Demande {
+func (j *JetEnCours) demande(rg *Regles, c *Combattant) jets.Demande {
 	d := jets.Demande{Valeurs: j.Lus, FacesMax: j.FacesMax, Plus: j.Plus}
 	if c != nil {
-		d.ModDe = modDe(c)
+		d.ModDe = rg.modDe(c)
 	}
 	return d
 }
@@ -276,6 +280,8 @@ type FicheCombat struct {
 	Superieures []string                     `json:"superieures"`
 	Pertes      map[string]map[string]string `json:"pertes,omitempty"`
 	Actives     []CapaciteActive             `json:"actives"`
+	ASaisir     []Nomme                      `json:"a_saisir,omitempty"`
+	Inconnues   []string                     `json:"inconnues,omitempty"`
 	Sbire       bool                         `json:"sbire,omitempty"` // monstre marqué « disparaît en tombant »
 	// Effets : les effets actifs de la feuille d'un PJ (copiés sur son combattant, Feuille : vrai)
 	Effets []fiches.EffetActif `json:"effets,omitempty"`
@@ -405,7 +411,8 @@ func DepuisFiche(f FicheCombat, camp, nom, kind string) *Combattant {
 		Actives:  append([]CapaciteActive(nil), f.Actives...),
 		Attaques: atks, Resistances: slices.Clone(f.Resistances), Capacites: f.Capacites,
 		Superieures: append([]string{}, f.Superieures...),
-		Etats:       map[string]Duree{}, Act: nouvellesActions(), Sbire: f.Sbire, Pertes: maps.Clone(f.Pertes), Effets: effetsDeFeuille(f.Effets),
+		ASaisir:     slices.Clone(f.ASaisir), Inconnues: slices.Clone(f.Inconnues),
+		Etats: map[string]Duree{}, Act: nouvellesActions(), Sbire: f.Sbire, Pertes: maps.Clone(f.Pertes), Effets: effetsDeFeuille(f.Effets),
 	}
 }
 
@@ -415,7 +422,7 @@ func (st *Etat) InitEffective(c *Combattant) int {
 	if f == nil {
 		return 0
 	}
-	n, err := f.Entier(formules.Contexte{Valeurs: st.effectives(c), ModDe: modDe(c)})
+	n, err := f.Entier(formules.Contexte{Valeurs: st.effectives(c), ModDe: st.rg.modDe(c)})
 	if err != nil {
 		return 0
 	}
@@ -1190,6 +1197,7 @@ func (st *Etat) modifier(c *Combattant, champs map[string]json.RawMessage) error
 			c.Valeurs = map[string]int{}
 		}
 		c.Valeurs[k] = n
+		c.connaitre(k)
 	}
 	var ressources map[string]struct{ Actuel, Max *float64 }
 	_ = json.Unmarshal(champs["ressources"], &ressources)
@@ -1200,6 +1208,7 @@ func (st *Etat) modifier(c *Combattant, champs map[string]json.RawMessage) error
 		x := st.compteur(c, k)
 		if v.Max != nil {
 			x.Max = int(*v.Max)
+			c.connaitre("ressource." + k + ".max")
 		}
 		if v.Actuel != nil {
 			x.Actuel = int(*v.Actuel)
@@ -1265,6 +1274,9 @@ func (st *Etat) ressource(p Action) error {
 	v := p.valeurInt()
 	if v <= 0 {
 		return ErrAction("Indiquez une valeur positive.")
+	}
+	if err := st.exiger(c, "ressource."+p.Cle+".max"); err != nil {
+		return err
 	}
 	nom, k := st.rg.nomRessource(p.Cle), st.compteur(c, p.Cle)
 	if k.Max == 0 {
@@ -1359,7 +1371,7 @@ func (st *Etat) capacite(p Action) error {
 		detail = texteParts(l)
 	}
 	if f := st.rg.prog.Formule("combat.reduction_sans_jet"); f != nil && touche {
-		n, err := f.Entier(formules.Contexte{Valeurs: st.lus(c, t, map[string]any{"degats": subis}), ModDe: modDe(c)})
+		n, err := f.Entier(formules.Contexte{Valeurs: st.lus(c, t, map[string]any{"degats": subis}), ModDe: st.rg.modDe(c)})
 		if err != nil {
 			return refusDuJet(err)
 		}

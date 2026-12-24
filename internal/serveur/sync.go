@@ -150,10 +150,18 @@ func (s *Serveur) syncEchanger(w http.ResponseWriter, r *http.Request) {
 // d'une feuille (perte, repos, objet utilisé) ; un combat en cours ici les adopte, comme s'il l'avait
 // fait sur place, faute de quoi son prochain report les déferait.
 func (s *Serveur) recalerRecues(chs []store.Changement) {
-	vus := map[int64]bool{}
+	vus, saisies := map[int64]bool{}, map[int64]bool{}
+	defer func() { // les caractéristiques que ces combats attendaient peut-être
+		for pj := range saisies {
+			s.salles.completerFeuille(pj)
+		}
+	}()
 	for _, c := range chs {
 		pj, err := strconv.ParseInt(c.Cle, 10, 64)
 		cle, _, _ := strings.Cut(strings.TrimPrefix(c.Champ, "data."), ".")
+		if c.Objet == store.ObjFeuille && err == nil && cle == "carac" {
+			saisies[pj] = true
+		}
 		if c.Objet != store.ObjFeuille || err != nil || vus[pj] || !slices.Contains([]string{"ressources", "effets_actifs", "utilisations"}, cle) {
 			continue
 		}

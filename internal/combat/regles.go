@@ -401,6 +401,10 @@ func (st *Etat) brutes(c *Combattant) map[string]any { return st.brutesDe(c, st.
 func (st *Etat) brutesDe(c *Combattant, noms []string) map[string]any {
 	m := make(map[string]any, len(noms)+2)
 	for _, n := range noms {
+		if c.Inconnue(n) {
+			m[n] = st.rg.aSaisir(c, n)
+			continue
+		}
 		if k, ok := strings.CutPrefix(n, "ressource."); ok {
 			if r, ok := strings.CutSuffix(k, ".max"); ok {
 				m[n] = st.compteur(c, r).Max
@@ -428,11 +432,16 @@ func (st *Etat) brutesDe(c *Combattant, noms []string) map[string]any {
 
 // contexte : ce que lisent les formules qui portent sur c seul, sans ses états.
 func (st *Etat) contexte(c *Combattant) formules.Contexte {
-	return formules.Contexte{Valeurs: st.brutes(c), ModDe: modDe(c)}
+	return formules.Contexte{Valeurs: st.brutes(c), ModDe: st.rg.modDe(c)}
 }
 
-func modDe(c *Combattant) func(string) (int, error) {
-	return func(cle string) (int, error) { return c.Valeurs["mod."+cle], nil }
+func (rg *Regles) modDe(c *Combattant) func(string) (int, error) {
+	return func(cle string) (int, error) {
+		if c.Inconnue("mod." + cle) {
+			return 0, rg.aSaisir(c, "mod."+cle)
+		}
+		return c.Valeurs["mod."+cle], nil
+	}
 }
 
 // effectives : les mêmes, avec ses états. Un état qui change une valeur ne change qu'elle, et le
@@ -498,7 +507,7 @@ func (st *Etat) ecartAttaque(c *Combattant, type_ string, l []bonusEtat) int {
 	for k, x := range st.brutes(c) {
 		v[k], v["att."+k], v["cible."+k] = x, x, x
 	}
-	ctx := formules.Contexte{Valeurs: v, ModDe: modDe(c)}
+	ctx := formules.Contexte{Valeurs: v, ModDe: st.rg.modDe(c)}
 	avant, err1 := f.Entier(ctx)
 	for _, b := range l {
 		for _, k := range []string{b.cible, "att." + b.cible} {
