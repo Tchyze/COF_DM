@@ -1,5 +1,6 @@
 // Monstres du bestiaire de l'univers : lecture et bloc de profil.
 import { api, esc } from "./ui.js";
+import { texteZone } from "./zone.js";
 import { lirePack, caracsMonstre, profilMonstre, propre, reglesCombat } from "./regles.js";
 import { textePertes } from "./demandes.js";
 import { texteDm, texteResistances } from "./degats.js";
@@ -21,7 +22,7 @@ export const libelleMonstre = m => m.nom + (m.nc != null ? ` · NC ${nc(m.nc)}` 
 
 /** Bloc de profil d'un monstre. */
 export function blocMonstre(m) {
-  const att = (m.attaques || []).map(a => `<li><b>${esc(a.nom)}</b> ${signe(a.bonus || 0)}${a.dm || a.parts?.length ? `, DM ${esc(texteDm(a.dm, a, a.type))}` : ""}${a.notes ? ` <span class="hint">${esc(a.notes)}</span>` : ""}</li>`).join("");
+  const att = (m.attaques || []).map(a => `<li><b>${esc(a.nom)}</b> ${signe(a.bonus || 0)}${a.dm || a.parts?.length ? `, DM ${esc(texteDm(a.dm, a, a.type))}` : ""}${a.zone ? ` · ${esc(texteZone(a.zone))}` : ""}${a.notes ? ` <span class="hint">${esc(a.notes)}</span>` : ""}</li>`).join("");
   return `<div class="bloc-combat">
     <div class="ligne" style="gap:6px 14px">
       <span><b>NC</b> ${nc(m.nc)}</span>${profilMonstre(m).map(([n, v]) => `<span><b>${esc(n)}</b> ${esc(v)}</span>`).join("")}

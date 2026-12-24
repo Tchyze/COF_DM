@@ -6,6 +6,7 @@ import { editeurEffet, texteEffet, reposDesRegles } from "../effets.js";
 import { poserRegles, cibles, court, nomCible } from "../regles.js";
 import { lireFormule, ecrireFormule, effetAncien, effetPack, cibleLien } from "../parcours.js";
 import { cle } from "../capacites.js";
+import { champsZone, lireZone, poserZone, montrerJetZone, texteZone } from "../zone.js";
 import { champsDegats, lireDegats, poserDegats, selectBonus } from "../degats.js";
 
 // genre : [nom d'un élément, titre de l'onglet, féminin]
@@ -26,7 +27,7 @@ export async function mount(el, arg) {
   let P = {};
   try { P = await api("GET", "/api/pack"); } catch { /* sans pack : rien à éditer */ }
   const pack = P.pack || null;
-  poserRegles(pack);
+  poserRegles(pack, P.combat);
   const types = (pack?.parcours?.types || []).filter(t => (t.champ_pj || "") === CHAMP[genre]);
   const typesVoie = (pack?.parcours?.types || []).filter(t => !t.champ_pj);
   const typeMetier = (pack?.parcours?.types || []).find(t => t.champ_pj === "metier");
@@ -177,6 +178,7 @@ export async function mount(el, arg) {
           ${champ("Soin", `<input data-a="soin" value="${esc(a.soin || "")}" placeholder="1d8">`)}
           ${champ("État", `<select data-a="etat">${opts(liste, a.etat)}</select>`)}
           <div style="grid-column:1/-1">${champsDegats(a, { p: pack, defaut: "Par défaut" })}</div>
+          <div style="grid-column:1/-1">${champsZone(a.zone, { p: pack, attaque: !!a.attaque })}</div>
         </div>
         <details class="ef-details"${c.effet ? " open" : ""}><summary>Quand le PJ l'utilise${effet ? ` : ${esc(effet)}` : ` <span class="hint">effet immédiat, bonus temporaire, effet à chaque tour</span>`}</summary>
           <div data-effet></div></details>
@@ -300,6 +302,7 @@ export async function mount(el, arg) {
     };
     rangs.onchange = e => {
       if (e.target.dataset.a === "genre") e.target.closest(".v-rang").querySelector(".v-action").hidden = !e.target.value;
+      if (e.target.dataset.a === "attaque") montrerJetZone(e.target.closest(".v-rang"), !!e.target.value);
       if (e.target.dataset.b === "brut") basculer(e.target.closest(".v-bonus"));
     };
     rangs.oninput = e => {
@@ -329,6 +332,7 @@ export async function mount(el, arg) {
       c.action = { genre: genreA, cout: Object.keys(cout).length ? cout : undefined, attaque: v("attaque") || undefined, bonus: +v("bonus") || 0,
         degats: v("degats") || undefined, soin: v("soin") || undefined, etat: v("etat") || undefined };
       poserDegats(Object.assign(c.action, { type_degats: b.actionAvant?.type_degats, parts: b.actionAvant?.parts }), lireDegats(b));
+      poserZone(Object.assign(c.action, { zone: b.actionAvant?.zone }), lireZone(b));
     }
     const fois = +$("[data-u=fois]", b).value;
     if (fois) c.utilisations = { fois, par: $("[data-u=par]", b).value };

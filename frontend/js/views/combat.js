@@ -6,6 +6,8 @@ import { $, $$, esc, api, toast, armer, lien, dialogue } from "../ui.js";
 import { editeurEffet, texteActif, texteDuree } from "../effets.js";
 import { poserRegles, propre, caracsMonstre, profilMonstre, nomAttaque, typesDegats, nomType } from "../regles.js";
 import { texteDm, texteResistances } from "../degats.js";
+import { maxZone, texteZone } from "../zone.js";
+import { zoneCombat, signature } from "../zone-combat.js";
 import { libelleJet, desASaisir, lireDes, aideDepense } from "../jets-choix.js";
 import { casesVariantes, champsMontants, direAnnulees, lireMontants, variantesCochees } from "../demandes.js";
 import { recapHTML, recapMarkdown } from "../recap.js";
@@ -185,7 +187,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
   const retour = () => { if (auRetour) auRetour(); else location.hash = "#/combat"; };
   let st = null, annulable = 0, ws = null, retry = 0, ferme = false, cleTour = null;
   let monstres = [], pjs = [], pnjs = [];
-  const ui = { tMode: "diff", tWho: null, tOpp: null, att: null, tgt: null, atk: 0, act: "A", actAuto: true, pane: "ordre", fiche: null, capa: null, resFerme: 0, addTab: "monstre", delArm: null, dmAuto: true, des: modeDes(), demande: "", dCibles: new Set() };
+  const ui = { tMode: "diff", tWho: null, tOpp: null, att: null, tgt: null, atk: 0, act: "A", actAuto: true, pane: "ordre", fiche: null, capa: null, resFerme: 0, addTab: "monstre", delArm: null, dmAuto: true, des: modeDes(), demande: "", dCibles: new Set(), zSel: new Set(), zDef: new Map(), zFerme: null, capaZone: null };
   // Qui lance les dés d'un combattant : la table (dés réels, saisis ici) ou l'application.
   const virtuel = c => ui.des === "tous" || (ui.des === "pnj" && c?.camp !== "pj");
   const fenetre = (id, titre, corps) => `<div class="fen" id="${id}" hidden><div class="fen-boite" role="dialog" aria-label="${titre}">
@@ -264,6 +266,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
                 <label>Attaquant<select id="aAtt"></select></label>
                 <label>Cible<select id="aTgt"></select></label>
               </div>
+              <div id="aZone" class="zone-cibles" data-zcibles hidden></div>
               <div class="row deux">
                 <label>Attaque<select id="aAtk"></select></label>
                 <label>Action<select id="aAct">
@@ -403,7 +406,8 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
   let timerReco = null, timerPing = null, dernierPong = Date.now(), file = Promise.resolve();
   let perdue = false, timerRetour = null;
   const MSG_PERDUE = "Connexion perdue : le combat reprendra dès le retour du serveur.";
-  const send = a => {
+  // refus(message) : l'écran peut répondre à ce que le serveur refuse
+  const send = (a, refus) => {
     if (ferme) return Promise.resolve(false);
     if (lectureSeule()) { toast("Votre compte suit ce combat sans pouvoir y agir.", true); return Promise.resolve(false); }
     if (perdue) { toast(MSG_PERDUE, true); return Promise.resolve(false); }
@@ -413,7 +417,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
       catch (e) {
         if (ferme) return false;
         if (e.status === 503) connexionPerdue();
-        else toast(e.message, true);
+        else { toast(e.message, true); refus?.(e.message); }
         return false;
       }
     });
@@ -526,6 +530,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
   function recevoir(m) {
     // à l'ouverture, une attaque déjà réglée ne masque pas le formulaire ; des dégâts en attente, si
     if (!st && m.etat.resultat && (m.etat.resultat.verdict === "miss" || m.etat.resultat.applique !== null)) ui.resFerme = m.etat.resultat.evt;
+    if (!st && m.etat.zone?.applique) ui.zFerme = signature(m.etat.zone);
     st = m.etat; annulable = m.annulable;
     const c = cur();
     const cle = `${st.round}:${st.tour}:${c ? c.id : ""}`;
@@ -536,6 +541,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
 
   function defautsAttaque() {
     const c = cur(); if (!c) return;
+    ui.zSel.clear(); ui.zDef.clear();
     ui.att = c.id; ui.atk = 0; ui.dmAuto = true; ui.tgtAuto = true; ui.actAuto = true;
     const t = st.cbts[c.cible];
     if (t && t.pv > 0) ui.tgt = t.id;
@@ -643,6 +649,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     gererFin();
     rendreJets();
     rendreOrdre(); rendreActif(); rendreSelects(); rendreVs(); rendreResultat(); rendreTest(); rendreJournal();
+    if (ui.capaZone && !$e("#fCapa").hidden) rendreCapaZone();
     if (DEMANDES.length && !$e("#fDemande").hidden) rendreDemande();
   }
 
@@ -725,6 +732,19 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     const n = (c.usages?.[x.cle] || 0) + (x.par !== "combat" ? x.deja || 0 : 0);
     return Math.max(0, x.fois - n);
   }
+  // La zone de l'attaque préparée : celle de la capacité passe avant celle de l'arme.
+  const zoneAttaque = a => (ui.capa && a?.actives?.find(x => x.cle === ui.capa)?.action?.zone) || (ui.atk >= 0 && a?.attaques?.[ui.atk]?.zone) || null;
+  const Z = zoneCombat({
+    V, jetDe, virtuel: c => virtuel(c), foes: (a, b) => foes(a, b), champDes, saisirDes, variantesDe, facesMax, patch,
+    st: () => st, camp: c => CAMP[c.camp], etats: c => etatsDe(c).map(e => ETATS[e]).filter(Boolean),
+    depenses: (...x) => depenses(...x),
+  });
+  // le choix des cibles d'une capacité sans jet d'attaque, dans sa fenêtre
+  function rendreCapaZone() {
+    const box = $e("#cpZone"), k = ui.capaZone, c = k && st.cbts[k.id], x = c?.actives?.find(a => a.cle === k.cle);
+    if (!box || !x?.action?.zone) return;
+    Z.cibles(box, { att: c, zone: x.action.zone, typ: null, sel: k.sel, def: new Map(), variantes: () => [], refaire: rendreCapaZone });
+  }
   const parLib = p => p === "combat" ? "par combat" : p === "jour" ? "par jour" : p === "main" ? "avant remise à zéro" : "par repos";
   const AUCUNE = -2; // aucune attaque choisie
   function ouvrirCapa(id, cle) {
@@ -750,7 +770,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     const defaut = a.soin ? id : st.cbts[c.cible] ? c.cible : cibles.find(o => o.camp !== c.camp)?.id || id;
     $e("#capaBox").innerHTML = `<p><b>${esc(x.nom)}</b> <span class="hint">${esc(x.voie)}, rang ${x.rang}${x.fois ? ` · reste ${restantes(c, x)}/${x.fois} ${parLib(x.par)}` : ""}</span></p>
       ${x.texte ? `<p class="hint">${esc(x.texte)}</p>` : ""}
-      <label>Cible<select id="cpCible">${cibles.map(o => `<option value="${esc(o.id)}"${o.id === defaut ? " selected" : ""}>${esc(o.nom)}</option>`).join("")}</select></label>
+      ${a.zone ? `<div id="cpZone" class="zone-cibles" data-zcibles></div>` : `<label>Cible<select id="cpCible">${cibles.map(o => `<option value="${esc(o.id)}"${o.id === defaut ? " selected" : ""}>${esc(o.nom)}</option>`).join("")}</select></label>`}
       <div class="row deux">
         ${coutables(c, a.cout).map(r => `<label class="s">Coût ${esc(r.nom)}<input data-cout="${esc(r.cle)}" type="number" min="0" inputmode="numeric" value="${esc(propre(a.cout, r.cle) || 0)}"></label>`).join("")}
         <label>Dégâts<input id="cpDm" value="${esc(a.degats || "")}" placeholder="aucun"></label>
@@ -762,10 +782,21 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
       ${typesDegats().length && (a.degats || a.parts?.length) ? `<p class="hint">Dégâts de la capacité : ${esc(texteDm(a.degats, a))}. La case « Dégâts » change la part principale.</p>` : ""}
       <p class="hint">Les valeurs de la capacité, modifiables. Valider dépense le coût et compte l'utilisation.</p>
       <div class="row"><button type="button" class="primary" id="cpOk">Valider</button><button type="button" class="ghost" data-fermer>Annuler</button></div>`;
+    ui.capaZone = a.zone ? { id, cle, sel: new Set() } : null;
+    if (ui.capaZone) rendreCapaZone();
     $e("#cpOk").onclick = () => {
-      send({ type: "capacite", id, capacite: cle, cible: $e("#cpCible").value, cout: lireCouts($e("#capaBox")),
-        dm: $e("#cpDm").value.trim(), soin: $e("#cpSoin").value.trim(), etat: $e("#cpEtat").value.trim(), duree: +$e("#cpDuree").value || 0 });
-      fermerFenetres();
+      const corps = { type: "capacite", id, capacite: cle, cout: lireCouts($e("#capaBox")),
+        dm: $e("#cpDm").value.trim(), soin: $e("#cpSoin").value.trim(), etat: $e("#cpEtat").value.trim(), duree: +$e("#cpDuree").value || 0 };
+      if (!a.zone) {
+        send({ ...corps, cible: $e("#cpCible").value });
+        fermerFenetres();
+        return;
+      }
+      const z = Z.lire($e("#cpZone"));
+      if (!z) return;
+      ui.zFerme = null;
+      // refusée, la fenêtre reste, avec sa saisie
+      lancerJet({ ...corps, ...z, mode: virtuel(st.cbts[id]) ? "auto" : "reel" }, () => { ui.capaZone = null; fermerFenetres(); setPane("action"); });
     };
   }
   // l'attaque préparée par une capacité : elle comptera une utilisation
@@ -773,7 +804,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     const box = $e("#aCapa"), x = ui.capa && st?.cbts[ui.att]?.actives?.find(a => a.cle === ui.capa);
     if (!x) ui.capa = null;
     box.hidden = !x;
-    box.innerHTML = x ? `Capacité : <b>${esc(x.nom)}</b> (compte une utilisation)${ui.atk === AUCUNE ? ` · <b>${esc(st.cbts[ui.att].nom)} n'a aucune attaque « ${esc(nomAttaque(x.action?.attaque))} » : choisissez l'attaque.</b>` : ""} <button type="button" class="ghost petit" data-a="sansCapa" aria-label="Attaque sans la capacité">✕</button>` : "";
+    box.innerHTML = x ? `Capacité : <b>${esc(x.nom)}</b> (compte une utilisation)${x.action?.zone ? ` · ${esc(texteZone(x.action.zone))}` : ""}${ui.atk === AUCUNE ? ` · <b>${esc(st.cbts[ui.att].nom)} n'a aucune attaque « ${esc(nomAttaque(x.action?.attaque))} » : choisissez l'attaque.</b>` : ""} <button type="button" class="ghost petit" data-a="sansCapa" aria-label="Attaque sans la capacité">✕</button>` : "";
   }
 
   // Fenêtre d'un combattant : tout ce que sa ligne ne montre pas.
@@ -790,7 +821,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
       ${reserves(c).map(r => `<div class="quick" data-pm><input type="number" min="1" inputmode="numeric" class="q" id="ficheRes-${esc(r.cle)}" placeholder="${esc(r.nom)}" aria-label="${esc(r.nom)} pour ${esc(c.nom)}"><button data-a="resMoins" data-res="${esc(r.cle)}" data-id="${id}">− ${esc(r.nom)}</button><button data-a="resPlus" data-res="${esc(r.cle)}" data-id="${id}">+ ${esc(r.nom)}</button></div>`).join("")}
       ${chips ? `<div class="chips">${chips}</div>` : ""}
       ${t || by.length ? `<div class="target">${t ? `Dernière cible : <b>${esc(t.nom)}</b>` : ""}${t && by.length ? " · " : ""}${by.length ? `Ciblé par <b>${esc(by.join(", "))}</b>` : ""}</div>` : ""}
-      <div class="stats">${(c.attaques || []).map(a => `${esc(a.nom)} (${esc(nomAttaque(a.type))}) ${bonusAtk(a)} · DM ${esc(texteDm(a.dm || "—", a, a.type))}`).join("<br>") || "Aucune attaque"}</div>
+      <div class="stats">${(c.attaques || []).map(a => `${esc(a.nom)} (${esc(nomAttaque(a.type))}) ${bonusAtk(a)} · DM ${esc(texteDm(a.dm || "—", a, a.type))}${a.zone ? ` · ${esc(texteZone(a.zone))}` : ""}`).join("<br>") || "Aucune attaque"}</div>
       ${c.resistances?.length ? `<div class="stats dg-eff"><b>Résistances</b> ${esc(texteResistances(c.resistances))}</div>` : ""}
       ${c.capacites ? `<div class="capa">${esc(c.capacites)}</div>` : ""}
       <div class="usages">
@@ -874,7 +905,8 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     const eWho = $e("#eWho"), ew = st.cbts[eWho.value] ? eWho.value : ui.tgt;
     eWho.innerHTML = tous.map(c => option(c, ew)).join("");
     const reel = !virtuel(A);
-    $e("#natWrap").hidden = !reel;
+    const zone = zoneAttaque(A);
+    $e("#natWrap").hidden = !reel || (!!zone && zone.jet !== "commun");
     rendreCouts(A);
     $e("#modeInfo").textContent = reel ? "🎲 dés réels" : "dés virtuels";
     $e("#bAtk").textContent = reel ? "Résoudre l'attaque" : "Lancer l'attaque";
@@ -935,7 +967,13 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
   function rendreVs() {
     const a = st?.cbts[ui.att], t = st?.cbts[ui.tgt];
     rendreDegats(a);
-    if (!a || !t) { $e("#vs").innerHTML = ""; $e("#mods").textContent = ""; return; }
+    const zone = zoneAttaque(a), liste = $e("#aZone");
+    liste.hidden = !zone;
+    $e("#aTgt").closest("label").hidden = !!zone;
+    $e("#atkForm").classList.toggle("zone", !!zone);
+    if (a) $e("#natWrap").hidden = virtuel(a) || (!!zone && zone.jet !== "commun");
+    if (!zone) liste.zone = null;
+    if (!a || (!t && !zone)) { $e("#vs").innerHTML = ""; $e("#mods").textContent = ""; return; }
     const atk = a.attaques?.[ui.atk];
     const typ = typeAtk(atk?.type) || V.attaques[0], jet = typ?.jet, sorte = (typ?.nom || "").toLowerCase();
     const m = [];
@@ -947,13 +985,22 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
       const f = E.jets?.[jet]?.faces_max;
       if (f && f < DE) m.push(`${a.nom} ${e.toLowerCase()} : d${f} au lieu du d${DE}`);
     });
-    etatsDe(t).forEach(e => {
+    (zone ? [] : etatsDe(t)).forEach(e => {
       const E = ETATS[e] || {}, v = typ?.valeur && propre(E.modifs, typ.valeur) || 0;
       if (v) { malusT += v; m.push(`${t.nom} ${e.toLowerCase()} : ${signe(v)} en ${typ.contre}`); }
       if (E.critique_automatique) { autoCrit = true; m.push(`${t.nom} ${e.toLowerCase()} : touché d'office, au mieux`); }
     });
     const de = facesMax(a, jet, DE);
     const tot = (atk?.bonus || 0) + malusA + (+$e("#aDiv").value || 0);
+    if (zone) { // chaque cible a sa défense et sa sauvegarde : restent les réglages de l'attaquant
+      rendreOptions(a, a, typ, true);
+      const variantes = () => { const o = $(".opt-att", $e("#aOpt")); return o ? variantesCochees(o) : variantesDe(a, jet); };
+      Z.cibles(liste, { att: a, zone, typ: typ || {}, sel: ui.zSel, def: ui.zDef, variantes, refaire: rendreVs });
+      $e("#vs").innerHTML = `<div><span class="who">${esc(a.nom)}</span> <span class="num hint">d${de} ${auPlus(jet) ? `sous ${tot}` : signe(tot)}</span></div>
+        <div class="arrow">→</div><div><span class="who">Zone</span> <span class="num hint">${ui.zSel.size} cible${ui.zSel.size > 1 ? "s" : ""}</span></div>`;
+      $e("#mods").textContent = m.join(" · ");
+      return;
+    }
     rendreOptions(a, t, typ, autoCrit);
     const vise = V.valeurs.filter(v => v.cle !== V.initiative && !caracs.has(v.cle)).map(v => [v, valeur(t, v.cle) + (v.cle === typ?.valeur ? malusT : 0)])
       .filter(([v, n]) => n || v.cle === typ?.valeur).map(([v, n]) => `${esc(v.nom)} ${n}`);
@@ -969,6 +1016,13 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
   // saisit le total des dés de dégâts ; critique et RD sont appliqués par le moteur.
   function rendreResultat() {
     const r = st.resultat, box = $e("#result");
+    if (st.zone) {
+      const montreZone = ui.zFerme !== signature(st.zone);
+      $e("#atkForm").hidden = montreZone;
+      if (montreZone) Z.resultat(box); else box.innerHTML = "";
+      return;
+    }
+    ui.zFerme = null;
     const montre = !!r && ui.resFerme !== r.evt;
     $e("#atkForm").hidden = montre;
     if (!montre) { box.innerHTML = ""; return; }
@@ -1039,14 +1093,14 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     }
   }
   // Ce que le pack permet de payer après ce jet (un point de chance…) ; oppose : le seuil ne décide pas seul.
-  function depenses(permises, lance, action, c, oppose = false) {
+  function depenses(permises, lance, action, c, oppose = false, pour = c?.id) {
     const jet = jetDe(lance?.jet);
     return (permises || []).map(x => {
       const d = aideDepense(jet, jet?.depenses?.find(y => y.cle === x.cle), oppose ? null : lance.seuil, lance.total);
       const plus = d?.plus || 0, manque = d?.manque || 0;
       const reste = c?.ressources?.[x.ressource]?.actuel ?? 0;
       const aide = plus && manque > 0 ? (manque <= d.gain ? `Il manque ${manque} : la dépense suffit. ` : `Il manque ${manque} : même avec ${signe(plus)}, le jet échoue. `) : "";
-      return `<div class="dmrow"><button data-a="${action}" data-cle="${esc(x.cle)}" data-id="${esc(c?.id || "")}">Dépenser : ${esc(majuscule(x.nom))}${plus ? ` (${signe(plus)})` : ""}${x.cout > 1 ? `, ${x.cout} ${esc(nomRessource(x.ressource))}` : ""}</button><span class="hint">${aide}Reste ${reste} ${esc(nomRessource(x.ressource))}.</span></div>`;
+      return `<div class="dmrow"><button data-a="${action}" data-cle="${esc(x.cle)}" data-id="${esc(pour || "")}">Dépenser : ${esc(majuscule(x.nom))}${plus ? ` (${signe(plus)})` : ""}${x.cout > 1 ? `, ${x.cout} ${esc(nomRessource(x.ressource))}` : ""}</button><span class="hint">${aide}Reste ${reste} ${esc(nomRessource(x.ressource))}.</span></div>`;
     }).join("");
   }
   function appliquerDes() {
@@ -1329,7 +1383,8 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     else if (a === "reveler" || a === "cacher") send({ type: "modifier", id, champs: { cache: a === "cacher" } });
     else if (a === "fiche") { ouvrir("fCbt"); ui.fiche = id; rendreFiche(); }
     else if (a === "etatPour") { ouvrir("fEtat"); $e("#eWho").value = id; }
-    else if (a === "viser") { fermerFenetres(); ui.tgt = id; ui.tgtAuto = false; ui.resFerme = st.resultat?.evt || 0; if (ui.att === id) ui.att = cur()?.id; rendreSelects(); rendreVs(); rendreResultat(); setPane("action"); toast(`Cible : ${st.cbts[id].nom}`); }
+    else if (a === "viser") { fermerFenetres(); ui.tgt = id; ui.tgtAuto = false; ui.resFerme = st.resultat?.evt || 0; if (st.zone) ui.zFerme = signature(st.zone); if (ui.att === id) ui.att = cur()?.id;
+      const zone = zoneAttaque(st.cbts[ui.att]); if (zone && ui.zSel.size < maxZone(zone)) ui.zSel.add(id); rendreSelects(); rendreVs(); rendreResultat(); setPane("action"); toast(`Cible : ${st.cbts[id].nom}`); }
     else if (a === "rmEtat") send({ type: "retirer_etat", id, etat: b.dataset.e });
     else if (a === "effetPour") poserEffet(id);
     else if (a === "jetRec") {
@@ -1342,6 +1397,10 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     else if (a === "applyDes") appliquerDes();
     else if (a === "nouvelleAttaque") { ui.resFerme = st.resultat?.evt || 0; rendreResultat(); (virtuel(st.cbts[ui.att]) ? $e("#bAtk") : $e("#aNat")).focus(); }
     else if (a === "skipDm") send({ type: "ignorer_dm" });
+    // refusé pour une cible dont les dés comptent autrement : sa saisie s'ouvre, les autres restent
+    else if (a === "zAppliquer") { const corps = Z.appliquer($e("#result")); if (corps) send(corps, m => { if (st.zone && Z.reclamer(m)) rendreResultat(); }); }
+    else if (a === "zDep" || a === "zDepCible" || a === "zDepSauv") { const corps = Z.depense($e("#result"), a, b.dataset.cle, a === "zDep" ? "" : id); if (corps) send(corps); }
+    else if (a === "zFermer") { ui.zFerme = signature(st.zone); ui.zSel.clear(); rendreResultat(); rendreVs(); }
     else if (a === "depense") send({ type: "depense", cle: b.dataset.cle });
     else if (a === "depenseTest") send({ type: "depense", cle: b.dataset.cle, sur: "test" });
     else if (a === "depenseSerie") send({ type: "depense", cle: b.dataset.cle, sur: "sauvegarde", id });
@@ -1385,7 +1444,10 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
   });
   $e("#addSeg").onclick = e => { const b = e.target.closest("button"); if (b) { ui.addTab = b.dataset.t; rendreAjout(); } };
 
+  Z.ecouter(el);
+  $e("#aZone").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches("input[type=text],input[type=number]")) { e.preventDefault(); attaquer(); } });
   $e("#aAtt").onchange = e => {
+    ui.zSel.clear(); ui.zDef.clear();
     ui.att = e.target.value; ui.atk = 0; ui.dmAuto = true; ui.actAuto = true; ui.capa = null; rendreCapaAtk();
     const A = st.cbts[ui.att], t = A && st.cbts[A.cible];
     ui.tgt = t && t.pv > 0 && t.id !== A.id ? t.id : null; ui.tgtAuto = !ui.tgt;
@@ -1398,10 +1460,10 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
   $e("#aDm").oninput = () => rendreDegats(st?.cbts[ui.att]);
   const attaquer = () => {
     if (ui.atk === AUCUNE) { $e("#aAtk").focus(); toast("Choisissez l'attaque de cette capacité."); return; }
-    const A = st?.cbts[ui.att], T = st?.cbts[ui.tgt];
-    if (!A || !T) return;
-    const reel = !virtuel(A), des = reel ? saisirDes($e("#aNat"), "") : null;
-    if (reel && !des) return;
+    const A = st?.cbts[ui.att], T = st?.cbts[ui.tgt], zone = zoneAttaque(A);
+    if (!A || (!T && !zone)) return;
+    const reel = !virtuel(A), commun = !zone || zone.jet === "commun", des = reel && commun ? saisirDes($e("#aNat"), "") : null;
+    if (reel && commun && !des) return;
     // la défense de la cible : absente quand le pack n'en prévoit pas
     const att = $e("#aOpt .opt-att"), def = $e("#aOpt .opt-def"), choix = def ? $e("#aDef").value : undefined, opp = {};
     if (def) {
@@ -1410,10 +1472,17 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
       if (choix) { opp.divers_opp = +$e("#aDivOpp").value || 0; if ($e("#aOpt").dataset.varD) opp.variantes_opp = variantesCochees(def); }
     }
     if (att && $e("#aOpt").dataset.varA) opp.variantes = variantesCochees(att);
-    ui.resFerme = 0;
-    lancerJet({ type: "attaque", att: ui.att, cible: ui.tgt, attaque: ui.atk, mode: reel ? "reel" : "auto", ...(reel ? { des } : {}), ...opp,
+    let vise = { cible: ui.tgt };
+    if (zone) {
+      vise = Z.lire($e("#aZone"));
+      if (!vise) return;
+      const x = ui.capa && A.actives?.find(y => y.cle === ui.capa)?.action;
+      if (x?.etat) vise.etat = x.etat; // posé à l'application
+    }
+    ui.resFerme = 0; ui.zFerme = null;
+    lancerJet({ type: "attaque", att: ui.att, ...vise, attaque: ui.atk, mode: reel ? "reel" : "auto", ...(des ? { des } : {}), ...opp,
       divers: +$e("#aDiv").value || 0, dm: $e("#aDm").value.trim(), act: ui.act, cout: lireCouts($e("#aCouts")), capacite: ui.capa || "" }, () => {
-      $e("#aNat").value = ""; poserCouts({}); oublierOptions();
+      $e("#aNat").value = ""; poserCouts({}); ui.zSel.clear(); ui.zDef.clear(); $e("#aZone").innerHTML = ""; oublierOptions();
       if (ui.capa) { ui.capa = null; $e("#aDiv").value = "0"; ui.dmAuto = true; rendreCapaAtk(); }
     });
   };
