@@ -1228,6 +1228,9 @@ async function depensesDeZone(ctx) {
   rates.tables = [{ cle: "flammeches", nom: "Flammèches", des: "1d6", lignes: [{ texte: "Des étincelles, sans plus." }] }];
   for (const x of rates.jets.find(j => j.cle === "attaque").paliers) if (!x.reussite) Object.assign(x, { effets: [{ ressource: "eclat", valeur: "-1" }], table: "flammeches" });
   await app.api("POST", "/api/pack/import", rates);
+  const pleine = await app.api("GET", `/api/entites/${mage.id}/feuille`);
+  pleine.ressources.eclat.actuel = 5;
+  await app.api("PUT", `/api/entites/${mage.id}/feuille`, pleine);
   await ouvrir("Ratés");
   await des("tous");
   for (let k = 0; k < 10; k++) {
@@ -1244,7 +1247,7 @@ async function depensesDeZone(ctx) {
   await p.eval(`document.querySelector("#result [data-a=zAppliquer]").click()`);
   await p.attendre(`document.querySelector("#result [data-a=zFermer]")`, 5000, "les effets des ratés appliqués");
   e = await etat();
-  ctx.verifier(e.zone.cibles.every(x => x.effets_faits) && reste(e) === Math.max(0, avant - 2), `effets des ratés : ${avant} puis ${reste(e)}`);
+  ctx.verifier(e.zone.cibles.every(x => x.effets_faits) && avant >= 2 && reste(e) === avant - 2, `effets des ratés : ${avant} puis ${reste(e)}`);
   await p.eval(`document.querySelector("#result .zone-ligne [data-a=table]").click()`);
   await p.attendre(`document.querySelector("#result")?.textContent.includes("Des étincelles")||document.body.innerText.includes("Des étincelles")`, 5000, "la table d'un raté");
   await ctx.etape("rates-table");

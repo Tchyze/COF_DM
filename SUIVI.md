@@ -248,6 +248,9 @@ Connu, non corrigé :
 - Page des joueurs : lancer un test pour son PJ pendant un combat (le combat ne bouge pas), aux vrais dés, garder ses dés, dépenser, « Je ne dépense rien » ; feuilles verrouillées, ce qui change est proposé au MJ.
 - Combat : attaque et test aux vrais dés en touchant les faces, dés à choisir, effets avec « Appliquer » puis « Annuler », table d'un palier, puis celle d'une arme (feuille, objet, monstre).
 - Afficheur : dés sortis et réserves visibles, rien d'un jet caché.
+- Bureau relié, serveur coupé : changer une réserve ou demander un test dit que le serveur ne répond pas, et rien ne change.
+
+PR 103. Relecture faite : huit points trouvés, tous corrigés (dont une fuite : un résultat du jet pouvait recopier un champ réservé au MJ). Non essayé : une vraie coupure réseau en pleine requête, les univers COF réels du MJ.
 
 **Pour reprendre** : essais du MJ, puis, sur son accord, le lot 1B (`feat/combat-du-pack`, étapes D et E). Consignes de la bêta 3 : arrêt au premier chiffre COF qui bouge ; aucune clé d'un jeu dans le code ; écrans utilisables par quelqu'un qui ne connaît rien à l'informatique ; à chaque lot, tests, parcours d'écran, docs, relecteur, CI verte, et la liste des essais du MJ à jour.
 
