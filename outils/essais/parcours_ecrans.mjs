@@ -1435,7 +1435,127 @@ async function monnaies(ctx) {
   ctx.verifier(pot.propositions.length === 1 && pot.propositions[0].pieces.goutte === 1 && pot.pieces.po === 6, "proposition : " + JSON.stringify(pot.propositions));
 }
 
-const PARCOURS = { libre, lanternes, "pack-faux": packFaux, joueurs, afficheur, "d100-enquete": d100("veilleurs"), "d100-mercenaires": d100("compagnie"), degats, zone, fichier, monnaies };
+// ---------------------------------------------------------------- 12. à saisir
+// Un pack importé sur des feuilles qui n'ont pas ses caractéristiques : elles s'enregistrent, ce qui
+// manque est « à saisir » et ce qui en dépend « ? », jamais 0 ; le combat le dit aussi.
+async function aSaisir(ctx) {
+  const { app } = ctx, p = ctx.page;
+  ctx.attend(/\/api\/bestiaire\/tables$/, 404);
+  await app.api("POST", "/api/univers/nouveau", { nom: "À saisir " + ctx.largeur, libre: true });
+  await app.api("PUT", "/api/fonctionnalites", { feuilles: true, combat: true });
+  const pj = await app.api("POST", "/api/entites", { type: "pj", nom: "Orpheline", data: { statut: "actif", niveau: 2 } }, 201);
+  const url = `/api/entites/${pj.id}/feuille`;
+  await app.api("PUT", url, { notes: "d'avant le pack", capacites: "Sait nager." });
+  await app.api("POST", "/api/pack/import", PACK);
+  const monstre = await app.api("POST", "/api/bestiaire", { nom: "Brume-rôdeur", nc: 1, pv: 12, valeurs: { "v.defense": 11, "v.att_melee": 3 }, attaques: [{ nom: "Griffe", type: "melee", bonus: 3, dm: "1d6" }] }, 201);
+  const vue = () => p.eval(`document.querySelector("#vue").innerText`);
+  const fiche = async () => {
+    await ctx.aller(`/#/f/${pj.id}`);
+    await p.eval("location.reload()");
+    await pause(500);
+    await p.attendreSel("#fp-modifier");
+  };
+  const editer = async () => {
+    await p.cliquer("#fp-modifier");
+    await p.attendreSel("#fp-form [data-t=carac]");
+  };
+  const enregistrer = async () => {
+    await p.eval(`document.querySelector("#fp-form button[type=submit]").click()`);
+    await p.attendre(`!document.querySelector("#fp-form")`, 8000, "la feuille enregistrée");
+  };
+
+  // sans sa vie, il reste hors du combat, et l'écran dit pourquoi
+  const refus = await app.api("POST", "/api/combats", { nom: "Trop tôt", pj: [pj.id] }, 201);
+  ctx.verifier(refus.absents.length === 1 && refus.absents[0].includes("Orpheline") && refus.absents[0].includes("PV"), "absent sans raison : " + JSON.stringify(refus.absents));
+
+  // la feuille : signalée, rien d'inventé
+  await fiche();
+  await p.attendreSel(".fp-a-saisir");
+  ctx.verifier(await p.eval(`[...document.querySelectorAll("#vue .carac .fp-manque")].filter(x=>x.textContent==="à saisir").length`) === PACK.caracteristiques.length, "les caractéristiques ne sont pas toutes « à saisir »");
+  ctx.verifier(await p.eval(`!!document.querySelector('.fp-res[data-manque="vie"]')&&!document.querySelector('.fp-res[data-res="vie"]')`), "la vie a une jauge alors qu'elle est à saisir");
+  await ctx.etape("feuille-signalee");
+
+  // le bouton de niveau dit ce qu'il attend
+  await p.eval(`document.querySelector("#fp-niveau").click()`);
+  await p.attendre(`document.body.innerText.includes("À saisir d'abord sur la feuille")`, 8000, "la montée de niveau dit ce qui manque");
+  ctx.verifier(!await p.eval(`!!document.querySelector("#mn")`), "la montée s'ouvre sans les valeurs qu'elle lit");
+
+  // l'enregistrement passe sans rien saisir, et ne range aucun chiffre
+  await editer();
+  ctx.verifier(await p.eval(`[...document.querySelectorAll("#fp-form [data-t=carac]")].every(i=>i.value===""&&i.placeholder==="à saisir")`), "le formulaire propose une valeur pour ce qui manque");
+  await p.saisir("#fp-form [data-p=capacites]", "Sait nager et lire les marées.");
+  await ctx.etape("feuille-edition");
+  await enregistrer();
+  let f = await app.api("GET", url);
+  ctx.verifier(f.capacites === "Sait nager et lire les marées." && f.a_saisir?.length === PACK.caracteristiques.length + 1 && !Object.keys(f.carac).length, "enregistrement sans saisie : " + JSON.stringify([f.capacites, f.a_saisir, f.carac]));
+
+  // la vie et une attaque seules : il peut se battre
+  await editer();
+  await p.saisir('#fp-form [data-t=ressources][data-k="vie"]', "14");
+  await p.cliquer("#fp-atk");
+  await p.saisir("#fp-atks [data-k=nom]", "Gaffe");
+  await p.saisir("#fp-atks [data-k=type]", "melee");
+  await p.saisir("#fp-atks [data-k=dm]", "1d6");
+  await enregistrer();
+  f = await app.api("GET", url);
+  ctx.verifier(f.a_saisir.length === PACK.caracteristiques.length && f.ressources.vie.max === 14 && f.valeurs["v.defense"] === undefined, "la vie saisie seule : " + JSON.stringify([f.a_saisir, f.ressources.vie, f.valeurs]));
+  await ctx.etape("vie-saisie");
+
+  // le combat : ce qui manque se lit « ? », et le jet qui en a besoin est refusé en le nommant
+  const c = await app.api("POST", "/api/combats", { nom: "Dans la brume", pj: [pj.id] }, 201);
+  ctx.verifier(c.absents.length === 0, "absent malgré sa vie : " + c.absents);
+  const uc = `/api/combats/${c.combat.id}`;
+  await app.api("POST", uc + "/actions", { type: "ajouter", kind: "monstre", ref_id: monstre.id, qte: 1, camp: "ennemi" });
+  const etat = async () => (await app.api("GET", uc)).etat;
+  const cbt = async () => Object.values((await etat()).cbts).find(x => x.camp === "pj");
+  let moi = await cbt();
+  const bete = Object.values((await etat()).cbts).find(x => x.camp !== "pj");
+  await ctx.aller(`/#/combat/${c.combat.id}`);
+  await p.eval(`localStorage.setItem("cof-des","tous");location.reload()`);
+  await pause(700);
+  await p.attendre(`document.querySelector("#aAtt option")`, 10000, "le combat");
+  await p.eval(`document.querySelector("[data-ouvre=fTous]").click();document.querySelector('#orderTous [data-a=fiche][data-id="${moi.id}"]').click()`);
+  await p.attendre(`document.querySelector("#ficheCbt .warnbox")?.textContent.includes("À saisir")`, 8000, "la fiche du combattant dit ce qui manque");
+  ctx.verifier(/Défense \?|DEF \?/i.test(await p.eval(`document.querySelector("#ficheCbt .stats").textContent`)), "la défense inconnue ne se lit pas « ? » : " + await p.eval(`document.querySelector("#ficheCbt .stats").textContent`));
+  await ctx.etape("combattant-signale");
+  // « Modifier » sans rien donner : ce qui manque manque toujours
+  await p.eval(`document.querySelector("#ficheCbt [data-a=edit]").click()`);
+  await p.attendre(`document.querySelector('#dlgForm [data-valeur="v.defense"]')?.placeholder==="à saisir"`, 8000, "« Modifier » dit ce qui manque");
+  await ctx.etape("combattant-modifier");
+  await p.eval(`document.querySelector('#dlgForm button[value=ok]').click()`);
+  await pause(500);
+  ctx.verifier((await cbt()).inconnues.includes("v.defense"), "« Modifier » a donné 0 à ce qui manque");
+  // l'attaque du monstre
+  ctx.attend(new RegExp(uc + "/actions$"), 422);
+  await p.eval(`document.querySelector("[data-pane=action]").click()`);
+  await p.saisir("#aAtt", bete.id);
+  await p.saisir("#aTgt", moi.id);
+  await p.attendre(`document.querySelector("#vs").textContent.includes("?")`, 5000, "la cible montre « ? »");
+  await p.eval(`document.querySelector("#bAtk").click()`);
+  await p.attendre(`document.body.innerText.includes("manque à Orpheline")`, 8000, "le jet refusé nomme ce qui manque");
+  await ctx.etape("jet-refuse");
+  ctx.verifier(!(await etat()).resultat, "une attaque contre une défense inconnue a un résultat");
+
+  // le MJ complète la feuille : le combat suit
+  await fiche();
+  await editer();
+  for (const x of PACK.caracteristiques) await p.saisir(`#fp-form [data-t=carac][data-k="${x.cle}"]`, "12");
+  await enregistrer();
+  ctx.verifier(!await p.eval(`!!document.querySelector(".fp-manque, .fp-a-saisir")`), "la feuille complète signale encore : " + await vue());
+  await ctx.etape("feuille-complete");
+  moi = await cbt();
+  ctx.verifier(!moi.a_saisir && !moi.inconnues && moi.valeurs["v.defense"] === 11 && moi.attaques.length === 1, "le combat n'a pas suivi la feuille : " + JSON.stringify(moi));
+  await ctx.aller(`/#/combat/${c.combat.id}`);
+  await p.attendre(`document.querySelector("#aAtt option")`, 10000, "le combat");
+  await p.eval(`document.querySelector("[data-pane=action]").click()`);
+  await p.saisir("#aAtt", bete.id);
+  await p.saisir("#aTgt", moi.id);
+  await p.eval(`document.querySelector("#bAtk").click()`);
+  await p.attendre(`document.querySelector("#result").textContent.trim()`, 8000, "l'attaque se joue");
+  await ctx.etape("combat-complet");
+}
+
+const PARCOURS = { libre, lanternes, "pack-faux": packFaux, joueurs, afficheur, "d100-enquete": d100("veilleurs"), "d100-mercenaires": d100("compagnie"), degats, zone, fichier, monnaies, "a-saisir": aSaisir };
 
 // ---------------------------------------------------------------- exécution
 async function main() {

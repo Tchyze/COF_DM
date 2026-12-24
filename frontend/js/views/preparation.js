@@ -30,8 +30,8 @@ export async function mount(el, id) {
   if (p.pj.length) {
     // la vie, puis les jauges qui ont un maximum
     const jauge = x => x.vie?.ressources?.find(r => r.role === "vie");
-    const jauges = x => (x.vie?.ressources || []).filter(r => r.role === "vie" || r.max).map(r => `${r.actuel}/${r.max} ${r.nom}`).join(" · ");
-    md.pj = `**PJ** : ${p.pj.map(x => lien(x.fiche.nom) + (x.statut === "absent" ? " (absent)" : "") + (jauge(x) ? ` ${jauge(x).actuel}/${jauge(x).max} ${jauge(x).nom}` : "")).join(", ")}`;
+    const jauges = x => (x.vie?.ressources || []).filter(r => r.role === "vie" || r.max).map(r => (r.a_saisir ? `${r.nom} à saisir` : `${r.actuel}/${r.max} ${r.nom}`)).join(" · ");
+    md.pj = `**PJ** : ${p.pj.map(x => lien(x.fiche.nom) + (x.statut === "absent" ? " (absent)" : "") + (jauge(x)?.a_saisir ? ` ${jauge(x).nom} à saisir` : jauge(x) ? ` ${jauge(x).actuel}/${jauge(x).max} ${jauge(x).nom}` : "")).join(", ")}`;
     ensemble.push(t("pj", `PJ : ${p.pj.map(x => `${fiche(x.fiche)}${x.statut === "absent" ? ` <span class="hint">(absent)</span>` : ""}${jauges(x) ? ` <span class="hint">${esc(jauges(x))}</span>` : ""}`).join(", ")}`));
   }
   if (p.fils_rouges) {

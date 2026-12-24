@@ -93,6 +93,12 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
   const deAttaque = d => (R().attaques || []).some(a => deriveeAttaque(a.cle, R()) === "v." + d.cle);
   const laVie = () => ressources().find(r => r.role === "vie");
   const val = k => propre(F.valeurs, k);
+  // ce que le pack demande et que la feuille n'a jamais eu, et ce qui n'est donc pas calculé : dit tel quel, jamais 0
+  const aSaisir = k => (F.a_saisir || []).includes(k);
+  const inconnue = k => aSaisir(k) || (F.incalculables || []).includes(k);
+  const nomsASaisir = () => (F.a_saisir || []).map(k => nomCible(k, R())).join(", ");
+  const manqueHTML = k => (aSaisir(k) ? `<span class="fp-manque">à saisir</span>`
+    : `<span class="fp-manque" title="${esc(`Ne se calcule pas encore. À saisir : ${nomsASaisir()}`)}">?</span>`);
   const maxDe = r => val(`ressource.${r.cle}.max`) ?? propre(F.ressources, r.cle)?.max ?? 0;
   const actuelDe = r => propre(F.ressources, r.cle)?.actuel ?? maxDe(r);
   const effectif = c => propre(F.champs_effectifs, c.cle) ?? propre(F.champs, c.cle) ?? c.defaut;
@@ -118,7 +124,8 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
   // ce que la feuille porte et que le pack ne connaît pas (gardé), et les formules en échec
   function signaler() {
     const inc = F.inconnues || [], err = Object.entries(F.erreurs || {});
-    return (inc.length ? `<p class="hint fp-doublon">⚠ Gardé sans effet, le pack système ne le connaît pas : ${inc.map(k => esc(nomCible(k, R()))).join(", ")}.</p>` : "")
+    return (F.a_saisir?.length ? `<p class="hint fp-doublon fp-a-saisir">⚠ À saisir : ${esc(nomsASaisir())}. Le pack système les demande et cette feuille ne les a pas ; ce qui en dépend n'est pas calculé.</p>` : "")
+      + (inc.length ? `<p class="hint fp-doublon">⚠ Gardé sans effet, le pack système ne le connaît pas : ${inc.map(k => esc(nomCible(k, R()))).join(", ")}.</p>` : "")
       + (err.length ? `<p class="hint fp-doublon">⚠ Formule en échec, la valeur vaut 0 : ${err.map(([k, m]) => `${esc(nomCible(k, R()))} (${esc(m)})`).join(", ")}.</p>` : "");
   }
 
@@ -217,29 +224,29 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
   // Les blocs de la feuille : un rendu par genre, "" quand il n'y a rien à montrer. Leur place vient de
   // js/blocs.js : la disposition par défaut, ou celle du pack.
   const boutons = () => peutEcrire && F.chiffree !== false;
-  const compteur = r => `<span class="fp-res" data-res="${esc(r.cle)}"><b>${esc(court(r))}</b> ${boutons() ? `<button class="ghost petit" data-d="-1" aria-label="${esc(court(r))} −1">−</button>` : ""}<span>${esc(actuelDe(r))}/${AB(`ressource.${r.cle}.max`, maxDe(r))}</span>${boutons() ? `<button class="ghost petit" data-d="1" aria-label="${esc(court(r))} +1">+</button>` : ""}</span>`;
-  const valeurHTML = d => `<span><b>${esc(court(d))}</b> ${AB("v." + d.cle, val("v." + d.cle))}</span>`;
-  const caracHTML = c => `<span><small>${esc(court(c))}</small>${AB("carac." + c.cle, val("carac." + c.cle) ?? propre(F.carac, c.cle) ?? 0)}${val("mod." + c.cle) === undefined ? "" : ` (${signe(val("mod." + c.cle))})`}</span>`;
+  const compteur = r => inconnue(`ressource.${r.cle}.max`) ? `<span class="fp-res" data-manque="${esc(r.cle)}"><b>${esc(court(r))}</b> ${manqueHTML(aSaisir("ressource." + r.cle) ? "ressource." + r.cle : `ressource.${r.cle}.max`)}</span>` : `<span class="fp-res" data-res="${esc(r.cle)}"><b>${esc(court(r))}</b> ${boutons() ? `<button class="ghost petit" data-d="-1" aria-label="${esc(court(r))} −1">−</button>` : ""}<span>${esc(actuelDe(r))}/${AB(`ressource.${r.cle}.max`, maxDe(r))}</span>${boutons() ? `<button class="ghost petit" data-d="1" aria-label="${esc(court(r))} +1">+</button>` : ""}</span>`;
+  const valeurHTML = d => `<span><b>${esc(court(d))}</b> ${inconnue("v." + d.cle) ? manqueHTML("v." + d.cle) : AB("v." + d.cle, val("v." + d.cle))}</span>`;
+  const caracHTML = c => inconnue("carac." + c.cle) ? `<span><small>${esc(court(c))}</small>${manqueHTML("carac." + c.cle)}</span>` : `<span><small>${esc(court(c))}</small>${AB("carac." + c.cle, val("carac." + c.cle) ?? propre(F.carac, c.cle) ?? 0)}${val("mod." + c.cle) === undefined ? "" : ` (${signe(val("mod." + c.cle))})`}</span>`;
   // un champ court (nombre, dé) ; les autres genres se lisent dans l'identité
   const enLigne = c => c.genre === "nombre" || c.genre === "de";
   function champCourt(c) {
     const v = c.genre === "nombre" ? val("champ." + c.cle) ?? effectif(c) : effectif(c);
     return v || bonusDe("champ." + c.cle) ? `<span><b>${esc(court(c))}</b> ${c.genre === "nombre" ? AB("champ." + c.cle, v ?? 0) : esc(v)}</span>` : "";
   }
-  const valeursVues = () => derivees().filter(d => !deAttaque(d) && val("v." + d.cle) !== undefined);
+  const valeursVues = () => derivees().filter(d => !deAttaque(d) && (val("v." + d.cle) !== undefined || inconnue("v." + d.cle)));
   function champsVus() {
     // les champs qui ne servent qu'à calculer un gain de niveau ne se montrent pas en jeu
     const gains = (R().progression?.gains || []).map(g => g.formule || "").join(" ");
     return champs().filter(c => !enLigne(c) || !new RegExp(`champ\\.${c.cle}(?![a-z0-9_])`).test(gains));
   }
-  const autresRessources = () => ressources().filter(r => r !== laVie() && (maxDe(r) || actuelDe(r)));
+  const autresRessources = () => ressources().filter(r => r !== laVie() && (maxDe(r) || actuelDe(r) || inconnue(`ressource.${r.cle}.max`)));
   const listeComps = () => R().competences || Object.keys(F.competences || {}).map(k => ({ cle: k, nom: k.toUpperCase() }));
   // le type des DM d'une attaque, et ses dégâts en plus
   const typeDm = a => texteDm("x", { type_degats: a.type_degats }, a.type, R()).slice(1);
   const partsDm = a => { const t = texteDm("", { parts: a.parts }, undefined, R()); return t && (a.dm_total || a.dm ? " + " : " ") + t; };
   const resistancesHTML = () => (F.resistances_effectives?.length ? `<p class="dg-eff"><b>Résistances</b> ${esc(texteResistances(F.resistances_effectives, R()))}</p>` : "");
-  const attaquesHTML = (l = F.attaques) => (l.length ? `<ul class="attaques">${l.map(a => `<li><b>${esc(a.nom)}</b>${a.objet ? ` <span class="hint" title="Arme portée, dans l'inventaire">🗡</span>` : ""} ${a.indisponible ? `<span title="Ce type d'attaque ne s'emploie pas">–</span>` : jetAttaque(a)}${a.dm_total || a.dm || a.parts?.length ? `, DM ${a.dm_temp || tempsArme(a, "DM") ? `<span class="fp-avec fp-temp" title="${esc(tempsArme(a, "DM"))}">${esc(a.dm_total)}</span>` : esc(a.dm_total || a.dm || "")}${esc(typeDm(a))}${a.dm_detail ? ` <span class="hint">(${esc(a.dm_detail)})</span>` : ""}${esc(partsDm(a))}` : ""}${a.portee ? ` · ${esc(a.portee)}` : ""}${a.notes ? ` <span class="hint">${esc(a.notes)}</span>` : ""}</li>`).join("")}</ul>` : "");
-  const competencesHTML = (comps, libres) => (comps.length || libres.length ? `<ul class="fp-comps">${comps.map(c => `<li>${propre(F.competences, c.cle)?.coche ? "✔ " : ""}${esc(c.nom)} <b>${AB("comp." + c.cle, val("comp." + c.cle) ?? propre(F.competences, c.cle)?.points ?? 0)}</b></li>`).join("")}${libres.map(c => `<li>${esc(c.nom)} <b>${esc(c.valeur)}</b></li>`).join("")}</ul>` : "");
+  const attaquesHTML = (l = F.attaques) => (l.length ? `<ul class="attaques">${l.map(a => `<li><b>${esc(a.nom)}</b>${a.objet ? ` <span class="hint" title="Arme portée, dans l'inventaire">🗡</span>` : ""} ${inconnue("attaque." + a.type) ? manqueHTML("attaque." + a.type) : a.indisponible ? `<span title="Ce type d'attaque ne s'emploie pas">–</span>` : jetAttaque(a)}${a.dm_total || a.dm || a.parts?.length ? `, DM ${a.dm_temp || tempsArme(a, "DM") ? `<span class="fp-avec fp-temp" title="${esc(tempsArme(a, "DM"))}">${esc(a.dm_total)}</span>` : esc(a.dm_total || a.dm || "")}${esc(typeDm(a))}${a.dm_detail ? ` <span class="hint">(${esc(a.dm_detail)})</span>` : ""}${esc(partsDm(a))}` : ""}${a.portee ? ` · ${esc(a.portee)}` : ""}${a.notes ? ` <span class="hint">${esc(a.notes)}</span>` : ""}</li>`).join("")}</ul>` : "");
+  const competencesHTML = (comps, libres) => (comps.length || libres.length ? `<ul class="fp-comps">${comps.map(c => `<li>${propre(F.competences, c.cle)?.coche ? "✔ " : ""}${esc(c.nom)} <b>${inconnue("comp." + c.cle) ? manqueHTML("comp." + c.cle) : AB("comp." + c.cle, val("comp." + c.cle) ?? propre(F.competences, c.cle)?.points ?? 0)}</b></li>`).join("")}${libres.map(c => `<li>${esc(c.nom)} <b>${esc(c.valeur)}</b></li>`).join("")}</ul>` : "");
   const dmFixesHTML = () => (peutEcrire && dmFixes().length ? `<p class="hint fp-doublon">⚠ À vérifier : ${dmFixes().map(esc).join(", ")}. Les règles ajoutent déjà une caractéristique aux DM : un bonus écrit dans la formule compterait deux fois. Mettez les dés seuls dans « DM » et le reste dans le bonus de DM de l'arme.</p>` : "");
   const doublonsHTML = () => (peutEcrire && doublons().length ? `<p class="hint fp-doublon">⚠ À vérifier : ${doublons().map(esc).join(", ")} s'ajoute${doublons().length > 1 ? "nt" : ""} aux bonus des capacités. Un bonus saisi à la main pour la même capacité compterait deux fois.</p>` : "");
   // les pertes du pack (une ressource qui baisse selon un jet) : demandées par le MJ seul
@@ -305,8 +312,8 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
   }
   const RENDUS = {
     // une jauge vide (un emplacement que ce PJ n'a pas) ne se montre pas ; la vie, toujours
-    ressources: b => { const l = parCle(ressources(), b.cles).filter(x => x.role === "vie" || maxDe(x) || actuelDe(x)); return l.length ? `<div class="ligne fp-chiffres">${l.map(compteur).join("")}</div>` : ""; },
-    derivees: b => { const l = parCle(derivees(), b.cles).filter(d => val("v." + d.cle) !== undefined); return l.length ? `<div class="ligne fp-chiffres">${l.map(valeurHTML).join("")}</div>` : ""; },
+    ressources: b => { const l = parCle(ressources(), b.cles).filter(x => x.role === "vie" || maxDe(x) || actuelDe(x) || inconnue(`ressource.${x.cle}.max`)); return l.length ? `<div class="ligne fp-chiffres">${l.map(compteur).join("")}</div>` : ""; },
+    derivees: b => { const l = parCle(derivees(), b.cles).filter(d => val("v." + d.cle) !== undefined || inconnue("v." + d.cle)); return l.length ? `<div class="ligne fp-chiffres">${l.map(valeurHTML).join("")}</div>` : ""; },
     champs: b => { const l = parCle(champs(), b.cles), c = l.filter(enLigne).map(champCourt).join(""); return (c ? `<div class="ligne fp-chiffres">${c}</div>` : "") + proprietesHTML(l.filter(x => !enLigne(x)).map(champLong)); },
     caracteristiques: b => `<div class="carac">${parCle(caracs(), b.cles).map(caracHTML).join("")}</div>`,
     attaques: b => attaquesHTML(F.attaques.filter(a => b.cles.includes(a.type))),
@@ -821,6 +828,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
     };
     // les tables par clé du pack : data-t (la table) et data-k (la clé) ; vide, la valeur est retirée
     const saisie = (nom, t, k, v, plus = "") => `<label class="champ"><span>${nom}</span><input data-t="${t}" data-k="${esc(k)}" value="${esc(v ?? "")}" ${plus}></label>`;
+    const VIDE = ' placeholder="à saisir" data-manque'; // laissé vide, il reste à saisir
     const borne = (min, max) => `${min != null ? `min="${esc(min)}"` : ""} ${max != null ? `max="${esc(max)}"` : ""}`;
     const nombre = (nom, chemin, plus = "") => `<label class="champ"><span>${nom}</span><input type="number" data-p="${chemin}" value="${esc(chemin.split(".").reduce((x, k) => x?.[k], f) ?? 0)}" ${plus}></label>`;
     // un champ du pack selon son genre ; sans saisie, il montre sa valeur effective (et ne l'écrit pas)
@@ -838,7 +846,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
     const texte = (nom, chemin, plus = "") => `<label class="champ"><span>${nom}</span><input data-p="${chemin}" value="${esc(chemin.split(".").reduce((x, k) => x?.[k], f) ?? "")}" ${plus}></label>`;
     const profil = terme("metier") && REF.profils.find(p => cle(p.nom) === cle(fiche.data.profil));
     const vie = laVie(), listeRes = chiffree ? [...(vie ? [vie] : []), ...ressources().filter(r => r !== vie)].filter(r => !r.max) : [];
-    const resHTML = r => saisie(nomB(`${court(r)} max`, `ressource.${r.cle}.max`), "ressources", r.cle, propre(f.ressources, r.cle)?.max ?? 0, `type="number" min="${r.role === "vie" ? 1 : 0}"`);
+    const resHTML = r => saisie(nomB(`${court(r)} max`, `ressource.${r.cle}.max`), "ressources", r.cle, aSaisir("ressource." + r.cle) ? "" : propre(f.ressources, r.cle)?.max ?? 0, `type="number" min="${r.role === "vie" ? 1 : 0}"${aSaisir("ressource." + r.cle) ? VIDE : ""}`);
     const listeChamps = chiffree ? champs() : [];
     const enListe = c => c.genre === "nombre" || c.genre === "de";
     const diversHTML = l => l.map(d => saisie(nomB(`${court(d)}, divers`, "v." + d.cle), "divers", d.cle, propre(f.divers, d.cle) ?? 0, 'type="number"')).join("");
@@ -851,7 +859,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
     box.innerHTML = `<h3>Feuille de personnage</h3>
       <form id="fp-form" class="colonne" style="gap:12px" novalidate>
         ${chiffree ? `
-        <div class="bst-grille">${caracs().map(c => saisie(nomB(court(c), "carac." + c.cle), "carac", c.cle, propre(f.carac, c.cle) ?? 0, `type="number" ${borne(c.min || null, c.max || null)}`)).join("")}</div>
+        <div class="bst-grille">${caracs().map(c => saisie(nomB(court(c), "carac." + c.cle), "carac", c.cle, propre(f.carac, c.cle) ?? (aSaisir("carac." + c.cle) ? "" : 0), `type="number" ${borne(c.min || null, c.max || null)}${aSaisir("carac." + c.cle) ? VIDE : ""}`)).join("")}</div>
         <div class="bst-grille">
           ${listeRes.filter(r => r === vie).map(resHTML).join("")}${listeChamps.filter(enListe).map(champHTML).join("")}${F.critique === false ? "" : nombre("Critique sur <small>0 : le maximum du dé</small>", "crit", 'min="0"')}
           ${listeRes.filter(r => r !== vie).map(resHTML).join("")}${listeChamps.filter(c => !enListe(c)).map(champHTML).join("")}
@@ -1060,6 +1068,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
       const carac = table("carac"), res = table("ressources"), ch = table("champs"), divers = table("divers"), comp = table("competences");
       for (const i of $$("[data-t]", box)) {
         const k = i.dataset.k;
+        if ("manque" in i.dataset && i.value.trim() === "") continue;
         if (i.dataset.t === "carac") carac.set(k, +i.value || 0);
         else if (i.dataset.t === "divers") divers.set(k, +i.value || 0);
         else if (i.dataset.t === "ressources") res.set(k, { actuel: null, ...res.get(k), max: +i.value || 0 });

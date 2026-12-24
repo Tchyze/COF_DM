@@ -171,15 +171,20 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
   const critDe = c => Math.min(DE, Math.max(2, (c.crit >= 2 ? c.crit : DE) + (c.bonus_crit || 0)));
   // Les ressources d'un combattant : celles qu'il a ; coutables : celles qu'une capacité dépense, et pas
   // seulement un jet déjà lancé (un point de chance) ou une perte
-  const reserves = c => V.ressources.map(r => ({ ...r, ...(c?.ressources?.[r.cle] || { actuel: 0, max: 0 }) })).filter(r => r.max > 0);
+  const inconnue = (c, k) => (c?.inconnues || []).includes(k);
+  const reserves = c => V.ressources.filter(r => !inconnue(c, `ressource.${r.cle}.max`)).map(r => ({ ...r, ...(c?.ressources?.[r.cle] || { actuel: 0, max: 0 }) })).filter(r => r.max > 0);
   const apresJet = new Set([...V.jets.flatMap(j => (j.depenses || []).map(d => d.ressource)), ...V.pertes.map(p => p.ressource?.cle)]);
   const coutables = (c, cout) => reserves(c).filter(r => !apresJet.has(r.cle) || propre(cout, r.cle));
   const valeur = (c, k) => propre(c.valeurs, k) ?? 0;
+  // un PJ dont la feuille n'a pas tout ce que demande le pack : ce qui en dépend se lit « ? », jamais 0
+  const vue = (c, k) => (inconnue(c, k) ? "?" : valeur(c, k));
+  const nomsASaisir = c => (c.a_saisir || []).map(x => x.nom).join(", ");
   // « DEF 14 · RD 2 » : ses valeurs, sans l'initiative ni les caractéristiques ; un champ nul est tu
   const caracs = new Set(V.caracs.map(c => c.cle));
-  const chiffres = c => V.valeurs.filter(v => v.cle !== V.initiative && !caracs.has(v.cle) && (valeur(c, v.cle) || !v.cle.startsWith("champ."))).map(v => `${esc(v.nom)} ${valeur(c, v.cle)}`);
-  const init = c => V.initiative ? valeur(c, V.initiative) : "–";
-  const enReserve = c => reserves(c).map(r => `<span class="pm">${esc(r.nom)} ${r.actuel}/${r.max}</span>`);
+  const chiffres = c => V.valeurs.filter(v => v.cle !== V.initiative && !caracs.has(v.cle) && (valeur(c, v.cle) || inconnue(c, v.cle) || !v.cle.startsWith("champ."))).map(v => `${esc(v.nom)} ${vue(c, v.cle)}`);
+  const init = c => V.initiative ? vue(c, V.initiative) : "–";
+  const enReserve = c => V.ressources.filter(r => inconnue(c, `ressource.${r.cle}.max`)).map(r => `<span class="pm">${esc(r.nom)} ?</span>`)
+    .concat(reserves(c).map(r => `<span class="pm">${esc(r.nom)} ${r.actuel}/${r.max}</span>`));
   const LETTRE = { attaque: "A", mouvement: "M", limitee: "L" };
   const POSTURES = V.etats.filter(e => e.action);
   const libres = Object.keys(ETATS).filter(e => !ETATS[e].action); // les états qui se posent sur un combattant
@@ -818,6 +823,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     $e("#fCbt h2").textContent = c.nom;
     patch($e("#ficheCbt"), `<div class="table-vue">${c.cache ? `<button data-a="reveler" data-id="${id}" class="primary">👁 Révéler aux joueurs</button>` : `<button data-a="cacher" data-id="${id}" class="ghost">🙈 Cacher aux joueurs</button>`}${c.alias ? ` <span class="hint">À la table : « ${esc(c.alias)} »</span>` : ""}${c.sbire ? ` <span class="hint">· disparaît en tombant</span>` : ""}</div>
       <div class="stats">${CAMP[c.camp]} · ${[`${esc(V.valeurs.find(v => v.cle === V.initiative)?.nom || "Init")} ${init(c)}`, `${c.pv} / ${c.pvMax} ${esc(PV)}`, ...chiffres(c), ...enReserve(c)].join(" · ")}${CRIT && critDe(c) < DE ? ` · critique sur ${critDe(c)}–${DE}` : ""}</div>
+      ${c.a_saisir?.length ? `<div class="warnbox">À saisir sur sa feuille : ${esc(nomsASaisir(c))}. Un jet qui en a besoin est refusé. Complétez et enregistrez <a href="#/f/${c.ref.id}">sa feuille</a>, ou donnez la valeur ici par « Modifier ».</div>` : ""}
       <div class="quick" data-pv><input type="number" min="1" inputmode="numeric" class="q" id="fichePv" placeholder="${esc(PV.length > 4 ? "±" : PV)}" aria-label="Valeur pour ${esc(c.nom)}"><button data-a="dmg" data-id="${id}">− Dégâts</button><button data-a="heal" data-id="${id}">+ Soins</button></div>
       ${reserves(c).map(r => `<div class="quick" data-pm><input type="number" min="1" inputmode="numeric" class="q" id="ficheRes-${esc(r.cle)}" placeholder="${esc(r.nom)}" aria-label="${esc(r.nom)} pour ${esc(c.nom)}"><button data-a="resMoins" data-res="${esc(r.cle)}" data-id="${id}">− ${esc(r.nom)}</button><button data-a="resPlus" data-res="${esc(r.cle)}" data-id="${id}">+ ${esc(r.nom)}</button></div>`).join("")}
       ${chips ? `<div class="chips">${chips}</div>` : ""}
@@ -857,6 +863,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     if (!c) { box.className = "active-card"; box.innerHTML = `<p class="empty">Ajoutez des combattants pour commencer.</p>`; return; }
     box.className = "active-card " + c.camp;
     const ee = etatsDe(c), warn = [];
+    if (c.a_saisir?.length) warn.push(`À saisir sur sa feuille : ${nomsASaisir(c)}.`);
     if (c.pv <= 0) warn.push(c.camp === "pj" ? "Inconscient : aucune action." : "Hors de combat.");
     const bloq = ee.filter(e => ETATS[e]?.bloque);
     if (bloq.length) warn.push(`${bloq.join(", ")} : ne peut pas agir ce tour.`);
@@ -1003,7 +1010,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
       return;
     }
     rendreOptions(a, t, typ, autoCrit);
-    const vise = V.valeurs.filter(v => v.cle !== V.initiative && !caracs.has(v.cle)).map(v => [v, valeur(t, v.cle) + (v.cle === typ?.valeur ? malusT : 0)])
+    const vise = V.valeurs.filter(v => v.cle !== V.initiative && !caracs.has(v.cle)).map(v => [v, inconnue(t, v.cle) ? "?" : valeur(t, v.cle) + (v.cle === typ?.valeur ? malusT : 0)])
       .filter(([v, n]) => n || v.cle === typ?.valeur).map(([v, n]) => `${esc(v.nom)} ${n}`);
     $e("#vs").innerHTML = `<div><span class="who">${esc(a.nom)}</span> <span class="num hint">d${de} ${auPlus(jet) ? `sous ${tot}` : signe(tot)}</span></div>
       <div class="arrow">→</div>
@@ -1153,7 +1160,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
       if (vO) direAnnulees(vO, jetO);
       if (jet) champDes($e("#tNat"), jet, vA ? variantesCochees(vA) : [], reduit);
       if (jetO && O) champDes($e("#tNatOpp"), jetO, vO ? variantesCochees(vO) : [], facesMax(O, jetO.cle, 1000));
-      $e("#tInfo").textContent = `${C.nom} : ${cles.find(([k]) => k === car)?.[1] || car} ${auPlus(V.test) ? m : signe(m)}${s ? " (supérieure)" : ""}${reduit !== DE_TEST ? ` · d${reduit} à cause de son état` : ""}.${opposition && jetDe(V.test)?.opposition?.egalite !== "attaquant" ? " Égalité : le défenseur l'emporte." : ""}${virtuel(C) ? "" : " Dés réels : saisissez le dé conservé."}`;
+      $e("#tInfo").textContent = `${C.nom} : ${cles.find(([k]) => k === car)?.[1] || car} ${["carac.", "mod."].some(p => inconnue(C, p + car)) ? "à saisir sur sa feuille" : auPlus(V.test) ? m : signe(m)}${s ? " (supérieure)" : ""}${reduit !== DE_TEST ? ` · d${reduit} à cause de son état` : ""}.${opposition && jetDe(V.test)?.opposition?.egalite !== "attaquant" ? " Égalité : le défenseur l'emporte." : ""}${virtuel(C) ? "" : " Dés réels : saisissez le dé conservé."}`;
     }
     $e("#bTest").disabled = st.termine;
     const r = st.test, box = $e("#tRes");
@@ -1314,16 +1321,17 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
   function editer(id) {
     const c = st.cbts[id]; if (!c) return;
     const f = $e("#dlgForm"), valeurs = V.valeurs.filter(v => !caracs.has(v.cle));
+    const VIDE = 'value="" placeholder="à saisir" data-manque'; // laissé vide, il reste à saisir
     f.innerHTML = `<h2>Modifier ${esc(c.nom)}</h2>
       <div class="formgrid">
         <label class="w2">Nom<input name="nom" value="${esc(c.nom)}"></label>
         <label>Camp<select name="camp">${Object.entries(CAMP).map(([k, v]) => `<option value="${k}"${c.camp === k ? " selected" : ""}>${v}</option>`).join("")}</select></label>
-        ${valeurs.map(v => `<label>${esc(v.nom)}<input data-valeur="${esc(v.cle)}" type="number" value="${valeur(c, v.cle)}"></label>`).join("")}
+        ${valeurs.map(v => `<label>${esc(v.nom)}<input data-valeur="${esc(v.cle)}" type="number" ${inconnue(c, v.cle) ? VIDE : `value="${valeur(c, v.cle)}"`}></label>`).join("")}
         <label>${esc(PV)}<input name="pv" type="number" min="0" value="${c.pv}"></label>
         <label>${esc(PV)} max<input name="pvMax" type="number" min="1" value="${c.pvMax}"></label>
         ${CRIT ? `<label>Critique sur<input name="crit" type="number" min="0" max="${DE}" value="${c.crit || ""}" placeholder="${DE}"></label>` : ""}
-        ${V.ressources.map(r => { const x = c.ressources?.[r.cle] || { actuel: 0, max: 0 }; return `<label>${esc(r.nom)}<input data-actuel="${esc(r.cle)}" type="number" min="0" value="${x.actuel}"></label>
-        <label>${esc(r.nom)} max<input data-max="${esc(r.cle)}" type="number" min="0" value="${x.max}"></label>`; }).join("")}
+        ${V.ressources.map(r => { const vide = inconnue(c, `ressource.${r.cle}.max`), x = c.ressources?.[r.cle] || { actuel: 0, max: 0 }; return `<label>${esc(r.nom)}<input data-actuel="${esc(r.cle)}" type="number" min="0" ${vide ? VIDE : `value="${x.actuel}"`}></label>
+        <label>${esc(r.nom)} max<input data-max="${esc(r.cle)}" type="number" min="0" ${vide ? VIDE : `value="${x.max}"`}></label>`; }).join("")}
         <label class="w2">Nom vu par la table<input name="alias" value="${esc(c.alias || "")}" placeholder="${esc(c.nom)}"></label>
       </div>
       <div class="row">
@@ -1338,9 +1346,11 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     dlg.onclose = () => {
       if (dlg.returnValue !== "ok") return;
       const g = n => f.elements[n].value;
+      const dit = i => !("manque" in i.dataset) || i.value.trim() !== ""; // ce qui manque ne devient jamais 0
+      const max = i => $(`[data-max="${CSS.escape(i.dataset.actuel)}"]`, f);
       send({ type: "modifier", id, champs: { nom: g("nom").trim() || c.nom, camp: g("camp"),
-        valeurs: Object.fromEntries($$("[data-valeur]", f).map(i => [i.dataset.valeur, +i.value || 0])),
-        ressources: Object.fromEntries($$("[data-actuel]", f).map(i => [i.dataset.actuel, { actuel: +i.value || 0, max: +$(`[data-max="${CSS.escape(i.dataset.actuel)}"]`, f).value || 0 }])),
+        valeurs: Object.fromEntries($$("[data-valeur]", f).filter(dit).map(i => [i.dataset.valeur, +i.value || 0])),
+        ressources: Object.fromEntries($$("[data-actuel]", f).filter(i => dit(max(i))).map(i => [i.dataset.actuel, { actuel: +(dit(i) ? i : max(i)).value || 0, max: +max(i).value || 0 }])),
         pv: +g("pv"), pvMax: +g("pvMax"), crit: CRIT ? +g("crit") || 0 : c.crit || 0, capacites: g("capacites"),
         alias: g("alias").trim(), cache: f.elements.cache.checked, sbire: f.elements.sbire.checked } });
     };

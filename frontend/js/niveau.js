@@ -43,6 +43,7 @@ export async function monterNiveau(id, nom, apres, { joueur = false, plusTard } 
   if (!F.existe) { toast("Ce PJ n'a pas encore de feuille : remplissez-la d'abord.", true); return; }
   poserRegles(F.regles);
   const R = F.regles || {}, M = R.progression || {}, MP = F.montee_prevue || {}, niveau = F.niveau + 1;
+  if (F.a_saisir?.length && !F.montee_prevue) { toast(`À saisir d'abord sur la feuille : ${F.a_saisir.map(k => nomCible(k, R)).join(", ")}.`, true); return; }
   if (M.niveau_max && niveau > M.niveau_max) { toast(`${niveauN(M.niveau_max)} au plus.`, true); return; }
   if (document.getElementById("mn")) return;
   const parPoints = M.points > 0, dispo = parPoints ? MP.points || 0 : 0;

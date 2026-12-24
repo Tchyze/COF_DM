@@ -703,6 +703,8 @@ a.version-app[href]:hover{color:var(--muted)}
 .fp-voies{display:flex;flex-direction:column;gap:10px}
 .fp-bonus{color:var(--ok);font-weight:600;cursor:help}
 .fp-doublon{color:var(--warn)}
+.fp-manque{color:var(--warn);font-style:italic;font-weight:400}
+.carac span.fp-manque{display:inline;min-width:0;padding:0;border:0;background:none;font-size:.8rem}
 .fp-utils{margin:4px 0 0;padding-left:1.2em;display:flex;flex-direction:column;gap:2px}
 .fp-niveaux{margin:4px 0 6px;padding-left:1.2em;display:flex;flex-direction:column;gap:3px}
 .mn{display:flex;flex-direction:column;gap:10px}
