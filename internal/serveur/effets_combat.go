@@ -25,20 +25,23 @@ type ecartEffets struct {
 	Avant, Apres []fiches.EffetActif
 }
 
-func (sa *salle) empiler(instantane []byte, e map[int64]ecartEffets) {
+func (sa *salle) empiler(instantane []byte, e map[int64]ecartEffets, r map[string]int) {
 	if len(e) == 0 {
 		e = nil
 	}
 	for len(sa.ecarts) < len(sa.hist) { // historique d'avant les écarts : sans écart
 		sa.ecarts = append([]map[int64]ecartEffets{nil}, sa.ecarts...)
 	}
-	sa.hist, sa.ecarts = append(sa.hist, instantane), append(sa.ecarts, e)
+	for len(sa.reserves) < len(sa.hist) {
+		sa.reserves = append([]map[string]int{nil}, sa.reserves...)
+	}
+	sa.hist, sa.ecarts, sa.reserves = append(sa.hist, instantane), append(sa.ecarts, e), append(sa.reserves, r)
 	if len(sa.hist) > histMax {
-		sa.hist, sa.ecarts = sa.hist[1:], sa.ecarts[1:]
+		sa.hist, sa.ecarts, sa.reserves = sa.hist[1:], sa.ecarts[1:], sa.reserves[1:]
 	}
 }
 
-func (sa *salle) depiler() ([]byte, map[int64]ecartEffets) {
+func (sa *salle) depiler() ([]byte, map[int64]ecartEffets, map[string]int) {
 	n := len(sa.hist) - 1
 	h := sa.hist[n]
 	sa.hist = sa.hist[:n]
@@ -47,7 +50,12 @@ func (sa *salle) depiler() ([]byte, map[int64]ecartEffets) {
 		e = sa.ecarts[n]
 		sa.ecarts = sa.ecarts[:n]
 	}
-	return h, e
+	var r map[string]int
+	if len(sa.reserves) > n {
+		r = sa.reserves[n]
+		sa.reserves = sa.reserves[:n]
+	}
+	return h, e, r
 }
 
 // noterEcart : l'action a fait passer les effets de la feuille de pj de avant à apres (le premier

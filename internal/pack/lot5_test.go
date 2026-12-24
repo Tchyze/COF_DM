@@ -17,7 +17,7 @@ const packLot5 = `{"format":"cof-dm-pack","version":1,"cle":"cendre","titre":"Ce
  "attaques":[{"cle":"melee","nom":"Mêlée","jet":"d100","bonus":"comp.armes","degats_jet":"max(0, ecart) + rang_jet",
    "defenses":[{"cle":"parade","nom":"Parade","valeur":"cible.comp.armes"},{"cle":"esquive","nom":"Esquive","valeur":"cible.comp.esquive"}]},
   {"cle":"tir","nom":"Tir","jet":"d100","bonus":"comp.armes","degats_jet":"total + marge"}],
- "jets":[{"cle":"d100","des":[{"nombre":"1","faces":"100","dizaines":{"plus":"bonus_des","garder":"bas"}}],
+ "jets":[{"cle":"d100","parametres":[{"cle":"des_bonus","nom":"Dés bonus","min":0,"max":10}],"des":[{"nombre":"1","faces":"100","dizaines":{"plus":"p.des_bonus","garder":"bas"}}],
    "modificateur":"0","seuil":"valeur","sens":"au_plus","marge":"div(seuil, 10) - div(total, 10)",
    "paliers":[{"cle":"desastre","si":"nat >= 98","reussite":false,"rang":0},{"cle":"nette","si":"total <= div(seuil, 3)","reussite":true,"rang":2},
      {"cle":"reussite","si":"reussi","reussite":true,"rang":1},{"cle":"echec","si":"true","reussite":false,"rang":0}],

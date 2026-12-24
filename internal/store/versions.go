@@ -105,9 +105,13 @@ import "strconv"
 //
 // Modèle 23 : monnaies du pack. Bourse, pot commun, butin et propositions de partage sont des tables
 // clé de monnaie → nombre ; le pack porte « abrege ». Rien de rangé ne change de forme.
+//
+// Modèle 24 : dés et tests. Le pack a ses dés, ses symboles, des tests, des tables, des résultats de jet,
+// des effets de verdict et des réserves communes (réglage « reserves » de l'univers) ; une arme (feuille,
+// objet, monstre) porte « tables ». Rien de rangé ne change de forme.
 const (
 	VersionProtocole = 1
-	VersionModele    = 23
+	VersionModele    = 24
 )
 
 // MetaModele : le modèle le plus récent qui a ouvert cet univers. Une application plus ancienne

@@ -45,3 +45,13 @@ export function vueOrdre(st, visibles = []) {
   }
   return { ordre, courant: ordre[cur] || null, suivant };
 }
+
+/** Les jets que la table voit, du plus ancien au plus récent : jamais un jet caché, ni ce que le serveur
+ * réserve au MJ (« prive »). Seuls ces champs partent à l'affichage. */
+export function vueJets(l) {
+  return (l || []).filter(j => !j.cache).map(j => ({ id: j.id, remplace: j.remplace || 0, qui: j.qui, libelle: j.libelle || "", detail: j.detail || "",
+    total: j.sans_total ? null : j.total, juge: !!j.test?.juge, des: j.test?.des || [], palier: j.test?.palier || "", reussi: j.test?.reussi ?? null,
+    resultats: j.test?.resultats || [], table: j.table ? { plage: j.table.plage, texte: j.table.texte } : null }));
+}
+/** Les réserves de la table montrées aux joueurs. */
+export const vueReservesTable = l => (l || []).filter(r => r.visible === true).map(r => ({ nom: r.nom, valeur: r.valeur, max: r.max }));

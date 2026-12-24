@@ -23,7 +23,9 @@ type JetTest struct {
 	Divers   int      `json:"divers"`
 	Depenses []string `json:"depenses,omitempty"` // ce qui a été payé après le jet
 	Total    int      `json:"total"`
-	Palier   string   `json:"palier,omitempty"`
+	// Calcul : en clair, quand le jet a des dés du pack ou plusieurs résultats
+	Calcul string `json:"calcul,omitempty"`
+	Palier string `json:"palier,omitempty"`
 	// Variantes appliquées, et celles qui se sont annulées (leurs noms)
 	Variantes []string    `json:"variantes,omitempty"`
 	Annulees  []string    `json:"annulees,omitempty"`
@@ -31,6 +33,10 @@ type JetTest struct {
 	SansMod   bool        `json:"sans_mod,omitempty"` // le jet n'ajoute rien à ses dés
 	Critique  string      `json:"critique"`           // "reussite", "echec" ou "" : le verdict ne tient qu'au dé
 	Jet       *JetEnCours `json:"jet,omitempty"`
+	// Test, NomTest, Competence : un test du pack ; NomCarac est alors ce qu'il vise
+	Test       string `json:"test,omitempty"`
+	NomTest    string `json:"nom_test,omitempty"`
+	Competence string `json:"competence,omitempty"`
 }
 
 type ResultatTest struct {
@@ -43,6 +49,10 @@ type ResultatTest struct {
 	Duree        int              `json:"duree"`
 	EtatApplique bool             `json:"etat_applique"`
 	Permises     []DepensePermise `json:"permises,omitempty"`
+	// Effets, Table : ce que propose le verdict (voir Resultat)
+	Effets      []EffetPret `json:"effets,omitempty"`
+	EffetsFaits bool        `json:"effets_faits,omitempty"`
+	Table       *Nomme      `json:"table,omitempty"`
 }
 
 // lire recopie le jet du pack dans ce que montre l'écran.
@@ -59,34 +69,33 @@ func (j *JetTest) lire() {
 	}
 }
 
-// jet : le test de c, réglé par ses états et ses caractéristiques supérieures. cle : le jet du pack.
-func (st *Etat) jet(c *Combattant, cle, carac string, saisie []int, divers, difficulte int, variantes []string) (JetTest, error) {
+// jet : le test de caractéristique de c (combat.test), réglé par ses états et ses caractéristiques
+// supérieures. cle : le jet du pack.
+func (st *Etat) jet(c *Combattant, cle, carac string, saisie []int, divers, difficulte int, variantes []string, parametres map[string]int) (JetTest, error) {
 	nom, _ := st.rg.nomCarac(carac)
 	j := JetTest{ID: c.ID, Nom: c.Nom, Carac: carac, NomCarac: nom, Divers: divers}
 	reglage := st.rg.Pack.Combat.Test
+	valeur, mod, err := st.caracLue(c, carac)
+	if err != nil {
+		return j, err
+	}
+	j.Mod = mod
+	var fixes []string
+	if reglage.Superieure != "" && cle == reglage.Jet && slices.Contains(c.Superieures, carac) {
+		fixes = []string{reglage.Superieure}
+	}
+	return st.lancerTest(c, j, cle, map[string]any{"valeur": valeur, "carac": valeur, "mod": mod, "bonus": mod, "divers": divers, "difficulte": difficulte},
+		fixes, saisie, variantes, parametres)
+}
+
+// lancerTest : le jet cle du pack, pour le test j de c, avec ces valeurs. fixes : les variantes que donne
+// sa fiche ; variantes : celles que choisit le MJ (nil : aucune consigne).
+func (st *Etat) lancerTest(c *Combattant, j JetTest, cle string, valeurs map[string]any, fixes []string, saisie []int, variantes []string, parametres map[string]int) (JetTest, error) {
 	jet, err := st.jetDe(cle, "Test")
 	if err != nil {
 		return j, err
 	}
-	if err := st.exiger(c, "carac."+carac, "mod."+carac); err != nil {
-		return j, err
-	}
-	valeur := c.Valeurs["carac."+carac]
-	j.Mod = st.rg.mod(c, carac)
-	for _, b := range st.bonusEtats(c) {
-		if b.cible == "carac."+carac {
-			if b.inconnue != "" {
-				return j, refusDuJet(b.inconnue)
-			}
-			valeur += b.n
-			j.Mod += st.rg.ecartMod(c, carac, b.n)
-		}
-	}
-	d := jets.Demande{ModDe: st.rg.modDe(c), Valeurs: st.lus(c, nil, map[string]any{"valeur": valeur, "carac": valeur,
-		"bonus": j.Mod, "divers": divers, "difficulte": difficulte})}
-	if reglage.Superieure != "" && cle == reglage.Jet && slices.Contains(c.Superieures, carac) {
-		d.Variantes = append(d.Variantes, reglage.Superieure)
-	}
+	d := jets.Demande{ModDe: st.rg.modDe(c), Parametres: parametres, Valeurs: st.lus(c, nil, valeurs), Variantes: fixes}
 	if err := st.reglerJet(c, cle, &d); err != nil {
 		return j, err
 	}
@@ -107,7 +116,7 @@ func (st *Etat) jet(c *Combattant, cle, carac string, saisie []int, divers, diff
 	return j, nil
 }
 
-func (j JetTest) calcul() string {
+func (st *Etat) calcul(j JetTest) string {
 	des := ""
 	if len(j.Des) > 1 {
 		parts := make([]string, len(j.Des))
@@ -117,6 +126,12 @@ func (j JetTest) calcul() string {
 		des = " [" + strings.Join(parts, ", ") + "]"
 	}
 	out := fmt.Sprintf("d%d %d%s", j.De, j.Nat, des)
+	if j.Jet.Attend() || duPack(j.Jet.Resultat) {
+		out = st.rg.montrerDes(j.Jet.Resultat)
+	}
+	if j.Jet.Attend() {
+		return out
+	}
 	if j.SansMod {
 		// rien ne s'ajoute au dé
 	} else if j.Jet.Modificateur == j.Mod+j.Divers {
@@ -130,7 +145,7 @@ func (j JetTest) calcul() string {
 	if len(j.Depenses) > 0 {
 		out += " + " + strings.Join(j.Depenses, ", ")
 	}
-	return fmt.Sprintf("%s = %d%s", out, j.Total, j.Mention)
+	return fmt.Sprintf("%s = %d%s%s", out, j.Total, suiteResultats(j.Jet.Resultat), j.Mention)
 }
 
 func (st *Etat) test(p Action) error {
@@ -138,22 +153,31 @@ func (st *Etat) test(p Action) error {
 	if err != nil {
 		return err
 	}
-	if st.rg.Pack.Combat == nil || st.rg.Pack.Combat.Test == nil {
-		return ErrAction("Le pack système de cet univers ne prévoit pas de test de caractéristique en combat.")
-	}
-	if _, ok := st.rg.nomCarac(p.Carac); !ok {
-		return ErrAction("Choisissez une caractéristique.")
+	if p.Test == "" {
+		if st.rg.Pack.Combat == nil || st.rg.Pack.Combat.Test == nil {
+			return ErrAction("Le pack système de cet univers ne prévoit pas de test de caractéristique en combat.")
+		}
+		if _, ok := st.rg.nomCarac(p.Carac); !ok {
+			return ErrAction("Choisissez une caractéristique.")
+		}
 	}
 	if p.EtatEchec != "" {
 		if p.EtatEchec, err = nomEtat(p.EtatEchec); err != nil {
 			return err
 		}
 	}
-	cle := st.rg.Pack.Combat.Test.Jet
 	if p.Opposant != "" {
 		p.Difficulte = 0 // les deux se jugent sur le même pied, quoi qu'envoie l'écran
 	}
-	j, err := st.jet(c, cle, p.Carac, saisis(p.Nat, p.Des), p.Divers, p.Difficulte, p.Variantes)
+	cle, j := "", JetTest{}
+	if p.Test != "" {
+		if j, err = st.testDuPack(c, p); err == nil {
+			cle = j.Jet.Jet
+		}
+	} else {
+		cle = st.rg.Pack.Combat.Test.Jet
+		j, err = st.jet(c, cle, p.Carac, p.saisie(), p.Divers, p.Difficulte, p.Variantes, p.Parametres)
+	}
 	if err != nil {
 		return err
 	}
@@ -166,17 +190,30 @@ func (st *Etat) test(p Action) error {
 		if o.ID == c.ID {
 			return ErrAction("Choisissez un autre combattant comme opposant.")
 		}
+		if j.Jet.Attend() {
+			return ErrAction("Ce jet laisse choisir ses dés : il ne sert pas à un test opposé.")
+		}
 		co := p.CaracOpp
 		if co == "" {
 			co = p.Carac
 		}
-		if _, ok := st.rg.nomCarac(co); !ok {
-			return ErrAction("Choisissez la caractéristique de l'opposant.")
-		}
+		oppose := cle
 		if x := st.rg.jets[cle].Opposant(); x != "" {
-			cle = x
+			oppose = x
 		}
-		jo, err := st.jet(o, cle, co, saisis(p.NatOpp, p.DesOpp), p.DiversOpp, 0, p.VariantesOpp)
+		var jo JetTest
+		if p.Test != "" { // il répond par la même sorte de test, avec ce qu'il a
+			q := Action{Test: p.Test, Carac: co, Competence: p.CompetenceOpp, Valeur: p.ValeurOpp, NatOpp: p.NatOpp, Nat: p.NatOpp, Des: p.DesOpp,
+				Divers: p.DiversOpp, Variantes: p.VariantesOpp, Parametres: p.ParametresOpp, jet: oppose}
+			if q.Competence == "" {
+				q.Competence = p.Competence
+			}
+			jo, err = st.testDuPack(o, q)
+		} else if _, ok := st.rg.nomCarac(co); !ok {
+			return ErrAction("Choisissez la caractéristique de l'opposant.")
+		} else {
+			jo, err = st.jet(o, oppose, co, saisis(p.NatOpp, p.DesOpp), p.DiversOpp, 0, p.VariantesOpp, p.ParametresOpp)
+		}
 		if err != nil {
 			return err
 		}
@@ -194,6 +231,19 @@ func (st *Etat) test(p Action) error {
 func (st *Etat) trancherTest() error {
 	r := st.Test
 	j := r.Jet
+	sorte := "Test"
+	if j.NomTest != "" {
+		sorte = j.NomTest + " :"
+	}
+	if j.Jet.Attend() {
+		st.log(fmt.Sprintf("%s %s de %s : dés à choisir.", sorte, j.NomCarac, gras(j.Nom)), "etat")
+		return nil
+	}
+	for _, x := range []*JetTest{&r.Jet, r.Opposant} {
+		if x != nil && duPack(x.Jet.Resultat) {
+			x.Calcul = st.calcul(*x)
+		}
+	}
 	verdict := &r.Jet.Jet.Verdict
 	palier := func(x JetTest) string {
 		if x.Palier != "" {
@@ -264,9 +314,18 @@ func (st *Etat) trancherTest() error {
 		}
 	}
 	if r.Opposant != nil {
-		contre = fmt.Sprintf("%s de %s (%s)", r.Opposant.NomCarac, gras(r.Opposant.Nom), r.Opposant.calcul())
+		contre = fmt.Sprintf("%s de %s (%s)", r.Opposant.NomCarac, gras(r.Opposant.Nom), st.calcul(*r.Opposant))
 	}
-	st.log(fmt.Sprintf("Test de %s de %s contre %s : %s → %s", j.NomCarac, gras(j.Nom), contre, j.calcul(), libelle), "etat")
+	if j.Test == "" {
+		sorte = "Test de"
+	}
+	if j.Palier != "" && j.Test != "" {
+		libelle = strings.ToLower(j.Palier)
+	}
+	if contre = " contre " + contre; j.Test != "" && seuil == nil && r.Opposant == nil {
+		contre = ""
+	}
+	st.log(fmt.Sprintf("%s %s de %s%s : %s → %s", sorte, j.NomCarac, gras(j.Nom), contre, st.calcul(j), libelle), "etat")
 	if !r.Reussi && r.EtatEchec != "" && !r.EtatApplique {
 		if c, ok := st.Cbts[j.ID]; ok {
 			c.Etats[r.EtatEchec] = Duree(r.Duree)
@@ -281,17 +340,26 @@ func (st *Etat) trancherTest() error {
 		}
 	}
 	r.Permises = st.permises(st.Cbts[j.ID], r.Jet.Jet)
-	return nil
+	var opposant *Combattant
+	if r.Opposant != nil {
+		opposant = st.Cbts[r.Opposant.ID]
+	}
+	effets, err := st.effetsDuJet(r.Jet.Jet, st.Cbts[j.ID], opposant)
+	r.Effets, r.Table = effets, st.rg.nomTable(verdict.Table)
+	return err
 }
 
 // depenseTest : une dépense sur le test en cours.
-func (st *Etat) depenseTest(cle string) error {
+func (st *Etat) depenseTest(p Action) error {
 	r := st.Test
 	if r == nil || r.Jet.Jet == nil {
 		return ErrAction("Aucun test en cours.")
 	}
+	if r.EffetsFaits {
+		return ErrAction("Les effets de ce test sont déjà appliqués : « Annuler » d'abord.")
+	}
 	c := st.Cbts[r.Jet.ID]
-	if err := st.depenser(c, r.Jet.Jet, cle); err != nil {
+	if err := st.depenser(c, r.Jet.Jet, p); err != nil {
 		return err
 	}
 	r.Jet.Depenses = st.nomsDepenses(r.Jet.Jet)

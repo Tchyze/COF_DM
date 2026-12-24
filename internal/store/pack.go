@@ -31,6 +31,9 @@ type PackLu struct {
 	Voies  []pack.Voie
 	Regles *fiches.Regles // le pack compilé, tel que la feuille le lit ; nil : pas de pack
 	Combat *combat.Regles // et tel que le combat le lit ; jamais nil : sans pack, le pack minimal
+	// Avertissements : les formules qui lisent une valeur que rien ne leur donne (elle vaut 0) ; l'import
+	// les refuse, mais ce pack est déjà rangé et garde ses résultats.
+	Avertissements []string
 	// Err : le pack rangé ne se lit pas ou ne se traduit pas (jamais après une écriture vérifiée).
 	// Rien n'en est alors lu, plutôt que des chiffres faux.
 	Err error
@@ -74,6 +77,9 @@ func (s *Store) Pack() PackLu {
 		if err == nil {
 			lu.Combat, err = combat.NouvellesRegles(p)
 		}
+		if err == nil {
+			lu.Avertissements, err = avertissements(p)
+		}
 	}
 	if err != nil {
 		lu.Voies, lu.Regles, lu.Combat, lu.Err = nil, nil, nil, err
@@ -86,6 +92,17 @@ func (s *Store) Pack() PackLu {
 	}
 	s.packLu = &lu
 	return lu
+}
+
+func avertissements(p *pack.Pack) (l []string, err error) {
+	prog, err := p.SansElements().Compiler()
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range p.JamaisFournies(prog) {
+		l = append(l, e.Error())
+	}
+	return l, nil
 }
 
 // oublierPack : après toute écriture qui a pu toucher au pack (s.mu tenu).

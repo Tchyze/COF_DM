@@ -8,7 +8,9 @@
 // Elle ne fait qu'afficher : aucune action, aucun POST.
 import { $, esc, api, lien } from "./ui.js";
 import { chargerSchema, actif } from "./schema.js";
-import { vueOrdre } from "./afficheur-vue.js";
+import { vueJets, vueOrdre, vueReservesTable } from "./afficheur-vue.js";
+import { poserRegles } from "./regles.js";
+import { desSortis } from "./des-pack.js";
 
 const CANAL = "cof-afficheur"; // l'écran de combat du MJ y annonce le combat qu'il ouvre
 const params = new URLSearchParams(location.search);
@@ -22,10 +24,10 @@ const portraits = new Map(); // fiche → adresse de son image principale ("" : 
 
 const CAMPS = { pj: "PJ", allie: "Allié", ennemi: "Adversaire" };
 
-let visibles = [], vie = "PV"; // les noms viennent du pack
+let aReserves = false, visibles = [], vie = "PV"; // les noms viennent du pack
 /** Les ressources que la table voit (combat.afficheur de GET /api/pack). */
 async function lireVisibles() {
-  try { const c = (await api("GET", "/api/pack")).combat; visibles = c?.afficheur || []; vie = c?.vie?.nom || "PV"; } catch { /* la vie seule */ }
+  try { const r = await api("GET", "/api/pack"), c = r.combat; poserRegles(r.pack, c); aReserves = !!c?.reserves?.length; visibles = c?.afficheur || []; vie = c?.vie?.nom || "PV"; } catch { /* la vie seule */ }
 }
 
 /* ------------------------------------------------------------ rendu */
@@ -168,6 +170,7 @@ function connecter() {
     const m = JSON.parse(e.data);
     dernierPong = Date.now();
     if (m.type === "etat") { st = m.etat; rendre(); }
+    else if (m.type === "reserves") rendreReserves(m.reserves);
     else if (m.type === "connexion") { conn.hidden = m.etat !== "perdue"; conn.textContent = "Connexion au serveur perdue…"; }
     else if (m.type === "supprime") { cid = 0; st = null; rendre(); choisirCombat(); }
   };
@@ -198,8 +201,12 @@ async function relireJets() {
     const d = await api("GET", "/api/des?depuis=" + dernierJet);
     if (d.dernier < dernierJet) jets.length = 0; // l'application a redémarré : nouvelle partie
     dernierJet = d.dernier ?? dernierJet;
-    const nouveaux = (d.jets || []).filter(j => !j.cache);
-    jets.push(...nouveaux);
+    const nouveaux = vueJets(d.jets);
+    for (const j of nouveaux) { // un jet corrigé (une dépense) remplace l'ancien
+      const i = j.remplace ? jets.findIndex(x => x.id === j.remplace) : -1;
+      if (i >= 0) jets.splice(i, 1);
+      jets.push(j);
+    }
     jets.splice(0, Math.max(0, jets.length - 5));
     if (nouveaux.length || premierPassage) rendreJets(premierPassage ? 0 : nouveaux.at(-1)?.id);
     premierPassage = false;
@@ -209,8 +216,20 @@ async function relireJets() {
 function rendreJets(neuf) {
   zoneJets.hidden = !jets.length;
   zoneJets.innerHTML = `<h2>Dés</h2><ol>${[...jets].reverse().map(j => `
-    <li class="aff-jet${j.id === neuf ? " neuf" : ""}"><span class="aff-jet-total num">${j.total}</span>
-      <span><b>${esc(j.qui)}</b>${j.libelle ? ` · ${esc(j.libelle)}` : ""}<span class="hint"> ${esc(j.detail)}</span></span></li>`).join("")}</ol>`;
+    <li class="aff-jet${j.id === neuf ? " neuf" : ""}"><span class="aff-jet-total num">${j.total ?? (j.juge ? "?" : "")}</span>
+      <span><b>${esc(j.qui)}</b>${j.libelle ? ` · ${esc(j.libelle)}` : ""}${j.table ? `<span class="aff-jet-table">${esc(j.table.texte)}</span>` : `${desSortis(j.des)}${j.palier || j.resultats.length ? `<span class="aff-jet-verdict">${esc([j.palier, ...j.resultats].filter(Boolean).join(" · "))}</span>` : `<span class="hint"> ${esc(j.detail)}</span>`}`}</span></li>`).join("")}</ol>`;
+}
+
+// Les réserves communes que le pack montre aux joueurs, et elles seules.
+const zoneReserves = $("#reserves");
+function rendreReserves(l) {
+  const vues = vueReservesTable(l);
+  zoneReserves.hidden = !vues.length;
+  zoneReserves.innerHTML = vues.map(r => `<span><b>${esc(r.nom)}</b> <span class="num">${r.valeur} / ${r.max}</span></span>`).join("");
+}
+async function relireReserves() {
+  if (!aReserves) return;
+  try { rendreReserves((await api("GET", "/api/reserves")).reserves); } catch { /* hors ligne */ }
 }
 
 /* ------------------------------------------------------------ fenêtre */
@@ -244,10 +263,13 @@ async function demarrer() {
   relireMontre();
   setInterval(relireMontre, 2000);
   rendre();
+  await lireVisibles();
+  relireReserves();
+  setInterval(relireReserves, 5000);
+  relireJets();
+  setInterval(relireJets, 3000);
   if (!actif("combat")) return;
   if (cid) suivre(cid); else await choisirCombat();
   setInterval(choisirCombat, 5000);
-  relireJets();
-  setInterval(relireJets, 3000);
 }
 demarrer();

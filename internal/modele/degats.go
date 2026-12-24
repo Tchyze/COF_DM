@@ -65,6 +65,19 @@ func VerifierParts(typeDegats string, parts []PartDegats) error {
 	return nil
 }
 
+// VerifierTables : la forme des tables d'une arme (palier du jet → table du pack).
+func VerifierTables(t map[string]string) error {
+	if len(t) > 20 {
+		return fmt.Errorf("tables : 20 au plus")
+	}
+	for k, v := range t {
+		if !CleValide(k) || !CleValide(v) {
+			return fmt.Errorf("tables : « %.40s » → « %.40s » : la clé d'un palier et celle d'une table sont attendues", k, v)
+		}
+	}
+	return nil
+}
+
 // VerifierResistances : la forme d'une liste de résistances.
 func VerifierResistances(l []Resistance) error {
 	if len(l) > ResistancesMax {

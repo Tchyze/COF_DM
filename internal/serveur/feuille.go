@@ -339,6 +339,8 @@ func (s *Serveur) enregistrerFeuille(w http.ResponseWriter, r *http.Request, e s
 		if lu.Regles.Chiffree() {
 			c := s.cachesDe(lu.Pack)
 			garder = func(f *fiches.Feuille) { c.garderReserves(f, ancienne) }
+		} else if ancienne != nil {
+			garder = func(f *fiches.Feuille) { garderTables(f, ancienne) }
 		}
 	}
 	deja := rangee(ancienne, existe)

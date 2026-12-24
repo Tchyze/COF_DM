@@ -1,19 +1,18 @@
-// Package des lit et lance une formule de dés, hors combat : « 1d20+3 », « 2d6-1 », « 2d20kh1+5 »
-// (garder le meilleur de deux dés), « 3d6kl2 » (garder les deux plus faibles). Aucune règle du jeu
-// n'y est écrite : le résultat donne le dé « naturel » quand un seul dé compte, et l'écran en tire
-// ce qu'il veut (réussite critique, échec).
+// Package des lit et lance une formule de dés : « 1d20+3 », « 2d6-1 », « 2d20kh1+5 » (garder le meilleur
+// de deux dés), « 3d6kl2 » (garder les deux plus faibles), « 2d6! » (la plus haute face se relance), et
+// les dés que déclare un pack système (« 2dveille »). Un seul analyseur (notation.go) sert partout : à la
+// table, aux dégâts, aux effets. Aucune règle du jeu n'y est écrite : le résultat donne le dé « naturel »
+// quand un seul dé compte, et l'écran en tire ce qu'il veut (réussite critique, échec).
 package des
 
 import (
 	"errors"
 	"math/rand/v2"
-	"regexp"
-	"sort"
 	"strconv"
 	"strings"
 )
 
-// Bornes d'une formule : assez pour tout jet de table, trop peu pour encombrer.
+// Bornes d'une formule lancée à la table : assez pour tout jet, trop peu pour encombrer.
 const (
 	LongueurMax = 60
 	TermesMax   = 12
@@ -31,101 +30,66 @@ type Resultat struct {
 	Detail  string `json:"detail"`          // « 2d20kh1[17,(4)] + 3 » : les dés écartés entre parenthèses
 	Nat     int    `json:"nat,omitempty"`   // le dé qui compte, quand le premier groupe n'en garde qu'un
 	Faces   int    `json:"faces,omitempty"` // … et son nombre de faces
+	// Des : les dés du pack, un par un ; Symboles : combien de chacun, dés soustraits et écartés
+	// déduits ; SansTotal : l'un d'eux ne donne pas de nombre, Total ne veut rien dire.
+	Des       []DeSorti      `json:"des,omitempty"`
+	Symboles  map[string]int `json:"symboles,omitempty"`
+	SansTotal bool           `json:"sans_total,omitempty"`
 }
 
-var (
-	reTerme = regexp.MustCompile(`[+-]?[^+-]+`)
-	reDes   = regexp.MustCompile(`^(\d*)d(\d+)(?:k([hl]?)(\d*))?$`)
-	reNb    = regexp.MustCompile(`^\d{1,6}$`)
-)
+// DeSorti : un dé du pack et la face qu'il montre (son rang, de 1 à son nombre de faces).
+type DeSorti struct {
+	De    string `json:"de"`
+	Face  int    `json:"face"`
+	Garde bool   `json:"garde"`
+	Moins bool   `json:"moins,omitempty"`
+}
 
-// ErrFormule : la formule ne se lit pas.
-var ErrFormule = errors.New("formule illisible : par exemple 1d20+3, 2d6-1, 2d20kh1 (garder le meilleur), 2d20kl1 (le pire)")
+// Lancer : une formule de dés ordinaires.
+func Lancer(formule string) (Resultat, error) { return (*Jeu)(nil).Lancer(formule) }
 
-// Lancer lit la formule et lance ses dés.
-func Lancer(formule string) (Resultat, error) {
-	s := strings.ToLower(strings.Join(strings.Fields(formule), ""))
-	if s == "" || len(s) > LongueurMax {
-		return Resultat{}, ErrFormule
-	}
-	termes := reTerme.FindAllString(s, -1)
-	if strings.Join(termes, "") != s || len(termes) > TermesMax {
-		return Resultat{}, ErrFormule
+// Lancer lit la formule et lance ses dés, à la table.
+func (j *Jeu) Lancer(formule string) (Resultat, error) {
+	l, err := j.Lire(formule, Table)
+	if err != nil {
+		return Resultat{}, err
 	}
 	var r Resultat
 	var propre, detail []string
-	nbDes, premier := 0, true
-	for _, t := range termes {
-		signe, sg := 1, "+"
-		if t[0] == '-' {
-			signe, sg = -1, "−"
-		}
-		corps := strings.TrimLeft(t, "+-")
-		if corps == "" || len(t)-len(corps) > 1 {
-			return Resultat{}, ErrFormule
-		}
-		sep := sg + " "
-		if len(propre) == 0 && signe > 0 {
+	premier := true
+	for i, t := range l {
+		signe, sep := 1, "+ "
+		if t.Moins {
+			signe, sep = -1, "− "
+		} else if i == 0 {
 			sep = ""
 		}
-		if m := reDes.FindStringSubmatch(corps); m != nil {
-			n := 1
-			if m[1] != "" {
-				n, _ = strconv.Atoi(m[1])
-			}
-			f, _ := strconv.Atoi(m[2])
-			garde, haut := n, true
-			if strings.Contains(corps, "k") {
-				haut = m[3] != "l"
-				garde = 1
-				if m[4] != "" {
-					garde, _ = strconv.Atoi(m[4])
-				}
-			}
-			nbDes += n
-			if n < 1 || f < 2 || f > FacesMax || nbDes > DesMax || garde < 1 || garde > n {
-				return Resultat{}, ErrFormule
-			}
-			valeurs := make([]int, n)
-			for i := range valeurs {
-				valeurs[i] = De(f)
-			}
-			gardes := Garder(valeurs, garde, haut)
-			somme := 0
-			parts := make([]string, n)
-			for i, v := range valeurs {
-				parts[i] = strconv.Itoa(v)
-				if gardes[i] {
-					somme += v
-				} else {
-					parts[i] = "(" + parts[i] + ")"
-				}
-			}
-			r.Total += signe * somme
-			ecrit := strconv.Itoa(n) + "d" + strconv.Itoa(f)
-			if garde < n {
-				ecrit += "k" + map[bool]string{true: "h", false: "l"}[haut] + strconv.Itoa(garde)
-			}
-			if premier && garde == 1 && signe > 0 {
-				for i, v := range valeurs {
-					if gardes[i] {
-						r.Nat, r.Faces = v, f
-					}
-				}
-			}
-			premier = false
-			propre = append(propre, sep+ecrit)
-			detail = append(detail, sep+ecrit+"["+strings.Join(parts, ",")+"]")
-		} else if reNb.MatchString(corps) {
-			v, _ := strconv.Atoi(corps)
-			r.Total += signe * v
-			propre = append(propre, sep+corps)
-			detail = append(detail, sep+corps)
-		} else {
-			return Resultat{}, ErrFormule
+		if t.Nombre {
+			r.Total += signe * t.N
+			propre, detail = append(propre, sep+t.Texte), append(detail, sep+t.Texte)
+			continue
 		}
+		if t.Sorte != nil && !t.Sorte.Chiffre() {
+			if t.Garde < t.N {
+				return Resultat{}, faux("« %s » n'a pas de valeur à comparer : on ne peut pas en garder les plus hauts ou les plus bas", t.Sorte.Nom)
+			}
+			r.SansTotal = true
+		}
+		tires := t.tirer(De, false)
+		r.Total += signe * somme(tires)
+		if t.Sorte != nil {
+			r.noter(t, tires, signe)
+		} else if premier && t.Garde == 1 && signe > 0 {
+			for _, x := range tires {
+				if x.Garde {
+					r.Nat, r.Faces = x.Naturel, t.Faces
+				}
+			}
+		}
+		premier = false
+		propre, detail = append(propre, sep+t.ecrit()), append(detail, sep+t.ecrit()+t.montre(tires))
 	}
-	if nbDes == 0 {
+	if premier {
 		return Resultat{}, errors.New("la formule ne lance aucun dé")
 	}
 	r.Formule = strings.ReplaceAll(strings.Join(propre, " "), "−", "-")
@@ -133,21 +97,70 @@ func Lancer(formule string) (Resultat, error) {
 	return r, nil
 }
 
-// Garder marque les « garde » dés les plus hauts (ou les plus bas) ; à égalité, les premiers lancés.
-func Garder(valeurs []int, garde int, haut bool) []bool {
-	idx := make([]int, len(valeurs))
-	for i := range idx {
-		idx[i] = i
-	}
-	sort.SliceStable(idx, func(a, b int) bool {
-		if haut {
-			return valeurs[idx[a]] > valeurs[idx[b]]
+func (r *Resultat) noter(t Terme, l []Tire, signe int) {
+	for _, x := range l {
+		r.Des = append(r.Des, DeSorti{De: t.Sorte.Cle, Face: x.Naturel, Garde: x.Garde, Moins: t.Moins})
+		if !x.Garde {
+			continue
 		}
-		return valeurs[idx[a]] < valeurs[idx[b]]
-	})
-	out := make([]bool, len(valeurs))
-	for _, i := range idx[:garde] {
-		out[i] = true
+		symboles, _ := t.Sorte.Face(x.Naturel)
+		for k, n := range symboles {
+			if r.Symboles == nil {
+				r.Symboles = map[string]int{}
+			}
+			r.Symboles[k] += signe * n
+		}
 	}
-	return out
+}
+
+// Nombre : Lancer, là où il faut un nombre ; un dé qui n'en donne pas est refusé.
+func (j *Jeu) Nombre(formule string) (Resultat, error) {
+	if err := j.Verifier(formule, Table); err != nil {
+		return Resultat{}, err
+	}
+	return j.Lancer(formule)
+}
+
+// LancerDegats : les dégâts d'un coup, les faces tirées par de. facteur (1 ou moins : rien) multiplie le
+// total, les seuls dés (« des » : les nombres ne comptent qu'une fois), ou les dés pris à leur maximum,
+// sans être lancés (« max »). Jamais moins de 0.
+func (j *Jeu) LancerDegats(formule string, facteur int, sur string, de func(int) int) (total int, detail string, err error) {
+	l, err := j.Lire(formule, Degats)
+	if err == nil {
+		err = nombres(l)
+	}
+	if err != nil {
+		return 0, "", err
+	}
+	fixe := 0
+	var parts []string
+	for _, t := range l {
+		signe, sep := 1, "+ "
+		if t.Moins {
+			signe, sep = -1, "− "
+		}
+		if t.Nombre {
+			fixe += signe * t.N
+			parts = append(parts, sep+t.Texte)
+			continue
+		}
+		if !t.Moins && len(parts) == 0 {
+			sep = ""
+		}
+		tires := t.tirer(de, sur == "max")
+		total += signe * somme(tires)
+		parts = append(parts, sep+t.ecrit()+t.montre(tires))
+	}
+	detail = strings.Join(parts, " ")
+	switch {
+	case facteur <= 1:
+		total += fixe
+	case sur == "total" || sur == "":
+		detail = "(" + detail + ") × " + strconv.Itoa(facteur)
+		total = (total + fixe) * facteur
+	default:
+		detail += ", dés × " + strconv.Itoa(facteur)
+		total = total*facteur + fixe
+	}
+	return max(0, total), detail, nil
 }

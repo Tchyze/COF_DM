@@ -6,6 +6,8 @@
 // compilée par internal/formules.
 package pack
 
+import "github.com/Tchyze/cof_dm/internal/des"
+
 // Format et version du fichier.
 const (
 	Format  = "cof-dm-pack"
@@ -41,6 +43,10 @@ type Pack struct {
 	// Termes : noms des champs de la fiche PJ (origine, metier, niveau). "" masque le champ.
 	Termes map[string]string `json:"termes,omitempty"`
 
+	// Symboles, Des : les dés propres au jeu, que toute formule de dés lance par leur clé (« 2dveille »).
+	Symboles []des.Symbole `json:"symboles,omitempty"`
+	Des      []des.Sorte   `json:"des,omitempty"`
+
 	Caracteristiques  []Caracteristique `json:"caracteristiques,omitempty"`
 	Ressources        []Ressource       `json:"ressources,omitempty"`
 	Competences       []Competence      `json:"competences,omitempty"`
@@ -50,15 +56,19 @@ type Pack struct {
 	Groupes           []GroupeCibles    `json:"groupes,omitempty"`
 	Attaques          []Attaque         `json:"attaques,omitempty"`
 	Jets              []Jet             `json:"jets,omitempty"`
-	Parcours          *Parcours         `json:"parcours,omitempty"`
-	Progression       *Progression      `json:"progression,omitempty"`
-	Repos             []Repos           `json:"repos,omitempty"`
-	Feuille           *Feuille          `json:"feuille,omitempty"`
-	Emplacements      []Emplacement     `json:"emplacements,omitempty"`
-	Monnaies          []Monnaie         `json:"monnaies,omitempty"`
-	Combat            *Combat           `json:"combat,omitempty"`
-	Creatures         *Creatures        `json:"creatures,omitempty"`
-	Rencontre         *Rencontres       `json:"rencontre,omitempty"`
+	// Tests : ce qu'on lance d'une caractéristique ou d'une compétence, en combat ou non.
+	Tests []Test `json:"tests,omitempty"`
+	// Tables : des lignes tirées au sort, que le MJ lit et valide.
+	Tables       []TableTirage `json:"tables,omitempty"`
+	Parcours     *Parcours     `json:"parcours,omitempty"`
+	Progression  *Progression  `json:"progression,omitempty"`
+	Repos        []Repos       `json:"repos,omitempty"`
+	Feuille      *Feuille      `json:"feuille,omitempty"`
+	Emplacements []Emplacement `json:"emplacements,omitempty"`
+	Monnaies     []Monnaie     `json:"monnaies,omitempty"`
+	Combat       *Combat       `json:"combat,omitempty"`
+	Creatures    *Creatures    `json:"creatures,omitempty"`
+	Rencontre    *Rencontres   `json:"rencontre,omitempty"`
 	// Textes : les textes d'aide de la feuille.
 	Textes map[string]string `json:"textes,omitempty"`
 	// Listes : des choix proposés en plus sur les fiches (peuples_pnj, profils_pnj).
@@ -163,6 +173,59 @@ type Attaque struct {
 	Defenses []Defense `json:"defenses,omitempty"`
 	// TypeDegats : le type par défaut de la part principale des attaques de ce genre.
 	TypeDegats string `json:"type_degats,omitempty"`
+	// Tables : palier du jet → table, à la place de celle du palier. Celles d'une arme passent avant.
+	Tables map[string]string `json:"tables,omitempty"`
+}
+
+// Test : un jet sur une caractéristique ou une compétence. Avec (compétence seulement) : la
+// caractéristique associée, choisie en lançant, ou celle de la compétence.
+type Test struct {
+	Cle  string `json:"cle"`
+	Nom  string `json:"nom"`
+	Jet  string `json:"jet"`
+	Sur  string `json:"sur"`            // competences ou caracteristiques
+	Avec string `json:"avec,omitempty"` // choix ou liee ; vide : aucune
+}
+
+// EffetJet : ce qu'un verdict ou une ligne de table change à une jauge, ou à une réserve de la table.
+// Valeur : une formule, négative pour retirer.
+type EffetJet struct {
+	Qui       string `json:"qui,omitempty"` // soi (défaut) ou cible
+	Ressource string `json:"ressource,omitempty"`
+	Reserve   string `json:"reserve,omitempty"`
+	Valeur    string `json:"valeur"`
+	Si        string `json:"si,omitempty"`
+}
+
+// TableTirage : des lignes par plage, sans trou ni chevauchement. Des : une notation. Joueurs : ils la voient.
+type TableTirage struct {
+	Cle          string       `json:"cle"`
+	Nom          string       `json:"nom"`
+	Des          string       `json:"des"`
+	Modificateur string       `json:"modificateur,omitempty"`
+	Joueurs      bool         `json:"joueurs,omitempty"`
+	Lignes       []LigneTable `json:"lignes"`
+}
+
+// LigneTable : de De à A (inclus) ; la première et la dernière s'ouvrent si l'on omet le bout. Rien ne
+// s'applique seul. Table : une autre table à lancer.
+type LigneTable struct {
+	De     *int       `json:"de,omitempty"`
+	A      *int       `json:"a,omitempty"`
+	Texte  string     `json:"texte"`
+	Etat   string     `json:"etat,omitempty"`
+	Duree  int        `json:"duree,omitempty"` // rounds ; 0 : sans fin
+	Degats string     `json:"degats,omitempty"`
+	Effets []EffetJet `json:"effets,omitempty"`
+	Table  string     `json:"table,omitempty"`
+}
+
+// Reserve : un compteur commun à toute la table, un par univers. Visible : les joueurs le voient.
+type Reserve struct {
+	Cle     string `json:"cle"`
+	Nom     string `json:"nom"`
+	Max     int    `json:"max"`
+	Visible bool   `json:"visible,omitempty"`
 }
 
 // Defense : un jet opposé à une attaque. Valeur est évaluée sur la cible (« cible.… »).
@@ -177,8 +240,14 @@ type Defense struct {
 // Jet : un réglage du pipeline unique (lancer, relancer, exploser, garder, valoir, sommer,
 // modifier, comparer, classer). Nombre, Faces et les autres textes sont des formules.
 type Jet struct {
-	Cle          string      `json:"cle"`
-	Nom          string      `json:"nom,omitempty"`
+	Cle string `json:"cle"`
+	Nom string `json:"nom,omitempty"`
+	// Parametres : des nombres demandés au moment du jet, que ses formules lisent sous « p.<clé> ».
+	Parametres []Parametre `json:"parametres,omitempty"`
+	// Resultats : ce que le jet montre en plus de son total, plusieurs à la fois ; lus « res.<clé> ».
+	Resultats []ResultatJet `json:"resultats,omitempty"`
+	// Compte : une formule qui remplace la somme des dés, lue alors sous « brut ».
+	Compte       string      `json:"compte,omitempty"`
 	Des          []De        `json:"des"`
 	Garder       *Garder     `json:"garder,omitempty"` // sur l'ensemble des groupes
 	Vaut         string      `json:"vaut,omitempty"`   // ce que compte un dé gardé ; vide : « de »
@@ -195,6 +264,23 @@ type Jet struct {
 	Localisation *Localisation `json:"localisation,omitempty"`
 }
 
+// Parametre d'un jet. Defaut : une formule (vide : 0), ramenée entre Min et Max.
+type Parametre struct {
+	Cle    string `json:"cle"`
+	Nom    string `json:"nom"`
+	Defaut string `json:"defaut,omitempty"`
+	Min    int    `json:"min,omitempty"`
+	Max    int    `json:"max"`
+}
+
+// ResultatJet : un nombre calculé d'après les dés. Negatif : son nom quand il est sous zéro.
+type ResultatJet struct {
+	Cle     string `json:"cle"`
+	Nom     string `json:"nom"`
+	Negatif string `json:"negatif,omitempty"`
+	Formule string `json:"formule"`
+}
+
 // Localisation : une formule du contexte du jet, et des zones par plage de valeurs.
 type Localisation struct {
 	Formule string `json:"formule"`
@@ -208,27 +294,34 @@ type Zone struct {
 	Nom string `json:"nom"`
 }
 
-// De : un groupe de dés.
+// De : un groupe de dés, d'un nombre de faces (Faces) ou d'une sorte du pack (De). Cle : son nom dans les
+// formules (« des.<clé>.total »). Signe « moins » : ses dés se soustraient.
 type De struct {
+	Cle      string    `json:"cle,omitempty"`
 	Nombre   string    `json:"nombre"`
-	Faces    string    `json:"faces"`
+	Faces    string    `json:"faces,omitempty"`
+	De       string    `json:"de,omitempty"`
+	Signe    string    `json:"signe,omitempty"`
 	Relance  *Relance  `json:"relance,omitempty"`
 	Explose  *Relance  `json:"explose,omitempty"`
 	Garder   *Garder   `json:"garder,omitempty"`
 	Dizaines *Dizaines `json:"dizaines,omitempty"` // d100 seulement
 }
 
-// Relance d'un dé (ou explosion). Mode : cumule (s'ajoute au même dé) ou ajoute (un dé de plus) ;
-// vide : une relance remplace, une explosion cumule. Max : 20 au plus (0 : 20).
+// Relance d'un dé (ou explosion). Mode : cumule (s'ajoute au même dé), retranche (s'en soustrait) ou
+// ajoute (un dé de plus) ; vide : une relance remplace, une explosion cumule. Quand « garde » : une
+// explosion attend qu'on ait gardé les dés, et n'est que pour eux. Max : 20 au plus (0 : 20).
 type Relance struct {
-	Si   string `json:"si"`
-	Mode string `json:"mode,omitempty"`
-	Max  int    `json:"max,omitempty"`
+	Si    string `json:"si"`
+	Mode  string `json:"mode,omitempty"`
+	Quand string `json:"quand,omitempty"`
+	Max   int    `json:"max,omitempty"`
 }
 
-// Garder : les « nombre » dés les plus hauts ou les plus bas.
+// Garder : les « nombre » dés les plus hauts ou les plus bas ; choix (sur tout le jet seulement) : au
+// plus « nombre » dés, que le joueur choisit une fois les dés lancés.
 type Garder struct {
-	Quoi   string `json:"quoi"` // haut ou bas
+	Quoi   string `json:"quoi"` // haut, bas ou choix
 	Nombre string `json:"nombre"`
 }
 
@@ -246,6 +339,9 @@ type Palier struct {
 	Reussite bool    `json:"reussite"`
 	Rang     int     `json:"rang"`
 	Degats   *Degats `json:"degats,omitempty"`
+	// Effets : ce que ce verdict change aux jauges ; Table : celle qu'il propose de lancer.
+	Effets []EffetJet `json:"effets,omitempty"`
+	Table  string     `json:"table,omitempty"`
 }
 
 // Degats : ce qu'un palier fait aux dégâts.
@@ -289,6 +385,14 @@ type Depense struct {
 	Valeur    string `json:"valeur,omitempty"`
 	Palier    string `json:"palier,omitempty"`
 	Si        string `json:"si,omitempty"`
+	// Montant : un nombre choisi en payant, que Cout et Valeur lisent sous « montant ».
+	Montant *Montant `json:"montant,omitempty"`
+}
+
+// Montant : les bornes d'une dépense libre (deux formules).
+type Montant struct {
+	Min string `json:"min,omitempty"` // vide : 1
+	Max string `json:"max"`
 }
 
 // ---------------------------------------------------------------- progression, repos, feuille
@@ -388,6 +492,8 @@ type Combat struct {
 	// aucune. Afficheur : celles que la télé de la table montre pour les PJ ; absent : la vie seule.
 	Ressources []string `json:"ressources,omitzero"`
 	Afficheur  []string `json:"afficheur,omitempty"`
+	// Reserves : les compteurs communs de la table.
+	Reserves []Reserve `json:"reserves,omitempty"`
 }
 
 // TypeDegats : un type de dégâts.

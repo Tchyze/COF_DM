@@ -206,7 +206,7 @@ export async function mount(el, arg) {
         <select data-k="type" aria-label="Type">${[...typesAttaque().map(t => [t.cle, t.nom]), ...(a.type && !typesAttaque().some(t => t.cle === a.type) ? [[a.type, a.type]] : [])].map(([k, v]) => `<option value="${esc(k)}"${a.type === k ? " selected" : ""}>${esc(v)}</option>`).join("")}</select>
         <input data-k="bonus" type="number" value="${esc(a.bonus)}" aria-label="Bonus d'attaque">
         <input data-k="dm" value="${esc(a.dm)}" placeholder="1d8+2" aria-label="Dégâts">
-        <button type="button" class="ghost petit" data-retirer aria-label="Retirer cette attaque">✕</button>${champsDegats(a, { p: packLu() })}${champsZone(a.zone, { p: packLu() })}</div>`;
+        <button type="button" class="ghost petit" data-retirer aria-label="Retirer cette attaque">✕</button>${champsDegats(a, { p: packLu(), tables: true })}${champsZone(a.zone, { p: packLu() })}</div>`;
     atks.innerHTML = (f.attaques || []).map((a, i) => ligneAtk(a, i)).join("");
     $("#b-atk", fiche).onclick = () => { atks.insertAdjacentHTML("beforeend", ligneAtk({ nom: "", type: typesAttaque()[0]?.cle || "", bonus: 0, dm: "" }, -1)); atks.lastElementChild.querySelector("input").focus(); };
     atks.onclick = e => { if (e.target.closest("[data-retirer]")) e.target.closest(".bst-atk").remove(); };
@@ -232,13 +232,10 @@ export async function mount(el, arg) {
         ...Object.fromEntries(POUR_JOUER.map(([k]) => [k, (g(k) || "").trim()])),
       };
     };
-    const DM_OK = /^\s*([+-]?\s*(\d*d\d+|\d+)\s*)+$/i;
     form.onsubmit = async e => {
       e.preventDefault();
       const d = lire();
       if (!d.nom) { toast("Le nom est obligatoire.", true); form.nom.focus(); return; }
-      const faux = d.attaques.find(a => [a.dm, ...(a.parts || []).map(x => x.dm)].some(x => x && !DM_OK.test(x)));
-      if (faux) { toast(`Dégâts illisibles pour « ${faux.nom} » : utilisez une formule comme 1d8+2.`, true); return; }
       const sansDiff = d.attaques.find(a => a.zone?.sauvegarde && !a.zone.difficulte);
       if (sansDiff) { toast(`Zone de « ${sansDiff.nom} » : donnez la difficulté de la sauvegarde.`, true); return; }
       delete d.id; delete d.modifie; delete d.inconnues;

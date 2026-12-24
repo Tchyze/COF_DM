@@ -800,6 +800,51 @@ button.fp-vcase.acquise{background:color-mix(in srgb,var(--accent) 18%,transpare
 .des-groupe button{white-space:normal}
 @media print{.des-bouton,.des-panneau{display:none!important}}
 
+/* dés et symboles du pack (js/des-pack.js, js/essais.js) */
+.symb{width:1.15em;height:1.15em;flex:none;display:block}
+.symb-nom{font-size:.75em}
+.de-face{display:inline-flex;align-items:center;justify-content:center;gap:2px;min-width:2.5em;min-height:2.5em;padding:2px 5px;border:2px solid var(--de,var(--line2));border-radius:8px;background:var(--sunk);color:var(--ink);font-size:.95rem;vertical-align:middle}
+.de-face.ecarte{opacity:.45;border-style:dashed}
+.de-face .face-vide{color:var(--faint)}
+button.de-face{min-width:44px;min-height:44px;cursor:pointer}
+button.de-face[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
+.des-sortis{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}
+.des-sortis .de-face{min-width:2em;min-height:2em;font-size:.85rem}
+.faces{display:flex;flex-direction:column;gap:10px;text-transform:none;letter-spacing:0;font-weight:400}
+.faces-groupe{display:flex;flex-direction:column;gap:5px}
+.faces-nom{font-size:.88rem;color:var(--ink)}
+.faces-choix{display:flex;flex-wrap:wrap;gap:4px}
+.faces-vues{display:flex;flex-wrap:wrap;gap:4px;min-height:2em;padding:4px;border-radius:8px;background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.choix-des{display:flex;flex-direction:column;gap:6px}
+.dlg-choix{max-width:min(480px,calc(100vw - 24px))}
+.dlg-choix form{display:flex;flex-direction:column;gap:10px}
+.parametres{display:flex;flex-wrap:wrap;gap:6px 10px}
+.faces,.faces-groupe{min-width:0;max-width:100%}
+.parametres label{min-width:7em;max-width:14em}
+.test-lignes .ok{color:var(--ok)}
+.test-lignes .rate{color:var(--mort)}
+.jet-prive{display:flex;flex-direction:column;align-items:flex-start;gap:4px;margin-top:4px;font-size:.85rem}
+.jet-prive button{white-space:normal;text-align:left}
+.reserves{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:.9rem;padding:4px 0}
+.reserve{display:inline-flex;align-items:center;gap:4px}
+.des-essais{display:flex;flex-direction:column;gap:8px;overflow:auto;flex:0 1 auto;min-height:0}
+.des-essais .col,.des-joueur #form-test{display:flex;flex-direction:column;gap:8px}
+.des-essais .row,#form-test .row{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
+.des-essais .row > label,#form-test .row > label{flex:1 1 8em;min-width:0}
+.des-essais label{display:flex;flex-direction:column;gap:2px;font-size:.85rem}
+.des-essais label.variante,.des-essais label.des-cache{flex-direction:row}
+.combat label.des-cache{display:flex;flex-direction:row;align-items:center;gap:6px;text-align:left;text-transform:none;letter-spacing:0;font-size:.95rem;color:var(--ink)}
+.combat label.des-cache input{width:auto;min-height:0}
+.des-essais .ligne{display:flex;flex-wrap:wrap;gap:6px}
+.attendu{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:.85rem}
+.des-panneau:has(.des-essais:not([hidden])){max-height:calc(100vh - 100px);overflow:auto}
+.des-panneau:has(.des-essais:not([hidden])) > *{flex:none;overflow:visible}
+.demande-test{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:10px 12px;margin-bottom:8px;border:2px solid var(--gold);border-radius:10px;background:var(--sunk)}
+.demande-test > span{flex:1 1 14em;min-width:0;overflow-wrap:anywhere}
+[data-nav].a-faire::after{content:" •";color:var(--gold);font-weight:700}
+.dg-tables{grid-column:1/-1;flex:1 1 100%;font-size:.9rem}
+.dg-tables label{display:inline-flex;flex-direction:column;gap:2px;margin:6px 10px 0 0}
+
 /* préparation d'une séance */
 .prep{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px;margin:14px 0}
 .prep-item{display:flex;gap:10px;align-items:flex-start;padding:6px 0;border-top:1px solid var(--line);line-height:1.45}

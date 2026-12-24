@@ -249,7 +249,7 @@ export function editeurChiffres(conteneur, valeur, auChangement) {
         <input data-a="dm" value="${esc(v.arme?.dm || "")}" placeholder="DM : 1d8" aria-label="Dégâts" style="width:9em">
         <label class="fp-mini" title="Bonus d'attaque propre à l'arme"><small>Att.</small><input data-a="mod" type="number" value="${esc(v.arme?.mod || 0)}" aria-label="Bonus d'attaque propre à l'arme" style="width:5em"></label>
         <label class="fp-mini" title="Bonus de DM propre à l'arme"><small>DM</small><input data-a="bonus_dm" type="number" min="-20" max="20" value="${esc(v.arme?.bonus_dm || 0)}" aria-label="Bonus de DM propre à l'arme" style="width:5em"></label>
-        <input data-a="portee" value="${esc(v.arme?.portee || "")}" placeholder="Portée" aria-label="Portée" style="width:8em"><div class="dg-zone">${champsDegats(v.arme)}</div></div>
+        <input data-a="portee" value="${esc(v.arme?.portee || "")}" placeholder="Portée" aria-label="Portée" style="width:8em"><div class="dg-zone">${champsDegats(v.arme, { tables: true })}</div></div>
       <details class="ef-details"${v.utilisation ? " open" : ""}><summary>Utilisation${v.utilisation ? ` : ${esc(texteUtilisation(v.utilisation))}` : " <span class=\"hint\">potion, parchemin, objet à charges…</span>"}</summary><div data-util></div></details>
     </div>`;
   const sel = $("[data-e=emplacement]", conteneur), a = k => $(`[data-a=${k}]`, conteneur);
@@ -263,7 +263,7 @@ export function editeurChiffres(conteneur, valeur, auChangement) {
     ajoutB.hidden = !cibles().length;
     $$("[data-b=cible]", conteneur).forEach(s => { remplirBonus(s, listeAvec(cibles(), s.value), s.value); });
     a("type").innerHTML = optionsArmes(a("type").value || v.arme?.type);
-    $(".dg-zone", conteneur).innerHTML = champsDegats(v.arme); // le pack vient d'être lu
+    $(".dg-zone", conteneur).innerHTML = champsDegats(v.arme, { tables: true }); // le pack vient d'être lu
     const r = $(".ef-details > summary", conteneur);
     if (r && v.utilisation) r.textContent = `Utilisation : ${texteUtilisation(v.utilisation)}`;
   });

@@ -480,6 +480,9 @@ func (f *Feuille) verifier(rg *Regles, emplacements []pack.Emplacement) error {
 		if err := modele.VerifierParts(a.TypeDegats, a.Parts); err != nil {
 			return invalide("attaques.%d.%v.", i, err)
 		}
+		if err := modele.VerifierTables(a.Tables); err != nil {
+			return invalide("attaques.%d.%v.", i, err)
+		}
 		a.Zone = nil // les zones d'un PJ sont celles de ses capacités
 		if a.BonusDm < -20 || a.BonusDm > 20 {
 			return invalide("attaques.%d.bonus_dm : de -20 à +20.", i)

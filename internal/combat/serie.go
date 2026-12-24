@@ -94,7 +94,7 @@ func (st *Etat) sauvegarde(p Action) error {
 		if err != nil {
 			return err
 		}
-		l, err := st.lancerPour(c, nil, x.Jet, x.Nom, map[string]any{"bonus": n, "valeur": n, "divers": p.Divers, "difficulte": p.Difficulte}, p.Variantes, p.Saisies[c.ID])
+		l, err := st.lancerPour(c, nil, x.Jet, x.Nom, map[string]any{"bonus": n, "valeur": n, "divers": p.Divers, "difficulte": p.Difficulte}, p.Variantes, p.Parametres, p.Saisies[c.ID])
 		if err != nil {
 			return err
 		}
@@ -107,7 +107,8 @@ func (st *Etat) sauvegarde(p Action) error {
 
 // depenseSerie : un PJ paie sur sa sauvegarde. Une perte, elle, est déjà retirée : on l'annule et on la
 // redemande.
-func (st *Etat) depenseSerie(id, cle string) error {
+func (st *Etat) depenseSerie(p Action) error {
+	id := p.ID
 	if st.Serie == nil || st.Serie.Genre != genreSauvegarde {
 		return ErrAction("Aucune sauvegarde en cours.")
 	}
@@ -117,7 +118,7 @@ func (st *Etat) depenseSerie(id, cle string) error {
 			continue
 		}
 		c := st.Cbts[id]
-		if err := st.depenser(c, l.Jet, cle); err != nil {
+		if err := st.depenser(c, l.Jet, p); err != nil {
 			return err
 		}
 		st.lireLance(&l.Lance)
@@ -165,7 +166,7 @@ func (rg *Regles) VerifierMontants(perte string, montants map[string]string) err
 			return ErrAction(fmt.Sprintf("« %.40s » : ce n'est ni « reussite », ni « echec », ni un palier du jet de cette perte.", k))
 		}
 		if f := strings.TrimSpace(montants[k]); f != "" {
-			if _, err := lancerOuNombre(f); err != nil {
+			if _, err := lancerOuNombre(rg.jeu(), f); err != nil {
 				return ErrAction("Montant : " + err.Error())
 			}
 		}
@@ -208,7 +209,7 @@ func (st *Etat) perte(p Action) error {
 		if err != nil {
 			return err
 		}
-		l, err := st.lancerPour(c, nil, x.Jet, x.Nom, map[string]any{"bonus": n, "valeur": n, "divers": p.Divers, "difficulte": p.Difficulte}, p.Variantes, p.Saisies[c.ID])
+		l, err := st.lancerPour(c, nil, x.Jet, x.Nom, map[string]any{"bonus": n, "valeur": n, "divers": p.Divers, "difficulte": p.Difficulte}, p.Variantes, p.Parametres, p.Saisies[c.ID])
 		if err != nil {
 			return err
 		}
@@ -219,7 +220,7 @@ func (st *Etat) perte(p Action) error {
 		}
 		var tire des.Resultat
 		if ligne.Montant = strings.TrimSpace(montant); ligne.Montant != "" {
-			if tire, err = lancerOuNombre(ligne.Montant); err != nil {
+			if tire, err = lancerOuNombre(st.rg.jeu(), ligne.Montant); err != nil {
 				return ErrAction("Montant : " + err.Error())
 			}
 			ligne.Detail = tire.Detail

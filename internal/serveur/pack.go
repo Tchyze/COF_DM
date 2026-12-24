@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/Tchyze/cof_dm/internal/combat"
+	"github.com/Tchyze/cof_dm/internal/comptes"
 	"github.com/Tchyze/cof_dm/internal/fiches"
 	"github.com/Tchyze/cof_dm/internal/modele"
 	"github.com/Tchyze/cof_dm/internal/pack"
@@ -71,6 +72,15 @@ func manquesPack(lu store.PackLu) []manqueDuPack {
 		l = append(l, manqueDuPack{Cle: "combat", Texte: "le pack ne décrit pas le combat, et ses valeurs ne vont pas au combat minimal : toute attaque sera refusée"})
 	}
 	return l
+}
+
+// avertissementsPack : ce qu'un pack déjà rangé fait et que son import refuserait aujourd'hui. Il garde
+// ses résultats ; seul le MJ le lit.
+func (s *Serveur) avertissementsPack(r *http.Request, lu store.PackLu) []string {
+	if c, ok := compteDe(r); ok && c.Role(s.store.ID()) != comptes.MJ {
+		return nil
+	}
+	return lu.Avertissements
 }
 
 // listes : les choix des champs « Liste » des fiches, déduits du pack. Peuples et profils : les
@@ -204,6 +214,9 @@ func (s *Serveur) packLire(w http.ResponseWriter, r *http.Request) {
 	}
 	out := map[string]any{"pack": p, "combat": lu.Combat.Vue(), "listes": listes(lu.Pack),
 		"manque": manque, "total": totalElements(lu.Pack), "monnaies": lu.Pack.LesMonnaies()}
+	if l := s.avertissementsPack(r, lu); len(l) > 0 {
+		out["avertissements"] = l
+	}
 	if lu.Err != nil {
 		out["erreur"] = lu.Err.Error()
 	}

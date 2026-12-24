@@ -58,7 +58,7 @@ const (
 // reglagesSync : les réglages de l'univers qui se synchronisent (dont les fonctionnalités
 // activées et l'édition par les joueurs) ; les autres (page des joueurs ouverte au réseau…) tiennent
 // à chaque côté.
-var reglagesSync = []string{"calendrier", MetaPack, MetaFonctions, MetaEditionJoueurs, MetaFuseau}
+var reglagesSync = []string{"calendrier", MetaPack, MetaFonctions, MetaEditionJoueurs, MetaFuseau, MetaReserves}
 
 // MetaEditionJoueurs : « 1 » quand les joueurs modifient la feuille de leur PJ (réglage du MJ).
 const MetaEditionJoueurs = "edition_joueurs"
@@ -710,6 +710,14 @@ func appliquerReglage(tx execer, o *objetRecu) error {
 			return err
 		}
 		texte = canonique(choix)
+	case o.cle == MetaReserves:
+		m, err := lireReserves(c.Valeur)
+		if err != nil {
+			return err
+		}
+		if len(m) > 0 {
+			texte = canonique(m)
+		}
 	case o.cle == MetaFuseau:
 		if err := valeurRecue(c, &texte); err != nil {
 			return err

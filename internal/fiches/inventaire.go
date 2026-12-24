@@ -48,6 +48,8 @@ type Arme struct {
 	// TypeDegats, Parts : comme ceux d'une attaque de la feuille.
 	TypeDegats string              `json:"type_degats,omitempty"`
 	Parts      []modele.PartDegats `json:"parts,omitempty"`
+	// Tables : palier du jet → table du pack, à la place de celle du type d'attaque.
+	Tables map[string]string `json:"tables,omitempty"`
 }
 
 const (
@@ -112,6 +114,9 @@ func (f *Feuille) verifierInventaire(rg *Regles, emplacements []pack.Emplacement
 		}
 		if a := o.Arme; a != nil {
 			if err := modele.VerifierParts(a.TypeDegats, a.Parts); err != nil {
+				return invalide("« %s » : %v.", o.Nom, err)
+			}
+			if err := modele.VerifierTables(a.Tables); err != nil {
 				return invalide("« %s » : %v.", o.Nom, err)
 			}
 		}
@@ -184,7 +189,7 @@ func (f *Feuille) attaquesObjets() []Attaque {
 	var out []Attaque
 	for _, o := range f.Inventaire {
 		if o.Porte && o.Arme != nil {
-			out = append(out, Attaque{Nom: o.Nom, Type: o.Arme.Type, Dm: o.Arme.Dm, Mod: o.Arme.Mod, BonusDm: o.Arme.BonusDm, Portee: o.Arme.Portee, TypeDegats: o.Arme.TypeDegats, Parts: o.Arme.Parts, Objet: o.ID})
+			out = append(out, Attaque{Nom: o.Nom, Type: o.Arme.Type, Dm: o.Arme.Dm, Mod: o.Arme.Mod, BonusDm: o.Arme.BonusDm, Portee: o.Arme.Portee, TypeDegats: o.Arme.TypeDegats, Parts: o.Arme.Parts, Tables: o.Arme.Tables, Objet: o.ID})
 		}
 	}
 	return out
@@ -302,7 +307,7 @@ func (o *Objet) PrendreFiche(nom string, c modele.ChiffresObjet) {
 		o.Bonus = append(o.Bonus, BonusObjet{Cible: b.Cible, Valeur: b.Valeur})
 	}
 	if a := c.Arme; a != nil {
-		o.Arme = &Arme{Type: a.Type, Dm: a.Dm, Mod: a.Mod, BonusDm: a.BonusDm, Portee: a.Portee, TypeDegats: a.TypeDegats, Parts: a.Parts}
+		o.Arme = &Arme{Type: a.Type, Dm: a.Dm, Mod: a.Mod, BonusDm: a.BonusDm, Portee: a.Portee, TypeDegats: a.TypeDegats, Parts: a.Parts, Tables: a.Tables}
 	}
 }
 

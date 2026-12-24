@@ -197,9 +197,9 @@ func (st *Etat) lancerParts(l []PartSubie, cible *Combattant, facteur int, sur s
 		x := &l[i]
 		brut, detail := 0, "0"
 		if strings.TrimSpace(x.Dm) != "" {
-			j, ok := lancerDm(x.Dm, facteur, sur)
-			if !ok {
-				return 0, ErrAction(fmt.Sprintf("Formule de dégâts illisible : « %s ». Exemple : 1d8+2.", x.Dm))
+			j, err := lancerDm(st.rg.jeu(), x.Dm, facteur, sur, De)
+			if err != nil {
+				return 0, err
 			}
 			brut, detail = j.Total, j.Detail
 		}

@@ -1,9 +1,13 @@
 package serveur
 
 import (
+	"errors"
 	"fmt"
+	"maps"
 	"slices"
+	"strings"
 
+	"github.com/Tchyze/cof_dm/internal/des"
 	"github.com/Tchyze/cof_dm/internal/fiches"
 	"github.com/Tchyze/cof_dm/internal/modele"
 	"github.com/Tchyze/cof_dm/internal/pack"
@@ -63,6 +67,101 @@ func (s *Serveur) verifierDegats(m, ancien *fiches.Monstre) error {
 				quoi = "de résistance"
 			}
 			return store.ErrValidation{Msg: fmt.Sprintf("Dégâts. Le pack système n'a pas %s « %s ».", quoi, k)}
+		}
+	}
+	var avant []fiches.Attaque
+	if ancien != nil {
+		avant = ancien.Attaques
+	}
+	if err := tablesConnues(s.store.Pack().Pack, m.Attaques, avant); err != nil {
+		return store.ErrValidation{Msg: err.Error()}
+	}
+	return s.verifierDes(m, ancien)
+}
+
+// tablesConnues : les paliers et les tables que désignent ces armes sont ceux du pack. Ce que la fiche
+// avait déjà (avant) passe tel quel : le pack a pu changer depuis.
+func tablesConnues(p *pack.Pack, armes, avant []fiches.Attaque) error {
+	for _, a := range armes {
+		if slices.ContainsFunc(avant, func(x fiches.Attaque) bool { return x.Type == a.Type && maps.Equal(x.Tables, a.Tables) }) {
+			continue
+		}
+		if k := p.TableInconnue(a.Type, a.Tables); k != "" {
+			return fmt.Errorf("« %s » : le pack système n'a pas de table ou de palier « %s » pour ce type d'attaque.", a.Nom, k)
+		}
+	}
+	return nil
+}
+
+// armesDe : les lignes d'attaque d'une feuille et les armes de son inventaire, portées ou non.
+func armesDe(f *fiches.Feuille) []fiches.Attaque {
+	if f == nil {
+		return nil
+	}
+	l := slices.Clone(f.Attaques)
+	for _, o := range f.Inventaire {
+		if o.Arme != nil {
+			l = append(l, fiches.Attaque{Nom: o.Nom, Type: o.Arme.Type, Dm: o.Arme.Dm, Parts: o.Arme.Parts, Tables: o.Arme.Tables})
+		}
+	}
+	return l
+}
+
+// desConnus refuse un dé que le pack n'a pas, sur l'arme d'une feuille ou d'un objet ; le reste de ce qu'on
+// y écrit reste libre. Ce que la fiche avait déjà reste.
+func (s *Serveur) desConnus(armes, avant []fiches.Attaque) error {
+	if p := s.store.Pack().Pack; p == nil || len(p.Des) == 0 { // pas de dé à lui : la saisie reste libre
+		return nil
+	}
+	jeu, deja := s.reglesCombat().Jeu(), map[string]bool{}
+	lire := func(l []fiches.Attaque, f func(nom, dm string) error) error {
+		for _, a := range l {
+			if err := f(a.Nom, a.Dm); err != nil {
+				return err
+			}
+			for _, p := range a.Parts {
+				if err := f(a.Nom, p.Dm); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}
+	_ = lire(avant, func(_, dm string) error { deja[dm] = true; return nil })
+	return lire(armes, func(nom, dm string) error {
+		precis := des.ErrDe("")
+		if err := jeu.Verifier(dm, des.Degats); strings.TrimSpace(dm) != "" && !deja[dm] && errors.As(err, &precis) {
+			return fmt.Errorf("Dégâts de « %s » : %v.", nom, err)
+		}
+		return nil
+	})
+}
+
+// verifierDes refuse des dégâts qui ne se liraient pas en combat : une formule illisible, ou un dé que le
+// pack n'a pas. Ceux que la fiche avait déjà restent.
+func (s *Serveur) verifierDes(m, ancien *fiches.Monstre) error {
+	formules := func(x *fiches.Monstre) (l [][2]string) {
+		for _, a := range x.Attaques {
+			l = append(l, [2]string{a.Nom, a.Dm})
+			for _, p := range a.Parts {
+				l = append(l, [2]string{a.Nom, p.Dm})
+			}
+		}
+		return l
+	}
+	var deja [][2]string
+	if ancien != nil {
+		deja = formules(ancien)
+	}
+	for _, x := range formules(m) {
+		if strings.TrimSpace(x[1]) == "" || slices.ContainsFunc(deja, func(y [2]string) bool { return y[1] == x[1] }) {
+			continue
+		}
+		err := s.reglesCombat().Jeu().Verifier(x[1], des.Degats)
+		if precis := des.ErrDe(""); errors.As(err, &precis) {
+			return store.ErrValidation{Msg: fmt.Sprintf("Dégâts de « %s » : %v.", x[0], err)}
+		} else if err != nil {
+			return store.ErrValidation{Msg: fmt.Sprintf("Dégâts illisibles pour « %s » : « %.40s ». Écrivez une formule comme 1d8+2.", x[0], x[1])}
 		}
 	}
 	return nil

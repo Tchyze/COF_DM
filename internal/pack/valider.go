@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/Tchyze/cof_dm/internal/des"
 	"github.com/Tchyze/cof_dm/internal/formules"
 	"github.com/Tchyze/cof_dm/internal/modele"
 )
@@ -22,6 +23,15 @@ type Programmes struct {
 	formules map[string]*formules.Formule
 	// Ordre de calcul des valeurs : mod.x, comp.x, v.x, ressource.x.max.
 	Ordre []string
+	jeu   *des.Jeu
+}
+
+// Jeu : les dés que lance ce pack (nil, sans dé à lui, vaut les dés ordinaires).
+func (p *Programmes) Jeu() *des.Jeu {
+	if p == nil {
+		return nil
+	}
+	return p.jeu
 }
 
 // Formule rend la formule du chemin donné (« derivees.2.formule »), nil s'il n'y en a pas.
@@ -40,11 +50,24 @@ func (p *Programmes) Noms(debuts ...string) []string {
 	return slices.Sorted(maps.Keys(vus))
 }
 
+// chemins : ceux des formules qui commencent ainsi, triés.
+func (p *Programmes) chemins(debuts ...string) []string {
+	var l []string
+	for chemin, f := range p.formules {
+		if f != nil && slices.ContainsFunc(debuts, func(d string) bool { return strings.HasPrefix(chemin, d) }) {
+			l = append(l, chemin)
+		}
+	}
+	slices.Sort(l)
+	return l
+}
+
 // validation garde la première erreur ; la suite ne coûte alors presque rien.
 type validation struct {
 	p     *Pack
 	err   error
 	prog  map[string]*formules.Formule
+	jeu   *des.Jeu
 	nb    int
 	effet bool                         // les bonus lus sont ceux d'un effet temporaire
 	sans  map[string]*formules.Formule // formules des valeurs, pour le graphe
@@ -52,6 +75,7 @@ type validation struct {
 
 	caracs, ressources, competences, champs, derivees, attaques, jets, types, etats, repos, groupes map[string]int
 	typesDegats, modesDegats, sauvegardes                                                           map[string]int
+	tables, reserves                                                                                map[string]int
 	difficulte                                                                                      formules.Portee
 
 	fiche, rang, combat, jet, bonusStable, bonusLibre formules.Portee
@@ -83,13 +107,16 @@ func (p *Pack) Compiler() (*Programmes, error) {
 	v.feuille()
 	v.equipement()
 	v.combats()
+	v.tests()
+	v.lesTables()
+	v.jetsAuChoix()
 	v.creatures()
 	v.rencontre()
 	v.parcours()
 	if v.err != nil {
 		return nil, v.err
 	}
-	return &Programmes{formules: v.prog, Ordre: ordre}, nil
+	return &Programmes{formules: v.prog, Ordre: ordre, jeu: v.jeu}, nil
 }
 
 // textes borne le poids des textes : les règles partent avec chaque feuille lue, et le pack entier avec
@@ -214,6 +241,13 @@ func (v *validation) connu(chemin, cle string, table map[string]int, quoi string
 
 func (v *validation) cles() {
 	p := v.p
+	for i := range p.Symboles {
+		p.Symboles[i].Nom = strings.TrimSpace(p.Symboles[i].Nom)
+	}
+	for i := range p.Des {
+		p.Des[i].Nom = strings.TrimSpace(p.Des[i].Nom)
+	}
+	v.jeu = des.NouveauJeu(p.Symboles, p.Des, v.echec)
 	v.caracs = v.section("caracteristiques", len(p.Caracteristiques), func(i int) string { return p.Caracteristiques[i].Cle })
 	v.ressources = v.section("ressources", len(p.Ressources), func(i int) string { return p.Ressources[i].Cle })
 	v.competences = v.section("competences", len(p.Competences), func(i int) string { return p.Competences[i].Cle })
@@ -222,6 +256,13 @@ func (v *validation) cles() {
 	v.groupes = v.section("groupes", len(p.Groupes), func(i int) string { return p.Groupes[i].Cle })
 	v.attaques = v.section("attaques", len(p.Attaques), func(i int) string { return p.Attaques[i].Cle })
 	v.jets = v.section("jets", len(p.Jets), func(i int) string { return p.Jets[i].Cle })
+	v.section("tests", len(p.Tests), func(i int) string { return p.Tests[i].Cle })
+	v.taille("tables", len(p.Tables), tablesMax)
+	v.tables = v.section("tables", len(p.Tables), func(i int) string { return p.Tables[i].Cle })
+	if p.Combat != nil {
+		v.taille("combat.reserves", len(p.Combat.Reserves), reservesMax)
+		v.reserves = v.section("combat.reserves", len(p.Combat.Reserves), func(i int) string { return p.Combat.Reserves[i].Cle })
+	}
 	v.repos = v.section("repos", len(p.Repos), func(i int) string { return p.Repos[i].Cle })
 	v.types, v.etats = map[string]int{}, map[string]int{}
 	if x := p.Parcours; x != nil {
@@ -245,7 +286,7 @@ var genresChamp = map[string]formules.Type{
 }
 
 // entrees : les paramètres qu'un jet reçoit du moteur, en plus du contexte commun.
-var entrees = []string{"bonus", "defense", "crit", "difficulte", "valeur", "carac", "comp", "bonus_des", "divers"}
+var entrees = []string{"bonus", "defense", "crit", "difficulte", "valeur", "carac", "mod", "comp", "bonus_des", "divers"}
 
 func (v *validation) portees() {
 	p := v.p
@@ -576,6 +617,16 @@ func (v *validation) attaquesEtJets() {
 		v.nombre(ou+".contre", a.Contre, v.combat)
 		v.attaqueNeuve(ou, a)
 		v.typeDegats(ou+".type_degats", a.TypeDegats)
+		if len(a.Tables) > 0 {
+			paliers := p.PaliersDe(a.Jet)
+			for _, k := range slices.Sorted(maps.Keys(a.Tables)) {
+				if !slices.Contains(paliers, k) {
+					v.echec(joindre(ou+".tables", k), "palier « %.40s » inconnu ; ceux du jet : %s", k, strings.Join(paliers, ", "))
+				}
+				v.obligatoire(joindre(ou+".tables", k), a.Tables[k])
+				v.table(joindre(ou+".tables", k), a.Tables[k])
+			}
+		}
 	}
 	for i := range p.Jets {
 		v.unJet(joindre("jets", i), &p.Jets[i])
@@ -949,6 +1000,7 @@ func (v *validation) combats() {
 	reduction["degats"] = formules.Nombre
 	v.nombre("combat.reduction", c.Reduction, reduction)
 	v.nombre("combat.reduction_sans_jet", c.ReductionSansJet, reduction)
+	v.lesReserves(c)
 	v.sauvegardesEtPertes(c)
 	v.degats(c)
 	for i := range c.Etats {

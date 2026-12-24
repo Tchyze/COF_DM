@@ -67,13 +67,15 @@ type salles struct {
 }
 
 type salle struct {
-	mu      sync.Mutex
-	etat    *combat.Etat
-	hist    [][]byte
-	ecarts  []map[int64]ecartEffets // par instantané de hist : ce que l'action a changé aux effets des feuilles
-	ecrans  map[*ecran]bool
-	regles  *combat.Regles   // celles que le combat a suivies en dernier (suivrePack)
-	reporte map[int64]string // dernières valeurs (PV, PC, PM, utilisations) reportées sur les feuilles des PJ
+	mu     sync.Mutex
+	etat   *combat.Etat
+	hist   [][]byte
+	ecarts []map[int64]ecartEffets // par instantané de hist : ce que l'action a changé aux effets des feuilles
+	// reserves : par instantané, ce que l'action a changé aux réserves de la table
+	reserves []map[string]int
+	ecrans   map[*ecran]bool
+	regles   *combat.Regles   // celles que le combat a suivies en dernier (suivrePack)
+	reporte  map[int64]string // dernières valeurs (PV, PC, PM, utilisations) reportées sur les feuilles des PJ
 }
 
 // ecran : un appareil qui suit le combat.
@@ -194,9 +196,14 @@ func (h *salles) agir(id int64, a combat.Action, auteur string) (sa *salle, err 
 		if len(sa.hist) == 0 {
 			return nil, combat.ErrAction("Rien à annuler.")
 		}
-		instantane, ecarts := sa.depiler()
+		instantane, ecarts, reserves := sa.depiler()
 		sa.etat = h.restaurer(instantane)
 		h.s.feuillesAnnuler(sa.etat, ecarts, sa.reporte, auteur)
+		rendre := map[string]int{}
+		for k, n := range reserves {
+			rendre[k] = -n
+		}
+		h.s.changerReserves(rendre, "annulation en combat", auteur)
 	} else if c := sa.etat.Cbts[a.ID]; (a.Type == "effet" || a.Type == "arreter_effet") && c != nil && c.PorteParFeuille() {
 		// sur un PJ, l'effet se pose ou s'arrête sur sa feuille ; le combat suit
 		if err := h.s.effetSurFeuille(sa.etat, c, a, auteur, ecarts, sa.reporte); err != nil {
@@ -222,7 +229,7 @@ func (h *salles) agir(id int64, a combat.Action, auteur string) (sa *salle, err 
 	h.s.reporterSurFeuilles(sa.etat, sa.reporte)
 	if empiler {
 		h.s.feuillesApres(sa.etat, a, fini, sa.reporte, auteur, ecarts)
-		sa.empiler(avant, ecarts)
+		sa.empiler(avant, ecarts, h.s.changerReserves(sa.etat.Reserves(), "combat « "+sa.etat.Nom+" »", auteur))
 	}
 	data, _ := json.Marshal(sa.etat)
 	if _, err := h.s.store.MajDoc(collCombats, id, data, sa.etat.Nom, ""); err != nil {
@@ -491,6 +498,11 @@ func (s *Serveur) ficheDePJ(e store.Entite, fe *fiches.Feuille) combat.FicheComb
 			case string, bool:
 				textes[n] = v
 			}
+		}
+	}
+	if rg.TesteCompetences() {
+		for _, c := range fe.CompetencesLibres {
+			valeurs[combat.Libre+c.Nom] = c.Valeur
 		}
 	}
 	ressources := map[string]combat.Compteur{}

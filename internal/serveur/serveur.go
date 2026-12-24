@@ -96,6 +96,7 @@ type Serveur struct {
 	joueurs   *diffusion     // appareils qui suivent la page des joueurs
 	mj        *diffusion     // écrans du MJ prévenus des propositions des joueurs
 	libre     *http.ServeMux // à la maison : les seules routes de la page des joueurs, sans mot de passe
+	essais    *tableEssais   // tests du pack hors combat, et ceux que le MJ demande
 	jets      *tableJets     // lanceur de dés : les derniers jets de la partie
 	montre    *tableMontre   // afficheur de table : ce que le MJ montre à la table
 	debit     debitJets      // … et ce qu'il reste à chaque lanceur
@@ -294,6 +295,8 @@ func (s *Serveur) routes() {
 	s.routesClaude()
 	s.routesAcces()
 	s.routesDes()
+	s.routesReserves()
+	s.routesEssais()
 	s.routesAfficheur()
 	s.routesAgenda()
 	s.routesTemps()

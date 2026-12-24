@@ -203,6 +203,7 @@ func packPourJoueurs(p *pack.Pack, c caches) *pack.Pack {
 		return nil
 	}
 	out := &pack.Pack{Format: p.Format, Version: p.Version, Cle: p.Cle, Titre: p.Titre, Termes: p.Termes,
+		Symboles: p.Symboles, Des: p.Des,
 		Caracteristiques: p.Caracteristiques, CompetencesLibres: p.CompetencesLibres,
 		Emplacements: p.Emplacements, Monnaies: p.Monnaies, Textes: p.Textes}
 	for _, x := range p.Champs {
@@ -229,7 +230,7 @@ func packPourJoueurs(p *pack.Pack, c caches) *pack.Pack {
 	for _, x := range p.Attaques {
 		// ce que vise l'attaque, ce qu'on lui oppose et ce que le jet ajoute aux dégâts ne servent qu'au
 		// combat, que mène le MJ
-		x.Contre, x.Defenses, x.DegatsJet = "", nil, ""
+		x.Contre, x.Defenses, x.DegatsJet, x.Tables = "", nil, "", nil
 		if c.cite(x.Bonus) {
 			x.Bonus = ""
 		}
@@ -237,6 +238,20 @@ func packPourJoueurs(p *pack.Pack, c caches) *pack.Pack {
 			x.DegatsPlus = ""
 		}
 		out.Attaques = append(out.Attaques, x)
+	}
+	for _, x := range p.Tests { // un test sur les compétences, sans aucune à montrer, ne se lance pas
+		if x.Sur != "competences" || len(out.Competences) > 0 || p.CompetencesLibres {
+			out.Tests = append(out.Tests, x)
+		}
+	}
+	for _, x := range p.Tables { // des tables qui leur sont montrées, ce qui se lit
+		if x.Joueurs {
+			t := pack.TableTirage{Cle: x.Cle, Nom: x.Nom, Des: x.Des, Joueurs: true}
+			for _, l := range x.Lignes {
+				t.Lignes = append(t.Lignes, pack.LigneTable{De: l.De, A: l.A, Texte: l.Texte})
+			}
+			out.Tables = append(out.Tables, t)
+		}
 	}
 	for _, x := range p.Groupes {
 		if x.Cibles = slices.DeleteFunc(slices.Clone(x.Cibles), c.tue); len(x.Cibles) > 0 {

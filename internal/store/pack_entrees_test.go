@@ -48,6 +48,77 @@ func fautifs() map[string]func(p map[string]any) {
 			p["combat"].(map[string]any)["pertes"] = []any{map[string]any{"cle": "e", "nom": "E", "ressource": "nulle", "jet": "attaque", "valeur": "1"}}
 		},
 		"réduction sans jet": func(p map[string]any) { p["combat"].(map[string]any)["reduction_sans_jet"] = "degats - nul" },
+		// bêta 3 : tests, tables, effets d'un palier, réserves
+		"test sur un jet inconnu": func(p map[string]any) {
+			p["tests"] = []any{map[string]any{"cle": "t", "nom": "T", "jet": "nul", "sur": "caracteristiques"}}
+		},
+		"table en trou": func(p map[string]any) {
+			p["tables"] = []any{table("t", ligne(nil, 2), ligne(4, nil))}
+		},
+		"table qui se chevauche": func(p map[string]any) {
+			p["tables"] = []any{table("t", ligne(nil, 3), ligne(3, nil))}
+		},
+		"tables en rond": func(p map[string]any) {
+			a, b := table("a", ligne(nil, nil)), table("b", ligne(nil, nil))
+			a["lignes"].([]any)[0].(map[string]any)["table"], b["lignes"].([]any)[0].(map[string]any)["table"] = "b", "a"
+			p["tables"] = []any{a, b}
+		},
+		"table de trop de renvois": func(p map[string]any) {
+			l := []any{}
+			for i := range 7 {
+				x := table(fmt.Sprintf("t%d", i), ligne(nil, nil))
+				if i < 6 {
+					x["lignes"].([]any)[0].(map[string]any)["table"] = fmt.Sprintf("t%d", i+1)
+				}
+				l = append(l, x)
+			}
+			p["tables"] = l
+		},
+		"table inconnue d'une attaque": func(p map[string]any) {
+			p["attaques"].([]any)[0].(map[string]any)["tables"] = map[string]any{palier(p)["cle"].(string): "nulle"}
+		},
+		"palier inconnu d'une attaque": func(p map[string]any) {
+			p["tables"] = []any{table("t", ligne(nil, nil))}
+			p["attaques"].([]any)[0].(map[string]any)["tables"] = map[string]any{"nul": "t"}
+		},
+		"effet sur une réserve inconnue": func(p map[string]any) {
+			palier(p)["effets"] = []any{map[string]any{"reserve": "nulle", "valeur": "1"}}
+		},
+		"effet sans jauge":           func(p map[string]any) { palier(p)["effets"] = []any{map[string]any{"valeur": "1"}} },
+		"table inconnue d'un palier": func(p map[string]any) { palier(p)["table"] = "nulle" },
+		"réserve sans maximum": func(p map[string]any) {
+			p["combat"].(map[string]any)["reserves"] = []any{map[string]any{"cle": "r", "nom": "R"}}
+		},
+		// bêta 3 : dés et symboles du pack
+		"dé à une face": func(p map[string]any) {
+			p["des"] = []any{map[string]any{"cle": "veille", "nom": "V", "faces": []any{map[string]any{}}}}
+		},
+		"dé de trop de faces": func(p map[string]any) {
+			p["des"] = []any{map[string]any{"cle": "veille", "nom": "V", "faces": []any{map[string]any{"fois": 101}}}}
+		},
+		"dé au symbole inconnu": func(p map[string]any) {
+			p["des"] = []any{map[string]any{"cle": "veille", "nom": "V", "faces": []any{map[string]any{"fois": 2, "symboles": map[string]any{"nul": 1}}}}}
+		},
+		"clé de dé ambiguë": func(p map[string]any) {
+			p["des"] = []any{map[string]any{"cle": "d8", "nom": "V", "faces": []any{map[string]any{"fois": 2}}}}
+		},
+		"trop de sortes de dés": func(p map[string]any) {
+			p["des"] = grandeListe(31, "faces", []any{map[string]any{"valeur": 1}, map[string]any{"valeur": 2}})
+		},
+		"trop de symboles": func(p map[string]any) { p["symboles"] = grandeListe(31, "icone", "etoile") },
+		"dé de jet inconnu": func(p map[string]any) {
+			jet(p)["des"] = []any{map[string]any{"nombre": "1", "de": "nul"}}
+		},
+		"résultat illisible": func(p map[string]any) {
+			jet(p)["resultats"] = []any{map[string]any{"cle": "r", "nom": "R", "formule": "symb.nul"}}
+		},
+		"compte illisible": func(p map[string]any) { jet(p)["compte"] = "res.nul" },
+		"choix par groupe": func(p map[string]any) {
+			jet(p)["des"].([]any)[0].(map[string]any)["garder"] = map[string]any{"quoi": "choix", "nombre": "1"}
+		},
+		"dessin inconnu": func(p map[string]any) {
+			p["symboles"] = []any{map[string]any{"cle": "lueur", "nom": "L", "icone": "<svg>"}}
+		},
 		// projet 21 : types de dégâts, modes et parts
 		"type réservé": func(p map[string]any) {
 			sectionCombat(p)["types_degats"] = []any{map[string]any{"cle": "aucun", "nom": "A"}}
@@ -56,7 +127,7 @@ func fautifs() map[string]func(p map[string]any) {
 			sectionCombat(p)["modes_degats"] = []any{map[string]any{"cle": "m", "nom": "M", "formule": "degats - cible.v.defense"}}
 		},
 		"attaque d'un type inconnu": func(p map[string]any) { p["attaques"].([]any)[0].(map[string]any)["type_degats"] = "nul" },
-		"trop de types":             func(p map[string]any) { sectionCombat(p)["types_degats"] = grandeListe(201) },
+		"trop de types":             func(p map[string]any) { sectionCombat(p)["types_degats"] = grandeListe(201, "", nil) },
 		"résistance inconnue": func(p map[string]any) {
 			sectionCombat(p)["etats"] = []any{map[string]any{"cle": "e", "nom": "E", "bonus": []any{map[string]any{"cible": "resiste.nul.nul", "valeur": "1"}}}}
 		},
@@ -72,8 +143,25 @@ func fautifs() map[string]func(p map[string]any) {
 		},
 		"trop lourd":  func(p map[string]any) { p["titre"] = strings.Repeat("a", pack.TailleMax) },
 		"profondeur":  func(p map[string]any) { p["textes"] = map[string]any{"a": profond(200)} },
-		"énumération": func(p map[string]any) { p["ressources"] = grandeListe(5000) },
+		"énumération": func(p map[string]any) { p["ressources"] = grandeListe(5000, "max_saisi", true) },
 	}
+}
+
+func palier(p map[string]any) map[string]any { return jet(p)["paliers"].([]any)[0].(map[string]any) }
+
+func table(cle string, lignes ...any) map[string]any {
+	return map[string]any{"cle": cle, "nom": cle, "des": "1d6", "lignes": lignes}
+}
+
+func ligne(de, a any) any {
+	x := map[string]any{"texte": "x"}
+	if de != nil {
+		x["de"] = de
+	}
+	if a != nil {
+		x["a"] = a
+	}
+	return x
 }
 
 func jet(p map[string]any) map[string]any { return p["jets"].([]any)[0].(map[string]any) }
@@ -108,10 +196,15 @@ func profond(n int) any {
 	return v
 }
 
-func grandeListe(n int) []any {
+// grandeListe : n entrées bien formées, avec le champ que demande leur genre.
+func grandeListe(n int, champ string, valeur any) []any {
 	l := make([]any, n)
 	for i := range l {
-		l[i] = map[string]any{"cle": fmt.Sprintf("r%d", i), "nom": "R", "max_saisi": true}
+		x := map[string]any{"cle": fmt.Sprintf("r_%d", i), "nom": "R"}
+		if champ != "" {
+			x[champ] = valeur
+		}
+		l[i] = x
 	}
 	return l
 }
@@ -297,4 +390,13 @@ func TestInvisiblesDoublon(t *testing.T) {
 func toJSONElements(s *Store) string {
 	b, _ := json.Marshal(s.Pack().Pack.Elements())
 	return string(b)
+}
+
+// Chaque pack fautif l'est pour ce qu'annonce son cas : une limite de nombre se dit comme telle.
+func TestPacksFautifsRaison(t *testing.T) {
+	for nom, attendu := range map[string]string{"trop de sortes de dés": "des : 30 entrées", "trop de symboles": "symboles : 30 entrées", "trop de types": "types_degats : ", "énumération": "ressources : 200 entrées"} {
+		if _, err := pack.Lire([]byte(packFautif(t, fautifs()[nom]))); err == nil || !strings.Contains(err.Error(), attendu) {
+			t.Errorf("%s : %v", nom, err)
+		}
+	}
 }

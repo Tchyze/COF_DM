@@ -71,7 +71,17 @@ func (s *Serveur) deriver(e store.Entite, f *fiches.Feuille) {
 func (s *Serveur) normaliser(e store.Entite, raw []byte, voies []fiches.Voie, avant *fiches.Feuille, garder func(*fiches.Feuille)) (*fiches.Feuille, error) {
 	a := s.apportsDe(e, voies)
 	a.Avant, a.Garder = avant, garder
-	return fiches.NormaliserFeuille(raw, niveauDe(e), s.regles(), a)
+	f, err := fiches.NormaliserFeuille(raw, niveauDe(e), s.regles(), a)
+	if err != nil {
+		return nil, err
+	}
+	if err := tablesConnues(s.store.Pack().Pack, armesDe(f), armesDe(avant)); err != nil {
+		return nil, fiches.ErrValidation{Msg: err.Error()}
+	}
+	if err := s.desConnus(armesDe(f), armesDe(avant)); err != nil {
+		return nil, fiches.ErrValidation{Msg: err.Error()}
+	}
+	return f, nil
 }
 
 // ciblesConnues refuse un effet qui vise une valeur ou une ressource que le pack n'a pas ; sans pack,
@@ -153,6 +163,19 @@ func (s *Serveur) objetConnu(data, avant map[string]any) error {
 			if _, ok := rg.Pack.TypeDegats(t); !ok && t != "" && t != modele.SansType && !deja["type_degats."+t] {
 				return fmt.Errorf("Chiffres : le pack système n'a pas de type de dégâts « %s ».", t)
 			}
+		}
+	}
+	if a := c.Arme; a != nil {
+		var portees []fiches.Attaque
+		if x := fiches.ChiffresDe(avant["equipement"]).Arme; x != nil {
+			portees = []fiches.Attaque{{Type: x.Type, Dm: x.Dm, Parts: x.Parts, Tables: x.Tables}}
+		}
+		arme := []fiches.Attaque{{Nom: "Chiffres", Type: a.Type, Dm: a.Dm, Parts: a.Parts, Tables: a.Tables}}
+		if err := tablesConnues(rg.Pack, arme, portees); err != nil {
+			return err
+		}
+		if err := s.desConnus(arme, portees); err != nil {
+			return err
 		}
 	}
 	if c.Utilisation != nil {
@@ -277,7 +300,13 @@ func (c caches) joueur(m map[string]any, p *pack.Pack) {
 			}
 		}
 	}
-	lignes(m["inventaire"], func(o map[string]any) { bonus(o); effetDe(o) })
+	// les tables d'une arme ne servent qu'au combat, que mène le MJ
+	sansTables := func(o map[string]any) {
+		if a, _ := o["arme"].(map[string]any); a != nil {
+			delete(a, "tables")
+		}
+	}
+	lignes(m["inventaire"], func(o map[string]any) { bonus(o); effetDe(o); sansTables(o) })
 	lignes(m["effets_actifs"], func(o map[string]any) { bonus(o) })
 	// un texte rangé peut nommer ce qui est réservé, ou l'a été avec un autre pack
 	taire := func(o map[string]any, cle string) {
@@ -293,6 +322,7 @@ func (c caches) joueur(m map[string]any, p *pack.Pack) {
 		if x, _ := o["ligne"].(map[string]any); x != nil {
 			bonus(x)
 			effetDe(x)
+			sansTables(x)
 		}
 		lignes(o["remplaces"], func(y map[string]any) { bonus(y) })
 	})
@@ -304,6 +334,7 @@ func (c caches) joueur(m map[string]any, p *pack.Pack) {
 		}
 	}
 	lignes(m["attaques"], func(a map[string]any) {
+		delete(a, "tables")
 		if t, _ := a["type"].(string); !parlants[t] || armeReservee {
 			delete(a, "dm_detail")
 		}
@@ -404,6 +435,7 @@ func (c caches) garderReserves(f, avant *fiches.Feuille) {
 	if avant == nil {
 		avant = fiches.FeuilleNeuve(nil)
 	}
+	garderTables(f, avant)
 	f.Champs = garder(c, "champ.", f.Champs, avant.Champs)
 	f.Divers = garder(c, "v.", f.Divers, avant.Divers)
 	f.Competences = garder(c, "comp.", f.Competences, avant.Competences)
@@ -412,6 +444,29 @@ func (c caches) garderReserves(f, avant *fiches.Feuille) {
 	for _, r := range avant.Resistances {
 		if tue(r) {
 			f.Resistances = append(f.Resistances, r)
+		}
+	}
+}
+
+// garderTables : un joueur ne voit pas les tables de ses armes ; elles suivent la ligne de même rang et de
+// même nom, sinon la seule de ce nom.
+func garderTables(f, avant *fiches.Feuille) {
+	f.Attaques = slices.Clone(f.Attaques)
+	for i := range f.Attaques {
+		a := &f.Attaques[i]
+		a.Tables = nil
+		if i < len(avant.Attaques) && avant.Attaques[i].Nom == a.Nom {
+			a.Tables = avant.Attaques[i].Tables
+			continue
+		}
+		var memes []fiches.Attaque
+		for _, x := range avant.Attaques {
+			if x.Nom == a.Nom {
+				memes = append(memes, x)
+			}
+		}
+		if len(memes) == 1 {
+			a.Tables = memes[0].Tables
 		}
 	}
 }

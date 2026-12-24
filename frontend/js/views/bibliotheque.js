@@ -48,6 +48,11 @@ function compte(total, types) {
 
 const manques = l => l?.length ? `<div class="alerte fp-regles-manquent"><b>Feuille de personnage incomplète</b> : les feuilles de PJ le signalent.<ul>${l.map(m => `<li>${esc(m.texte)}</li>`).join("")}</ul></div>` : "";
 
+/** Un pack rangé que l'import refuserait aujourd'hui (MJ seul : le serveur ne le dit à personne d'autre). */
+export const avertissementsPack = l => l?.length ? `<div class="alerte pack-avertis"><b>Votre pack système contient ${l.length > 1 ? `${l.length} formules à corriger` : "une formule à corriger"}</b>.
+    Rien ne change pour vos parties : ces formules donnent les mêmes résultats qu'avant. Mais elles lisent une valeur que l'application ne leur donne pas, et ce fichier de pack sera refusé si vous l'importez de nouveau.
+    <details><summary>Voir ${l.length > 1 ? "les formules" : "la formule"} et comment ${l.length > 1 ? "les" : "la"} corriger</summary><ul>${l.map(t => `<li style="overflow-wrap:anywhere">${esc(t)}</li>`).join("")}</ul></details></div>` : "";
+
 export async function panneauBibliotheque(box, { peutReprendre }) {
   const lecture = !!window.cofAcces?.lecture_seule;
   const [P, monstres] = await Promise.all([api("GET", "/api/pack"), api("GET", "/api/bestiaire")]);
@@ -77,6 +82,7 @@ export async function panneauBibliotheque(box, { peutReprendre }) {
     ${P.erreur ? `<div class="alerte">${esc(P.erreur)}</div>` : ""}
     ${pack ? parties : ""}
     ${manques(P.manque)}
+    ${avertissementsPack(P.avertissements)}
     <p class="hint">Le pack ne crée aucune fiche : la liste <a href="#/t/regle">Règles</a> du menu contient des fiches d'aide-mémoire, qui s'importent par « Importer des fiches », sur cette page. Les monstres s'importent depuis le <a href="#/bestiaire">bestiaire</a>.</p>
     <div class="ligne"><a href="#/voies"><button>✎ ${lecture ? "Consulter" : "Modifier"} les voies, profils et peuples</button></a></div>
     ${lecture ? "" : `

@@ -34,7 +34,7 @@ func TestRessourcesCombat(t *testing.T) {
 		t.Errorf("toutes, sauf la vie : %v", l)
 	}
 	// une liste vide ne veut pas dire « toutes », même après un aller-retour
-	q, err := Lire(modifier(t, "combat", map[string]any{"ressources": []any{}, "etats": []any{map[string]any{"cle": "sonne", "nom": "Sonné"}}}))
+	q, err := Lire(modifier(t, "combat", map[string]any{"ressources": []any{}, "reserves": []any{map[string]any{"cle": "presages", "nom": "P", "max": 1}}, "etats": []any{map[string]any{"cle": "sonne", "nom": "Sonné"}}}))
 	if err != nil {
 		t.Fatal(err)
 	}

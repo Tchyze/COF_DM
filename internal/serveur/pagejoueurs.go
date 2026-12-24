@@ -57,6 +57,7 @@ func (s *Serveur) routesPageJoueurs() {
 	s.mux.HandleFunc("POST /api/joueur/pj/{id}/niveau", s.monterNiveauJoueur(s.pjLibre))
 	s.mux.HandleFunc("POST /api/joueur/pj/{id}/repos", s.reposerJoueur(s.pjLibre))
 	s.routesPropositionsJoueur(s.mux, s.pjLibre)
+	s.routesEssaisJoueurs(s.mux, s.pjLibre)
 	l := http.NewServeMux()
 	l.HandleFunc("GET /api/joueur/etat", s.joueurEtat)
 	l.HandleFunc("GET /api/joueur/pj", s.joueurPJ)
@@ -75,6 +76,7 @@ func (s *Serveur) routesPageJoueurs() {
 	l.HandleFunc("PUT /api/entites/{id}/feuille", s.feuilleEcrireLibre)
 	l.HandleFunc("POST /api/joueur/pj/{id}/niveau", s.monterNiveauJoueur(s.pjLibre)) // le niveau accordé par le MJ
 	l.HandleFunc("POST /api/joueur/pj/{id}/repos", s.reposerJoueur(s.pjLibre))       // un repos, quand sa feuille est déverrouillée
+	s.routesEssaisJoueurs(l, s.pjLibre)                                              // un test du pack, qui ne touche jamais un combat en cours
 	s.routesPropositionsJoueur(l, s.pjLibre)                                         // proposer d'utiliser un objet ou une capacité ; le MJ valide
 	l.HandleFunc("GET /api/pack", s.packJoueur)                                      // ce qui décrit une feuille
 	l.HandleFunc("GET /api/pack/parcours", s.parcoursJoueur(s.pjLibre))              // ?pj= : les voies, le profil et le peuple de ce PJ
@@ -332,7 +334,7 @@ func (s *Serveur) joueurEtat(w http.ResponseWriter, r *http.Request) {
 	}
 	repondre(w, 200, map[string]any{"serveur": s.acces.comptes != nil, "pj": pj, "edition": s.editionJoueurs(),
 		"combat": s.combatJoueurs(pj, restreint), "univers": nomUnivers(s.store.Chemin()), "de": de,
-		"fonctionnalites": s.store.Fonctionnalites(), "montre": s.pourJoueurs(),
+		"fonctionnalites": s.store.Fonctionnalites(), "montre": s.pourJoueurs(), "reserves": s.lesReserves(true),
 		"termes": termesDe(s.store.Pack().Pack)})
 }
 

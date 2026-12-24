@@ -222,7 +222,9 @@ async function libre(ctx) {
   ctx.verifier(+total >= 3 && +total <= 13, `jet 2d6+1 hors bornes : ${total}`);
   await ctx.etape("des-jet");
 
-  // une feuille aux chiffres rangés, sans pack : l'écran le dit (pack retiré après coup)
+  // une feuille aux chiffres rangés, sans pack : l'écran le dit (pack retiré après coup). L'ancienne page est
+  // fermée d'abord : elle relirait les dés d'un univers qui ne les a pas
+  await p.aller("about:blank");
   await app.api("POST", "/api/univers/nouveau", { nom: "Sans pack " + ctx.largeur, pack: PACK });
   const pj = await app.api("POST", "/api/entites", { type: "pj", nom: "Orpheline", data: { statut: "actif", niveau: 1 } }, 201);
   const g = await app.api("GET", `/api/entites/${pj.id}/feuille`);
@@ -1221,6 +1223,35 @@ async function depensesDeZone(ctx) {
   ctx.verifier(e.cbts[betes[0].id].pv === pv[betes[0].id].pv - 6 && e.cbts[betes[1].id].pv === pv[betes[1].id].pv, "le montant à la main n'est pas allé à la seule cible saisie");
   await ctx.etape("sans-formule-appliquee");
 
+  // 5 bis. un raté qui a un effet et une table : on peut appliquer même si personne n'est touché
+  const rates = structuredClone(pack);
+  rates.tables = [{ cle: "flammeches", nom: "Flammèches", des: "1d6", lignes: [{ texte: "Des étincelles, sans plus." }] }];
+  for (const x of rates.jets.find(j => j.cle === "attaque").paliers) if (!x.reussite) Object.assign(x, { effets: [{ ressource: "eclat", valeur: "-1" }], table: "flammeches" });
+  await app.api("POST", "/api/pack/import", rates);
+  const pleine = await app.api("GET", `/api/entites/${mage.id}/feuille`);
+  pleine.ressources.eclat.actuel = 5;
+  await app.api("PUT", `/api/entites/${mage.id}/feuille`, pleine);
+  await ouvrir("Ratés");
+  await des("tous");
+  for (let k = 0; k < 10; k++) {
+    await capacite("Gerbe");
+    for (const b of betes) await cocher(b.id);
+    await lancer();
+    e = await etat();
+    if (e.zone.cibles.every(x => x.verdict === "miss")) break;
+    await app.api("POST", url + "/actions", { type: "annuler" });
+    await p.attendre(`!document.querySelector("#result .zone-res")`, 5000);
+  }
+  avant = reste(e);
+  await ctx.etape("rates-effets");
+  await p.eval(`document.querySelector("#result [data-a=zAppliquer]").click()`);
+  await p.attendre(`document.querySelector("#result [data-a=zFermer]")`, 5000, "les effets des ratés appliqués");
+  e = await etat();
+  ctx.verifier(e.zone.cibles.every(x => x.effets_faits) && avant >= 2 && reste(e) === avant - 2, `effets des ratés : ${avant} puis ${reste(e)}`);
+  await p.eval(`document.querySelector("#result .zone-ligne [data-a=table]").click()`);
+  await p.attendre(`document.querySelector("#result")?.textContent.includes("Des étincelles")||document.body.innerText.includes("Des étincelles")`, 5000, "la table d'un raté");
+  await ctx.etape("rates-table");
+
   // 6. le pack n'a plus la sauvegarde ni le mode : « (inconnu) », gardés à l'enregistrement
   const sans = structuredClone(pack);
   sans.combat.sauvegardes = sans.combat.sauvegardes.filter(s => s.cle !== "souffle");
@@ -1580,7 +1611,161 @@ async function aSaisir(ctx) {
   await ctx.etape("combat-complet");
 }
 
-const PARCOURS = { libre, lanternes, "pack-faux": packFaux, joueurs, afficheur, "d100-enquete": d100("veilleurs"), "d100-mercenaires": d100("compagnie"), degats, zone, fichier, monnaies, "a-saisir": aSaisir };
+const PARCOURS = { libre, lanternes, "pack-faux": packFaux, joueurs, afficheur, "d100-enquete": d100("veilleurs"), "d100-mercenaires": d100("compagnie"), degats, zone, fichier, monnaies, "a-saisir": aSaisir, "des-pack": desPack };
+
+// ---------------------------------------------------------------- 12. dés, tests, tables et réserves du pack
+async function desPack(ctx) {
+  const { app } = ctx, p = ctx.page;
+  const brumes = JSON.parse(readFileSync(join(RACINE, "internal", "pack", "testdata", "brumes.json"), "utf8"));
+  brumes.attaques.push({ cle: "elan", nom: "Élan", jet: "epreuve", bonus: "1" });
+  await app.api("POST", "/api/univers/nouveau", { nom: "Dés du pack " + ctx.largeur, pack: brumes });
+  await app.api("PUT", "/api/fonctionnalites", { feuilles: true, page_joueurs: true, des: true, combat: true });
+  await app.api("POST", "/api/acces/joueurs", { active: true });
+  await app.api("PUT", "/api/joueurs/edition", { active: true });
+  const pj = await app.api("POST", "/api/entites", { type: "pj", nom: "Ael", data: { statut: "actif", niveau: 1 } }, 201);
+  await app.api("PUT", `/api/entites/${pj.id}/feuille`, { carac: { vigueur: 10, agilite: 10, acuite: 5, volonte: 10 },
+    ressources: { vie: { actuel: 14, max: 20 }, veine: { actuel: 2, max: 5 }, sang_froid: { actuel: 20, max: 40 } }, competences_libres: [{ nom: "Pêche", valeur: 5 }],
+    attaques: [{ nom: "Lame de brume", type: "elan", dm: "1d6", mod: 0 }] });
+  // l'arme désigne sa propre table, sur la feuille
+  await ctx.aller(`/#/f/${pj.id}`);
+  await p.cliquer("#fp-modifier");
+  await p.attendreSel("#fp-form");
+  await p.attendre(`document.querySelector("#fp-form [data-dg-tables]")`, 8000, "les tables d'une arme");
+  await p.eval(`(()=>{const d=document.querySelector("#fp-form [data-dg-tables]");d.open=true;const s=d.querySelector("[data-dg-table=eclat]");s.value="eclats";d.scrollIntoView({block:"center"})})()`);
+  await ctx.etape("feuille-tables");
+  await p.eval(`document.querySelector("#fp-form button[type=submit]").click()`);
+  await p.attendre(`!document.querySelector("#fp-form")`, 8000, "la feuille enregistrée");
+  const arme = (await app.api("GET", `/api/entites/${pj.id}/feuille`)).attaques[0];
+  ctx.verifier(arme.tables?.eclat === "eclats", "la table de l'arme n'est pas enregistrée : " + JSON.stringify(arme));
+
+  // un pack déjà rangé qu'il faudrait corriger : le MJ est averti (réponse de l'API complétée ici)
+  const { identifier } = await p.send("Page.addScriptToEvaluateOnNewDocument", { source: `const f0=window.fetch;window.fetch=async(u,o)=>{const r=await f0(u,o);if(!String(u).endsWith("/api/pack"))return r;const d=await r.json();d.avertissements=["jets.0.modificateur : « difficulte » n'est pas fourni ici."];return new Response(JSON.stringify(d),{status:200,headers:{"Content-Type":"application/json"}})}` });
+  await ctx.aller("/#/");
+  await p.eval("location.reload()");
+  await p.attendreSel(".pack-avertis");
+  await ctx.etape("pack-averti");
+  await p.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+
+  const choisir = (sel, v) => p.eval(`(()=>{const s=document.querySelector(${JSON.stringify(sel)});if(![...s.options].some(o=>o.value===${JSON.stringify(v)}))throw new Error("choix absent : ${v}");s.value=${JSON.stringify(v)};s.dispatchEvent(new Event("input",{bubbles:true}));s.dispatchEvent(new Event("change",{bubbles:true}))})()`);
+  const toucher = (sel, n) => p.eval(`for(let i=0;i<${n};i++)document.querySelector(${JSON.stringify(sel)}).click()`);
+
+  // combat, vrais dés : les faces se touchent ; un test à choix ; une table ; les réserves
+  const cid = (await app.api("POST", "/api/combats", { nom: "Dés", pj: [pj.id] }, 201)).combat.id;
+  await app.api("POST", `/api/combats/${cid}/actions`, { type: "ajouter", camp: "ennemi", qte: 1, fiche: { nom: "Ombre", pv: 12, valeurs: { "v.defense": 11 } } });
+  await ctx.aller(`/#/combat/${cid}`);
+  await p.attendreSel("#bNext");
+  const des = v => p.eval(`(()=>{const r=document.querySelector("#optDes input[value=${v}]");r.checked=true;r.dispatchEvent(new Event("change",{bubbles:true}))})()`);
+  await des("reels"); // le réglage est gardé d'une largeur à l'autre
+  await p.attendre(`document.querySelectorAll("#reserves .reserve").length===2`, 8000, "les réserves au combat");
+  await p.eval(`document.querySelector("#reserves [data-reserve=presages][data-ecart='1']").click()`);
+  await p.attendre(`document.querySelector("#reserves").innerText.includes("1 / 10")`, 8000, "la réserve à 1");
+  // une attaque aux dés du pack : un dé à écho et son dé relancé, puis le dé de brume
+  if (ctx.largeur < 500) await p.eval(`document.querySelector("#paneSeg [data-pane=action]").click()`);
+  await p.attendreSel("#natWrap [data-faces]");
+  await toucher("#natWrap [data-groupe='0'][data-face='6']", 1);
+  await toucher("#natWrap [data-groupe='0'][data-face='3']", 1);
+  await toucher("#natWrap [data-groupe='1'][data-face='1']", 1);
+  await ctx.etape("combat-attaque-faces");
+  await p.eval(`document.querySelector("#bAtk").click()`);
+  await p.attendre(`document.querySelector("#result .verdict")?.textContent.includes("Éclat")`, 8000, "l'attaque jugée sur ses symboles");
+  await p.saisir("#rDes", "3");
+  await ctx.etape("combat-attaque-resultat");
+  await p.eval(`document.querySelector("#result [data-a=applyDes]").click()`);
+  await p.attendre(`document.querySelector("#reserves").innerText.includes("2 / 10")`, 8000, "la réserve gagnée par l'écho");
+  ctx.verifier(await p.eval(`!!document.querySelector("#result [data-a=table]")`), "la table du verdict n'est pas proposée");
+  await ctx.etape("combat-attaque-appliquee");
+  const test = async () => { await p.cliquer("#vue [data-ouvre=fMenu]"); await p.cliquer("#vue .menu-combat [data-ouvre=fTest]"); await p.attendreSel("#tForm select"); };
+  await test();
+  await p.eval(`(()=>{const s=document.querySelector("#tWho");s.value=[...s.options].find(o=>o.text.includes("Ael")).value;s.dispatchEvent(new Event("change",{bubbles:true}))})()`);
+  await choisir("#tp-comp", "guet");
+  await p.attendreSel("#tNatWrap [data-faces]");
+  await ctx.etape("combat-test-faces");
+  await p.cliquer("#bTest");
+  await p.attendre(`document.body.innerText.includes("Touchez la face de chaque dé")`, 5000, "dés réels : la saisie est demandée");
+  await toucher("#tNatWrap [data-groupe='0'][data-face='3']", 1);
+  ctx.verifier(await p.eval(`document.querySelectorAll("#tNatWrap .sorti").length===1`), "la face touchée ne s'affiche pas");
+  await ctx.etape("combat-face-touchee");
+  await des("tous");
+  await p.cliquer("#bTest");
+  await p.attendreSel("#tRes .result .de-face");
+  await ctx.etape("combat-test-resultat");
+  await choisir("#tp-test", "souffle");
+  await choisir("#tp-comp", "Pêche");
+  await p.cliquer("#bTest");
+  await p.attendreSel("#tRes [data-choix-des] [data-garder]");
+  await p.cliquer("#tRes [data-garder='0']");
+  await ctx.etape("combat-choix");
+  await p.cliquer("#tRes [data-a=garder]");
+  await p.attendre(`!document.querySelector("#tRes [data-garder]")&&document.querySelector("#tRes .verdict")`, 8000, "le test jugé après le choix");
+  await ctx.etape("combat-choisi");
+  await p.eval(`document.querySelectorAll(".fen:not([hidden]) .fen-tete [data-fermer]").forEach(b=>b.click())`);
+  await p.cliquer("#vue [data-ouvre=fMenu]");
+  await p.cliquer("#vue .menu-combat [data-ouvre=fTable]");
+  await choisir("#bTable", "eclats");
+  await p.eval(`(()=>{const s=document.querySelector("#bTableQui");s.value=[...s.options].find(o=>o.text.includes("Ombre")).value})()`);
+  await p.saisir("#bTableNat", "6");
+  await ctx.etape("combat-table");
+  await p.cliquer("#bTirer");
+  await p.attendre(`document.querySelector("#tirage").innerText.includes("Le coup porte deux fois")`, 8000, "la ligne tirée");
+  await ctx.etape("combat-tirage");
+  await p.cliquer("#tirage [data-a=tableAppliquer]");
+  await p.attendre(`document.querySelector("#tirage").innerText.includes("Appliqué")`, 8000, "la table appliquée");
+  await app.api("POST", `/api/combats/${cid}/actions`, { type: "terminer" });
+
+  // panneau du MJ : un test demandé au joueur, difficulté gardée ; une table cachée
+  await ctx.aller("/#/");
+  await p.cliquer("#des-bouton");
+  await p.attendreSel("#mjt-comp");
+  await p.attendre(`document.querySelector("#mjt-comp").innerText.includes("Pêche")`, 8000, "les compétences du PJ");
+  await choisir("#mjt-comp", "guet");
+  await p.eval(`document.querySelector("[data-public]").click()`);
+  await ctx.etape("mj-panneau");
+  await p.cliquer("[data-lancer]");
+  await p.attendreSel(".des-liste .jet .de-face");
+  await ctx.etape("mj-test");
+  await p.cliquer("[data-demander]");
+  await p.attendre(`document.querySelector("[data-attendus]").innerText.includes("attend Ael")`, 8000, "la demande en attente");
+  await choisir("[data-choix-table]", "bruits");
+  await p.eval(`document.querySelector(".des-form [name=cache]").checked=true`);
+  await p.cliquer("[data-tirer]");
+  await p.attendreSel(".des-liste .jet-table");
+  await ctx.etape("mj-table");
+  const bruits = (await app.api("GET", "/api/des")).jets.at(-1).table.texte;
+
+  // la page du joueur : la demande, un test aux vrais dés
+  ctx.collecter();
+  await ctx.aller("/joueur.html#/des");
+  await p.attendre(`${p.vu(".carte-pj")}||${p.vu("#pj-changer")}`, 8000, "le choix du personnage");
+  if (await p.eval(p.vu(".carte-pj"))) { await p.cliquer(".carte-pj"); await p.cliquer("[data-nav=des]"); }
+  await p.attendreSel("#jt-comp");
+  await p.attendreSel("[data-demande]");
+  ctx.verifier(await p.eval(`document.querySelector(".reserves").innerText.includes("Présages")&&!document.body.innerText.includes("Menace")`), "réserves du joueur : la visible, et elle seule");
+  await ctx.etape("joueur-demande");
+  await p.cliquer("[data-demande]");
+  await p.attendreSel("#resultat-test .result");
+  await p.attendre(`!document.querySelector("[data-demande]")`, 8000, "la demande remplie disparaît");
+  await ctx.etape("joueur-lance");
+  await choisir("#jt-comp", "guet");
+  await p.cliquer("#vrais-des");
+  await p.attendreSel("#vrais [data-face]");
+  await toucher("#vrais [data-groupe='0'][data-face='3']", 1);
+  await ctx.etape("joueur-vrais-des");
+  const html = await p.eval("document.documentElement.outerHTML");
+  for (const x of ["Menace", bruits]) ctx.verifier(!html.includes(x), `« ${x} » est dans la page du joueur`);
+  for (const c of ctx.corps.filter(c => c.url.startsWith("/api/joueur/"))) for (const x of ["Menace", '"prive"', bruits, "symb."]) ctx.verifier(!c.texte.includes(x), `« ${x} » est dans la réponse ${c.url}`);
+
+  // l'afficheur : les jets publics et la réserve visible
+  await ctx.aller("/afficheur.html");
+  await p.attendre(`document.querySelectorAll("#jets .de-face").length>0`, 10000, "les dés dessinés sur l'afficheur");
+  await p.attendre(`document.querySelector("#reserves").innerText.includes("Présages")`, 8000, "la réserve visible");
+  const aff = await p.texte();
+  for (const x of ["Menace", bruits, "Appliquer", "Pour vous"]) ctx.verifier(!aff.includes(x), `« ${x} » est sur l'afficheur`);
+  await ctx.etape("afficheur");
+  const c2 = (await app.api("POST", "/api/combats", { nom: "Gué", pj: [pj.id] }, 201)).combat.id;
+  await app.api("POST", `/api/combats/${c2}/actions`, { type: "ajouter", camp: "ennemi", qte: 7, fiche: { nom: "Ombre", pv: 12, valeurs: { "v.defense": 11 } } });
+  await p.attendreSel(".aff-combat", 10000);
+  await ctx.etape("afficheur-combat");
+}
 
 // ---------------------------------------------------------------- exécution
 async function main() {

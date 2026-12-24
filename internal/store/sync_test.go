@@ -268,6 +268,10 @@ func TestSynchronisationObjets(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if err := p.copie.SetMeta(MetaReserves, `{"presages":4}`); err != nil {
+		t.Fatal(err)
+	}
+
 	// le contenu des images voyage à part : ici, donné directement
 	if _, err := p.copie.Relever(); err != nil {
 		t.Fatal(err)
@@ -299,6 +303,12 @@ func TestSynchronisationObjets(t *testing.T) {
 	if v, _ := p.serveur.Meta(MetaEditionJoueurs); v != "1" {
 		t.Fatalf("édition par les joueurs non reçue : %q", v)
 	}
+	if m := p.serveur.Reserves(); m["presages"] != 4 {
+		t.Fatalf("réserves non reçues : %v", m)
+	}
+	if err := p.serveur.SetMeta(MetaReserves, ""); err != nil { // remises à zéro
+		t.Fatal(err)
+	}
 	// refermée sur le serveur, elle se referme sur la copie
 	if err := p.serveur.SetMeta(MetaEditionJoueurs, ""); err != nil {
 		t.Fatal(err)
@@ -306,6 +316,9 @@ func TestSynchronisationObjets(t *testing.T) {
 	p.synchroniser()
 	if v, _ := p.copie.Meta(MetaEditionJoueurs); v != "" {
 		t.Fatalf("édition par les joueurs refermée : %q sur la copie", v)
+	}
+	if m := p.copie.Reserves(); len(m) != 0 {
+		t.Fatalf("réserves remises à zéro : %v sur la copie", m)
 	}
 	if _, err := p.copie.LireDoc("combats", fini.ID); err != nil {
 		t.Fatalf("combat terminé non reçu : %v", err)
@@ -335,6 +348,7 @@ func TestSynchronisationRefus(t *testing.T) {
 		{Objet: ObjFiche, Cle: "77", Champ: "type", Valeur: json.RawMessage(`"pirate"`)},
 		{Objet: ObjRelation, Cle: "5", Champ: "a", Valeur: json.RawMessage(`9999`)},
 		{Objet: ObjReglage, Cle: "page_joueurs", Champ: "valeur", Valeur: json.RawMessage(`"1"`)},
+		{Objet: ObjReglage, Cle: MetaReserves, Champ: "valeur", Valeur: json.RawMessage(`{"presages":-1}`)},
 		{Objet: "inconnu", Cle: "1", Champ: "x", Valeur: json.RawMessage(`1`)},
 	}
 	refus, err := p.serveur.Appliquer(chs, nil, true)
@@ -345,7 +359,7 @@ func TestSynchronisationRefus(t *testing.T) {
 	for _, r := range refus {
 		raisons[r.Objet+"/"+r.Cle+"/"+r.Champ] = true
 	}
-	for _, attendu := range []string{ObjFiche + "/" + itoa(gue.ID) + "/data.pirate", ObjFiche + "/77/type", ObjRelation + "/5/a", ObjReglage + "/page_joueurs/valeur", "inconnu/1/x"} {
+	for _, attendu := range []string{ObjFiche + "/" + itoa(gue.ID) + "/data.pirate", ObjFiche + "/77/type", ObjRelation + "/5/a", ObjReglage + "/page_joueurs/valeur", ObjReglage + "/reserves/valeur", "inconnu/1/x"} {
 		if !raisons[attendu] {
 			t.Fatalf("refus attendu pour %s : %v", attendu, refus)
 		}

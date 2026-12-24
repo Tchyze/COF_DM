@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Tchyze/cof_dm/internal/des"
 	"github.com/Tchyze/cof_dm/internal/fiches"
 	"github.com/Tchyze/cof_dm/internal/formules"
 	"github.com/Tchyze/cof_dm/internal/jets"
@@ -30,9 +31,12 @@ type SaisieCible struct {
 	DesOpp       []int    `json:"des_opp"`
 	VariantesOpp []string `json:"variantes_opp"`
 	DiversOpp    *int     `json:"divers_opp"`
+	// ParametresOpp : les réglages du jet de défense
+	ParametresOpp map[string]int `json:"parametres_opp"`
 	// Sa sauvegarde (ses vrais dés vont dans « saisies »)
-	VariantesSauvegarde []string `json:"variantes_sauvegarde"`
-	DiversSauvegarde    int      `json:"divers_sauvegarde"`
+	VariantesSauvegarde  []string       `json:"variantes_sauvegarde"`
+	DiversSauvegarde     int            `json:"divers_sauvegarde"`
+	ParametresSauvegarde map[string]int `json:"parametres_sauvegarde"`
 	// appliquer_dm : ses dégâts lancés à la table (un total par part), ou le montant que le MJ retient
 	Valeurs []int `json:"valeurs"`
 	Montant *int  `json:"montant"`
@@ -339,7 +343,7 @@ func (st *Etat) sauvegarderZone(p Action, a, t *Combattant, z *ResultatZone, l *
 	}
 	s := p.ParCible[t.ID]
 	lance, err := st.lancerPour(t, a, x.Jet, x.Nom, map[string]any{"bonus": n, "valeur": n, "divers": s.DiversSauvegarde,
-		"difficulte": z.Sauvegarde.Difficulte}, s.VariantesSauvegarde, saisie)
+		"difficulte": z.Sauvegarde.Difficulte}, s.VariantesSauvegarde, s.ParametresSauvegarde, saisie)
 	if err != nil {
 		return err
 	}
@@ -363,6 +367,9 @@ func (p Action) pourCible(id string, seule bool) Action {
 	}
 	if s.VariantesOpp != nil {
 		p.VariantesOpp = s.VariantesOpp
+	}
+	if s.ParametresOpp != nil {
+		p.ParametresOpp = s.ParametresOpp
 	}
 	if s.DiversOpp != nil {
 		p.DiversOpp = *s.DiversOpp
@@ -446,6 +453,9 @@ func (st *Etat) attaquerZone(p Action, a *Combattant, atk fiches.Attaque, zone *
 		if err != nil {
 			return refusDuJet(err)
 		}
+		if lance.Attend() {
+			return ErrAction("Ce jet laisse choisir ses dés : il ne sert pas à un effet de zone.")
+		}
 		res := st.resultatAttaque(a, t, k, pt, d, annulees, faces, lance)
 		res.Attaque = r.Attaque
 		if !res.AutoCrit {
@@ -506,6 +516,7 @@ func (st *Etat) journalLigne(z *ResultatZone, l *LigneZone) {
 
 // noterPermises : ce qui peut encore se payer, sur le jet et sur les sauvegardes.
 func (st *Etat) noterPermises(z *ResultatZone) {
+	z.suites(st)
 	a := st.Cbts[z.Att]
 	z.Permises, z.Depenses = nil, nil
 	if z.JetCommun != nil {
@@ -532,6 +543,34 @@ func (st *Etat) noterPermises(z *ResultatZone) {
 			x.Permises = st.permises(st.Cbts[l.Cible], s.Jet)
 			l.Sauvegarde = &x
 		}
+	}
+}
+
+// suites : ce que chaque verdict change aux jauges. Un jet commun ne le fait qu'une fois à l'attaquant et
+// aux réserves de la table. Sans jet lisible, rien.
+func (z *ResultatZone) suites(st *Etat) {
+	if z.Type == "" {
+		return
+	}
+	faits := map[string]bool{}
+	for i := range z.Cibles {
+		l := &z.Cibles[i]
+		if err := st.suites(&l.Resultat); err != nil {
+			st.log("Effets du jet : "+err.Error(), "")
+			continue
+		}
+		if z.JetCommun == nil {
+			continue
+		}
+		l.Effets = slices.DeleteFunc(l.Effets, func(e EffetPret) bool {
+			if e.ID == l.Cible {
+				return false
+			}
+			k := fmt.Sprintf("%s %s %v %s %d", l.Jet.Verdict.Cle, e.ID, e.Reserve, e.Cle, e.Valeur)
+			deja := faits[k]
+			faits[k] = true
+			return deja
+		})
 	}
 }
 
@@ -605,7 +644,7 @@ func (st *Etat) totaliser(z *ResultatZone, l *LigneZone, parts []PartSubie) erro
 }
 
 // lancerPart : les dés d'une part (rang 0 : la principale), lancés une fois puis relus.
-func lancerPart(z *ResultatZone, tirages *[]Tirage, rang int, dm string, facteur int, sur string) (brut int, detail string, err error) {
+func lancerPart(jeu *des.Jeu, z *ResultatZone, tirages *[]Tirage, rang int, dm string, facteur int, sur string) (brut int, detail string, err error) {
 	for len(*tirages) <= rang {
 		*tirages = append(*tirages, Tirage{})
 	}
@@ -616,19 +655,19 @@ func lancerPart(z *ResultatZone, tirages *[]Tirage, rang int, dm string, facteur
 	case z.Type != "": // une attaque : le facteur du palier s'applique aux mêmes dés
 		lus := 0
 		t.Des = slices.Clone(t.Des)
-		j, ok := lancerDmAvec(dm, facteur, sur, func(faces int) int {
+		j, err := lancerDm(jeu, dm, facteur, sur, func(faces int) int {
 			if lus == len(t.Des) {
 				t.Des = append(t.Des, De(faces))
 			}
 			lus++
 			return t.Des[lus-1]
 		})
-		if !ok {
-			return 0, "", ErrAction(fmt.Sprintf("Formule de dégâts illisible : « %s ». Exemple : 1d8+2.", dm))
+		if err != nil {
+			return 0, "", err
 		}
 		brut, detail = j.Total, j.Detail
 	case !t.Lance:
-		r, err := lancerOuNombre(dm)
+		r, err := lancerOuNombre(jeu, dm)
 		if err != nil {
 			return 0, "", ErrAction("Dégâts : " + err.Error())
 		}
@@ -687,7 +726,7 @@ func (st *Etat) calculerZone(z *ResultatZone) error {
 			brut, detail := 0, "0"
 			if !aucun {
 				var err error
-				if brut, detail, err = lancerPart(z, tirages, rang, x.Dm, facteur, sur); err != nil {
+				if brut, detail, err = lancerPart(st.rg.jeu(), z, tirages, rang, x.Dm, facteur, sur); err != nil {
 					return err
 				}
 				if x.Principale {
@@ -811,6 +850,7 @@ func (st *Etat) terminerZone(p Action, z *ResultatZone) error {
 	for i := range z.Cibles {
 		l := &z.Cibles[i]
 		m := p.ParCible[l.Cible].Montant
+		agit = agit || len(l.Effets) > 0
 		if !z.agit(l) && m == nil {
 			continue
 		}
@@ -849,6 +889,12 @@ func (st *Etat) terminerZone(p Action, z *ResultatZone) error {
 		}
 		// une zone sans formule de dégâts : le montant que le MJ donne à la main
 		saisi := p.ParCible[l.Cible].Montant != nil
+		if len(l.Effets) > 0 {
+			if err := st.appliquerEffets(l.Effets); err != nil {
+				return err
+			}
+			l.EffetsFaits = true
+		}
 		if !z.agit(l) && !saisi {
 			continue
 		}
@@ -959,7 +1005,7 @@ func (st *Etat) capaciteZone(p Action, c *Combattant, zone *modele.Zone) error {
 		soin := 0
 		for i := range r.Cibles {
 			if i == 0 || r.Degats == modele.ZoneChaque {
-				x, err := lancerOuNombre(r.Soin)
+				x, err := lancerOuNombre(st.rg.jeu(), r.Soin)
 				if err != nil {
 					return ErrAction("Soin : " + err.Error())
 				}
@@ -1021,7 +1067,7 @@ func (st *Etat) depenseZone(p Action) error {
 			if x.Resultat, err = jet.Rejuger(x.demande(st.rg, a), z.JetCommun.Resultat); err != nil {
 				return refusDuJet(err)
 			}
-			r, res, n, err := st.essaiDepense(a, &x, p.Cle)
+			r, res, n, err := st.essaiDepense(a, &x, p)
 			if err != nil {
 				if premier {
 					refus, premier = err, false
@@ -1055,7 +1101,7 @@ func (st *Etat) depenseZone(p Action) error {
 			return ErrAction("Choisissez la cible dont vous reprenez le jet.")
 		}
 		x := *z.Cibles[i].Jet
-		if x.Resultat, ressource, cout, err = st.essaiDepense(a, &x, p.Cle); err != nil {
+		if x.Resultat, ressource, cout, err = st.essaiDepense(a, &x, p); err != nil {
 			return err
 		}
 		z.Cibles[i].Jet = &x
@@ -1111,7 +1157,7 @@ func (st *Etat) depenseSauvegardeZone(p Action) error {
 		return err
 	}
 	j := *l.Sauvegarde.Jet
-	r, ressource, cout, err := st.essaiDepense(c, &j, p.Cle)
+	r, ressource, cout, err := st.essaiDepense(c, &j, p)
 	if err != nil {
 		return err
 	}
