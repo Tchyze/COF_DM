@@ -316,9 +316,9 @@ func (f *Feuille) texteChamp(rg *Regles, ref string) string {
 }
 
 // entrees : le contexte avant tout calcul : niveau, caractéristiques, modificateurs et champs, avec
-// les bonus donnés.
-func (f *Feuille) entrees(niveau int, rg *Regles, bonus Table, erreurs map[string]string) contexte {
-	c := contexte{"niveau": niveau, "rang": 0}
+// les bonus donnés ; inconnus : les valeurs dont un bonus ne se calcule pas (a_saisir.go).
+func (f *Feuille) entrees(niveau int, rg *Regles, bonus Table, inconnus map[string]bool, erreurs map[string]string) contexte {
+	c := contexte{"niveau": niveau, "rang": 0, cleManque: f.manques(rg, inconnus)}
 	for _, x := range rg.Pack.Caracteristiques {
 		c["carac."+x.Cle] = f.Carac[x.Cle] + bonus["carac."+x.Cle]
 	}
@@ -339,21 +339,27 @@ func (f *Feuille) entrees(niveau int, rg *Regles, bonus Table, erreurs map[strin
 func (f *Feuille) modificateurs(rg *Regles, c contexte, erreurs map[string]string) {
 	for i, x := range rg.Pack.Caracteristiques {
 		if m := rg.prog.Formule(fmt.Sprintf("caracteristiques.%d.mod", i)); m != nil {
-			c["mod."+x.Cle] = contexte{"valeur": c["carac."+x.Cle]}.entier(m, "mod."+x.Cle, erreurs)
+			e := erreurs
+			if c.manque()["mod."+x.Cle] {
+				e = nil
+			}
+			c["mod."+x.Cle] = contexte{"valeur": c["carac."+x.Cle]}.entier(m, "mod."+x.Cle, e)
 		}
 	}
 }
 
 // calculer : toutes les valeurs de la feuille avec les bonus donnés ; une valeur dérivée dont la
 // condition est fausse est absente.
-func (f *Feuille) calculer(niveau int, rg *Regles, bonus Table) (contexte, map[string]string) {
+func (f *Feuille) calculer(niveau int, rg *Regles, bonus Table, inconnus map[string]bool) (contexte, map[string]string) {
 	erreurs := map[string]string{}
-	c := f.entrees(niveau, rg, bonus, erreurs)
+	c := f.entrees(niveau, rg, bonus, inconnus, erreurs)
 	absentes := []string{}
 	actuel := func(cle string, max int) {
 		n := max
 		if a := f.Ressources[cle].Actuel; a != nil {
 			n = *a
+		} else if c.manque()["ressource."+cle+".max"] {
+			c.manque()["ressource."+cle+".actuel"] = true
 		}
 		c["ressource."+cle+".max"], c["ressource."+cle+".actuel"] = max, n
 	}
@@ -370,7 +376,7 @@ func (f *Feuille) calculer(niveau int, rg *Regles, bonus Table) (contexte, map[s
 		case "points":
 			n += s.Points
 		}
-		c["comp."+x.Cle] = n + c.entier(rg.prog.Formule(fmt.Sprintf("competences.%d.base", i)), "comp."+x.Cle, erreurs)
+		c["comp."+x.Cle] = n + c.calculee(rg.prog.Formule(fmt.Sprintf("competences.%d.base", i)), "comp."+x.Cle, erreurs)
 	}
 	for _, x := range rg.Pack.Ressources {
 		if x.Max == "" {
@@ -390,17 +396,21 @@ func (f *Feuille) calculer(niveau int, rg *Regles, bonus Table) (contexte, map[s
 		case "ressource":
 			k := strings.TrimSuffix(cle, ".max")
 			i := rg.place["ressource."+k]
-			actuel(k, c.entier(rg.prog.Formule(fmt.Sprintf("ressources.%d.max", i)), nom, erreurs)+bonus[nom])
+			actuel(k, c.calculee(rg.prog.Formule(fmt.Sprintf("ressources.%d.max", i)), nom, erreurs)+bonus[nom])
 		case "v":
 			i := rg.place[nom]
 			c[nom] = 0
 			if si := rg.prog.Formule(fmt.Sprintf("derivees.%d.si", i)); si != nil {
+				if c.depend(si) {
+					c.manque()[nom] = true
+					continue
+				}
 				if ok, err := si.Booleen(c.evaluer()); err != nil || !ok {
 					absentes = append(absentes, nom)
 					continue
 				}
 			}
-			n := c.entier(rg.prog.Formule(fmt.Sprintf("derivees.%d.formule", i)), nom, erreurs)
+			n := c.calculee(rg.prog.Formule(fmt.Sprintf("derivees.%d.formule", i)), nom, erreurs)
 			if rg.Pack.Derivees[i].Divers {
 				n += f.Divers[cle]
 			}
@@ -417,11 +427,11 @@ func (c contexte) absente(nom string) bool {
 	return slices.Contains(l, nom)
 }
 
-// table : les valeurs numériques, sans celles qui sont absentes ni les entrées qui ne se montrent pas.
+// table : les valeurs numériques, sans celles qui sont absentes ou inconnues ni les entrées qui ne se montrent pas.
 func (c contexte) table() Table {
 	t := Table{}
 	for k, v := range c {
-		if n, ok := v.(int); ok && k != "niveau" && k != "rang" && !strings.HasSuffix(k, ".actuel") && !c.absente(k) {
+		if n, ok := v.(int); ok && k != "niveau" && k != "rang" && !strings.HasSuffix(k, ".actuel") && !c.absente(k) && !c.manque()[k] {
 			t[k] = n
 		}
 	}
@@ -440,11 +450,12 @@ func (e EffetVoie) valeur(c contexte) int {
 // resoudre : ce que valent les bonus de la feuille, par valeur changée, et leur détail. Ceux des
 // caractéristiques d'abord, avec les modificateurs sans bonus ; puis ceux des champs, avec les
 // caractéristiques changées ; puis les autres. Le détail garde les caractéristiques en tête, le reste
-// dans l'ordre reçu.
-func (f *Feuille) resoudre(niveau int, rg *Regles) (Table, []EffetDetail) {
+// dans l'ordre reçu. inconnus : les cibles dont un bonus dépend de ce qui reste à saisir.
+func (f *Feuille) resoudre(niveau int, rg *Regles) (bonus Table, detail []EffetDetail, inconnus map[string]bool) {
 	tous := append(append(slices.Clone(f.apports.Effets), f.effetsObjets()...), f.effetsTemporaires()...)
 	tous = slices.DeleteFunc(tous, func(e EffetVoie) bool { return !rg.CibleConnue(e.Cible) })
-	bonus, valeurs := Table{}, make([]int, len(tous))
+	bonus, inconnus = Table{}, map[string]bool{}
+	valeurs := make([]int, len(tous))
 	passe := func(e EffetVoie) int {
 		switch {
 		case strings.HasPrefix(e.Cible, "carac."):
@@ -455,10 +466,16 @@ func (f *Feuille) resoudre(niveau int, rg *Regles) (Table, []EffetDetail) {
 		return 2
 	}
 	for n := range 3 {
-		c := f.entrees(niveau, rg, bonus, nil)
+		c := f.entrees(niveau, rg, bonus, inconnus, nil)
 		for i, e := range tous {
 			if passe(e) != n {
 				continue
+			}
+			if c.depend(e.formule) {
+				for _, k := range rg.Cibles(e.Cible) {
+					inconnus[k] = true
+				}
+				continue // il ne vaut rien tant que ce qu'il lit manque
 			}
 			valeurs[i] = e.valeur(c)
 		}
@@ -470,7 +487,7 @@ func (f *Feuille) resoudre(niveau int, rg *Regles) (Table, []EffetDetail) {
 			}
 		}
 	}
-	detail := []EffetDetail{}
+	detail = []EffetDetail{}
 	for _, tete := range []bool{true, false} {
 		for i, e := range tous {
 			if (passe(e) == 0) == tete {
@@ -478,7 +495,7 @@ func (f *Feuille) resoudre(niveau int, rg *Regles) (Table, []EffetDetail) {
 			}
 		}
 	}
-	return bonus, detail
+	return bonus, detail, inconnus
 }
 
 // CleBonusCrit : dans Valeurs, la somme des bonus de la cible « crit », ajoutée au « critique sur ».
@@ -489,7 +506,7 @@ const CleBonusCrit = "bonus.crit"
 // chiffres rangés restent tels quels.
 func (f *Feuille) Deriver(niveau int, rg *Regles) {
 	f.Attaques = append(sansAttaquesObjets(f.Attaques), f.attaquesObjets()...)
-	f.Effets, f.Erreurs, f.ResistancesEffectives = nil, nil, nil
+	f.Effets, f.Erreurs, f.ResistancesEffectives, f.manque = nil, nil, nil, nil
 	if rg != nil {
 		f.ResistancesEffectives = rg.Pack.Resistances(f.Resistances)
 	}
@@ -502,7 +519,7 @@ func (f *Feuille) Deriver(niveau int, rg *Regles) {
 		}
 		return
 	}
-	bonus, detail := f.resoudre(niveau, rg)
+	bonus, detail, inconnus := f.resoudre(niveau, rg)
 	// les résistances ne se cumulent pas : saisies comprises, la plus grande valeur d'un même mode
 	sources := slices.Clone(f.Resistances)
 	for _, x := range detail {
@@ -511,16 +528,17 @@ func (f *Feuille) Deriver(niveau int, rg *Regles) {
 		}
 	}
 	f.ResistancesEffectives = rg.Pack.Resistances(sources)
-	c, erreurs := f.calculer(niveau, rg, bonus)
+	c, erreurs := f.calculer(niveau, rg, bonus, inconnus)
 	f.Valeurs = c.table()
 	for i := range f.Attaques {
 		f.attaque(&f.Attaques[i], rg, c, erreurs)
 	}
+	f.manque = c.manque()
 	if len(erreurs) > 0 {
 		f.Erreurs = erreurs
 	}
 	if len(detail) > 0 {
-		sans, _ := f.calculer(niveau, rg, nil)
+		sans, _ := f.calculer(niveau, rg, nil, nil)
 		base, ecarts := sans.table(), Table{}
 		maps.DeleteFunc(base, func(k string, _ int) bool { return strings.HasPrefix(k, "mod.") })
 		for k, v := range f.Valeurs {
@@ -538,7 +556,7 @@ func (f *Feuille) Deriver(niveau int, rg *Regles) {
 	// dépasser le maximum connu, grâce à elles
 	for _, x := range rg.Pack.Ressources {
 		r := f.Ressources[x.Cle]
-		if r.Actuel == nil {
+		if r.Actuel == nil || f.manque["ressource."+x.Cle+".max"] { // maximum inconnu : rien à borner
 			continue
 		}
 		v := max(0, *r.Actuel)
@@ -559,6 +577,10 @@ func (f *Feuille) attaque(a *Attaque, rg *Regles, c contexte, erreurs map[string
 		b := rg.prog.Formule(fmt.Sprintf("attaques.%d.bonus", i))
 		if b != nil {
 			a.Indisponible = slices.ContainsFunc(b.Noms(), c.absente)
+		}
+		if c.depend(b) || c.depend(rg.prog.Formule(fmt.Sprintf("attaques.%d.degats_plus", i))) {
+			a.Indisponible = true
+			c.manque()["attaque."+a.Type] = true
 		}
 		if !a.Indisponible {
 			a.Bonus = c.entier(b, "attaque."+a.Type, erreurs) + a.Mod

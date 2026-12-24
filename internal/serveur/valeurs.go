@@ -66,10 +66,11 @@ func (s *Serveur) deriver(e store.Entite, f *fiches.Feuille) {
 	f.Deriver(niveauDe(e), s.regles())
 }
 
-// normaliser valide une feuille reçue ou changée. voies : les siennes.
-func (s *Serveur) normaliser(e store.Entite, raw []byte, voies []fiches.Voie, garder func(*fiches.Feuille)) (*fiches.Feuille, error) {
+// normaliser valide une feuille reçue ou changée. voies : les siennes ; avant : celle qui est rangée
+// (nil : aucune), dont ce qui manque reste à saisir.
+func (s *Serveur) normaliser(e store.Entite, raw []byte, voies []fiches.Voie, avant *fiches.Feuille, garder func(*fiches.Feuille)) (*fiches.Feuille, error) {
 	a := s.apportsDe(e, voies)
-	a.Garder = garder
+	a.Avant, a.Garder = avant, garder
 	return fiches.NormaliserFeuille(raw, niveauDe(e), s.regles(), a)
 }
 
@@ -208,6 +209,11 @@ func (c caches) joueur(m map[string]any, p *pack.Pack) {
 	}
 	if l, ok := m["inconnues"].([]string); ok {
 		m["inconnues"] = slices.DeleteFunc(l, c.tue)
+	}
+	for _, k := range []string{"a_saisir", "incalculables"} {
+		if l, ok := m[k].([]string); ok {
+			m[k] = slices.DeleteFunc(l, c.tue)
+		}
 	}
 	liste := func(v any) []any {
 		l, _ := v.([]any)

@@ -60,6 +60,15 @@ func (s *Serveur) feuilleDe(e store.Entite) (f *fiches.Feuille, modifie float64,
 	return f, modifie, true, nil
 }
 
+// rangee : la feuille f si elle est enregistrée, sinon nil : une feuille neuve prend les valeurs de
+// départ du pack, une feuille rangée garde ce qui lui manque à saisir.
+func rangee(f *fiches.Feuille, existe bool) *fiches.Feuille {
+	if existe {
+		return f
+	}
+	return nil
+}
+
 // nouveauJour : les capacités « par jour » des PJ redeviennent utilisables, et leurs effets actifs
 // « jusqu'au Nouveau jour » prennent fin. {"pj": [ids]} : ces PJ
 // seulement (absent : tous ceux qui ont une feuille). Un PJ mort, parti ou archivé est laissé tel
@@ -206,6 +215,10 @@ func (s *Serveur) vueFeuille(e store.Entite, f fiches.Feuille, modifie float64, 
 	if l := manquesFeuille(lu); len(l) > 0 {
 		m["regles_manquent"] = l
 	}
+	// ce que le pack demande et que la feuille n'a jamais eu, et ce qui ne se calcule pas sans
+	if l := f.ASaisir(lu.Regles); len(l) > 0 {
+		m["a_saisir"], m["incalculables"] = l, f.Incalculables()
+	}
 	m["monnaies"] = lu.Pack.LesMonnaies()
 	if l := append(f.Inconnues(lu.Regles), monnaiesInconnues(pack.ClesMonnaies(lu.Pack.LesMonnaies()), f.Bourse)...); len(l) > 0 {
 		m["inconnues"] = l
@@ -292,7 +305,7 @@ func (s *Serveur) enregistrerFeuille(w http.ResponseWriter, r *http.Request, e s
 		Evenement string  `json:"evenement"`
 	}
 	_ = json.Unmarshal(corps, &attendu)
-	ancienne, _, _, errAncienne := s.feuilleDe(e)
+	ancienne, _, existe, errAncienne := s.feuilleDe(e)
 	if errAncienne != nil {
 		if garderNotes { // illisible : l'écrire effacerait ce que le joueur ne voit pas
 			erreur(w, 422, "Cette feuille ne se relit pas : voyez avec le MJ.")
@@ -328,7 +341,8 @@ func (s *Serveur) enregistrerFeuille(w http.ResponseWriter, r *http.Request, e s
 			garder = func(f *fiches.Feuille) { c.garderReserves(f, ancienne) }
 		}
 	}
-	f, err := s.normaliser(e, corps, recue.Voies, garder)
+	deja := rangee(ancienne, existe)
+	f, err := s.normaliser(e, corps, recue.Voies, deja, garder)
 	if err != nil {
 		refus(err)
 		return
@@ -364,7 +378,7 @@ func (s *Serveur) enregistrerFeuille(w http.ResponseWriter, r *http.Request, e s
 		erreur(w, 422, err.Error())
 		return
 	}
-	if f, err = s.normaliser(e, f.JSON(), f.Voies, garder); err != nil {
+	if f, err = s.normaliser(e, f.JSON(), f.Voies, deja, garder); err != nil {
 		refus(err)
 		return
 	}

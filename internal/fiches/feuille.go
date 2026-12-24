@@ -102,6 +102,8 @@ type Feuille struct {
 	Resistances           []modele.Resistance `json:"resistances,omitempty"`
 	ResistancesEffectives []modele.Resistance `json:"resistances_effectives,omitempty"`
 
+	// manque : les valeurs qui ne sont pas connues, faute de saisie (a_saisir.go) ; calculé
+	manque        map[string]bool
 	apports       Apports
 	apportsConnus bool // false : feuille relue sans la bibliothèque (synchronisation, restauration)
 }
@@ -111,6 +113,9 @@ type Feuille struct {
 type Apports struct {
 	Effets []EffetVoie
 	Champs map[string]any
+	// Avant : la feuille déjà rangée que celle-ci remplace (nil : une feuille neuve). Ce qui manque aux
+	// deux reste à saisir : les valeurs de départ du pack ne sont que pour une feuille neuve.
+	Avant *Feuille
 	// Garder remet dans une feuille reçue d'un joueur ce qu'il n'en voit pas, sans le contrôler :
 	// appelée entre le contrôle des valeurs reçues et le calcul (nil : rien à remettre).
 	Garder func(*Feuille)
@@ -247,9 +252,16 @@ func (f *Feuille) CompleterBourse(rg *Regles) {
 // rg, les règles de l'univers (nil : aucune borne, rien ne se calcule) ; a, ce que donnent les
 // éléments de parcours du PJ.
 func NormaliserFeuille(raw []byte, niveau int, rg *Regles, a Apports) (*Feuille, error) {
-	f, err := lireFeuille(raw, rg)
+	depart := rg
+	if a.Avant != nil {
+		depart = nil
+	}
+	f, err := lireFeuille(raw, depart)
 	if err != nil {
 		return nil, err
+	}
+	if a.Avant != nil {
+		f.reprendre(rg, a.Avant)
 	}
 	f.CompleterBourse(rg)
 	f.PrendreApports(a)
@@ -260,7 +272,7 @@ func NormaliserFeuille(raw []byte, niveau int, rg *Regles, a Apports) (*Feuille,
 			}
 		}
 	}
-	if err := f.verifierChiffres(rg); err != nil {
+	if err := f.verifierChiffres(rg, a.Avant); err != nil {
 		return nil, err
 	}
 	if a.Garder != nil {
@@ -321,14 +333,16 @@ func (f *Feuille) FigerChiffres(avant *Feuille) {
 }
 
 // verifierChiffres : les valeurs saisies, dans les bornes du pack. Une clé qu'il ne connaît pas est
-// gardée telle quelle.
-func (f *Feuille) verifierChiffres(rg *Regles) error {
+// gardée telle quelle. avant : la feuille remplacée (nil : une neuve) ; ce qui manque à une feuille
+// rangée ne la refuse pas, il reste à saisir (ASaisir).
+func (f *Feuille) verifierChiffres(rg *Regles, avant *Feuille) error {
 	if !rg.Chiffree() {
 		return nil
 	}
 	for _, x := range rg.Pack.Caracteristiques {
-		v := f.Carac[x.Cle]
+		v, ok := f.Carac[x.Cle]
 		switch {
+		case !ok && avant != nil:
 		case x.Max > 0 && (v < x.Min || v > x.Max):
 			return invalide("%s : entre %d et %d.", x.Nom, x.Min, x.Max)
 		case v < x.Min:
@@ -336,7 +350,10 @@ func (f *Feuille) verifierChiffres(rg *Regles) error {
 		}
 	}
 	for _, x := range rg.Pack.Ressources {
-		r := f.Ressources[x.Cle]
+		r, ok := f.Ressources[x.Cle]
+		if avant != nil && (!ok || r.Max == 0 && f.absente(x) && avant.absente(x)) {
+			continue
+		}
 		if x.Max != "" {
 			r.Max = 0 // calculé
 			f.Ressources[x.Cle] = r
@@ -620,7 +637,13 @@ func (f *Feuille) ActuelDe(cle string) int {
 // a vraiment changé. La feuille est dérivée (maximums connus).
 func (f *Feuille) Changer(cle string, v int) int {
 	avant := f.ActuelDe(cle)
-	n := min(max(0, avant+v), f.MaxDe(cle))
+	n := max(0, avant+v)
+	switch _, ok := f.Ressources[cle]; {
+	case !f.manque["ressource."+cle+".max"]:
+		n = min(n, f.MaxDe(cle))
+	case !ok || f.Ressources[cle].Actuel == nil:
+		return 0 // jamais saisie : ni son maximum ni ce qu'il en reste ne sont connus
+	}
 	f.Fixer(cle, &n)
 	return n - avant
 }

@@ -444,7 +444,7 @@ func (s *Serveur) annulerPartage(w http.ResponseWriter, r *http.Request) {
 // changerFeuille applique changer à la feuille du PJ, la revalide et l'enregistre ; les objets du
 // monde reçus ou rendus suivent (Détenteur), comme à l'enregistrement de la feuille.
 func (s *Serveur) changerFeuille(pj store.Entite, auteur string, changer func(*fiches.Feuille) error) error {
-	f, modifie, _, err := s.feuilleDe(pj)
+	f, modifie, existe, err := s.feuilleDe(pj)
 	if err != nil {
 		return err
 	}
@@ -455,7 +455,7 @@ func (s *Serveur) changerFeuille(pj store.Entite, auteur string, changer func(*f
 	if err := s.lierInventaire(f); err != nil {
 		return store.ErrValidation{Msg: err.Error()}
 	}
-	if f, err = s.normaliser(pj, f.JSON(), f.Voies, nil); err != nil {
+	if f, err = s.normaliser(pj, f.JSON(), f.Voies, rangee(f, existe), nil); err != nil {
 		return err
 	}
 	if _, err := s.store.EcrireFeuille(pj.ID, f.Stockage(), modifie, auteur); err != nil {
