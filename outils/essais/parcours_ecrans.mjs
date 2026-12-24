@@ -474,6 +474,8 @@ const D100 = {
 };
 const d100 = nom => async ctx => {
   const { app } = ctx, p = ctx.page, x = D100[nom], pack = JSON.parse(readFileSync(join(RACINE, "exemples", nom + ".json"), "utf8"));
+  const vie = pack.ressources.find(r => r.role === "vie").cle, modele = pack.combat.pertes[0];
+  pack.combat.pertes.push({ ...modele, cle: "saignee", nom: "Saignée", ressource: vie }); // une perte de vie, que l'exemple n'a pas
   await app.api("POST", "/api/univers/nouveau", { nom: `${nom} ${ctx.largeur}`, pack });
   const pj = await app.api("POST", "/api/entites", { type: "pj", nom: "Ysée", data: { statut: "actif", niveau: 1 } }, 201);
   const cle = pack.pertes?.[0]?.cle || pack.combat.pertes[0].cle, res = pack.ressources.find(r => r.cle === x.ressource);
@@ -521,6 +523,12 @@ const d100 = nom => async ctx => {
   await p.attendreSel("#aDef");
   await choisir("#aDef", x.defense);
   await p.eval(`document.querySelector('.opt-att input[value=${x.variante}]').click()`);
+  // un jet refusé garde la saisie
+  ctx.attend(/\/actions$/, 422);
+  await p.saisir("#aNat", "11"); await p.saisir("#aNatOpp", "500");
+  await p.eval(`document.querySelector("#bAtk").click()`);
+  await pause(600);
+  ctx.verifier(await p.eval(`document.querySelector("#aNat").value==="11"&&document.querySelector('.opt-att input[value=${x.variante}]').checked`), "un jet refusé a effacé la saisie");
   await p.saisir("#aNat", "11"); await p.saisir("#aNatOpp", "94");
   await ctx.etape("combat-attaque");
   ctx.verifier(await p.eval(`(()=>{const b=document.querySelector("#bAtk").getBoundingClientRect();return b.height>0&&b.bottom<=innerHeight+1&&b.right<=innerWidth+1})()`), "le bouton « Résoudre l'attaque » sort de l'écran");
@@ -552,6 +560,28 @@ const d100 = nom => async ctx => {
   await demander(x.perte, [moi.id], "perte");
   e = (await app.api("GET", url)).etat;
   ctx.verifier(e.serie.lignes[0].perdu === 3, `perte : ${JSON.stringify(e.serie.lignes[0].perdu)} au lieu de 3, le montant de la créature`);
+
+  // une variante cochée remplace celles des états, et inversement
+  await p.eval(`document.querySelector('#fDemande [data-variantes] input[value=${x.variante}]').click()`);
+  ctx.verifier(await p.eval(`!document.querySelector("#dEtats").checked`), "une variante cochée laisse « ce que donnent les états »");
+  await p.eval(`document.querySelector("#dEtats").click()`);
+  ctx.verifier(await p.eval(`!document.querySelector("#fDemande [data-variantes] input:checked")`), "« ce que donnent les états » laisse une variante cochée");
+
+  // un combattant arrive pendant la saisie : elle reste ; un double clic ne demande qu'un jet
+  const lignes = async () => (await app.api("GET", url)).etat.log.filter(l => l.t.startsWith("Saignée de")).length;
+  await p.eval(`(()=>{const s=document.querySelector("#dQuoi");s.value=[...s.options].find(o=>o.textContent==="Saignée").value;s.dispatchEvent(new Event("change",{bubbles:true}))})()`);
+  await p.attendre(`document.querySelector('[data-qui="${moi.id}"]:not(:disabled)')`, 5000, "la perte de vie, permise au PJ");
+  await p.eval(`(()=>{const c=document.querySelector('[data-qui="${moi.id}"]');if(!c.checked)c.click()})()`);
+  await p.saisir(`[data-de="${moi.id}"]`, "95"); await p.saisir("#dDiv", "-1"); await p.saisir("#fDemande [data-montant=echec]", "999");
+  await app.api("POST", url + "/actions", { type: "ajouter", kind: "monstre", ref_id: bete.id, qte: 1, camp: "ennemi" });
+  await p.attendre(`document.querySelectorAll("#dForm [data-qui]").length===3`, 5000, "le renfort dans la demande");
+  ctx.verifier(await p.eval(`document.querySelector('[data-de="${moi.id}"]').value==="95"&&document.querySelector("#dDiv").value==="-1"&&document.querySelector("#fDemande [data-montant=echec]").value==="999"`), "la saisie s'est perdue à l'arrivée d'un combattant");
+  await p.eval(`document.querySelector("#bDemande").click();document.querySelector("#bDemande").click()`);
+  await p.attendre(`document.querySelector("#dRes")?.innerText.toLowerCase().includes("reste 0")`, 5000, "« reste 0 » après une perte qui prend tout");
+  await pause(400);
+  ctx.verifier(await lignes() === 1, `double clic : ${await lignes()} jets au lieu d'un`);
+  await ctx.etape("perte-de-vie");
+  await app.api("POST", url + "/actions", { type: "annuler" });
   await p.eval(`document.querySelector("#fDemande [data-fermer]").click()`);
 
   // un test opposé avec une variante

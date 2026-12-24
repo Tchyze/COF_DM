@@ -52,7 +52,7 @@ func TestFonctionnalitesReprise(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Fermer()
+	defer func() { s.Fermer() }() // le dernier ouvert : Windows n'efface pas un fichier encore pris
 	etat := s.Fonctionnalites()
 	if !etat["feuilles"] || !etat["page_joueurs"] || etat["aides"] || etat["des"] || !etat["combat"] {
 		t.Fatalf("reprise : %v", etat)

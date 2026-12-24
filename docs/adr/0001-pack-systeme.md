@@ -559,7 +559,7 @@ Un univers et le fichier de règles dont il vient peuvent avoir divergé, chacun
 
 `outils/convertir_pack.py` (bibliothèque standard) lit l'univers et le fichier de règles **sans les modifier**. Il écrit un pack, puis une **copie** convertie du `.cofdm` (pack, parcours, feuilles, bonus des objets). Il marche pour tout univers. L'application, elle, ne convertit rien : un univers ancien est refusé avec un message clair, sans être modifié.
 
-Le format bouge aux lots 1, 2 et 3. Le script suit chaque lot, mais la conversion pour de bon ne se fait **qu'une fois, après le lot 3**, depuis les originaux. D'ici là, le MJ reste en 1.7.1.
+Le format bouge aux lots 1, 2 et 3. Le script suit chaque lot, mais la conversion pour de bon ne se fait **qu'une fois, après le lot 3**, depuis les originaux. D'ici là, sa production reste en 1.7.2.
 
 **Après cette conversion**, toute évolution du format rangé se fait seule à l'ouverture de l'univers, après une sauvegarde automatique, sans repasser par le script (décision du MJ, 23 décembre 2026).
 
@@ -568,7 +568,7 @@ Le format bouge aux lots 1, 2 et 3. Le script suit chaque lot, mais la conversio
 - **Gagné** : un jeu de plus est un fichier. Les listes de caractéristiques recopiées disparaissent, les sept du frontend comprises.
 - **Perdu** : le typage. Une faute de clé se voit à l'import du pack, plus à la compilation. D'où une validation stricte, avec chemins, et un pack inventé qui exerce toutes les sections.
 - **Dépendance ajoutée** : `expr-lang/expr` 1.18.2 (MIT ; elle n'a tiré aucun autre module dans un projet d'essai), au cœur d'un serveur qui reçoit des fichiers. Ses failles deviennent les nôtres : la suivre.
-- **`main` n'est pas publiable entre les lots 1 et 3.** Un correctif urgent partirait du tag `v1.7.1`.
+- Un correctif urgent de la version stable part du tag `v1.7.2` (`main` porte déjà le pack système).
 
 ## Écarté
 
@@ -579,7 +579,7 @@ Le format bouge aux lots 1, 2 et 3. Le script suit chaque lot, mais la conversio
 
 ## Décisions du MJ (22 décembre 2026)
 
-1. **Conversion et gel** : le MJ reste en 1.7.1 jusqu'à la fin du lot 3, puis convertit une fois ses univers (bureau et serveur ensemble, liaison refaite).
+1. **Conversion et gel** : le MJ garde sa version stable (1.7.2) jusqu'à la 1.8.0, puis convertit une fois ses univers (bureau et serveur ensemble, liaison refaite).
 2. **Champs du PJ** : le pack donne leur nom ou les masque (`niveau` compris), le schéma reste dans `internal/modele`. Le renommage des clés `peuple` et `profil` en `origine` et `metier`, d'abord prévu, est **abandonné** (23 décembre 2026) : `termes.origine` nomme `peuple`, `termes.metier` nomme `profil`. De même, `voies` ne devient pas `parcours`.
 3. **Pack D&D 5e du lot 4** : hors du dépôt, avec les fichiers du MJ. Le dépôt reçoit un pack inventé de même mécanique.
 4. **Lot 5** : jets, degrés, opposition et pertes de ressource. La localisation est seulement affichée ; ni armure par localisation, ni table de blessures critiques.
