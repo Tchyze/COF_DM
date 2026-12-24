@@ -63,6 +63,16 @@ func fautifs() map[string]func(p map[string]any) {
 		},
 		"trop de sortes de dés": func(p map[string]any) { p["des"] = grandeListe(31) },
 		"trop de symboles":      func(p map[string]any) { p["symboles"] = grandeListe(31) },
+		"dé de jet inconnu": func(p map[string]any) {
+			jet(p)["des"] = []any{map[string]any{"nombre": "1", "de": "nul"}}
+		},
+		"résultat illisible": func(p map[string]any) {
+			jet(p)["resultats"] = []any{map[string]any{"cle": "r", "nom": "R", "formule": "symb.nul"}}
+		},
+		"compte illisible": func(p map[string]any) { jet(p)["compte"] = "res.nul" },
+		"choix par groupe": func(p map[string]any) {
+			jet(p)["des"].([]any)[0].(map[string]any)["garder"] = map[string]any{"quoi": "choix", "nombre": "1"}
+		},
 		"dessin inconnu": func(p map[string]any) {
 			p["symboles"] = []any{map[string]any{"cle": "lueur", "nom": "L", "icone": "<svg>"}}
 		},

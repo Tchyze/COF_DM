@@ -216,6 +216,16 @@ func (j *Jeu) sorte(cle string) *Sorte {
 // Sorte : le dé de cette clé (nil : inconnu).
 func (j *Jeu) Sorte(cle string) *Sorte { return j.sorte(cle) }
 
+// Cles : celles des dés, dans l'ordre du pack.
+func (j *Jeu) Cles() (l []string) {
+	if j != nil {
+		for _, x := range j.ordre {
+			l = append(l, x.Cle)
+		}
+	}
+	return l
+}
+
 // Symboles : leurs clés, dans l'ordre du pack.
 func (j *Jeu) Symboles() []string {
 	if j == nil {

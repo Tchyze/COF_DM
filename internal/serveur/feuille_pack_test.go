@@ -205,13 +205,14 @@ func TestFeuilleChampMJSansFuite(t *testing.T) {
 	joueuse := joueurDe(t, b, reg, pj)
 	b.proxy("PUT", "/api/joueurs/edition", map[string]any{"active": true}, mj)
 	fuite := regexp.MustCompile(`SECRET-|\bombre\b|\bsecrete\b|\bflair\b|"reserve"|"defenses"|"degats_jet"|"zone"|tresor_cache|4321|7777|8765|6543`)
+	heures := regexp.MustCompile(`"(le|quand|modifie)":[0-9.e+]+`) // une heure peut contenir ces chiffres par hasard
 	lire := func(quoi, methode, url string, corps any) map[string]any {
 		t.Helper()
 		c, v, _ := b.proxy(methode, url, corps, joueuse)
 		if c != 200 {
 			t.Fatalf("%s : %d %v", quoi, c, v)
 		}
-		if x := toJSON(v); fuite.MatchString(x) {
+		if x := heures.ReplaceAllString(toJSON(v), ""); fuite.MatchString(x) {
 			t.Errorf("%s : fuite « %s » : %s", quoi, fuite.FindString(x), x)
 		}
 		return v

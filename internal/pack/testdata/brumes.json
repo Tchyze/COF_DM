@@ -90,7 +90,23 @@
      "paliers": [
        {"cle": "franche", "si": "total >= 11", "reussite": true, "rang": 2},
        {"cle": "partielle", "si": "total >= 8", "reussite": true, "rang": 1},
-       {"cle": "echec", "si": "true", "reussite": false, "rang": 0}]}
+       {"cle": "echec", "si": "true", "reussite": false, "rang": 0}]},
+    {"cle": "epreuve", "nom": "Épreuve", "parametres": [{"cle": "obstacles", "nom": "Dés de brume", "defaut": "1", "min": 0, "max": 8}],
+     "des": [{"nombre": "max(1, div(valeur, 5))", "de": "veille", "explose": {"si": "symb.echo > 0", "mode": "ajoute", "max": 3}}, {"nombre": "p.obstacles", "de": "brume"}],
+     "resultats": [
+       {"cle": "lueurs", "nom": "Lueurs", "negatif": "Ombres", "formule": "symb.lueur - symb.ombre"},
+       {"cle": "echos", "nom": "Échos", "formule": "symb.echo"}],
+     "compte": "res.lueurs",
+     "paliers": [
+       {"cle": "eclat", "nom": "Éclat", "si": "res.lueurs >= 2", "reussite": true, "rang": 2},
+       {"cle": "reussite", "nom": "Réussite", "si": "res.lueurs > 0", "reussite": true, "rang": 1},
+       {"cle": "echec", "nom": "Échec", "si": "true", "reussite": false, "rang": 0}],
+     "depenses": [{"cle": "fortune", "nom": "Forcer le sort", "ressource": "veine", "genre": "ajouter", "montant": {"min": "1", "max": "ressource.veine.actuel"}, "cout": "montant", "valeur": "montant"}]},
+    {"cle": "souffle", "nom": "Souffle", "des": [{"nombre": "3", "de": "veille", "explose": {"si": "symb.echo > 0", "mode": "ajoute", "quand": "garde", "max": 3}}],
+     "garder": {"quoi": "choix", "nombre": "2"}, "compte": "symb.lueur", "seuil": "1 + difficulte", "sens": "au_moins",
+     "paliers": [
+       {"cle": "tenu", "nom": "Tenu", "si": "reussi", "reussite": true, "rang": 1},
+       {"cle": "rompu", "nom": "Rompu", "si": "true", "reussite": false, "rang": 0}]}
   ],
   "parcours": {
     "types": [

@@ -183,10 +183,7 @@ func (j *Jeu) inconnu(cle string) error {
 	if j == nil || len(j.sortes) == 0 {
 		return faux("dé « %.40s » inconnu : le pack système de cet univers n'a pas de dé à lui, écrivez un nombre de faces, comme « 1d6 »", cle)
 	}
-	l := make([]string, 0, len(j.sortes))
-	for _, x := range j.ordre {
-		l = append(l, x.Cle)
-	}
+	l := j.Cles()
 	return faux("dé « %.40s » inconnu ; ceux du pack système : %s (par exemple « 2d%s »)", cle, strings.Join(l, ", "), l[0])
 }
 

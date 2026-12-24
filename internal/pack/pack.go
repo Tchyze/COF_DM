@@ -186,7 +186,11 @@ type Jet struct {
 	Cle string `json:"cle"`
 	Nom string `json:"nom,omitempty"`
 	// Parametres : des nombres demandés au moment du jet, que ses formules lisent sous « p.<clé> ».
-	Parametres   []Parametre `json:"parametres,omitempty"`
+	Parametres []Parametre `json:"parametres,omitempty"`
+	// Resultats : ce que le jet montre en plus de son total, plusieurs à la fois ; lus « res.<clé> ».
+	Resultats []ResultatJet `json:"resultats,omitempty"`
+	// Compte : une formule qui remplace la somme des dés, lue alors sous « brut ».
+	Compte       string      `json:"compte,omitempty"`
 	Des          []De        `json:"des"`
 	Garder       *Garder     `json:"garder,omitempty"` // sur l'ensemble des groupes
 	Vaut         string      `json:"vaut,omitempty"`   // ce que compte un dé gardé ; vide : « de »
@@ -212,6 +216,14 @@ type Parametre struct {
 	Max    int    `json:"max"`
 }
 
+// ResultatJet : un nombre calculé d'après les dés. Negatif : son nom quand il est sous zéro.
+type ResultatJet struct {
+	Cle     string `json:"cle"`
+	Nom     string `json:"nom"`
+	Negatif string `json:"negatif,omitempty"`
+	Formule string `json:"formule"`
+}
+
 // Localisation : une formule du contexte du jet, et des zones par plage de valeurs.
 type Localisation struct {
 	Formule string `json:"formule"`
@@ -225,27 +237,34 @@ type Zone struct {
 	Nom string `json:"nom"`
 }
 
-// De : un groupe de dés.
+// De : un groupe de dés, d'un nombre de faces (Faces) ou d'une sorte du pack (De). Cle : son nom dans les
+// formules (« des.<clé>.total »). Signe « moins » : ses dés se soustraient.
 type De struct {
+	Cle      string    `json:"cle,omitempty"`
 	Nombre   string    `json:"nombre"`
-	Faces    string    `json:"faces"`
+	Faces    string    `json:"faces,omitempty"`
+	De       string    `json:"de,omitempty"`
+	Signe    string    `json:"signe,omitempty"`
 	Relance  *Relance  `json:"relance,omitempty"`
 	Explose  *Relance  `json:"explose,omitempty"`
 	Garder   *Garder   `json:"garder,omitempty"`
 	Dizaines *Dizaines `json:"dizaines,omitempty"` // d100 seulement
 }
 
-// Relance d'un dé (ou explosion). Mode : cumule (s'ajoute au même dé) ou ajoute (un dé de plus) ;
-// vide : une relance remplace, une explosion cumule. Max : 20 au plus (0 : 20).
+// Relance d'un dé (ou explosion). Mode : cumule (s'ajoute au même dé), retranche (s'en soustrait) ou
+// ajoute (un dé de plus) ; vide : une relance remplace, une explosion cumule. Quand « garde » : une
+// explosion attend qu'on ait gardé les dés, et n'est que pour eux. Max : 20 au plus (0 : 20).
 type Relance struct {
-	Si   string `json:"si"`
-	Mode string `json:"mode,omitempty"`
-	Max  int    `json:"max,omitempty"`
+	Si    string `json:"si"`
+	Mode  string `json:"mode,omitempty"`
+	Quand string `json:"quand,omitempty"`
+	Max   int    `json:"max,omitempty"`
 }
 
-// Garder : les « nombre » dés les plus hauts ou les plus bas.
+// Garder : les « nombre » dés les plus hauts ou les plus bas ; choix (sur tout le jet seulement) : au
+// plus « nombre » dés, que le joueur choisit une fois les dés lancés.
 type Garder struct {
-	Quoi   string `json:"quoi"` // haut ou bas
+	Quoi   string `json:"quoi"` // haut, bas ou choix
 	Nombre string `json:"nombre"`
 }
 
@@ -306,6 +325,14 @@ type Depense struct {
 	Valeur    string `json:"valeur,omitempty"`
 	Palier    string `json:"palier,omitempty"`
 	Si        string `json:"si,omitempty"`
+	// Montant : un nombre choisi en payant, que Cout et Valeur lisent sous « montant ».
+	Montant *Montant `json:"montant,omitempty"`
+}
+
+// Montant : les bornes d'une dépense libre (deux formules).
+type Montant struct {
+	Min string `json:"min,omitempty"` // vide : 1
+	Max string `json:"max"`
 }
 
 // ---------------------------------------------------------------- progression, repos, feuille
