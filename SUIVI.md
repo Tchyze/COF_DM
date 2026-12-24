@@ -2,7 +2,7 @@
 
 Fichier de passation : où en est le projet, comment on y travaille, les décisions prises et ce qu'il reste à faire. À lire avant de reprendre le travail, et à tenir à jour à la fin de chaque lot. Ce fichier est public : rien sur l'installation du MJ (machine, chemins, fichiers, sauvegardes), qui va dans `LOCAL.md`, hors dépôt.
 
-Dernière mise à jour : 24 décembre 2026 (bêta 2 : lot 5 validé sur le code par le MJ, trois lots empilés à la suite, voir « Bêta 2 : avancement »).
+Dernière mise à jour : 24 décembre 2026 (bêta 2 : quatre lots codés, deux corrections demandées par le MJ faites, voir « Bêta 2 : avancement »).
 
 ## Où on en est
 
@@ -162,7 +162,7 @@ Consigne du MJ (24 décembre 2026) : lot 5 validé sur le code, enchaîner les t
 | Projet 20 | `feat/effets-zone` | 101 | codé (moteur, écrans, parcours `zone`), moteur relu et corrigé, modèle 22 ; à essayer sur la bêta 2 |
 | Monnaies | `feat/monnaies-pack` | 102 | codé (moteur, écrans, parcours `monnaies`), moteur relu et corrigé, modèle 23 ; à essayer sur la bêta 2 |
 
-**Prochaine étape** : accord du MJ pour publier la bêta 2 sur le canal Test depuis `feat/monnaies-pack` (`gh workflow run release.yml --ref feat/monnaies-pack -f canal=test`, approuvée par lui), puis ses essais ci-dessous. Fusion ensuite, dans l'ordre 99, 100, 101, 102, chaque PR du dessus reportée sur `main` avant celle du dessous.
+**Prochaine étape** : accord du MJ pour publier la bêta 2 sur le canal Test depuis `feat/monnaies-pack` (`gh workflow run release.yml --ref feat/monnaies-pack -f canal=test -f base=1.8.0`, approuvée par lui), puis ses essais ci-dessous. Fusion ensuite, dans l'ordre 99, 100, 101, 102, chaque PR du dessus reportée sur `main` avant celle du dessous.
 
 `outils/essais/comparer_univers.py` suit le nouveau format (« critique sur » 0 = maximum du dé ; bourses, butins et pots communs comparés ; un type, une résistance ou une zone apparus à la conversion est un défaut). Essayé sur un univers inventé seulement : les univers du MJ restent à comparer par lui.
 
@@ -174,17 +174,22 @@ Sur des **copies** de ses univers, bureau et serveur mis à jour ensemble (modè
 2. **Combat COF ordinaire**, vrais dés puis dés virtuels : attaque, critique, chance, capacité, « Annuler » : rien ne doit avoir changé.
 3. **Pack d100** (`exemples/veilleurs.json` ou `compagnie.json`, univers neuf) : attaque avec défense opposée, sauvegarde de groupe, perte de ressource en combat puis depuis la feuille.
 4. **Types de dégâts** (`exemples/lanternes.json`) : monstre avec une résistance et une vulnérabilité, arme à deux types ; total juste, rien de cela sur l'afficheur ni chez les joueurs.
-5. **Zone** : une attaque de monstre sur trois PJ (elle se règle aussi dans un univers COF, sans sauvegarde), un montant corrigé, « Appliquer à tous », « Annuler » ; puis « Brasier » (lanternes, sauvegarde et moitié) et « Grand fauchage » (compagnie, un seul jet).
+5. **Zone** : une attaque de monstre sur trois PJ (elle se règle aussi dans un univers COF, sans sauvegarde), un montant corrigé, « Appliquer à tous », « Annuler » ; puis « Brasier » (lanternes, sauvegarde et moitié : elle attend « Appliquer », même aux dés virtuels, et un PJ peut dépenser sur sa sauvegarde d'ici là) et « Grand fauchage » (compagnie, un seul jet).
 6. **Monnaies** : dans un univers COF, bourse, butin versé au pot, partage, annulation : tout reste en po, pa, pc. Dans un pack d'exemple, ses monnaies à la place.
 7. **Bureau relié au serveur** : une perte, un repos ou un objet utilisé depuis la feuille pendant un combat du serveur s'y voit aussitôt.
 8. **Tablette d'un joueur et afficheur** pendant ces combats : aucun chiffre d'adversaire, aucune mention de zone, de résistance ou de sauvegarde.
 
-À trancher par le MJ :
-- Une zone **sans jet d'attaque**, en dés virtuels, s'applique aussitôt, comme une capacité à une cible : un PJ ne peut pas dépenser sur sa sauvegarde. Attendre un « Appliquer » à la place ?
-- Un joueur dont la feuille est ouverte à l'édition peut changer ses **résistances saisies**, comme ses attaques. Le laisser ?
+9. **Pack importé sur des feuilles qui n'ont pas ses caractéristiques** (univers libre, puis `exemples/lanternes.json`) : la feuille s'enregistre, ce qui manque est « à saisir » ; sans sa vie le PJ reste hors du combat, sinon il s'y bat et un jet qui lit ce qui manque est refusé en le nommant ; la feuille complétée, le combat suit.
+
+Tranché par le MJ (24 décembre 2026), codé sur `feat/monnaies-pack` :
+- Une zone **avec sauvegarde** attend toujours « Appliquer », dés virtuels compris, pour qu'un PJ puisse dépenser sa chance. Sans sauvegarde, rien n'a changé (`TestZoneCapaciteAttend`, parcours `zone`).
+- Un joueur dont la feuille est ouverte à l'édition peut changer ses **résistances saisies**, comme ses attaques : **voulu**, à ne pas « corriger ».
+- Un pack importé sur des feuilles qui n'ont pas ses caractéristiques n'empêche plus de les enregistrer : ce qui manque est « à saisir », ce qui en dépend n'est pas calculé, aucun chiffre n'est inventé ni rangé ; un combat le signale au MJ seul (`TestFeuilleASaisir`, `TestCombatASaisir`, `TestTableASaisir`, parcours `a-saisir`). La feuille enregistrée par le MJ complète le combat en cours, jamais une écriture d'un joueur.
+
+Parcours d'écran rejoués le 24 décembre 2026 dans un Chrome sans fenêtre : les douze, à 1300 et 390 px, sans erreur (univers inventés). Rien vu sur les univers du MJ.
 
 Connu, non corrigé :
-- Un pack importé sur des feuilles qui n'ont pas ses caractéristiques : l'enregistrement est refusé tant qu'elles (et la vie) ne sont pas saisies. Ne devrait pas toucher un univers converti (non vérifié sur ceux du MJ).
+- Une valeur déjà rangée **hors des bornes** du nouveau pack reste refusée à l'enregistrement, avec ses bornes : à corriger à la main.
 - Un pack qui déclare ses monnaies sans `abrege` montre leur nom entier (« 12 Pièce d'or »).
 - La fiche d'un combattant ne montre pas les résistances que lui donne un état ou un effet ; elles comptent bien dans le calcul.
 - L'import d'un bestiaire ne vérifie pas les clés de types et de zones : une clé inconnue est gardée, sans effet et signalée.
