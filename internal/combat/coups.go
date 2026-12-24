@@ -74,6 +74,9 @@ func (r *Resultat) oublierSuites() {
 
 // duCoup : la formule de ce type d'attaque (nil : le pack n'en a pas).
 func (st *Etat) duCoup(type_, reste string) *formules.Formule {
+	if st.rg.Attaque(type_) == nil {
+		return nil
+	}
 	return st.rg.prog.Formule(fmt.Sprintf("attaques.%d.%s", st.rg.place["attaque."+type_], reste))
 }
 
@@ -305,6 +308,11 @@ func (st *Etat) encaisser(p Action) error {
 		}
 		if !e.attend() {
 			return ErrAction("C'est déjà réglé : « Annuler » pour reprendre.")
+		}
+		if st.duCoup(r.Type, "encaissement.degats") == nil || e.Jet != "" && st.rg.jets[e.Jet] == nil {
+			e.Passe, r.Permises = true, nil // un autre pack importé entre-temps : le coup ne reste pas bloqué
+			st.log(fmt.Sprintf("Le pack système n'a plus « %s » : %s subit le coup tel quel.", e.Nom, gras(t.Nom)), "")
+			return st.prevoir(r)
 		}
 		if p.Cle == "passer" {
 			if !e.Facultatif {

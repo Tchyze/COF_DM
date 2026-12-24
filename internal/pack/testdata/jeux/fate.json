@@ -2,7 +2,7 @@
   "format": "cof-dm-pack", "version": 1, "cle": "essai_plus_moins", "titre": "Plus et moins (essai inventé)",
   "des": [{"cle": "bille", "nom": "Bille", "faces": [{"valeur": -1, "fois": 2}, {"valeur": 0, "fois": 2}, {"valeur": 1, "fois": 2}]}],
   "ressources": [
-    {"cle": "vie", "nom": "Stress", "role": "vie", "max": "2 + div(comp.carrure, 2)", "depart": "max"},
+    {"cle": "vie", "nom": "Tension", "role": "vie", "max": "2 + div(comp.carrure, 2)", "depart": "max"},
     {"cle": "sequelles", "nom": "Séquelles", "max": "3", "depart": "max"}, {"cle": "points", "nom": "Points", "max_saisi": true, "defaut": 3}],
   "competences": [{"cle": "bagarre", "nom": "Bagarre", "saisie": "points"}, {"cle": "carrure", "nom": "Carrure", "saisie": "points"}],
   "attaques": [{"cle": "assaut", "nom": "Assaut", "jet": "action", "bonus": "comp.bagarre", "degats_jet": "ecart", "defenses": [{"cle": "bagarre", "nom": "Bagarre", "valeur": "cible.comp.bagarre"}],
@@ -13,7 +13,7 @@
      "depenses": [{"cle": "appui", "nom": "S'appuyer", "ressource": "points", "genre": "ajouter", "valeur": "3"}, {"cle": "relance", "nom": "Relancer", "ressource": "points", "genre": "relancer"}]},
     {"cle": "epreuve", "nom": "Épreuve", "des": [{"nombre": "4", "de": "bille"}], "modificateur": "valeur + divers", "seuil": "difficulte",
      "paliers": [
-       {"cle": "style", "nom": "Avec style", "si": "marge >= 4", "reussite": true, "rang": 3}, {"cle": "reussite", "nom": "Réussite", "si": "marge > 0", "reussite": true, "rang": 2},
+       {"cle": "brio", "nom": "Avec brio", "si": "marge >= 4", "reussite": true, "rang": 3}, {"cle": "reussite", "nom": "Réussite", "si": "marge > 0", "reussite": true, "rang": 2},
        {"cle": "egalite", "nom": "De justesse", "si": "marge == 0", "reussite": true, "rang": 1}, {"cle": "echec", "nom": "Échec", "si": "true", "reussite": false, "rang": 0}],
      "depenses": [{"cle": "appui", "nom": "S'appuyer", "ressource": "points", "genre": "ajouter", "valeur": "3"}]}],
   "tests": [{"cle": "competence", "nom": "Compétence", "jet": "epreuve", "sur": "competences"}],

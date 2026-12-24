@@ -307,6 +307,54 @@ func TestEncaissementZone(t *testing.T) {
 	}
 }
 
+// zoneEncaissee : un souffle sur B et C, sauvegardes ratées ; B a payé 1 blindage pour n'en subir que la moitié.
+func zoneEncaissee(t *testing.T) (st *Etat, b, c *Combattant) {
+	t.Helper()
+	rg := reglesDuPack(func(p *pack.Pack) {
+		*p = *reglesZone("total").Pack
+		p.Ressources = append(slices.Clone(p.Ressources), pack.Ressource{Cle: "blindage", Nom: "Blindage", Max: "3"})
+		p.Attaques = []pack.Attaque{{Cle: "arme", Nom: "Arme", Jet: "vise", Contre: "cible.v.defense", Encaissement: &pack.Encaissement{
+			Nom: "Tenir", Si: "degats > 0", Facultatif: true, Cout: map[string]string{"blindage": "1"}, Degats: "div(degats, 2)"}}}
+	})
+	desZone(t, 6, 3, 9, 4, 4)
+	m := DepuisFiche(FicheCombat{Nom: "Brasier", Pv: 90, Valeurs: map[string]int{"v.defense": 10, "v.initiative": 30},
+		Attaques: []fiches.Attaque{{Nom: "Souffle", Type: "arme", Dm: "2d6+1", Zone: avecSauvegarde(zn("commun", "", 0), "12", "tenace")}}}, "ennemi", "", "")
+	b, c = depuis(F{Nom: "B", Defense: 5, Pv: 30, Pc: 2, ID: 1}, "pj", "", "pj"), depuis(F{Nom: "C", Defense: 5, Pv: 30, Pc: 2, ID: 2}, "pj", "", "pj")
+	for _, x := range []*Combattant{b, c} {
+		x.Ressources["blindage"] = Compteur{Actuel: 3, Max: 3}
+	}
+	st = Nouveau("Zone", []*Combattant{m, b, c}, rg)
+	faire(t, st, souffler(m, nil, b, c))
+	faire(t, st, Action{Type: "encaisser", ID: b.ID})
+	return st, b, c
+}
+
+// Dans une zone, une dépense sur une cible ne rouvre pas l'encaissement réglé d'une autre.
+func TestEncaissementZoneDepense(t *testing.T) {
+	st, b, c := zoneEncaissee(t)
+	avant := mustJSON(st.Zone.ligne(b.ID).Encaissement)
+	faire(t, st, Action{Type: "depense", Sur: "sauvegarde", ID: c.ID, Cle: "plus"})
+	if x := st.Zone.ligne(b.ID); mustJSON(x.Encaissement) != avant || b.Ressources["blindage"].Actuel != 2 {
+		t.Fatalf("B : %s, puis %s ; %v", avant, mustJSON(x.Encaissement), b.Ressources)
+	}
+	refusee(t, st, Action{Type: "encaisser", ID: b.ID}, "déjà réglé")
+	refusee(t, st, Action{Type: "depense", Sur: "sauvegarde", ID: b.ID, Cle: "plus"}, "déjà encaissé")
+}
+
+// Un pack importé pendant qu'un coup attend son encaissement ne le bloque pas, et n'en prend pas un autre.
+func TestEncaissementPackChange(t *testing.T) {
+	st, b, _ := zoneEncaissee(t)
+	st.Zone.ligne(b.ID).Encaissement = &EncaissementEnCours{Nom: "Tenir", Avant: 6}
+	st.Regler(reglesCoups(func(p *pack.Pack, a *pack.Attaque) { a.Encaissement = nil }))
+	faire(t, st, Action{Type: "encaisser", ID: b.ID})
+	if e := st.Zone.ligne(b.ID).Encaissement; !e.Passe || b.Ressources["blindage"].Actuel != 2 {
+		t.Fatalf("%s %v", mustJSON(e), b.Ressources)
+	}
+	if st.duCoup("disparu", "encaissement.degats") != nil {
+		t.Fatal("un type inconnu prend la formule d'un autre")
+	}
+}
+
 // Une zone à trois issues : un mode par palier de la sauvegarde, « si_reussie » pour les autres réussites.
 func TestZoneSiPalier(t *testing.T) {
 	rg := reglesDuPack(func(p *pack.Pack) {

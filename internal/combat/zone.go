@@ -703,7 +703,7 @@ func lancerPart(jeu *des.Jeu, z *ResultatZone, tirages *[]Tirage, rang int, dm s
 }
 
 // calculerZone : les dégâts de chaque cible, depuis les dés gardés. Avec les vrais dés, les parts
-// attendent la table.
+// attendent la table. Une cible qui a déjà encaissé (ou passé) garde son coup tel qu'elle l'a réglé.
 func (st *Etat) calculerZone(z *ResultatZone) error {
 	plus := 0 // la part principale, même vide, dès que le jet ajoute à une cible : les parts restent les mêmes
 	for i := range z.Cibles {
@@ -713,6 +713,9 @@ func (st *Etat) calculerZone(z *ResultatZone) error {
 	}
 	for i := range z.Cibles {
 		l := &z.Cibles[i]
+		if l.Encaissement.decide() {
+			continue
+		}
 		l.DmDetail, l.Brut, l.Final, l.DegatsParts, l.SansDm, l.Retire = nil, nil, nil, nil, false, 0
 		l.oublierSuites()
 		if !l.Touche || !z.aDesDegats() {
@@ -1176,6 +1179,9 @@ func (st *Etat) depenseZone(p Action) error {
 	}
 	for _, i := range changees {
 		l := &z.Cibles[i]
+		if l.Encaissement.decide() {
+			return ErrAction(msgEncaisse)
+		}
 		t, err := st.get(l.Cible)
 		if err != nil {
 			return err
@@ -1217,6 +1223,9 @@ func (st *Etat) depenseSauvegardeZone(p Action) error {
 	l := z.ligne(p.ID)
 	if l == nil || l.Sauvegarde == nil || l.Sauvegarde.Jet == nil || !l.Touche {
 		return ErrAction("Ce combattant n'a pas lancé cette sauvegarde.")
+	}
+	if l.Encaissement.decide() {
+		return ErrAction(msgEncaisse)
 	}
 	c, err := st.get(p.ID)
 	if err != nil {

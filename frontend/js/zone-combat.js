@@ -166,6 +166,9 @@ export function zoneCombat(E) {
     return l.brut != null ? `<div class="calc">DM ${esc(l.dm_detail)} = ${l.brut}${fin}</div>` : "";
   }
 
+  // une cible qui a encaissé, ou passé : son coup ne se rejoue plus
+  const regle = l => !!l.encaissement && !l.encaissement.auto && !!(l.encaissement.fait || l.encaissement.passe);
+
   function ligne(z, l, siens) {
     const sig = signeCible(z, l), st = E.st(), t = st.cbts[l.cible], a = st.cbts[z.att], s = l.sauvegarde, d = l.defense, ouvert = !z.applique && !st.termine;
     const titre = { hit: "Touché", crit: "Coup critique !", miss: st.evts?.[l.evt - 1]?.ec ? "Échec critique" : "Raté" }[l.verdict];
@@ -197,7 +200,7 @@ export function zoneCombat(E) {
     if (l.effets?.length) h += `<div class="calc">${l.effets_faits ? "Appliqué" : "Avec « Appliquer à tous »"} : ${esc(texteEffets(l.effets))}</div>`;
     if (l.effets_coup?.length) h += `<div class="calc">${z.applique ? "Appliqué" : "Avec « Appliquer à tous »"} : ${esc(texteEffets(l.effets_coup))}</div>`;
     if (l.table && !st.termine) h += `<button type="button" class="petit" data-a="table" data-cle="${esc(l.table.cle)}" data-id="${esc(l.cible)}" data-att="${esc(z.att)}">Lancer la table « ${esc(l.table.nom)} »</button>`;
-    if (ouvert && s && !s.reussi && l.touche) h += E.depenses(s.permises, s.jet, "zDepSauv", t, false, l.cible);
+    if (ouvert && s && !s.reussi && l.touche && !regle(l)) h += E.depenses(s.permises, s.jet, "zDepSauv", t, false, l.cible);
     return h + `</li>`;
   }
 
@@ -210,7 +213,7 @@ export function zoneCombat(E) {
     let h = `<div class="result zone-res" data-sig="${sig}"><div class="verdict">${esc(z.attaque)} <small>· zone</small></div>
       <div class="calc">${[esc(a?.nom || "?"), `${n} cible${n > 1 ? "s" : ""}`, jet, s ? `${esc(s.nom)}, difficulté ${s.difficulte}, réussie : ${esc(reussie)}${(s.si_palier || []).map(x => `, ${esc(x.palier.nom || x.palier.cle)} : ${esc(x.mode.nom)}`).join("")}` : ""].filter(Boolean).join(" · ")}</div>
       ${z.avertissement ? `<div class="warnbox">${esc(z.avertissement)}</div>` : ""}`;
-    if (ouvert && z.permises?.length && z.cibles.some(l => l.verdict === "miss")) h += E.depenses(z.permises, z.cibles[0].jet, "zDep", a, true);
+    if (ouvert && z.permises?.length && !z.cibles.some(regle) && z.cibles.some(l => l.verdict === "miss")) h += E.depenses(z.permises, z.cibles[0].jet, "zDep", a, true);
     if (ouvert && communs.length) {
       const c = communs[0], quoi = communs.every(l => critique(z, l)) ? `, ${critique(z, c)}` : "";
       h += `<div class="zone-communs"><div class="calc">Dégâts à lancer une fois${siens.length ? ` pour ${communs.map(l => esc(l.nom)).join(", ")}` : ""}${esc(quoi)}</div>

@@ -259,6 +259,12 @@ PR 103. Relecture faite : huit points trouvés, tous corrigés (dont une fuite :
 - **Ce qu'ils montrent** : plus aucun jeu impossible ; six couverts, dix avec un contournement. Cinq que l'on croyait couverts ne le sont pas tout à fait : D&D 5e, Cthulhu, Vampire, Daggerheart et FATE. Six manques nouveaux (28 à 33 du tableau de l'ADR), **notés, pas codés**.
 - Défaut trouvé par ces essais et corrigé : avec une initiative lancée, un test ou une perte hors combat tirait un dé d'initiative pour rien.
 
+Relecteur passé : aucune fuite, références COF inchangées. Corrigés, avec un test : dans une zone, une dépense sur une cible rouvrait l'encaissement déjà payé d'une autre (`TestEncaissementZoneDepense`) ; un pack importé pendant un encaissement pouvait bloquer le coup ou prendre la formule d'une autre attaque (`TestEncaissementPackChange`). Noms des packs d'essai trop proches de ceux des jeux : remplacés. Descriptions MCP complétées. Les 28 parcours d'écran passent (1300 et 390 px).
+
+Connu, non corrigé :
+- Initiative relancée à chaque round : « Précédent », au début d'un round, suit le nouvel ordre, pas celui du round d'avant. « Annuler » revient exactement en arrière.
+- L'export Obsidian n'écrit pas les valeurs d'arme d'un objet.
+
 **À trancher par le MJ** : faut-il prendre dans le format les manques 28 (critique qui relance les dés de l'arme) et 29 (jauges d'un monstre au bestiaire) ? Ce sont les deux qui touchent le plus de jeux.
 
 **À essayer par le MJ (1B)** :
