@@ -214,7 +214,7 @@ Connu, non corrigé :
 - **Résultat de l'épreuve** : douze jeux se jouent en corrigeant une partie à la main, quatre sont impossibles (Daggerheart, Genesys, Star Wars FFG, La Légende des Cinq Anneaux), aucun n'est couvert de bout en bout. Le manque le plus répandu n'était pas dans la demande : **aucun jet du pack ne se lance hors combat**, et un test ne porte que sur une caractéristique.
 - **Vérifié** : la forme des jets et les refus de l'import, par des essais jetables sur le moteur (non gardés). **Non vérifié** : les règles des jeux, citées de mémoire ; les packs d'essai du lot 1 trancheront.
 - **Départ sain** : Go 1.27.5, `gofmt`, `go vet` et `go test` sans erreur sur `feat/monnaies-pack` (ef25bc6), CI de la PR 102 verte.
-- **Trouvé en route, non corrigé** : un jet d'attaque qui lit `difficulte` est accepté à l'import, alors que l'attaque ne la fournit pas (lu dans le code, pas rejoué). `parametres` y répondrait ; sinon, le refuser à l'import.
+- **Trouvé en route, non corrigé** : un jet d'attaque qui lit `difficulte` est accepté à l'import, mais l'attaque ne la fournit pas : elle vaut 0 sans que rien le dise (`lus`, `internal/combat/attaque.go` ; lu dans le code, pas rejoué). `parametres` y répondrait ; sinon, le refuser à l'import.
 
 **Questions ouvertes** (recommandation de chacune dans l'ADR, « Questions au MJ ») : 1. dix ajouts au-delà de la demande, dont les tests hors combat ; 2. test lancé par un joueur depuis sa feuille ; 3. réserve commune de la table ; 4. expérience dépensée ; 5. qui utilise l'assistant de création ; 6. effets et tables, appliqués seuls ou validés ; 7. une ou deux PR pour le lot 1 ; 8. éditions retenues.
 
