@@ -756,13 +756,14 @@ func (j *Jet) Rejuger(d Demande, r Resultat) (Resultat, error) {
 	if err = c.classer(d, &r); err != nil {
 		return r, err
 	}
-	for _, cle := range r.Depenses { // un palier acheté vaut pour toutes les situations
+	for _, cle := range r.Depenses { // un palier acheté vaut pour toutes les situations, sans en rabaisser une meilleure
 		i := slices.IndexFunc(j.depenses, func(x Depense) bool { return x.Cle == cle })
 		if i < 0 || j.depenses[i].Genre != "palier" {
 			continue
 		}
 		for _, p := range c.paliers {
-			if p.Cle == j.depenses[i].Palier {
+			mieux := p.Reussite && !r.Verdict.Reussite || p.Reussite == r.Verdict.Reussite && p.Rang > r.Verdict.Rang
+			if p.Cle == j.depenses[i].Palier && mieux {
 				r.Verdict = p.verdict()
 			}
 		}

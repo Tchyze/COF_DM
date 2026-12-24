@@ -335,6 +335,15 @@ func TestZoneVraisDes(t *testing.T) {
 		t.Fatal(a.Pv, b.Pv)
 	}
 
+	// au maximum, même × 1 : pas les dés annoncés pour les autres
+	desZone(t)
+	st, m, a, b = sceneZone(t, "max", zn("commun", "", 0), 0)
+	st.rg.jets["vise"] = reglesPalier(1, "max").jets["vise"]
+	faire(t, st, reel(m, a, b, nil))
+	if err := st.Appliquer(Action{Type: "appliquer_dm", Cle: "des", Valeurs: []int{4}}); err == nil || a.Pv != 50 || b.Pv != 50 {
+		t.Fatal("total commun accepté pour un critique au maximum :", a.Pv, b.Pv)
+	}
+
 	// chaque jet : les dés d'attaque par cible, le manquant nommé
 	st, m, a, b = sceneZone(t, "total", zn("chaque", "", 0), 0)
 	p := souffler(m, func(p *Action) { p.Mode, p.ParCible = "manuel", map[string]SaisieCible{a.ID: {Nat: &seize}} }, a, b)
@@ -486,5 +495,60 @@ func TestZoneSauvegardePerdue(t *testing.T) {
 		if st.rg.VerifierZone(faux) == nil {
 			t.Error(mustJSON(faux))
 		}
+	}
+}
+
+// reglesPalier : les mêmes règles, avec le facteur du palier « Fort », et une dépense qui achète « Touche ».
+func reglesPalier(facteur int, sur string) *Regles {
+	p := *reglesZone(sur).Pack
+	p.Jets = slices.Clone(p.Jets)
+	for i, j := range p.Jets {
+		if j.Cle == "vise" {
+			j.Paliers = slices.Clone(j.Paliers)
+			j.Paliers[0].Degats = &pack.Degats{Facteur: facteur, Sur: sur}
+			j.Depenses = []pack.Depense{{Cle: "achat", Nom: "Achat", Ressource: "pc", Genre: "palier", Palier: "touche"}}
+			p.Jets[i] = j
+		}
+	}
+	rg, err := NouvellesRegles(&p)
+	if err != nil {
+		panic(err)
+	}
+	return rg
+}
+
+// Un palier acheté sur un jet commun relève la cible ratée, sans rabaisser celle qui a mieux ; le
+// récapitulatif ne le compte qu'à la première.
+func TestZonePalierAchete(t *testing.T) {
+	desZone(t, 14, 3, 5)
+	st, m, a, b := sceneZone(t, "total", nil, 0)
+	st.rg = reglesPalier(2, "total")
+	a.Attaques = []fiches.Attaque{{Nom: "Gerbe", Type: "arme", Dm: "2d6+1", Zone: zn("commun", "", 0)}}
+	m.Valeurs["v.defense"], b.Valeurs["v.defense"] = 5, 15
+	faire(t, st, souffler(a, nil, m, b))
+	voirLigne(t, "avant", st, m, "crit", 17)
+	voirLigne(t, "avant", st, b, "miss", -1)
+	faire(t, st, Action{Type: "depense", Cle: "achat"})
+	voirLigne(t, "après", st, m, "crit", 17)
+	voirLigne(t, "après", st, b, "hit", 8)
+	if x, y := st.Evts[st.Zone.ligne(m.ID).Evt-1], st.Evts[st.Zone.ligne(b.ID).Evt-1]; x.Pc || !y.Pc {
+		t.Error("dépense comptée à la mauvaise cible")
+	}
+}
+
+// Une zone sans formule de dégâts accepte un montant à la main ; une difficulté qui lit ce qu'un monstre
+// n'a pas le dit.
+func TestZoneMontantALaMain(t *testing.T) {
+	desZone(t, 16, 6, 6)
+	st, m, a, b := sceneZone(t, "total", avecSauvegarde(zn("commun", "", 0), "10 + att.carac.for", "tenace"), 0)
+	m.Attaques[0].Dm = ""
+	faire(t, st, souffler(m, nil, a, b))
+	if st.Zone.Sauvegarde == nil || !strings.Contains(st.Zone.Avertissement, "comptée 0") {
+		t.Error("avertissement :", st.Zone.Avertissement)
+	}
+	six := 6
+	faire(t, st, Action{Type: "appliquer_dm", ParCible: map[string]SaisieCible{a.ID: {Montant: &six}}})
+	if a.Pv != 44 || b.Pv != 50 || !st.Zone.Applique {
+		t.Fatal(a.Pv, b.Pv)
 	}
 }

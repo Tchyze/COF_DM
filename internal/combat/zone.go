@@ -299,6 +299,16 @@ func (st *Etat) preparerSauvegarde(a *Combattant, z *modele.Zone, r *ResultatZon
 	for k, x := range maps.Clone(v) {
 		v["att."+k] = x
 	}
+	if a.Ref == nil || a.Ref.Kind != "pj" { // une feuille porte tout ; un monstre, ce que sa fiche a
+		for _, n := range deFiche(f.Noms()) {
+			_, k, _ := strings.Cut(n, ".")
+			_, ok := a.Valeurs[n]
+			if _, parCarac := a.Valeurs["carac."+k]; ok || strings.HasPrefix(n, "mod.") && parCarac || strings.HasPrefix(n, "ressource.") || !st.rg.entiere(n) {
+				continue
+			}
+			r.Avertissement = fmt.Sprintf("La difficulté lit « %s », que %s n'a pas : comptée 0.", st.rg.Nom(n), a.Nom)
+		}
+	}
 	d, err := f.Entier(formules.Contexte{Valeurs: v, ModDe: modDe(a)})
 	if err != nil {
 		return ErrAction("Difficulté de la zone : " + refusDuJet(err).Error())
@@ -697,17 +707,18 @@ func (st *Etat) calculerZone(z *ResultatZone) error {
 }
 
 // facteurTable : par quoi l'application multiplie le total annoncé (total) et ce que la table a déjà dû
-// compter dans ses dés (des) pour cette cible.
-func facteurTable(z *ResultatZone, l *LigneZone) (total, des int) {
-	total, des = 1, 1
+// compter dans ses dés (des, vide : rien) pour cette cible.
+func facteurTable(z *ResultatZone, l *LigneZone) (total int, des string) {
+	total = 1
 	if z.Type == "" {
 		return
 	}
-	if d := l.Jet.Verdict.Degats; d != nil && d.Facteur > 1 {
-		if d.Sur == "total" {
+	if d := l.Jet.Verdict.Degats; d != nil {
+		switch {
+		case d.Sur == "max" || d.Sur == "des" && d.Facteur != 1:
+			des = fmt.Sprintf("%s × %d", d.Sur, d.Facteur)
+		case d.Sur != "des" && d.Facteur > 1:
 			total = d.Facteur
-		} else {
-			des = d.Facteur
 		}
 	}
 	return
@@ -717,7 +728,7 @@ func facteurTable(z *ResultatZone, l *LigneZone) (total, des int) {
 // « commun » (« valeurs »), sauf celle qui a les siens (« par_cible »).
 func (st *Etat) saisirZone(p Action, z *ResultatZone) error {
 	var attentes []*LigneZone
-	differents := map[int]bool{}
+	differents := map[string]bool{}
 	for i := range z.Cibles {
 		if l := &z.Cibles[i]; len(l.DegatsParts) > 0 && l.Final == nil {
 			attentes = append(attentes, l)
@@ -732,7 +743,7 @@ func (st *Etat) saisirZone(p Action, z *ResultatZone) error {
 		valeurs := p.ParCible[l.Cible].Valeurs
 		facteur, des := facteurTable(z, l)
 		// un critique sur les dés est dans le total annoncé : la cible qui l'a ne partage pas celui des autres
-		if valeurs == nil && z.Degats == modele.ZoneCommun && (len(differents) == 1 || des == 1) {
+		if valeurs == nil && z.Degats == modele.ZoneCommun && (len(differents) == 1 || des == "") {
 			valeurs = p.Valeurs
 		}
 		if valeurs == nil {
@@ -778,7 +789,7 @@ func (st *Etat) appliquerZone(p Action) error {
 		if l == nil {
 			return ErrAction("La saisie désigne un combattant qui n'est pas visé.")
 		}
-		if p.ParCible[id].Montant != nil && !z.agit(l) {
+		if p.ParCible[id].Montant != nil && !l.Touche {
 			return ErrAction("Rien ne s'applique à " + l.Nom + ".")
 		}
 	}
@@ -799,11 +810,11 @@ func (st *Etat) terminerZone(p Action, z *ResultatZone) error {
 	agit := false
 	for i := range z.Cibles {
 		l := &z.Cibles[i]
-		if !z.agit(l) {
+		m := p.ParCible[l.Cible].Montant
+		if !z.agit(l) && m == nil {
 			continue
 		}
 		agit = true
-		m := p.ParCible[l.Cible].Montant
 		switch {
 		case m != nil && *m < 0:
 			return ErrAction("Les dégâts de " + l.Nom + " ne peuvent pas être négatifs.")
@@ -836,11 +847,13 @@ func (st *Etat) terminerZone(p Action, z *ResultatZone) error {
 			x.Permises = nil
 			l.Sauvegarde = &x
 		}
-		if !z.agit(l) {
+		// une zone sans formule de dégâts : le montant que le MJ donne à la main
+		saisi := p.ParCible[l.Cible].Montant != nil
+		if !z.agit(l) && !saisi {
 			continue
 		}
 		t := st.Cbts[l.Cible]
-		if z.aDesDegats() {
+		if z.aDesDegats() || saisi {
 			avant := t.Pv
 			if v == 0 {
 				st.log(fmt.Sprintf("%s ne subit aucun DM de %s.", gras(t.Nom), gras(nomA)), "")
@@ -1071,7 +1084,10 @@ func (st *Etat) depenseZone(p Action) error {
 		st.journalLigne(z, l)
 		if l.Evt > 0 && l.Evt <= len(st.Evts) {
 			e := &st.Evts[l.Evt-1]
-			e.V, e.Ec, e.Pc, e.Dep = l.Verdict, l.echecDuDe(), true, strings.Join(depenses, ", ")
+			if z.JetCommun == nil || e.V != l.Verdict { // commun : à la cible que la dépense a changée
+				e.Pc, e.Dep = true, strings.Join(depenses, ", ")
+			}
+			e.V, e.Ec = l.Verdict, l.echecDuDe()
 		}
 	}
 	st.noterPermises(z)
