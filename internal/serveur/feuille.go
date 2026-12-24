@@ -200,6 +200,8 @@ func (s *Serveur) vueFeuille(e store.Entite, f fiches.Feuille, modifie float64, 
 	m["emplacements"] = lu.Pack.LesEmplacements() // ceux du pack, sinon ceux par défaut
 	// chiffree : les chiffres se saisissent et se calculent ; sinon ils restent ceux qui sont rangés
 	m["chiffree"] = lu.Regles.Chiffree()
+	// critique : un jet d'attaque lit le « critique sur » ; sinon l'écran n'en montre pas le champ
+	m["critique"] = slices.ContainsFunc(s.reglesCombat().Vue().Attaques, func(a combat.VueAttaque) bool { return a.Critique })
 	if l := manquesFeuille(lu); len(l) > 0 {
 		m["regles_manquent"] = l
 	}

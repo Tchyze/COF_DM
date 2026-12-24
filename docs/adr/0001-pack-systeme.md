@@ -446,7 +446,19 @@ En combat et **hors combat, depuis la feuille, par le MJ seul** (`POST /api/feui
 - `Jet.Resoudre(choisies) (appliquees, annulees, err)` : retire les paires qui s'annulent, clés dans l'ordre du pack, clé inconnue refusée. `Lancer` ne l'appelle pas : le combat le fait avant.
 - `degats_jet` exige que l'attaque ait un `jet` ; `rang_jet` et `ecart` n'existent que dans sa portée. Une sauvegarde exige un jet à seuil ; sauvegarde et perte refusent un jet qui lit `defense`.
 - « Critique sur » d'une feuille : 0, ou de 2 au **maximum du dé des jets du pack qui lisent `crit`** (variantes comprises ; si aucun ne le lit, tous les jets ; sans jet, ou faces en formule : 1 000). Décision du MJ : 21 reste refusé sur un pack en d20, 100 permis en d100. La somme des bonus `crit` est dans `valeurs["bonus.crit"]` (`fiches.CleBonusCrit`) et arrive au combat par `bonus_crit` ; le combat calcule `min(faces, max(2, base + bonus))`, la base 0 valant le maximum du dé lancé. L'écran sait si le champ se montre par `combat.attaques[].critique` de `GET /api/pack`.
-- Copie avant reprise : `store.Ouvrir(chemin, OptionsOuverture{Sauvegardes, SansSauvegarde})`, `VACUUM INTO` depuis le fichier ouvert en lecture seule, vers `<dossier des sauvegardes de l'univers>/<date>_reprise.cofdm` (0600), avant toute écriture ; motif `reprise` épargné par `Limites.ranger`.
+- Copie avant reprise : `store.Ouvrir(chemin, OptionsOuverture{Sauvegardes, SansSauvegarde})`, `VACUUM INTO` depuis le fichier ouvert en lecture seule, vers `<dossier des sauvegardes de l'univers>/<date>_reprise.cofdm` (0600), avant toute écriture ; motif `reprise` épargné par `Limites.ranger`. La copie s'écrit sous un nom provisoire, est relue (`integrity_check`, mêmes tables, mêmes nombres de lignes, même version, même identifiant), puis renommée ; toute erreur, à n'importe quelle étape, refuse l'ouverture sans rien écrire dans l'univers.
+
+**Tel que codé (combat, pertes et écrans, 24 décembre 2026)** :
+
+- Tous les jets se jouent en combat : plusieurs dés gardés se saisissent (`des`), un jet sans seuil se juge par ses paliers. `NonGerees` ne refuse plus qu'une attaque sans jet.
+- Défense : la première du type d'attaque par défaut, ou celle que le MJ choisit, ou aucune. Elle est lancée par le jet `opposition.jet` avec `valeur` = sa formule, même si l'attaque a raté (l'écran la montre) ; une attaque ratée n'est jamais « contrée ». Une cible touchée d'office (`critique_automatique`) n'oppose rien. Une dépense rejuge l'opposition avec le même jet de défense.
+- `ecart` vaut la différence des marges quand la cible se défend, sinon la marge de l'attaque. `degats_jet` s'ajoute après le facteur du palier, et aussi au total de vrais dés saisi.
+- Test opposé : si le jet du test a une `opposition`, elle seule départage (l'un des deux l'emporte même si les deux ratent) ; sinon, la règle d'avant.
+- Les variantes que choisit le MJ remplacent celles des états et de la fiche ; les paires qui s'annulent valent pour les unes comme pour les autres.
+- Une sauvegarde donne sa formule `bonus` au jet sous les deux noms `bonus` et `valeur` ; une perte, sa `valeur`, de même. Un PJ peut dépenser sur sa sauvegarde ; pas sur une perte, déjà retirée : « Annuler », puis redemander.
+- La ressource d'une perte est suivie en combat même si `combat.ressources` ne la cite pas. L'afficheur ne montre que `combat.afficheur`.
+- `pertes` d'un monstre : `{perte: {palier, reussite ou echec: montant}}`, vérifié contre le pack à l'enregistrement (une clé déjà rangée et inchangée reste). `reussite` et `echec` sont réservés : un palier de ce nom se confond avec eux.
+- Hors combat, `POST /api/feuilles/{id}/pertes` joue la perte par le même moteur, sur le PJ seul.
 
 ### Projet 21 : types de dégâts, résistances et vulnérabilités
 

@@ -162,9 +162,9 @@ Branche `feat/moteur-d100`, partie de `main` ; **pas encore de PR**. Format qui 
 | 1 | Deux défauts : défenses et dégâts selon le jet chez les joueurs ; copie avant reprise vérifiée dans tous les cas d'erreur (`rangerCopie`, `exigerCopie`) | **faite** |
 | 2 | Combat : défense opposée, `degats_jet`, variantes choisies, localisation, test opposé par le pack, sauvegardes et pertes (`internal/combat/serie.go`), réduction sans jet, `pertes` d'un monstre | **faite** (`internal/combat/lot5_test.go`) |
 | 3 | Pertes hors combat (`POST /api/feuilles/{id}/pertes`, `internal/serveur/pertes.go`), non-fuite | **faite** (`TestCombatD100SansFuite`) |
-| 5 | Deux packs d100 inventés : `exemples/veilleurs.json` (enquête), `exemples/compagnie.json` (mercenaires) ; `lanternes.json` a ses sauvegardes en combat | **faite** (`TestParcoursCompletPacks`) ; `exemples/README.md` à compléter |
-| 4 | Écrans : combat, feuille, bestiaire, sauvegardes de l'univers | à faire |
-| 6 | Docs (`docs/API.md`, ADR, README des exemples), parcours d'écrans, relecture, PR sans fusion | à faire |
+| 5 | Deux packs d100 inventés : `exemples/veilleurs.json` (enquête), `exemples/compagnie.json` (mercenaires) ; `lanternes.json` a ses sauvegardes en combat | **faite** (`TestParcoursCompletPacks`, `exemples/README.md`) |
+| 4 | Écrans : combat (défense, variantes, plusieurs dés, « Sauvegardes et pertes »), feuille (perte), bestiaire (montants), afficheur (noms des jauges tirés du pack) | **faite** (parcours `d100-enquete` et `d100-mercenaires`, 1300 et 390 px, sans erreur de console) |
+| 6 | Docs (`docs/API.md`, ADR, README des exemples), parcours d'écrans | **faite** ; reste la relecture et la PR sans fusion |
 
 ### Décisions du MJ (lot 4, 23 décembre 2026)
 

@@ -22,17 +22,17 @@ const portraits = new Map(); // fiche → adresse de son image principale ("" : 
 
 const CAMPS = { pj: "PJ", allie: "Allié", ennemi: "Adversaire" };
 
-let visibles = [];
+let visibles = [], vie = "PV"; // les noms viennent du pack
 /** Les ressources que la table voit (combat.afficheur de GET /api/pack). */
 async function lireVisibles() {
-  try { visibles = (await api("GET", "/api/pack")).combat?.afficheur || []; } catch { /* la vie seule */ }
+  try { const c = (await api("GET", "/api/pack")).combat; visibles = c?.afficheur || []; vie = c?.vie?.nom || "PV"; } catch { /* la vie seule */ }
 }
 
 /* ------------------------------------------------------------ rendu */
 
-const jauge = (v, cls) => {
+const jauge = (v, cls, nom) => {
   const part = v.max > 0 ? Math.max(0, Math.min(100, Math.round(100 * v.n / v.max))) : 0;
-  return `<span class="aff-jauge ${cls}"><span class="aff-jauge-val num">${v.n} / ${v.max}</span><span class="aff-jauge-barre"><span style="width:${part}%"></span></span></span>`;
+  return `<span class="aff-jauge ${cls}"><span class="aff-jauge-val num" data-nom="${esc(nom)}">${v.n} / ${v.max}</span><span class="aff-jauge-barre"><span style="width:${part}%"></span></span></span>`;
 };
 
 function portrait(p, grand = false) {
@@ -49,7 +49,7 @@ function ligne(p) {
       <span class="aff-nom">${esc(p.nom)}</span>
       <span class="aff-etiquettes"><span class="tag ${p.camp}">${CAMPS[p.camp] || ""}</span>${tag ? `<span class="tag aff-tombe">${tag}</span>` : ""}${p.etats.map(e => `<span class="chip">${esc(e)}</span>`).join("")}${p.effets.map(e => `<span class="chip effet">${esc(e)}</span>`).join("")}</span>
     </span>
-    ${p.pv ? `<span class="aff-chiffres">${jauge(p.pv, "pv")}${p.ressources.map(r => jauge(r, "pm")).join("")}</span>` : ""}
+    ${p.pv ? `<span class="aff-chiffres">${jauge(p.pv, "pv", vie)}${p.ressources.map(r => jauge(r, "pm", r.nom)).join("")}</span>` : ""}
   </li>`;
 }
 

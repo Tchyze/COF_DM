@@ -793,7 +793,8 @@ type Action struct {
 	Des          []int    `json:"des"`
 	DesOpp       []int    `json:"des_opp"`
 	DiversOpp    int      `json:"divers_opp"`
-	Defense      *string  `json:"defense"` // attaque : la défense de la cible (absent : la première ; vide : aucune)
+	OppAuto      bool     `json:"opp_auto"` // l'application lance les dés de la cible, même en dés réels
+	Defense      *string  `json:"defense"`  // attaque : la défense de la cible (absent : la première ; vide : aucune)
 	// sauvegarde, perte : ceux qui lancent, leurs vrais dés par combattant ; Montants : ce que coûte une
 	// perte, par palier du jet, ou « reussite » et « echec »
 	Cibles   []string           `json:"cibles"`

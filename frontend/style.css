@@ -653,6 +653,15 @@ a.version-app[href]:hover{color:var(--muted)}
 .bst-car{display:flex;flex-wrap:wrap;gap:4px 14px}
 .bst-texte{white-space:pre-line}
 .bst-grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
+/* variantes d'un jet, et ce que coûte une perte (js/demandes.js) */
+.variantes{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+.variantes[hidden]{display:none}
+.variantes .variante{display:inline-flex;flex-direction:row;align-items:center;gap:5px;font-size:.85rem;text-transform:none;letter-spacing:0;color:var(--ink);cursor:pointer;min-height:26px}
+.variantes .variante input{width:auto;min-height:0;margin:0;accent-color:var(--accent)}
+.montants{align-items:flex-end}
+.bst-perte{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:0;min-width:0}
+.bst-perte legend{font-weight:600}
+.bst-perte legend small{font-weight:400;color:var(--muted)}
 .bst-case{display:flex;align-items:flex-start;gap:8px;font-size:.9rem;margin:4px 0}
 .bst-case small{color:var(--faint)}
 .bst-case input{margin-top:3px}

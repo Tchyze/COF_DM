@@ -72,8 +72,7 @@ body.souris .aff-outils,.aff-outils:has(.conn:not([hidden])){opacity:1}
 .aff-chiffres{display:flex;gap:1.6vmin;flex:none}
 .aff-jauge{display:flex;flex-direction:column;align-items:flex-end;gap:.3vmin;min-width:9em}
 .aff-jauge-val{font-weight:700;font-size:1.1em}
-.aff-jauge.pv .aff-jauge-val::before{content:"PV ";color:var(--muted);font-weight:400;font-size:.75em}
-.aff-jauge.pm .aff-jauge-val::before{content:"PM ";color:var(--muted);font-weight:400;font-size:.75em}
+.aff-jauge-val::before{content:attr(data-nom) " ";color:var(--muted);font-weight:400;font-size:.75em}
 .aff-jauge-barre{width:100%;height:.45em;background:var(--sunk);border-radius:999px;overflow:hidden}
 .aff-jauge-barre span{display:block;height:100%;background:var(--ok)}
 .aff-jauge.pm .aff-jauge-barre span{background:var(--accent)}

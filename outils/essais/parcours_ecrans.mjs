@@ -315,6 +315,7 @@ async function lanternes(ctx) {
   await pause(300);
   await ctx.etape("combat-ajouter");
   await p.eval(`(()=>{const b=document.querySelector("[data-addm='${ids.monstre}']");if(b)b.click()})()`);
+  await pause(600); // l'action part en POST : la lire trop tôt ferait ajouter le monstre deux fois
   let etat = (await app.api("GET", `/api/combats/${cid}`)).etat;
   if (!Object.values(etat.cbts).some(c => c.camp !== "pj")) {
     // l'écran n'a pas posé le monstre : on le pose par la même route d'action, et on le note
@@ -461,7 +462,114 @@ async function afficheur(ctx) {
   ctx.verifier(Object.values(etat.cbts).some(c => c.pv === 97), "le contrôle ne portait pas sur les PV attendus (97)");
 }
 
-// ---------------------------------------------------------------- 6. Mes univers
+// ---------------------------------------------------------------- 6. packs en d100
+// Combat, feuille et bestiaire sur les deux packs d100 inventés : défense choisie, variantes, dégâts
+// selon le jet, sauvegarde, perte en combat et depuis la feuille, montants d'une créature. L'afficheur
+// n'en montre rien.
+const D100 = {
+  veilleurs: { attaque: "corps_a_corps", carac: { vigueur: 48, doigte: 60, tete: 50, coeur: 45 }, bete: { "comp.empoigner": 40, "comp.se_derober": 30, "v.vivacite": 40 },
+    ressource: "calme", max: 45, perte: "Effroi", variante: "aide", defense: "derobade", sauvegarde: "Encaisser" },
+  compagnie: { attaque: "lame", carac: { bras: 45, cran: 40, carcasse: 42, oeil: 44 }, bete: { "comp.lames": 45, "comp.bouclier": 30, "v.allant": 5, "v.cuir": 2 },
+    ressource: "aplomb", max: 8, perte: "Terreur", variante: "facile", defense: "parade", sauvegarde: "Tenir bon" },
+};
+const d100 = nom => async ctx => {
+  const { app } = ctx, p = ctx.page, x = D100[nom], pack = JSON.parse(readFileSync(join(RACINE, "exemples", nom + ".json"), "utf8"));
+  await app.api("POST", "/api/univers/nouveau", { nom: `${nom} ${ctx.largeur}`, pack });
+  const pj = await app.api("POST", "/api/entites", { type: "pj", nom: "Ysée", data: { statut: "actif", niveau: 1 } }, 201);
+  const cle = pack.pertes?.[0]?.cle || pack.combat.pertes[0].cle, res = pack.ressources.find(r => r.cle === x.ressource);
+  await app.api("PUT", `/api/entites/${pj.id}/feuille`, { carac: x.carac, ressources: res.max_saisi ? { [x.ressource]: { actuel: 12, max: 12 } } : {},
+    attaques: [{ nom: "Lame courte", type: x.attaque, dm: "1d6" }] });
+  const bete = await app.api("POST", "/api/bestiaire", { nom: "Chose du ressac", pv: 60, valeurs: x.bete, attaques: [{ nom: "Griffes", type: x.attaque, bonus: 40, dm: "1d6" }],
+    pertes: { [cle]: { reussite: "0", echec: "1d4+1" } } }, 201);
+
+  ctx.attend(/\/api\/bestiaire\/tables$/, 404); // pas de créateur de monstre dans ces packs
+  // le bestiaire : les montants se lisent, se changent et sont gardés ; pas de « critique sur »
+  await ctx.aller(`/#/bestiaire/${bete.id}`);
+  await p.attendreSel(`[data-perte] [data-montant=echec]`);
+  ctx.verifier(await p.eval(`document.querySelector("[data-perte] [data-montant=echec]").value==="1d4+1"&&!document.querySelector("#b-form [name=crit]")`), "les montants de la créature ou le champ « critique sur » sont faux");
+  await p.saisir("[data-perte] [data-montant=echec]", "3");
+  await ctx.etape("bestiaire");
+  await p.eval(`document.querySelector("#b-form button[type=submit]").click()`);
+  await pause(700);
+  ctx.verifier((await app.api("GET", `/api/bestiaire/${bete.id}`)).pertes[cle].echec === "3", "le montant modifié n'est pas enregistré");
+
+  // la feuille : une perte demandée par le MJ, dé saisi
+  await ctx.aller(`/#/f/${pj.id}`);
+  await p.attendreSel("[data-perte]", 10000);
+  const avant = (await app.api("GET", `/api/entites/${pj.id}/feuille`)).ressources[x.ressource]?.actuel ?? x.max;
+  await p.eval(`document.querySelector("button[data-perte]").click()`);
+  await p.attendreSel(".fp-effet-boite [data-montant=echec]");
+  await p.saisir(".fp-effet-boite [data-montant=echec]", "2");
+  await p.saisir(".fp-effet-boite [data-p=des]", "95");
+  await ctx.etape("feuille-perte");
+  await p.eval(`document.querySelector(".fp-effet-boite button[type=submit]").click()`);
+  await p.attendre(`!document.querySelector(".fp-effet-boite")`, 5000, "la perte enregistrée");
+  const apres = (await app.api("GET", `/api/entites/${pj.id}/feuille`)).ressources[x.ressource].actuel;
+  ctx.verifier(apres === avant - 2, `perte depuis la feuille : ${avant} puis ${apres}`);
+  await ctx.etape("feuille");
+
+  // le combat
+  const c = await app.api("POST", "/api/combats", { nom: "Au ressac", pj: [pj.id] }, 201);
+  const url = `/api/combats/${c.combat.id}`;
+  await app.api("POST", url + "/actions", { type: "ajouter", kind: "monstre", ref_id: bete.id, qte: 1, camp: "ennemi" });
+  const e0 = (await app.api("GET", url)).etat, moi = Object.values(e0.cbts).find(y => y.camp === "pj"), elle = Object.values(e0.cbts).find(y => y.camp !== "pj");
+  await ctx.aller(`/#/combat/${c.combat.id}`);
+  await p.attendre(`document.querySelector("#aAtt option")`, 10000, "le combat");
+  await p.eval(`document.querySelector("[data-pane=action]").click()`);
+  const choisir = (sel, v) => p.eval(`(()=>{const s=document.querySelector(${JSON.stringify(sel)});s.value=${JSON.stringify(v)};s.dispatchEvent(new Event("change",{bubbles:true}))})()`);
+  await choisir("#aAtt", moi.id);
+  await p.attendreSel("#aDef");
+  await choisir("#aDef", x.defense);
+  await p.eval(`document.querySelector('.opt-att input[value=${x.variante}]').click()`);
+  await p.saisir("#aNat", "11"); await p.saisir("#aNatOpp", "94");
+  await ctx.etape("combat-attaque");
+  ctx.verifier(await p.eval(`(()=>{const b=document.querySelector("#bAtk").getBoundingClientRect();return b.height>0&&b.bottom<=innerHeight+1&&b.right<=innerWidth+1})()`), "le bouton « Résoudre l'attaque » sort de l'écran");
+  await p.eval(`document.querySelector("#bAtk").click()`);
+  await p.attendreSel("#rDes");
+  await ctx.etape("combat-resultat");
+  let e = (await app.api("GET", url)).etat;
+  ctx.verifier(e.resultat.defense?.cle === x.defense && e.resultat.defense.jet.nat === 94 && e.resultat.variantes?.length === 1, "la défense ou la variante choisie n'est pas partie");
+  await p.saisir("#rDes", "4");
+  await p.eval(`document.querySelector("[data-a=applyDes]").click()`);
+  await p.attendreSel("[data-a=nouvelleAttaque]");
+
+  // sauvegarde des deux, puis perte du PJ avec les montants de la créature
+  const demander = async (quoi, qui, etape) => {
+    await p.eval(`(()=>{const f=document.querySelector("#fDemande");if(f.hidden){document.querySelector("[data-ouvre=fDemande]").click()}
+      const s=document.querySelector("#dQuoi");s.value=[...s.options].find(o=>o.textContent===${JSON.stringify(quoi)}).value;s.dispatchEvent(new Event("change",{bubbles:true}))})()`);
+    for (const id of qui) {
+      await p.eval(`(()=>{const c=document.querySelector('[data-qui="${id}"]');if(!c.checked)c.click()})()`);
+      await p.saisir(`[data-de="${id}"]`, "90");
+    }
+    await ctx.etape(etape);
+    await p.eval(`document.querySelector("#bDemande").click()`);
+    await p.attendre(`document.querySelector("#dRes .verdict")?.innerText.toLowerCase().includes(${JSON.stringify(quoi.toLowerCase())})`, 5000, `le résultat de « ${quoi} »`);
+    await ctx.etape(etape + "-resultat");
+  };
+  await demander(x.sauvegarde, [moi.id, elle.id], "sauvegarde");
+  ctx.verifier((await app.api("GET", url)).etat.serie.lignes.length === 2, "la sauvegarde ne porte pas sur les deux combattants");
+  await p.eval(`document.querySelector('[data-qui="${elle.id}"]').click()`);
+  await demander(x.perte, [moi.id], "perte");
+  e = (await app.api("GET", url)).etat;
+  ctx.verifier(e.serie.lignes[0].perdu === 3, `perte : ${JSON.stringify(e.serie.lignes[0].perdu)} au lieu de 3, le montant de la créature`);
+  await p.eval(`document.querySelector("#fDemande [data-fermer]").click()`);
+
+  // un test opposé avec une variante
+  await p.eval(`document.querySelector("[data-ouvre=fTest]").click();document.querySelector("#tOpp").click()`);
+  await p.saisir("#tNat", "20"); await p.saisir("#tNatOpp", "80");
+  await ctx.etape("test-oppose");
+  await p.eval(`document.querySelector("#bTest").click()`);
+  await p.attendreSel("#tRes .verdict");
+  await ctx.etape("test-resultat");
+
+  await ctx.aller("/afficheur.html");
+  await p.attendre(`document.body.innerText.includes("Chose du ressac")`, 10000, "l'adversaire dans l'afficheur");
+  const table = await p.eval("document.documentElement.outerHTML");
+  for (const s of [x.perte, x.sauvegarde, "Dérobade", "Parade", "1d4+1"]) ctx.verifier(!table.includes(s), `« ${s} » est dans l'afficheur`);
+  await ctx.etape("afficheur");
+};
+
+// ---------------------------------------------------------------- 7. Mes univers
 async function fichier(ctx) {
   const { app } = ctx, p = ctx.page;
   const a = "Alpha" + ctx.largeur, b = "Beta" + ctx.largeur;
@@ -506,7 +614,7 @@ async function fichier(ctx) {
   ctx.verifier((await app.api("GET", "/api/univers")).courant.nom === b + " renommé", "l'univers ouvert n'a pas été renommé");
 }
 
-const PARCOURS = { libre, lanternes, "pack-faux": packFaux, joueurs, afficheur, fichier };
+const PARCOURS = { libre, lanternes, "pack-faux": packFaux, joueurs, afficheur, "d100-enquete": d100("veilleurs"), "d100-mercenaires": d100("compagnie"), fichier };
 
 // ---------------------------------------------------------------- exécution
 async function main() {

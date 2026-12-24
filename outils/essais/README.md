@@ -13,7 +13,7 @@ node outils/essais/parcours_ecrans.mjs [--binaire <cof-dm nogui>] [--chrome <che
 - `--binaire` : un binaire déjà compilé (sinon compilation depuis la racine du dépôt).
 - `--chrome` : le navigateur (sinon `/usr/bin/google-chrome`, puis Chromium).
 - `--sortie` : dossier des captures PNG et de `rapport.json` (sinon un dossier temporaire, affiché et gardé).
-- `--seul` : un seul parcours parmi `libre`, `lanternes`, `pack-faux`, `joueurs`, `afficheur`, `fichier`.
+- `--seul` : un seul parcours parmi `libre`, `lanternes`, `pack-faux`, `joueurs`, `afficheur`, `d100-enquete`, `d100-mercenaires`, `fichier`.
 - `--garder` : garde le dossier de travail (données, journal de l'application).
 
 Chaque parcours tourne à 1300 px puis à 390 px. Sont relevés comme défauts : exceptions JavaScript, `console.error` et `console.warn`, requêtes en échec ou en 4xx/5xx (sauf celles qu'un parcours attend), débordement horizontal à 390 px. Une ligne `OK` ou `ÉCHEC` par parcours et par largeur, le détail à la fin, code de sortie 1 s'il y a un échec. Un passage complet dure environ une minute.

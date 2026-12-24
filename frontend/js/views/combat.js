@@ -5,7 +5,8 @@
 import { $, $$, esc, api, toast, armer, lien, dialogue } from "../ui.js";
 import { editeurEffet, texteActif, texteDuree } from "../effets.js";
 import { poserRegles, propre, caracsMonstre, profilMonstre, nomAttaque } from "../regles.js";
-import { libelleJet } from "../jets-choix.js";
+import { libelleJet, desASaisir, lireDes, aideDepense } from "../jets-choix.js";
+import { casesVariantes, champsMontants, direAnnulees, lireMontants, variantesCochees } from "../demandes.js";
 import { recapHTML, recapMarkdown } from "../recap.js";
 import { actif as fonctionActive } from "../schema.js";
 import { texteButin } from "../composants.js";
@@ -119,7 +120,7 @@ export function ouvrirAfficheur(cid = 0) {
 /* ------------------------------------------------------------ écran */
 // Dés réels (lancés à la table, saisis ici) ou virtuels : réglage gardé sur l'appareil.
 const CLE_DES = "cof-des";
-function lireDes() {
+function modeDes() {
   try { const v = localStorage.getItem(CLE_DES); return ["reels", "pnj", "tous"].includes(v) ? v : "reels"; }
   catch { return "reels"; }
 }
@@ -131,7 +132,7 @@ function lireDes() {
 // la liste des combats.
 export async function ecran(el, cid, { integre = false, auRetour = null } = {}) {
   const PACK = await api("GET", "/api/pack").catch(() => ({}));
-  const V = { attaques: [], ressources: [], valeurs: [], caracs: [], budget: [], etats: [], jets: [], egalite: [], vie: { cle: "", nom: "PV" }, ...PACK.combat };
+  const V = { attaques: [], ressources: [], valeurs: [], caracs: [], budget: [], etats: [], jets: [], egalite: [], sauvegardes: [], pertes: [], vie: { cle: "", nom: "PV" }, ...PACK.combat };
   poserRegles(PACK.pack, PACK.combat); // les noms des caractéristiques et des cibles d'effets
   const PV = V.vie.nom || "PV", DE = V.de || 20, BUDGET = V.budget;
   const ETATS = Object.fromEntries(V.etats.map(e => [e.nom, e]));
@@ -140,10 +141,35 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
   // le dé d'un test, et celui qui reste sous un état qui le réduit
   const DE_TEST = +jetDe(V.test)?.des?.[0]?.faces || DE;
   const facesMax = (c, jet, de) => Math.min(de, ...etatsDe(c).map(e => ETATS[e]?.jets?.[jet]?.faces_max || de));
+  // un jet « sous la valeur » : son bonus est la valeur à ne pas dépasser, sans signe
+  const auPlus = cle => jetDe(cle)?.sens === "au_plus";
+  const bonusAtk = a => (auPlus(typeAtk(a.type)?.jet) ? String(a.bonus) : signe(a.bonus));
+  // les variantes que les états d'un combattant donnent à un jet : cochées d'avance
+  const variantesDe = (c, jet) => [...new Set(etatsDe(c).map(e => ETATS[e]?.jets?.[jet]?.variante).filter(Boolean))];
+  // Un champ de vrais dés : un seul, ou plusieurs séparés par des espaces.
+  function champDes(i, jet, variantes, max = 0) {
+    const d = desASaisir(jet, variantes), f = max ? Math.min(max, d.faces || max) : d.faces, seul = d.n === 1;
+    if (i.type !== (seul ? "number" : "text")) { i.type = seul ? "number" : "text"; i.inputMode = seul ? "numeric" : "text"; }
+    if (seul && f) i.max = f; else i.removeAttribute("max");
+    i.placeholder = !f ? "total" : seul ? "d" + f : `${d.n || ""}d${f}`;
+    i.title = seul ? "" : `${d.n ? `Les ${d.n} dés gardés` : "Les dés lancés"}, séparés par des espaces`;
+    i.dataset.n = d.n;
+  }
+  // Ce qui y est saisi : null (rien, ou incomplet, et le message est dit).
+  function saisirDes(i, quoi) {
+    const l = lireDes(i.value), n = +i.dataset.n;
+    if (l && (!n || l.length === n)) return l;
+    i.focus();
+    toast(n === 1 || !l ? `Saisissez ${n === 1 ? "le dé lancé" : "les dés lancés"} à la table${quoi}.` : `Saisissez les ${n} dés gardés${quoi}, séparés par des espaces.`);
+    return null;
+  }
+  const CRIT = V.attaques.some(a => a.critique);
+  // « critique sur » d'un combattant, bonus de ses capacités compris
+  const critDe = c => Math.min(DE, Math.max(2, (c.crit >= 2 ? c.crit : DE) + (c.bonus_crit || 0)));
   // Les ressources d'un combattant : celles qu'il a ; coutables : celles qu'une capacité dépense, et pas
-  // seulement un jet déjà lancé (un point de chance)
+  // seulement un jet déjà lancé (un point de chance) ou une perte
   const reserves = c => V.ressources.map(r => ({ ...r, ...(c?.ressources?.[r.cle] || { actuel: 0, max: 0 }) })).filter(r => r.max > 0);
-  const apresJet = new Set(V.jets.flatMap(j => (j.depenses || []).map(d => d.ressource)));
+  const apresJet = new Set([...V.jets.flatMap(j => (j.depenses || []).map(d => d.ressource)), ...V.pertes.map(p => p.ressource?.cle)]);
   const coutables = (c, cout) => reserves(c).filter(r => !apresJet.has(r.cle) || propre(cout, r.cle));
   const valeur = (c, k) => propre(c.valeurs, k) ?? 0;
   // « DEF 14 · RD 2 » : ses valeurs, sans l'initiative ni les caractéristiques ; un champ nul est tu
@@ -158,7 +184,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
   const retour = () => { if (auRetour) auRetour(); else location.hash = "#/combat"; };
   let st = null, annulable = 0, ws = null, retry = 0, ferme = false, cleTour = null;
   let monstres = [], pjs = [], pnjs = [];
-  const ui = { tMode: "diff", tWho: null, tOpp: null, att: null, tgt: null, atk: 0, act: "A", actAuto: true, pane: "ordre", fiche: null, capa: null, resFerme: 0, addTab: "monstre", delArm: null, dmAuto: true, des: lireDes() };
+  const ui = { tMode: "diff", tWho: null, tOpp: null, att: null, tgt: null, atk: 0, act: "A", actAuto: true, pane: "ordre", fiche: null, capa: null, resFerme: 0, addTab: "monstre", delArm: null, dmAuto: true, des: modeDes(), demande: "", dCibles: new Set() };
   // Qui lance les dés d'un combattant : la table (dés réels, saisis ici) ou l'application.
   const virtuel = c => ui.des === "tous" || (ui.des === "pnj" && c?.camp !== "pj");
   const fenetre = (id, titre, corps) => `<div class="fen" id="${id}" hidden><div class="fen-boite" role="dialog" aria-label="${titre}">
@@ -172,7 +198,9 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
       const j = jetDe(cle);
       if (!j) continue;
       const cibles = [...new Set(attaques.map(a => a.contre).filter(Boolean))].join(" ou ");
-      l.push([j.nom || "Attaque", `d${j.des?.[0]?.faces || DE} + bonus${j.sens === "au_plus" ? ", au plus" : " contre"} ${cibles} de la cible.${V.reduction ? ` Sa ${V.reduction} est soustraite aux dégâts.` : ""}`]);
+      l.push([j.nom || "Attaque", `${j.sens === "au_plus" ? `d${j.des?.[0]?.faces || DE}, sous la valeur de l'attaque.` : `d${j.des?.[0]?.faces || DE} + bonus${cibles ? ` contre ${cibles} de la cible` : ""}.`}${V.reduction ? ` Sa ${V.reduction} est soustraite aux dégâts.` : ""}`]);
+      const opp = [...new Set(attaques.flatMap(a => (a.defenses || []).map(d => d.nom)))];
+      if (opp.length) l.push(["Défense", `La cible peut opposer : ${opp.join(", ")}. Le MJ choisit ; le pack dit qui l'emporte.`]);
       for (const p of j.paliers || []) {
         const n = /^\s*nat\s*==\s*(\d+)\s*$/.exec(p.si)?.[1];
         const dm = !p.degats ? "" : p.degats.sur === "max" ? "dégâts au maximum" : p.degats.sur === "des" ? `dés de dégâts × ${p.degats.facteur}` : `dégâts × ${p.degats.facteur}, bonus inclus`;
@@ -193,6 +221,10 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     const NOMS = [["attaque", "attaque"], ["mouvement", "mouvement"], ["limitee", "action limitée"]];
     return NOMS.map(([k, n]) => [l.filter(x => x === k).length, n]).filter(([n]) => n).map(([n, x]) => `${n} ${n > 1 ? x.split(" ").map(m => m + "s").join(" ") : x}`).join(" et ");
   }
+
+  // les sauvegardes et les pertes que le pack prévoit
+  const DEMANDES = [...V.sauvegardes, ...V.pertes];
+  const TITRE_DEMANDES = [V.sauvegardes.length && "Sauvegardes", V.pertes.length && "Pertes"].filter(Boolean).join(" et ").replace(" et P", " et p");
 
   el.innerHTML = `<div class="combat">
     <div class="ctop">
@@ -247,6 +279,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
               <span id="aCouts"></span>
               <label>Dégâts<input id="aDm" placeholder="1d8+2"></label>
             </div>
+            <div id="aOpt" class="options-jet" hidden></div>
             <div class="vs" id="vs"></div>
             <p class="hint ligne2" id="mods"></p>
             <p class="hint ligne1" id="actInfo"></p>
@@ -257,6 +290,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
         </div>
         <div class="raccourcis">
           <button type="button" data-ouvre="fTest">🎲 Test</button><button type="button" data-ouvre="fEtat">État</button>
+          ${DEMANDES.length ? `<button type="button" data-ouvre="fDemande">${esc(TITRE_DEMANDES)}</button>` : ""}
           <button type="button" data-ouvre="fAjout">＋ Ajouter</button><button type="button" class="b-journal" data-ouvre="fJournal">Journal</button>
         </div>
       </section>
@@ -272,6 +306,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
         <button type="button" data-ouvre="fAjout">＋ Ajouter au combat</button>
         <button type="button" data-ouvre="fTest">🎲 Test de caractéristique</button>
         <button type="button" data-ouvre="fEtat">Appliquer un état</button>
+        ${DEMANDES.length ? `<button type="button" data-ouvre="fDemande">🎲 ${esc(TITRE_DEMANDES)}</button>` : ""}
         <button type="button" data-ouvre="fJournal">Journal du combat</button>
         <button type="button" data-ouvre="fTous">Tous les combattants</button>
         <button type="button" id="bSort" data-fermer>Trier par initiative</button>
@@ -299,10 +334,17 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
           <label class="s" id="tNatWrap" hidden>Dé gardé<input type="number" id="tNat" min="1" max="${DE_TEST}" inputmode="numeric" placeholder="d${DE_TEST}"></label>
           <label class="s" id="tNatOppWrap" hidden>Dé opposant<input type="number" id="tNatOpp" min="1" max="${DE_TEST}" inputmode="numeric" placeholder="d${DE_TEST}"></label>
         </div>
+        <div id="tVar" class="options-jet" hidden></div>
         <p class="hint" id="tInfo"></p>
         <div><button type="button" class="primary" id="bTest">Lancer le test</button></div>
         <div id="tRes"></div>
       </div>`)}
+    ${DEMANDES.length ? fenetre("fDemande", TITRE_DEMANDES, `<div class="col">
+        <label>À lancer<select id="dQuoi">${[["Sauvegardes", V.sauvegardes, "s"], ["Pertes", V.pertes, "p"]].filter(([, l]) => l.length).map(([n, l, g]) => `<optgroup label="${n}">${l.map(x => `<option value="${g}:${esc(x.cle)}">${esc(x.nom)}</option>`).join("")}</optgroup>`).join("")}</select></label>
+        <div id="dForm" class="col"></div>
+        <div><button type="button" class="primary" id="bDemande">Lancer</button></div>
+        <div id="dRes"></div>
+      </div>`) : ""}
     ${fenetre("fEtat", "Appliquer un état", `<div class="col">
         <div class="row">
           <label>Combattant<select id="eWho"></select></label>
@@ -352,6 +394,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     $e("#" + id).hidden = false;
     if (id === "fAjout") rendreAjout();
     if (id === "fTous") rendreOrdre();
+    if (id === "fDemande") rendreDemande();
   }
   // Une action part en POST ; le nouvel état revient dans la réponse (et par le WebSocket, pour les
   // autres écrans). Elles se suivent une à une, dans l'ordre où elles ont été tapées.
@@ -590,6 +633,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     gererFin();
     rendreJets();
     rendreOrdre(); rendreActif(); rendreSelects(); rendreVs(); rendreResultat(); rendreTest(); rendreJournal();
+    if (DEMANDES.length && !$e("#fDemande").hidden) rendreDemande();
   }
 
   // Dés virtuels coupés : le jet d'un effet récurrent attend que le MJ le saisisse (fin du tour du
@@ -730,12 +774,12 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     const chips = etatsDe(c).map(e => `<span class="chip" title="${esc(ETATS[e]?.description || "")}">${esc(e)}${typeof c.etats[e] === "number" ? " " + c.etats[e] + "r" : ""}<button data-a="rmEtat" data-id="${id}" data-e="${esc(e)}" aria-label="Retirer ${esc(e)}">×</button></span>`).join("") + effetsChips(c, true);
     $e("#fCbt h2").textContent = c.nom;
     patch($e("#ficheCbt"), `<div class="table-vue">${c.cache ? `<button data-a="reveler" data-id="${id}" class="primary">👁 Révéler aux joueurs</button>` : `<button data-a="cacher" data-id="${id}" class="ghost">🙈 Cacher aux joueurs</button>`}${c.alias ? ` <span class="hint">À la table : « ${esc(c.alias)} »</span>` : ""}${c.sbire ? ` <span class="hint">· disparaît en tombant</span>` : ""}</div>
-      <div class="stats">${CAMP[c.camp]} · ${[`${esc(V.valeurs.find(v => v.cle === V.initiative)?.nom || "Init")} ${init(c)}`, `${c.pv} / ${c.pvMax} ${esc(PV)}`, ...chiffres(c), ...enReserve(c)].join(" · ")}${V.attaques.some(a => a.critique) && c.crit >= 2 && c.crit < DE ? ` · critique sur ${c.crit}–${DE}` : ""}</div>
+      <div class="stats">${CAMP[c.camp]} · ${[`${esc(V.valeurs.find(v => v.cle === V.initiative)?.nom || "Init")} ${init(c)}`, `${c.pv} / ${c.pvMax} ${esc(PV)}`, ...chiffres(c), ...enReserve(c)].join(" · ")}${CRIT && critDe(c) < DE ? ` · critique sur ${critDe(c)}–${DE}` : ""}</div>
       <div class="quick" data-pv><input type="number" min="1" inputmode="numeric" class="q" id="fichePv" placeholder="${esc(PV.length > 4 ? "±" : PV)}" aria-label="Valeur pour ${esc(c.nom)}"><button data-a="dmg" data-id="${id}">− Dégâts</button><button data-a="heal" data-id="${id}">+ Soins</button></div>
       ${reserves(c).map(r => `<div class="quick" data-pm><input type="number" min="1" inputmode="numeric" class="q" id="ficheRes-${esc(r.cle)}" placeholder="${esc(r.nom)}" aria-label="${esc(r.nom)} pour ${esc(c.nom)}"><button data-a="resMoins" data-res="${esc(r.cle)}" data-id="${id}">− ${esc(r.nom)}</button><button data-a="resPlus" data-res="${esc(r.cle)}" data-id="${id}">+ ${esc(r.nom)}</button></div>`).join("")}
       ${chips ? `<div class="chips">${chips}</div>` : ""}
       ${t || by.length ? `<div class="target">${t ? `Dernière cible : <b>${esc(t.nom)}</b>` : ""}${t && by.length ? " · " : ""}${by.length ? `Ciblé par <b>${esc(by.join(", "))}</b>` : ""}</div>` : ""}
-      <div class="stats">${(c.attaques || []).map(a => `${esc(a.nom)} (${esc(nomAttaque(a.type))}) ${signe(a.bonus)} · DM ${esc(a.dm || "—")}`).join("<br>") || "Aucune attaque"}</div>
+      <div class="stats">${(c.attaques || []).map(a => `${esc(a.nom)} (${esc(nomAttaque(a.type))}) ${bonusAtk(a)} · DM ${esc(a.dm || "—")}`).join("<br>") || "Aucune attaque"}</div>
       ${c.capacites ? `<div class="capa">${esc(c.capacites)}</div>` : ""}
       <div class="usages">
         <span class="hint">Capacités à usage limité : touchez celle qui vient d'être utilisée dans ce combat.</span>
@@ -755,6 +799,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
       <div class="menu-combat deux">
         <button type="button" data-a="viser" data-id="${id}">🎯 Prendre pour cible</button>
         <button type="button" data-a="tester" data-id="${id}">🎲 Test de caractéristique</button>
+        ${DEMANDES.length ? `<button type="button" data-a="demander" data-id="${id}">🎲 ${esc(TITRE_DEMANDES)}</button>` : ""}
         <button type="button" data-a="etatPour" data-id="${id}">Appliquer un état</button>
         <button type="button" data-a="effetPour" data-id="${id}">✦ Poser un effet</button>
         <button type="button" data-a="edit" data-id="${id}">✎ Modifier</button>
@@ -803,7 +848,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     $e("#aTgt").innerHTML = cand.map(c => option(c, ui.tgt)).join("");
     const atks = A?.attaques || [];
     if (ui.atk >= atks.length) ui.atk = atks.length ? 0 : -1;
-    $e("#aAtk").innerHTML = (ui.atk === AUCUNE ? `<option value="${AUCUNE}" selected disabled>Aucune : à choisir</option>` : "") + atks.map((a, i) => `<option value="${i}"${i === ui.atk ? " selected" : ""}>${esc(a.nom)} (${esc(nomAttaque(a.type))} ${signe(a.bonus)})</option>`).join("")
+    $e("#aAtk").innerHTML = (ui.atk === AUCUNE ? `<option value="${AUCUNE}" selected disabled>Aucune : à choisir</option>` : "") + atks.map((a, i) => `<option value="${i}"${i === ui.atk ? " selected" : ""}>${esc(a.nom)} (${esc(nomAttaque(a.type))} ${bonusAtk(a)})</option>`).join("")
       + `<option value="-1"${ui.atk === -1 ? " selected" : ""}>Attaque libre (bonus via « divers »)</option>`;
     if (ui.dmAuto) { $e("#aDm").value = atks[ui.atk]?.dm || ""; ui.dmAuto = false; }
     if (A) {
@@ -836,6 +881,32 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
   const poserCouts = couts => $$("[data-cout]", $e("#aCouts")).forEach(i => { i.value = propre(couts, i.dataset.cout) || 0; });
   const descEtat = nom => !nom.trim() ? "" : ETATS[nom.trim()] ? ETATS[nom.trim()].description || "" : "État libre : il n'a pas d'effet, c'est une note sur le combattant.";
 
+  // Les réglages du jet que le pack propose : variantes de l'attaquant, défense de la cible. Ils se
+  // refont quand l'attaque, la cible ou leurs états changent ; sinon, ce que le MJ a choisi reste.
+  function rendreOptions(a, t, typ, autoCrit) {
+    const box = $e("#aOpt"), jet = jetDe(typ?.jet), jetD = jetDe(typ?.jet_defense), defenses = autoCrit ? [] : typ?.defenses || [];
+    const va = variantesDe(a, typ?.jet), vd = variantesDe(t, typ?.jet_defense), reel = !virtuel(t);
+    const cle = JSON.stringify([a.id, t.id, ui.atk, typ?.cle, va, vd, defenses.length, reel]);
+    if (box.dataset.cle !== cle) {
+      box.dataset.cle = cle; box.dataset.varA = box.dataset.varD = "";
+      const cases = casesVariantes(jet, va), casesD = defenses.length ? casesVariantes(jetD, vd) : "";
+      box.innerHTML = (cases ? `<div class="opt-att">${cases}</div>` : "") + (defenses.length ? `<div class="opt-def">
+          <label>Défense<select id="aDef" aria-label="Défense de la cible" title="Ce que la cible oppose">${defenses.map(d => `<option value="${esc(d.cle)}">${esc(d.nom)}</option>`).join("")}<option value="">Aucune</option></select></label>
+          <span class="opt-des"><label class="s"${reel ? "" : " hidden"}>Son dé<input id="aNatOpp" type="number" min="1" inputmode="numeric"></label>
+          <label class="s">Son bonus<input id="aDivOpp" type="number" value="0"></label></span>
+          ${casesD}</div>` : "");
+      box.hidden = !box.innerHTML;
+    }
+    const att = $(".opt-att", box), def = $(".opt-def", box);
+    if (att) direAnnulees(att, jet);
+    champDes($e("#aNat"), jet, att ? variantesCochees(att) : [], facesMax(a, typ?.jet, DE));
+    if (def) {
+      const oppose = !!$e("#aDef").value;
+      $$(".opt-des,[data-variantes]", def).forEach(x => { x.hidden = !oppose; });
+      if (jetD) { direAnnulees(def, jetD); champDes($e("#aNatOpp"), jetD, variantesCochees(def), facesMax(t, typ.jet_defense, 1000)); }
+    }
+  }
+
   function rendreVs() {
     const a = st?.cbts[ui.att], t = st?.cbts[ui.tgt];
     if (!a || !t) { $e("#vs").innerHTML = ""; $e("#mods").textContent = ""; return; }
@@ -857,13 +928,13 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     });
     const de = facesMax(a, jet, DE);
     const tot = (atk?.bonus || 0) + malusA + (+$e("#aDiv").value || 0);
-    $e("#aNat").max = de; $e("#aNat").placeholder = "d" + de;
+    rendreOptions(a, t, typ, autoCrit);
     const vise = V.valeurs.filter(v => v.cle !== V.initiative && !caracs.has(v.cle)).map(v => [v, valeur(t, v.cle) + (v.cle === typ?.valeur ? malusT : 0)])
       .filter(([v, n]) => n || v.cle === typ?.valeur).map(([v, n]) => `${esc(v.nom)} ${n}`);
-    $e("#vs").innerHTML = `<div><span class="who">${esc(a.nom)}</span> <span class="num hint">d${de} ${signe(tot)}</span></div>
+    $e("#vs").innerHTML = `<div><span class="who">${esc(a.nom)}</span> <span class="num hint">d${de} ${auPlus(jet) ? `sous ${tot}` : signe(tot)}</span></div>
       <div class="arrow">→</div>
       <div><span class="who">${esc(t.nom)}</span> <span class="num hint">${[...vise, `${t.pv} ${esc(PV)}`].join(" · ")}</span></div>`;
-    if (typ?.critique && a.crit >= 2 && a.crit < DE && de === DE && !autoCrit) m.push(`Critique sur ${a.crit}–${DE}`);
+    if (typ?.critique && critDe(a) < DE && de === DE && !autoCrit) m.push(`Critique sur ${critDe(a)}–${DE}`);
     if (a.camp === "pj") for (const r of reserves(a).filter(r => apresJet.has(r.cle) && r.actuel > 0 && (jetDe(jet)?.depenses || []).some(d => d.ressource === r.cle))) m.push(`${r.nom} : ${r.actuel}, à dépenser après le jet si besoin`);
     $e("#mods").textContent = m.join(" · ");
   }
@@ -881,11 +952,13 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     const degats = r.jet?.verdict?.degats, mult = degats?.sur === "total" ? degats.facteur : 1, reduction = V.reduction || "réduction";
     const consigne = !degats ? "" : degats.sur === "max" ? "dés au maximum" : `${degats.sur === "des" ? "dés" : "total"} × ${degats.facteur}`;
     const attente = r.verdict !== "miss" && t && r.applique === null;
-    let h = `<div class="result ${r.verdict}"><div class="verdict">${esc(r.palier || titre)}</div>
-      <div class="calc">${esc(a?.nom || "?")} → ${esc(t?.nom || "?")} · ${esc(r.attaque)}</div><div class="calc">${esc(r.calc)}</div>`;
+    const d = r.defense, variantes = l => (l?.length ? ` · ${esc(l.join(", "))}` : ""), annulees = l => (l?.length ? ` · s'annulent : ${esc(l.join(" et "))}` : "");
+    let h = `<div class="result ${r.verdict}"><div class="verdict">${esc(r.contree ? `Contré : ${d.nom}` : r.palier || titre)}${r.localisation ? ` <small>· ${esc(r.localisation)}</small>` : ""}</div>
+      <div class="calc">${esc(a?.nom || "?")} → ${esc(t?.nom || "?")} · ${esc(r.attaque)}</div><div class="calc">${esc(r.calc)}${r.contree ? ` · ${esc(r.palier)}` : ""}${r.calc.includes(", avec ") ? "" : variantes(r.variantes)}${annulees(r.annulees)}</div>
+      ${d ? `<div class="calc">${esc(t?.nom || "?")}, ${esc(d.nom)} : ${esc(d.jet.calc)} · ${esc(d.jet.palier)}${d.jet.calc.includes(", avec ") ? "" : variantes(d.jet.variantes)}${annulees(d.jet.annulees)}</div>` : ""}`;
     if (r.verdict !== "miss" && t) {
       if (r.dm_reel && attente) {
-        h += `<div class="calc">Dégâts à lancer : ${esc(r.dm_expr || "pas de formule")}${consigne ? ` · critique : ${consigne}` : ""}${r.retire ? ` · ${esc(reduction)} ${r.retire}` : ""}</div>
+        h += `<div class="calc">Dégâts à lancer : ${esc(r.dm_expr || "pas de formule")}${consigne ? ` · critique : ${consigne}` : ""}${r.dm_jet ? ` · le jet ajoute ${signe(r.dm_jet)}` : ""}${r.retire ? ` · ${esc(reduction)} ${r.retire}` : ""}</div>
           <div class="dmrow des"><label class="s">Total des dés<input type="number" min="0" id="rDes" data-keep="no" inputmode="numeric" aria-label="Total des dés de dégâts, bonus compris"></label>
             <button class="primary big" data-a="applyDes" title="Appliquer à ${esc(t.nom)}">Appliquer</button><button class="ghost" data-a="skipDm">Ignorer</button>
             <span class="num calcul-dm" id="rApercu"></span></div>`;
@@ -896,7 +969,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
         else h += `<div class="dmrow"><input type="number" min="0" id="rDm" data-keep="no" value="${r.final ?? ""}" aria-label="Dégâts à appliquer"><button class="primary big" data-a="applyDm">Appliquer à ${esc(t.nom)}</button><button class="ghost" data-a="skipDm">Ignorer</button></div>`;
       }
     }
-    if (r.verdict === "miss" && !st.termine) h += depenses(r.permises, r.jet?.jet, "depense", r.seuil - r.total, a);
+    if (r.verdict === "miss" && !st.termine) h += depenses(r.permises, r.jet, "depense", a, r.contree);
     if (!attente) h += `<div><button type="button" class="${r.verdict === "miss" ? "" : "primary"}" data-a="nouvelleAttaque">Nouvelle attaque</button></div>`;
     const avant = box.innerHTML;
     patch(box, h + `</div>`);
@@ -904,8 +977,8 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     if (des) {
       const apercu = () => {
         const v = des.value === "" ? null : Math.max(0, +des.value || 0);
-        const brut = v === null ? null : v * mult;
-        $e("#rApercu").textContent = brut === null ? "" : `${mult > 1 ? `${v} × ${mult} = ${brut}` : brut}${r.retire ? ` − ${reduction} ${r.retire}` : ""}${r.retire || !PACK.pack?.combat?.reduction ? ` → ${Math.max(0, brut - (r.retire || 0))} DM` : " DM"}`;
+        const brut = v === null ? null : Math.max(0, v * mult + (r.dm_jet || 0));
+        $e("#rApercu").textContent = brut === null ? "" : `${mult > 1 || r.dm_jet ? `${v}${mult > 1 ? ` × ${mult}` : ""}${r.dm_jet ? ` ${signe(r.dm_jet)}` : ""} = ${brut}` : brut}${r.retire ? ` − ${reduction} ${r.retire}` : ""}${r.retire || !PACK.pack?.combat?.reduction ? ` → ${Math.max(0, brut - (r.retire || 0))} DM` : " DM"}`;
       };
       des.oninput = apercu;
       des.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); appliquerDes(); } };
@@ -913,13 +986,15 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
       if (!avant.includes('id="rDes"')) des.focus(); // le résultat vient d'arriver : prêt à saisir
     }
   }
-  // Ce que le pack permet de payer après ce jet (un point de chance…) ; manque : ce qui sépare le total du seuil.
-  function depenses(permises, jet, action, manque, c) {
+  // Ce que le pack permet de payer après ce jet (un point de chance…) ; oppose : le seuil ne décide pas seul.
+  function depenses(permises, lance, action, c, oppose = false) {
+    const jet = jetDe(lance?.jet);
     return (permises || []).map(x => {
-      const d = jetDe(jet)?.depenses?.find(y => y.cle === x.cle) || {}, plus = d.genre === "ajouter" && /^\d+$/.test(String(d.valeur).trim()) ? +d.valeur : 0;
+      const d = aideDepense(jet, jet?.depenses?.find(y => y.cle === x.cle), oppose ? null : lance.seuil, lance.total);
+      const plus = d?.plus || 0, manque = d?.manque || 0;
       const reste = c?.ressources?.[x.ressource]?.actuel ?? 0;
-      const aide = plus && manque > 0 ? (manque <= plus ? `Il manque ${manque} : la dépense suffit. ` : `Il manque ${manque} : même avec +${plus}, le jet échoue. `) : "";
-      return `<div class="dmrow"><button data-a="${action}" data-cle="${esc(x.cle)}">Dépenser : ${esc(majuscule(x.nom))}${plus ? ` (+${plus})` : ""}${x.cout > 1 ? `, ${x.cout} ${esc(nomRessource(x.ressource))}` : ""}</button><span class="hint">${aide}Reste ${reste} ${esc(nomRessource(x.ressource))}.</span></div>`;
+      const aide = plus && manque > 0 ? (manque <= d.gain ? `Il manque ${manque} : la dépense suffit. ` : `Il manque ${manque} : même avec ${signe(plus)}, le jet échoue. `) : "";
+      return `<div class="dmrow"><button data-a="${action}" data-cle="${esc(x.cle)}" data-id="${esc(c?.id || "")}">Dépenser : ${esc(majuscule(x.nom))}${plus ? ` (${signe(plus)})` : ""}${x.cout > 1 ? `, ${x.cout} ${esc(nomRessource(x.ressource))}` : ""}</button><span class="hint">${aide}Reste ${reste} ${esc(nomRessource(x.ressource))}.</span></div>`;
     }).join("");
   }
   function appliquerDes() {
@@ -950,21 +1025,85 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     if (C) {
       const car = $e("#tCar").value, m = propre(C.valeurs, cles.find(([k]) => k === car)?.[2]) ?? 0, s = V.superieures && (C.superieures || []).includes(car);
       const reduit = facesMax(C, V.test, DE_TEST);
-      $e("#tNat").max = reduit; $e("#tNat").placeholder = "d" + reduit;
-      $e("#tInfo").textContent = `${C.nom} : ${cles.find(([k]) => k === car)?.[1] || car} ${signe(m)}${s ? " (supérieure)" : ""}${reduit !== DE_TEST ? ` · d${reduit} à cause de son état` : ""}.${opposition ? " Égalité : le défenseur l'emporte." : ""}${virtuel(C) ? "" : " Dés réels : saisissez le dé conservé."}`;
+      const jet = jetDe(V.test), jetO = jetDe(jet?.opposition?.jet) || jet;
+      const va = [...new Set([...variantesDe(C, V.test), ...(s && V.superieure ? [V.superieure] : [])])], vo = opposition && O ? variantesDe(O, jetO?.cle) : [];
+      const boxV = $e("#tVar"), cleV = JSON.stringify([C.id, opposition && O?.id, car, va, vo]);
+      if (boxV.dataset.cle !== cleV) {
+        boxV.dataset.cle = cleV; boxV.dataset.varA = boxV.dataset.varD = "";
+        const a = casesVariantes(jet, va), b = opposition && O ? casesVariantes(jetO, vo) : "";
+        boxV.innerHTML = (a ? `<div class="opt-att">${b ? `<b>${esc(C.nom)}</b> ` : ""}${a}</div>` : "") + (b ? `<div class="opt-def"><b>${esc(O.nom)}</b> ${b}</div>` : "");
+        boxV.hidden = !boxV.innerHTML;
+      }
+      const vA = $(".opt-att", boxV), vO = $(".opt-def", boxV);
+      if (vA) direAnnulees(vA, jet);
+      if (vO) direAnnulees(vO, jetO);
+      if (jet) champDes($e("#tNat"), jet, vA ? variantesCochees(vA) : [], reduit);
+      if (jetO && O) champDes($e("#tNatOpp"), jetO, vO ? variantesCochees(vO) : [], facesMax(O, jetO.cle, 1000));
+      $e("#tInfo").textContent = `${C.nom} : ${cles.find(([k]) => k === car)?.[1] || car} ${auPlus(V.test) ? m : signe(m)}${s ? " (supérieure)" : ""}${reduit !== DE_TEST ? ` · d${reduit} à cause de son état` : ""}.${opposition && jetDe(V.test)?.opposition?.egalite !== "attaquant" ? " Égalité : le défenseur l'emporte." : ""}${virtuel(C) ? "" : " Dés réels : saisissez le dé conservé."}`;
     }
     $e("#bTest").disabled = st.termine;
     const r = st.test, box = $e("#tRes");
     if (!r) { box.innerHTML = ""; return; }
     const j = r.jet, cj = st.cbts[j.id];
-    const calc = x => `d${x.de} ${x.nat}${x.des.length > 1 ? ` [${x.des.join(", ")}]` : ""} ${signe(x.mod)} ${x.nom_carac || x.carac}${x.divers ? " " + signe(x.divers) : ""}${x.jet?.ajout ? ` ${signe(x.jet.ajout)} (${(x.depenses || []).join(", ")})` : ""} = ${x.total}`;
+    const calc = x => `d${x.de} ${x.nat}${x.des.length > 1 ? ` [${x.des.join(", ")}]` : ""} ${x.sans_mod ? `(${x.nom_carac || x.carac} ${x.mod})` : `${signe(x.mod)} ${x.nom_carac || x.carac}`}${x.divers ? " " + signe(x.divers) : ""}${x.jet?.ajout ? ` ${signe(x.jet.ajout)} (${(x.depenses || []).join(", ")})` : ""} = ${x.total}${x.palier ? ` · ${x.palier}` : ""}${x.variantes?.length ? ` · ${x.variantes.join(", ")}` : ""}${x.annulees?.length ? ` · s'annulent : ${x.annulees.join(" et ")}` : ""}`;
     let h = `<div class="result ${r.reussi ? "hit" : "miss"}"><div class="verdict">${r.reussi ? "Test réussi" : "Test raté"}${j.critique === "reussite" ? " (critique)" : j.critique === "echec" ? " (échec critique)" : ""}</div>
       <div class="calc">${esc(j.nom)} · ${esc(calc(j))}</div>
       ${r.opposant ? `<div class="calc">${esc(r.opposant.nom)} · ${esc(calc(r.opposant))}</div>` : ""}
       <div class="hint">${esc(r.explication)}${r.etat_applique ? ` ${esc(j.nom)} est ${esc(r.etat_echec.toLowerCase())}${r.duree ? ` (${r.duree} round${r.duree > 1 ? "s" : ""})` : ""}.` : ""}</div>`;
-    if (!st.termine) h += depenses(r.permises, j.jet?.jet, "depenseTest", r.opposant ? 0 : r.difficulte - j.total, cj);
+    if (!st.termine) h += depenses(r.permises, j.jet, "depenseTest", cj, !!r.opposant);
     h += `<div><button class="ghost icon" data-a="fermerTest">Fermer</button></div>`;
     patch(box, h + `</div>`);
+  }
+
+  /* --- sauvegardes et pertes --- */
+  const demandeChoisie = () => { const [g, ...k] = ($e("#dQuoi")?.value || "").split(":"), cle = k.join(":"); return { perte: g === "p", ...((g === "p" ? V.pertes : V.sauvegardes).find(x => x.cle === cle) || {}) }; };
+  // la créature dont on reprend les montants : la première qui en a pour cette perte
+  const sources = cle => st.ordre.map(i => st.cbts[i]).filter(c => propre(c.pertes, cle));
+  function rendreDemande() {
+    if (!DEMANDES.length || !st) return;
+    const d = demandeChoisie(), tous = st.ordre.map(i => st.cbts[i]), box = $e("#dForm"), jet = jetDe(d.jet);
+    // le formulaire se refait quand la demande ou les combattants changent
+    const cle = JSON.stringify([d.perte, d.cle, tous.map(c => [c.id, c.nom, virtuel(c), d.perte && !(c.ressources?.[d.ressource?.cle]?.max > 0)]), sources(d.cle).map(c => c.id)]);
+    if (box.dataset.cle !== cle) {
+      const quoi = JSON.stringify([d.perte, d.cle]), garde = box.dataset.quoi === quoi ? lireMontants(box) : null;
+      box.dataset.cle = cle; box.dataset.quoi = quoi;
+      const src = d.perte ? sources(d.cle) : [];
+      box.innerHTML = `<div class="demande-qui">${tous.map(c => {
+          const sans = d.perte && !(c.ressources?.[d.ressource?.cle]?.max > 0);
+          return `<div class="demande-un"><label class="case" title="${sans ? `N'a pas de ${esc(d.ressource?.nom || "")}` : ""}"><input type="checkbox" data-qui="${esc(c.id)}"${ui.dCibles.has(c.id) && !sans ? " checked" : ""}${sans ? " disabled" : ""}> ${esc(c.nom)}${d.perte && !sans ? ` <span class="hint">${c.ressources[d.ressource.cle].actuel}/${c.ressources[d.ressource.cle].max}</span>` : ""}</label>${virtuel(c) || sans ? "" : `<input data-de="${esc(c.id)}" type="number" min="1" inputmode="numeric" aria-label="Dé de ${esc(c.nom)}">`}</div>`;
+        }).join("")}</div>
+        <div class="row">${d.perte ? "" : `<label class="s">Difficulté<input type="number" id="dDiff" value="10" inputmode="numeric"></label>`}<label class="s">Bonus divers<input type="number" id="dDiv" value="0"></label></div>
+        ${jet?.variantes?.length ? `<div class="options-jet">${casesVariantes(jet)}</div>` : ""}
+        ${d.perte ? `${src.length ? `<label>Montants de<select id="dSource"><option value="">À saisir</option>${src.map((c, i) => `<option value="${esc(c.id)}"${!garde && !i ? " selected" : ""}>${esc(c.nom)}</option>`).join("")}</select></label>` : ""}<div id="dMontants">${champsMontants(d, garde || (src[0] && propre(src[0].pertes, d.cle)) || {})}</div>` : ""}
+        <p class="hint">${jet?.variantes?.length ? "Rien de coché : les états de chacun décident. " : ""}${d.perte ? `Le jet retire du ${esc(d.ressource?.nom || "")} à chacun, jamais sous 0 ; « Annuler » le rend.` : "Un jet par combattant coché."}</p>`;
+    }
+    direDes();
+    $e("#bDemande").disabled = st.termine;
+    const s = st.serie, res = $e("#dRes");
+    res.innerHTML = !s ? "" : `<div class="result demande-res"><div class="verdict">${esc(s.nom)}${s.genre === "sauvegarde" ? ` <small>· difficulté ${s.difficulte}</small>` : ""}</div>
+      ${s.lignes.map(l => `<div class="demande-ligne ${l.reussi ? "hit" : "miss"}"><b>${esc(l.nom)}</b> : ${esc(l.palier)}${s.genre === "perte" ? (l.perdu ? `, perd <b>${l.perdu}</b> ${esc(s.ressource)} (reste ${l.reste})` : ", rien de perdu") : ""}
+        <div class="calc">${esc(l.calc)}${l.variantes?.length && !l.calc.includes(", avec ") ? ` · ${esc(l.variantes.join(", "))}` : ""}${l.annulees?.length ? ` · s'annulent : ${esc(l.annulees.join(" et "))}` : ""}${l.perdu && l.detail ? ` · ${esc(l.montant)} : ${esc(l.detail)}` : ""}</div>
+        ${st.termine ? "" : depenses(l.permises, l.jet, "depenseSerie", st.cbts[l.id])}</div>`).join("")}
+      <div><button class="ghost icon" data-a="fermerTest">Fermer</button></div></div>`;
+  }
+  function direDes() {
+    const d = demandeChoisie(), box = $e("#dForm"), jet = jetDe(d.jet), choix = variantesCochees(box);
+    direAnnulees(box, jet);
+    $$("[data-de]", box).forEach(i => champDes(i, jet, choix.length ? choix : variantesDe(st.cbts[i.dataset.de], d.jet), facesMax(st.cbts[i.dataset.de], d.jet, 1000)));
+  }
+  function demander() {
+    const d = demandeChoisie(), box = $e("#dForm"), cibles = $$("[data-qui]:checked", box).map(i => i.dataset.qui), saisies = {}, choix = variantesCochees(box);
+    if (!cibles.length) { toast("Cochez au moins un combattant."); return; }
+    for (const id of cibles) {
+      const i = $$("[data-de]", box).find(x => x.dataset.de === id);
+      if (!i) continue;
+      const l = saisirDes(i, ` par ${st.cbts[id].nom}`);
+      if (!l) return;
+      saisies[id] = l;
+    }
+    send({ type: d.perte ? "perte" : "sauvegarde", cle: d.cle, cibles, saisies, divers: +$e("#dDiv").value || 0,
+      ...(choix.length ? { variantes: choix } : {}), ...(d.perte ? { montants: lireMontants(box) } : { difficulte: +$e("#dDiff").value || 0 }) });
+    $$("[data-de]", box).forEach(i => { i.value = ""; });
   }
 
   // Journal complet dans sa fenêtre ; à côté, sur un grand écran, les dernières lignes seulement.
@@ -1060,7 +1199,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
         ${valeurs.map(v => `<label>${esc(v.nom)}<input data-valeur="${esc(v.cle)}" type="number" value="${valeur(c, v.cle)}"></label>`).join("")}
         <label>${esc(PV)}<input name="pv" type="number" min="0" value="${c.pv}"></label>
         <label>${esc(PV)} max<input name="pvMax" type="number" min="1" value="${c.pvMax}"></label>
-        <label>Critique sur<input name="crit" type="number" min="0" max="${DE}" value="${c.crit || ""}" placeholder="${DE}"></label>
+        ${CRIT ? `<label>Critique sur<input name="crit" type="number" min="0" max="${DE}" value="${c.crit || ""}" placeholder="${DE}"></label>` : ""}
         ${V.ressources.map(r => { const x = c.ressources?.[r.cle] || { actuel: 0, max: 0 }; return `<label>${esc(r.nom)}<input data-actuel="${esc(r.cle)}" type="number" min="0" value="${x.actuel}"></label>
         <label>${esc(r.nom)} max<input data-max="${esc(r.cle)}" type="number" min="0" value="${x.max}"></label>`; }).join("")}
         <label class="w2">Nom vu par la table<input name="alias" value="${esc(c.alias || "")}" placeholder="${esc(c.nom)}"></label>
@@ -1080,7 +1219,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
       send({ type: "modifier", id, champs: { nom: g("nom").trim() || c.nom, camp: g("camp"),
         valeurs: Object.fromEntries($$("[data-valeur]", f).map(i => [i.dataset.valeur, +i.value || 0])),
         ressources: Object.fromEntries($$("[data-actuel]", f).map(i => [i.dataset.actuel, { actuel: +i.value || 0, max: +$(`[data-max="${CSS.escape(i.dataset.actuel)}"]`, f).value || 0 }])),
-        pv: +g("pv"), pvMax: +g("pvMax"), crit: +g("crit") || 0, capacites: g("capacites"),
+        pv: +g("pv"), pvMax: +g("pvMax"), crit: CRIT ? +g("crit") || 0 : c.crit || 0, capacites: g("capacites"),
         alias: g("alias").trim(), cache: f.elements.cache.checked, sbire: f.elements.sbire.checked } });
     };
     dlg.returnValue = "";
@@ -1138,6 +1277,8 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     else if (a === "skipDm") send({ type: "ignorer_dm" });
     else if (a === "depense") send({ type: "depense", cle: b.dataset.cle });
     else if (a === "depenseTest") send({ type: "depense", cle: b.dataset.cle, sur: "test" });
+    else if (a === "depenseSerie") send({ type: "depense", cle: b.dataset.cle, sur: "sauvegarde", id });
+    else if (a === "demander") { ui.dCibles = new Set([id]); $e("#dForm").dataset.cle = ""; ouvrir("fDemande"); }
     else if (a === "fermerTest") send({ type: "fermer_test" });
     else if (a === "tester") { ui.tWho = id; ouvrir("fTest"); rendreTest(); }
     else if (a === "defense") send({ type: "defense", etat: b.dataset.e });
@@ -1167,7 +1308,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
   $e("#optDes").onchange = e => {
     ui.des = e.target.value;
     try { localStorage.setItem(CLE_DES, ui.des); } catch { /* stockage indisponible */ }
-    if (st) { rendreSelects(); rendreTest(); }
+    if (st) { rendreSelects(); rendreVs(); rendreTest(); }
   };
   $e("#addBody").addEventListener("click", e => {
     const m = e.target.closest("[data-addm]"), p = e.target.closest("[data-addp]"), n = e.target.closest("[data-addn]");
@@ -1189,14 +1330,42 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
   $e("#aDiv").oninput = rendreVs;
   const attaquer = () => {
     if (ui.atk === AUCUNE) { $e("#aAtk").focus(); toast("Choisissez l'attaque de cette capacité."); return; }
-    const reel = !virtuel(st?.cbts[ui.att]), nat = $e("#aNat").value;
-    if (reel && nat === "") { $e("#aNat").focus(); toast("Saisissez d'abord le dé lancé à la table."); return; }
+    const A = st?.cbts[ui.att], T = st?.cbts[ui.tgt];
+    if (!A || !T) return;
+    const reel = !virtuel(A), des = reel ? saisirDes($e("#aNat"), "") : null;
+    if (reel && !des) return;
+    // la défense de la cible : absente quand le pack n'en prévoit pas
+    const att = $e("#aOpt .opt-att"), def = $e("#aOpt .opt-def"), choix = def ? $e("#aDef").value : undefined, opp = {};
+    if (def) {
+      opp.defense = choix;
+      if (choix && !virtuel(T)) { opp.des_opp = saisirDes($e("#aNatOpp"), ` par ${T.nom}`); if (!opp.des_opp) return; } else opp.opp_auto = true;
+      if (choix) { opp.divers_opp = +$e("#aDivOpp").value || 0; if ($e("#aOpt").dataset.varD) opp.variantes_opp = variantesCochees(def); }
+    }
+    if (att && $e("#aOpt").dataset.varA) opp.variantes = variantesCochees(att);
     ui.resFerme = 0;
-    send({ type: "attaque", att: ui.att, cible: ui.tgt, attaque: ui.atk, mode: reel ? "reel" : "auto", nat: reel ? +nat : null,
+    send({ type: "attaque", att: ui.att, cible: ui.tgt, attaque: ui.atk, mode: reel ? "reel" : "auto", ...(reel ? { des } : {}), ...opp,
       divers: +$e("#aDiv").value || 0, dm: $e("#aDm").value.trim(), act: ui.act, cout: lireCouts($e("#aCouts")), capacite: ui.capa || "" });
-    $e("#aNat").value = ""; poserCouts({});
+    $e("#aNat").value = ""; poserCouts({}); oublierOptions();
     if (ui.capa) { ui.capa = null; $e("#aDiv").value = "0"; ui.dmAuto = true; rendreCapaAtk(); }
   };
+  // après un jet, les réglages repartent de ce que disent les états
+  function oublierOptions() { const o = $e("#aOpt"); o.dataset.cle = ""; o.dataset.varA = o.dataset.varD = ""; rendreVs(); }
+  $e("#aOpt").addEventListener("change", e => {
+    const o = $e("#aOpt");
+    if (e.target.closest("[data-variantes]")) o.dataset[e.target.closest(".opt-att") ? "varA" : "varD"] = "1";
+    rendreVs();
+  });
+  $e("#aOpt").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "aNatOpp") { e.preventDefault(); attaquer(); } });
+  if (DEMANDES.length) {
+    $e("#dQuoi").onchange = rendreDemande;
+    $e("#dForm").addEventListener("change", e => {
+      const i = e.target;
+      if (i.dataset.qui) ui.dCibles[i.checked ? "add" : "delete"](i.dataset.qui);
+      if (i.id === "dSource") $e("#dMontants").innerHTML = champsMontants(demandeChoisie(), propre(st.cbts[i.value]?.pertes, demandeChoisie().cle) || {});
+      direDes();
+    });
+    $e("#bDemande").onclick = demander;
+  }
   $e("#bAtk").onclick = attaquer;
   $e("#aNat").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); attaquer(); } });
   $e("#eWhat").oninput = () => { $e("#eDesc").textContent = descEtat($e("#eWhat").value); };
@@ -1213,17 +1382,23 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
   $e("#tCar").onchange = () => { if (!ui.tOppCarManuel) $e("#tOppCar").value = $e("#tCar").value; rendreTest(); };
   $e("#tOppCar").onchange = () => { ui.tOppCarManuel = true; };
   $e("#bTest").onclick = () => {
-    const opp = ui.tMode === "opp", n = $e("#tNat").value, no = $e("#tNatOpp").value;
+    const opp = ui.tMode === "opp";
     // dés réels : sans le dé saisi, le moteur lancerait un dé virtuel
     const reel = !virtuel(st.cbts[$e("#tWho").value]), reelOpp = opp && !virtuel(st.cbts[$e("#tOppWho").value]);
-    if (reel && n === "") { $e("#tNat").focus(); toast("Saisissez le dé lancé à la table."); return; }
-    if (reelOpp && no === "") { $e("#tNatOpp").focus(); toast("Saisissez le dé de l'opposant."); return; }
+    const des = reel ? saisirDes($e("#tNat"), "") : null;
+    if (reel && !des) return;
+    const desOpp = reelOpp ? saisirDes($e("#tNatOpp"), " par l'opposant") : null;
+    if (reelOpp && !desOpp) return;
+    const boxV = $e("#tVar"), vA = $(".opt-att", boxV), vO = $(".opt-def", boxV);
     send({ type: "test", id: $e("#tWho").value, carac: $e("#tCar").value, difficulte: +$e("#tDiffV").value || 0,
       opposant: opp ? $e("#tOppWho").value : "", carac_opp: $e("#tOppCar").value,
-      nat: reel ? +n : null, nat_opp: reelOpp ? +no : null,
+      ...(des ? { des } : {}), ...(desOpp ? { des_opp: desOpp } : {}),
+      ...(vA && boxV.dataset.varA ? { variantes: variantesCochees(vA) } : {}), ...(vO && boxV.dataset.varD ? { variantes_opp: variantesCochees(vO) } : {}),
       etat_echec: $e("#tEtat").value.trim(), duree: +$e("#tDuree").value || 0 });
     $e("#tNat").value = ""; $e("#tNatOpp").value = "";
+    boxV.dataset.cle = boxV.dataset.varA = boxV.dataset.varD = "";
   };
+  $e("#tVar").onchange = e => { $e("#tVar").dataset[e.target.closest(".opt-att") ? "varA" : "varD"] = "1"; rendreTest(); };
   $e("#bNext").onclick = () => send({ type: "suivant" });
   $e("#bAff").onclick = () => ouvrirAfficheur(cid);
   annoncerAfficheur(cid);

@@ -338,7 +338,7 @@ func (st *Etat) opposerDefense(p Action, a, t *Combattant, def *pack.Attaque, at
 		return nil, refusDuJet(err)
 	}
 	saisie := saisis(p.NatOpp, p.DesOpp)
-	if p.Mode == "reel" && saisie == nil {
+	if p.Mode == "reel" && !p.OppAuto && saisie == nil {
 		return nil, ErrAction(fmt.Sprintf("Saisissez aussi le jet de %s de %s, lancé à la table.", x.Nom, t.Nom))
 	}
 	l, err := st.lancerPour(t, a, attaque.Opposant(), x.Nom, map[string]any{"valeur": n, "bonus": n, "divers": p.DiversOpp}, p.VariantesOpp, saisie)
