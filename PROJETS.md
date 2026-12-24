@@ -33,13 +33,13 @@ Les numéros des projets ne changent pas (`SUIVI.md` et les PR y renvoient) ; le
 | 10 | Voies et capacités utilisables | P2 | L | ★★★ | 5 | fait |
 | 11 | Inventaire structuré relié aux objets | P2 | M | ★★ | — | fait |
 | 12 | Montée de niveau guidée | P2 | M | ★★ | 10 | fait |
-| 13 | Impression et export PDF | P2 | M | ★★ | — | |
+| 13 | Impression et export PDF | P2 | M | ★★ | — | 1.9 |
 | 14 | Butin et récompenses de fin de combat | P2 | S | ★★ | 11 | fait |
 | 15 | Afficheur de table (télé) | P2 | S | ★★ | — | fait |
-| 16 | Générateurs et tables aléatoires du MJ | P2 | M | ★★ | — | |
-| 17 | PNJ express en jeu | P2 | S | ★★ | 16 (conseillé) | |
-| 18 | Notes rapides de séance | P2 | S | ★★ | — | |
-| 19 | Groupes de sbires en combat | P3 | M | ★★ | — | |
+| 16 | Générateurs et tables aléatoires du MJ | P2 | M | ★★ | — | 1.9 (les tables du pack : bêta 3) |
+| 17 | PNJ express en jeu | P2 | S | ★★ | 16 (conseillé) | 1.9 |
+| 18 | Notes rapides de séance | P2 | S | ★★ | — | 1.9 |
+| 19 | Groupes de sbires en combat | P3 | M | ★★ | — | 1.9 |
 | 20 | Effets de zone (plusieurs cibles) | P3 | S | ★★ | — | |
 | 21 | Résistances et vulnérabilités par type de dégâts | P3 | S | ★ | — | |
 | 22 | Initiative variable (option des règles) | P3 | S | ★ | — | |
@@ -47,7 +47,7 @@ Les numéros des projets ne changent pas (`SUIVI.md` et les PR y renvoient) ; le
 | 24 | Horloges et comptes à rebours de faction | P3 | M | ★★ | — | |
 | 25 | Avancer le temps (+1 jour) et événements prévus | P3 | S | ★★ | 24 (conseillé) | fait (1.6.5), sans les horloges |
 | 26 | Réputation des factions par PJ | P3 | S | ★★ | — | |
-| 27 | Assistant de création de PJ | P3 | M | ★★ | 12 | |
+| 27 | Assistant de création de PJ | P3 | M | ★★ | 12 | bêta 3, lot 3 |
 | 28 | Annuler / rétablir depuis le journal | P3 | M | ★★ | — | |
 | 29 | Notifications et page des joueurs installable (PWA) | P3 | S | ★★ | — | installation faite |
 | 30 | Journal de campagne côté joueurs | P3 | M | ★★ | 3 | |
@@ -78,12 +78,17 @@ Bêtas sur le canal Test (`canal=test`, base 1.8.0), chacune avec l'accord du MJ
   2. Projet 21 : types de dégâts déclarés par le pack, résistances et vulnérabilités.
   3. Projet 20 : effets de zone, plusieurs cibles, un jet commun ou un par cible selon le pack.
   4. Monnaies déclarées par le pack (projet 37 en partie) ; un univers COF garde po, pa et pc.
-- **Bêta 3** (à préciser) : assistant de création de PJ (27), tables aléatoires (16), PNJ express (17), notes rapides (18), groupes de sbires (19), impression et PDF (13).
-- **Version 1.9** : annuler / rétablir (28), aller-retour Obsidian (31), joueurs actifs en combat (34, à rediscuter).
+- **Bêta 3** (programme du MJ, 24 décembre 2026) : jouer à la majorité des grands jeux. Pas d'éditeur de pack : une IA écrit le pack à partir d'un livre scanné. Une branche et une PR empilée par lot, à la suite de la bêta 2 ; format proposé dans l'ADR (« Format de la bêta 3 »), en attente du MJ, rien n'est codé :
+  1. `feat/des-du-pack` : épreuve de seize jeux (un pack d'essai inventé chacun), dés et symboles du pack, une seule notation, tables du pack, réduction qui lit le palier, dégâts qui explosent, dé soustrait, encaissement, dépense d'un montant libre.
+  2. `feat/pack-par-ia` : `exemples/GUIDE-IA.md`, toutes les erreurs d'import d'un coup, « Copier pour l'IA », import en plusieurs fichiers.
+  3. `feat/creation-pj` : assistant de création de PJ (27), guidé par le pack.
+- **Version 1.9** : impression et PDF (13), tables aléatoires du MJ (16), PNJ express (17), notes rapides (18), groupes de sbires (19) (reportés de la bêta 3 par le MJ, 24 décembre 2026) ; annuler / rétablir (28), aller-retour Obsidian (31), joueurs actifs en combat (34, à rediscuter).
 
 ## Ordre conseillé
 
-1. Les petits lots visibles à la table, au choix : **18** (notes rapides), **9** (suite des aides de jeu).
+**D'abord la bêta 3 ci-dessus.** Ensuite :
+
+1. Les petits lots visibles à la table, au choix : **18** (notes rapides, 1.9), **9** (suite des aides de jeu).
 2. **13** (impression), puis **16** et **17** (tables aléatoires, PNJ express).
 3. Le P3 par valeur, puis le P4 à la demande. Le **41** (ambiance sonore) attend que le MJ le reprenne.
 4. **Projet 6** au fil de l'eau, avant chaque version stable.

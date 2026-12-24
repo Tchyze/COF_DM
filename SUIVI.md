@@ -2,11 +2,11 @@
 
 Fichier de passation : où en est le projet, comment on y travaille, les décisions prises et ce qu'il reste à faire. À lire avant de reprendre le travail, et à tenir à jour à la fin de chaque lot. Ce fichier est public : rien sur l'installation du MJ (machine, chemins, fichiers, sauvegardes), qui va dans `LOCAL.md`, hors dépôt.
 
-Dernière mise à jour : 24 décembre 2026 (bêta 2 : quatre lots codés, deux corrections demandées par le MJ faites, voir « Bêta 2 : avancement »).
+Dernière mise à jour : 24 décembre 2026 (bêta 3 : programme donné par le MJ, épreuve des jeux et format proposés, réponse attendue avant tout code ; bêta 2 codée, à essayer).
 
 ## Où on en est
 
-- **Chantier en cours (22 décembre 2026) : ouvrir COF DM à d'autres jeux.** Lots 1 (PR 94), 2 (PR 95), 3 (PR 97) et 4 (PR 98) fusionnés dans `main` le 23 décembre 2026, après les essais du MJ sur la bêta 1 (`1.8.0-test.75`, « Mes essais de la bêta 1 sont bons sur mes trois univers convertis »), CI verte et références COF inchangées. Programme de la 1.8.0 arrêté par le MJ (23 décembre 2026, détail dans `PROJETS.md`) : **bêta 2** = lot 5 (`feat/moteur-d100`), puis types de dégâts (21), effets de zone (20), monnaies du pack ; bêta 3 et 1.9 seulement notées. Format des quatre lots arrêté (ADR, « Format de la bêta 2 ») ; **lot 5 validé sur le code par le MJ** (PR 99, `feat/moteur-d100`), ses essais se feront sur la bêta 2 : voir « Bêta 2 : avancement » ci-dessous.
+- **Chantier en cours (22 décembre 2026) : ouvrir COF DM à d'autres jeux.** Lots 1 (PR 94), 2 (PR 95), 3 (PR 97) et 4 (PR 98) fusionnés dans `main` le 23 décembre 2026, après les essais du MJ sur la bêta 1 (`1.8.0-test.75`, « Mes essais de la bêta 1 sont bons sur mes trois univers convertis »), CI verte et références COF inchangées. Programme de la 1.8.0 arrêté par le MJ (23 décembre 2026, détail dans `PROJETS.md`) : **bêta 2** = lot 5 (`feat/moteur-d100`), puis types de dégâts (21), effets de zone (20), monnaies du pack ; **bêta 3** : programme donné le 24 décembre 2026, format proposé, voir « Bêta 3 : programme et avancement ». Format des quatre lots arrêté (ADR, « Format de la bêta 2 ») ; **lot 5 validé sur le code par le MJ** (PR 99, `feat/moteur-d100`), ses essais se feront sur la bêta 2 : voir « Bêta 2 : avancement » ci-dessous.
 - **Version stable : 1.7.2** (23 décembre 2026), version de sécurité publiée à la demande du MJ : tag `v1.7.2` sur `fix/1.7.2` (1e27801, branche partie de `v1.7.1`, non fusionnée : ses changements sont dans `main` par le lot 4), approuvée par le MJ sur GitHub. Go 1.26.12 (image et binaires), `golang.org/x/net` 0.64.0 ; rien d'autre. Signature de `SHA256SUMS` vérifiée avec la clé publique de `internal/majour`, empreintes des trois fichiers bonnes ; image `tchyze/cof-dm` `1.7.2` = `latest`, démarre et annonce 1.7.2. Modèle 15, `versionDonnees` 7 : bureau et serveur 1.7.1 / 1.7.2 se synchronisent.
 - Tout est dans « Chantier : ouvrir à d'autres jeux », ci-dessous. Dans `main` : `VersionModele` 19, `versionDonnees` 10 ; sur les branches de la bêta 2 : voir « Bêta 2 : avancement » (reprise seule, après copie) ; univers et exports d'avant le pack système refusés sans être modifiés. **La production du MJ est en 1.7.2** (univers au format d'avant le pack, convertis une seule fois au passage à la 1.8.0) ; un correctif urgent part du tag `v1.7.2`. Ce qui suit dans cette section décrit les versions publiées, d'avant ce chantier.
 - **1.7.1** (12 décembre 2026), publiée à la demande du MJ (« fusionne et sort la version 1.7.1 ») : PR 90 (mini-fiches au survol des liens) fusionnée, tag `v1.7.1` sur `main`, approuvée par le MJ sur GitHub, run Release 49035471325 tout vert : binaires Windows et Linux (pas de Mac), image envoyée sur Docker Hub (`1.7.1` et `latest`) ; notes « Nouveautés » ajoutées en tête de la Release. Contenu : **déroulé de séance** en vue « livre » (PR 89) et **mini-fiches au survol des liens** (PR 90). **Modèle 15** : bureau et serveurs se mettent à jour ensemble. Sans version Mac.
@@ -162,7 +162,7 @@ Consigne du MJ (24 décembre 2026) : lot 5 validé sur le code, enchaîner les t
 | Projet 20 | `feat/effets-zone` | 101 | codé (moteur, écrans, parcours `zone`), moteur relu et corrigé, modèle 22 ; à essayer sur la bêta 2 |
 | Monnaies | `feat/monnaies-pack` | 102 | codé (moteur, écrans, parcours `monnaies`), moteur relu et corrigé, modèle 23 ; à essayer sur la bêta 2 |
 
-**Décision du MJ (24 décembre 2026)** : la bêta 2 ne se publie pas maintenant ; le travail continue et tout se publiera à la fin, à sa demande. Commande, le moment venu, depuis la dernière branche de la pile (aujourd'hui `feat/monnaies-pack`) : `gh workflow run release.yml --ref feat/monnaies-pack -f canal=test -f base=1.8.0`, approuvée par lui ; puis ses essais ci-dessous. Fusion ensuite, dans l'ordre 99, 100, 101, 102, chaque PR du dessus reportée sur `main` avant celle du dessous. **Prochaine étape** : préciser la bêta 3 avec lui (`PROJETS.md`), puis la coder.
+**Décision du MJ (24 décembre 2026)** : la bêta 2 ne se publie pas maintenant ; le travail continue et tout se publiera à la fin, à sa demande. Commande, le moment venu, depuis la dernière branche de la pile (aujourd'hui `feat/monnaies-pack`) : `gh workflow run release.yml --ref feat/monnaies-pack -f canal=test -f base=1.8.0`, approuvée par lui ; puis ses essais ci-dessous. Fusion ensuite, dans l'ordre 99, 100, 101, 102, chaque PR du dessus reportée sur `main` avant celle du dessous. **Prochaine étape** : la bêta 3, voir ci-dessous.
 
 `outils/essais/comparer_univers.py` suit le nouveau format (« critique sur » 0 = maximum du dé ; bourses, butins et pots communs comparés ; un type, une résistance ou une zone apparus à la conversion est un défaut). Essayé sur un univers inventé seulement : les univers du MJ restent à comparer par lui.
 
@@ -196,6 +196,29 @@ Connu, non corrigé :
 - Un pack qui déclare ses monnaies sans `abrege` montre leur nom entier (« 12 Pièce d'or »).
 - La fiche d'un combattant ne montre pas les résistances que lui donne un état ou un effet ; elles comptent bien dans le calcul.
 - L'import d'un bestiaire ne vérifie pas les clés de types et de zones : une clé inconnue est gardée, sans effet et signalée.
+
+### Bêta 3 : programme et avancement (24 décembre 2026)
+
+**Programme du MJ** : jouer à la majorité des grands jeux, sans éditeur de pack (les packs seront écrits par une IA à partir d'un livre scanné). Détail des lots dans `PROJETS.md`. Les projets 13, 16, 17, 18 et 19 passent en 1.9. Ses essais de la bêta 2 viendront plus tard ; aucune fusion, aucune publication d'ici là.
+
+| Lot | Branche (empilée) | Contenu | Modèle | État |
+|---|---|---|---|---|
+| 1 | `feat/des-du-pack`, sur `feat/monnaies-pack` | seize packs d'essai, dés et symboles du pack, tables, dégâts, encaissement | 24 | **format proposé, réponse du MJ attendue** ; rien n'est codé, pas de PR |
+| 2 | `feat/pack-par-ia` | guide pour une IA, toutes les erreurs d'un coup, plusieurs fichiers | 24 | à faire |
+| 3 | `feat/creation-pj` | assistant de création de PJ (27) | 25 | à faire |
+
+`versionDonnees` reste à 11 : que des ajouts, aucune reprise.
+
+**Fait** : l'épreuve des seize jeux, les manques classés, le format des trois lots pensé en une fois, les étapes et huit questions, dans l'ADR (« Format de la bêta 3 »). « Dés à symboles » sort de ce qui est hors schéma ; les cartes y restent.
+
+- **Résultat de l'épreuve** : douze jeux se jouent en corrigeant une partie à la main, quatre sont impossibles (Daggerheart, Genesys, Star Wars FFG, La Légende des Cinq Anneaux), aucun n'est couvert de bout en bout. Le manque le plus répandu n'était pas dans la demande : **aucun jet du pack ne se lance hors combat**, et un test ne porte que sur une caractéristique.
+- **Vérifié** : la forme des jets et les refus de l'import, par des essais jetables sur le moteur (non gardés). **Non vérifié** : les règles des jeux, citées de mémoire ; les packs d'essai du lot 1 trancheront.
+- **Départ sain** : Go 1.27.5, `gofmt`, `go vet` et `go test` sans erreur sur `feat/monnaies-pack` (ef25bc6), CI de la PR 102 verte.
+- **Trouvé en route, non corrigé** : un jet d'attaque qui lit `difficulte` est accepté à l'import, alors que l'attaque ne la fournit pas (lu dans le code, pas rejoué). `parametres` y répondrait ; sinon, le refuser à l'import.
+
+**Questions ouvertes** (recommandation de chacune dans l'ADR, « Questions au MJ ») : 1. dix ajouts au-delà de la demande, dont les tests hors combat ; 2. test lancé par un joueur depuis sa feuille ; 3. réserve commune de la table ; 4. expérience dépensée ; 5. qui utilise l'assistant de création ; 6. effets et tables, appliqués seuls ou validés ; 7. une ou deux PR pour le lot 1 ; 8. éditions retenues.
+
+**Pour reprendre** : attendre les réponses, les noter ici, corriger l'ADR, puis étape A du lot 1 (un seul analyseur de notation, sans rien de neuf : les références COF doivent passer telles quelles). Consignes de la bêta 3 : arrêt au premier chiffre COF qui bouge ; aucune clé d'un jeu dans le code ; écrans utilisables par quelqu'un qui ne connaît rien à l'informatique ; à chaque lot, tests, parcours d'écran, docs, relecteur, CI verte, et la liste des essais du MJ à jour.
 
 ### Lot 5 : état et reprise (24 décembre 2026)
 

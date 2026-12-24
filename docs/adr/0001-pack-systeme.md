@@ -355,7 +355,7 @@ Pas de `seuil`, donc ni `marge` ni `reussi` : un palier qui les emploie est refu
 | Réserve | nombre calculé | `au_moins` sur les réussites | `marge`, `combien` | ✔ `vaut` | ✔ `ajoute` |
 | 2d6 à paliers | ✔ | sans seuil | bornes du total | — | — |
 
-**Hors du schéma**, assumé : dés à symboles (faces non numériques, deux axes de résultat), tirage de cartes, tables croisées à deux entrées, jets étalés sur plusieurs lancers. Rien n'est prévu d'avance pour eux.
+**Hors du schéma**, assumé : tirage de cartes, tables croisées à deux entrées, jets étalés sur plusieurs lancers. Rien n'est prévu d'avance pour eux. Les dés à symboles n'en font plus partie : voir « Format de la bêta 3 ».
 
 ## Format de la bêta 2 (lot 5 et projets 21, 20, monnaies)
 
@@ -544,6 +544,286 @@ Bourse, pot commun, butin (`internal/modele`, qui n'en vérifie que la forme : c
 - Un montant inconnu : nouveau ou changé, `422` ; omis ou renvoyé tel quel, gardé ; à zéro, retiré par le MJ. Le pot le laisse retirer et partager, pas ajouter. Joueurs : jamais montré, jamais accepté, jamais effacé.
 - Textes : « montant `abrege` », sinon le nom ; une clé inconnue, sous sa clé.
 - Bornes : 1 000 000 000 à la saisie d'un butin, 10^15 pour toute somme, 400 clés par table, 40 caractères par clé.
+
+## Format de la bêta 3 (dés du pack, génération par une IA, création)
+
+**Statut : proposé le 24 décembre 2026, en attente du MJ. Rien n'est codé.** Même principe que pour la bêta 2 : les trois lots se pensent ensemble, avant tout code, pour ne changer le format qu'une fois. But : jouer à la majorité des grands jeux, avec des packs écrits par une IA à partir d'un livre ; pas d'éditeur de pack.
+
+### Épreuve des grands jeux
+
+Ce que le format de la bêta 2 sait faire de chaque jeu, avant tout ajout. ✔ couvert ; ◐ contournement (le MJ corrige ou calcule une partie à la main) ; ✖ impossible (l'application ne peut pas donner le résultat que le jeu attend). « Aujourd'hui » : la plus mauvaise des quatre colonnes. Édition retenue quand le nom ne la dit pas : la plus récente ; pour Shadowrun, une édition à réserve de dés et encaissement ; pour L'Anneau Unique, la deuxième ; pour La Légende des Cinq Anneaux, celle à dés spéciaux.
+
+| Jeu | Feuille | Jet | Combat | Repos | Aujourd'hui | Ce qui manque (numéros du classement) | Après les lots 1 et 3 |
+|---|---|---|---|---|---|---|---|
+| D&D 5e | ✔ | ✔ | ◐ | ✔ | **◐** | 7 | ✔ |
+| Pathfinder 2 | ✔ | ✔ | ◐ | ✔ | **◐** | 4, 7, 15, 24 | ✔ |
+| Cthulhu 7 | ✔ | ✔ | ◐ | ◐ | **◐** | 3, 4, 5, 13, 15, 17 | ✔ |
+| Warhammer Fantasy 4 | ✔ | ✔ | ◐ | ◐ | **◐** | 3, 4, 5, 6, 13, 19, 21 | ◐ armure par zone |
+| Naheulbeuk | ✔ | ✔ | ◐ | ◐ | **◐** | 5, 13, 19 | ✔ |
+| Savage Worlds | ✔ | ✔ | ◐ | ✔ | **◐** | 3, 4, 5, 11, 12, 15, 22, 27 | ◐ ordre des cartes saisi |
+| Shadowrun | ✔ | ✔ | ◐ | ◐ | **◐** | 3, 4, 6, 7, 8, 11, 13, 17, 25 | ◐ tours en plus |
+| Vampire V5 | ✔ | ◐ | ◐ | ✔ | **◐** | 3, 5, 6, 8, 9, 10 | ✔ |
+| Cyberpunk RED | ✔ | ◐ | ◐ | ✔ | **◐** | 3, 4, 5, 7, 16, 17, 18, 20, 21, 26 | ◐ armure par zone |
+| Daggerheart | ✔ | ✖ | ◐ | ✔ | **✖** | 6, 8, 10, 11, 12, 14, 15, 18, 20 | ✔ tour mené par le MJ |
+| FATE | ✔ | ✔ | ◐ | ✔ | **◐** | 3, 8, 9, 12, 14 | ✔ tour mené par le MJ |
+| Blades in the Dark | ✔ | ✔ | ◐ | ◐ | **◐** | 3, 6, 11, 13, 14 | ◐ pas d'adversaire chiffré, horloges (projet 24) |
+| Genesys | ✔ | ✖ | ✖ | ✔ | **✖** | 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16 | ✔ tour mené par le MJ |
+| Star Wars FFG | ✔ | ✖ | ✖ | ✔ | **✖** | 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16 | ✔ tour mené par le MJ |
+| L'Anneau Unique | ✔ | ◐ | ◐ | ✔ | **◐** | 3, 4, 9, 10, 11, 12 | ✔ |
+| La Légende des Cinq Anneaux | ✔ | ✖ | ✖ | ✔ | **✖** | 3, 4, 5, 6, 7, 9, 10, 11, 23 | ✔ |
+
+- **Douze jeux se jouent avec contournements, quatre sont impossibles** (Daggerheart, Genesys, Star Wars FFG, La Légende des Cinq Anneaux). Aucun n'est couvert sans rien corriger à la main ; D&D 5e et Naheulbeuk en sont les plus proches.
+- Les manques 1 et 2 touchent tous les jeux et ne sont pas répétés dans la colonne « Ce qui manque ».
+- « Après les lots 1 et 3 » suppose les ajouts proposés acceptés, et ne compte ni l'expérience (3) ni la réserve commune (12), qui restent à trancher.
+- **Ce qui est vérifié** : la forme des jets, par des essais jetables sur le moteur (dé qui explose et meilleur de deux dés, meilleur dé avec double, dés à −1 / 0 / +1, paires, quatre degrés, dé soustrait), et les refus de l'import (test sans seuil, réduction qui lit le palier, repos à dé direct). **Ce qui ne l'est pas** : les règles des jeux sont citées de mémoire, sans livre sous la main. Les packs d'essai du lot 1 trancheront.
+
+### Les manques, par nombre de jeux
+
+| # | Manque | Jeux | Aujourd'hui | Réponse proposée |
+|---|---|---|---|---|
+| 1 | Test du pack hors combat, et test d'une compétence | 16 | aucune route ne lance un jet du pack hors combat ; en combat, caractéristiques seules (`combat.test`), ou une sauvegarde par compétence si le jet a un seuil | lot 1, `tests` |
+| 2 | Création guidée | 16 | tout se saisit à la main sur la feuille | lot 3, `creation` |
+| 3 | Expérience dépensée pour progresser, sans niveau | 12 | une ressource « expérience », le reste à la main | à trancher (question 4) |
+| 4 | Valeurs propres à une arme, lues par les règles | 10 | un type d'attaque par sorte d'arme, ou un calcul à la main | lot 1, `valeurs_arme` |
+| 5 | Tables du pack (critiques, maladresses, blessures) | 9 | dé lancé à part, livre ouvert | lot 1, demandé (b) |
+| 6 | Jet qui change une jauge selon son verdict | 8 | jauge corrigée à la main | lot 1, `effets` d'un palier |
+| 7 | Initiative lancée | 7 | calculée ; un résultat lancé se saisit combattant par combattant | lot 1, `initiative_jet` (projet 22) |
+| 8 | Dégâts vers une autre jauge que la vie | 6 | une perte demandée à part | lot 1, `ressource` d'un type d'attaque |
+| 9 | Dés à symboles, plusieurs résultats à la fois | 6 | impossible (seul un dé à −1 / 0 / +1 s'écrit dans un jet, pas au lanceur) | lot 1, demandé (a) |
+| 10 | Lire à part chaque sorte de dé du même jet | 6 | impossible quand deux sortes ont autant de faces | lot 1, demandé (a) |
+| 11 | Encaissement après la touche (jet, ou jauge payée) | 6 | calcul à la main, montant corrigé avant « Appliquer » | lot 1, demandé (d) |
+| 12 | Réserve commune de la table ou du MJ | 6 | papier | à trancher (question 3) |
+| 13 | Repos qui lance des dés libres ou un jet | 5 | un champ « dé » de la feuille, un seul dé | lot 1, demandé (a) : une notation dans `repos[].de` ; un jet, par `tests` et `effets` |
+| 14 | Tour sans ordre fixe | 5 | l'ordre s'affiche, le MJ l'ignore | reste au MJ |
+| 15 | Dés de dégâts en plus selon le palier | 4 | ajoutés à la main | lot 1, `degats.plus` |
+| 16 | Réglage chiffré au moment du jet, autre que « divers » | 3 | rien, sinon une variante par valeur | lot 1, `parametres` |
+| 17 | Dépense d'un montant libre | 3 | une dépense par montant | lot 1, demandé (d) |
+| 18 | Armure qui s'use | 2 | jauge corrigée à la main | lot 1, `effets` sur la cible |
+| 19 | Réduction qui lit le verdict | 2 | montant corrigé à la main | lot 1, demandé (c) |
+| 20 | Dé qui se soustrait | 2 | possible seulement si ce dé a un nombre de faces à lui | lot 1, demandé (d) |
+| 21 | Armure par zone touchée | 2 | zone affichée, calcul à la main | reste au MJ (décision du 22 décembre) |
+| 22 | Dés de dégâts qui explosent | 1 | vrais dés, total saisi | lot 1, demandé (d) |
+| 23 | Dés gardés au choix du joueur | 1 | impossible aux dés de l'application | lot 1, demandé (a) |
+| 24 | Zone à plus de deux issues par sauvegarde | 1 | montant corrigé cible par cible | lot 1, `si_palier` |
+| 25 | Plusieurs tours dans un round | 1 | à la main | reste au MJ |
+| 26 | Dégâts qui lisent leurs propres dés (doubles) | 1 | à la main | reste au MJ ; `degats.plus` et la table se lancent à la main |
+| 27 | Initiative tirée aux cartes | 1 | ordre saisi | hors du schéma |
+
+Déjà possible, contrairement à ce qu'on pouvait croire : le dé de caractéristique avec dé joker qui explose, la réserve dont on garde le meilleur dé avec un double qui compte, les quatre degrés décalés par le dé naturel, les paires qui valent plus (`marge` lit `combien`), les seuils de blessure (`combat.reduction` rend un nombre de cases).
+
+### Lot 1 : dés, tables, dégâts
+
+**Symboles et dés** (`symboles`, `des`, à la racine du pack). Une face porte `valeur`, `symboles` (combien de chaque), les deux, ou rien ; `fois` répète une face. `icone` : un nom d'une liste fermée de dessins neutres fournis par l'application (jamais d'image ni de SVG du pack) ; un nom hors de la liste est refusé avec la liste.
+
+```jsonc
+"symboles": [
+  {"cle": "lueur", "nom": "Lueur", "icone": "etoile", "vaut": 1},
+  {"cle": "ombre", "nom": "Ombre", "icone": "lune", "vaut": -1},
+  {"cle": "echo", "nom": "Écho", "icone": "onde", "vaut": 0}
+],
+"des": [
+  {"cle": "veille", "nom": "Dé de veille", "couleur": "#c9a227", "faces": [
+    {"fois": 2}, {"symboles": {"lueur": 1}, "fois": 3}, {"symboles": {"lueur": 1, "echo": 1}}]},
+  {"cle": "brume", "nom": "Dé de brume", "couleur": "#5b6b8c", "faces": [
+    {}, {"symboles": {"ombre": 1}, "fois": 2}, {"valeur": 3, "symboles": {"echo": 2}}]}
+]
+```
+
+**Une seule notation**, celle qu'on tape déjà : `d`, puis un nombre de faces **ou la clé d'un dé du pack**.
+
+| On écrit | On lance |
+|---|---|
+| `2d6+3`, `2d20kh1`, `-1d6` | comme aujourd'hui (le dé soustrait existe déjà dans cette notation) |
+| `2dveille` | deux dés de veille |
+| `1d8+2dveille-1dbrume` | mêlés, brume soustraite |
+| `2d6!` | des dés qui explosent sur leur plus haute face, 20 fois au plus par dé ; dés ordinaires seulement |
+
+Majuscules et accents sont ignorés. La clé d'un dé a 20 caractères au plus ; deux clés que `kh`, `kl` ou `!` rendraient ambiguës sont refusées. Un dé inconnu donne une erreur qui cite les clés possibles, à la saisie d'une fiche comme à l'import. La même notation vaut pour les armes, capacités, monstres, objets, effets, pertes, tables, repos, montée de niveau, et le lanceur du MJ et des joueurs. Elle est lue par **un seul analyseur** (`internal/des`), qui remplace les deux d'aujourd'hui (`internal/des`, `internal/combat/des.go`) et le contrôle écrit en JavaScript. Le champ de genre `de` et `repos[].de` acceptent aussi une notation (`"de": "2d6"`).
+
+**Là où un nombre est attendu** (dégâts, points de vie, repos…), une face compte sa `valeur` plus la somme de ses symboles × leur `vaut`. Un dé n'y est admis que si **chacun** de ses symboles déclare `vaut` (0 permis) : sinon refus à l'import, ou à l'enregistrement d'une fiche, en nommant le symbole. Jamais un symbole compté 0 en silence.
+
+**Dans un jet**, un groupe prend `faces` (comme aujourd'hui) **ou** `de` (la clé d'un dé). Nouveaux noms lus par les formules :
+
+| Nom | Sens |
+|---|---|
+| `symb.<symbole>` | combien de ce symbole sur les dés gardés |
+| `des.<clé>.total`, `.haut`, `.bas`, `.nombre` | le résultat d'une sorte de dé ; `<clé>` : celle du dé, ou la `cle` facultative du groupe, pour distinguer deux groupes de mêmes faces, déclarés ou non |
+| `res.<clé>` | un résultat calculé (ci-dessous) |
+| `p.<clé>` | un paramètre du jet |
+
+- `resultats` : ce qui s'affiche, plusieurs à la fois, chacun avec son nom, et un autre nom quand il est négatif.
+- `compte` : une formule qui remplace la somme des dés (réussites nettes, plafond, le plus haut dé). Absent : `vaut` et la somme, comme aujourd'hui.
+- `parametres` : des nombres demandés au moment du jet, avec leur défaut (formule) et leurs bornes.
+
+```jsonc
+{"cle": "epreuve", "nom": "Épreuve",
+ "parametres": [{"cle": "obstacles", "nom": "Dés de brume", "defaut": "2", "min": 0, "max": 8}],
+ "des": [{"nombre": "valeur", "de": "veille"}, {"nombre": "p.obstacles", "de": "brume"}],
+ "resultats": [{"cle": "lueurs", "nom": "Lueurs", "negatif": "Ombres", "formule": "symb.lueur - symb.ombre"},
+               {"cle": "echos", "nom": "Échos", "formule": "symb.echo"}],
+ "compte": "res.lueurs",
+ "paliers": [{"cle": "eclat", "si": "res.lueurs >= 3", "reussite": true, "rang": 2, "table": "eclats"},
+             {"cle": "reussite", "si": "res.lueurs > 0", "reussite": true, "rang": 1},
+             {"cle": "echec", "si": "true", "reussite": false, "rang": 0}]}
+```
+
+**Dés gardés au choix du joueur** : `garder.quoi` prend `choix`, avec `nombre` pour maximum. Le jet se fait alors en deux temps : lancer, puis choisir ; il n'a pas de verdict entre les deux. Une explosion peut attendre le choix (`"quand": "garde"`) ; son `si` lit aussi `symb.…`.
+
+```jsonc
+"des": [{"nombre": "carac.souffle", "de": "veille", "explose": {"si": "symb.echo > 0", "mode": "ajoute", "quand": "garde"}}],
+"garder": {"quoi": "choix", "nombre": "carac.souffle"}
+```
+
+**Dé soustrait** : `"signe": "moins"` sur un groupe, et le mode `retranche` (pour `relance` comme pour `explose`), à côté de `cumule` et `ajoute`.
+
+```jsonc
+"des": [{"nombre": "1", "faces": "10", "relance": {"si": "de == 2", "mode": "retranche", "max": 1}},
+        {"nombre": "p.genes", "faces": "4", "signe": "moins"}]
+```
+
+**Pipeline**, toujours unique : lancer → relancer → exploser → garder (ou choisir) → valoir → sommer **ou `compte`** → modificateur → seuil → palier → **effets, table**. Un jet qui n'emploie aucune nouveauté suit exactement le chemin d'aujourd'hui.
+
+**Vrais dés.** On touche les symboles sortis, un appui en ajoute un, chacun avec son dessin **et** son nom ; si un dé porte aussi des nombres, relance, explose ou se choisit, on touche la face sortie de chaque dé. L'application refuse ce que les dés ne peuvent pas donner. Rien ne dépend de la couleur : le nom du dé est toujours écrit.
+
+**Tests** (`tests`, à la racine), en combat et hors combat. `sur` : ce qu'on teste ; `avec` : une caractéristique, choisie (`choix`) ou celle de la compétence (`liee`). Le jet lit `valeur` et `bonus` (la compétence, ou la caractéristique), `carac` et `mod` (la caractéristique associée), `divers`, `difficulte`. Il n'a pas besoin de seuil. `combat.test` reste lu ; sans `tests`, rien ne change.
+
+```jsonc
+"tests": [{"cle": "talent", "nom": "Test de talent", "jet": "epreuve", "sur": "competences", "avec": "choix"},
+          {"cle": "nerf", "nom": "Test de nerf", "jet": "epreuve", "sur": "caracteristiques"}]
+```
+
+**Effets d'un palier** : ce que le verdict change aux jauges. `qui` : `soi` (défaut) ou `cible` ; `si` facultatif ; `valeur` négative pour retirer. En combat, ils partent avec « Appliquer » et reviennent avec « Annuler ». `attaques[].effets` a la même forme et lit en plus `subis`, les dégâts vraiment reçus (armure qui s'use).
+
+```jsonc
+{"cle": "eclat", "si": "res.lueurs >= 3", "reussite": true, "rang": 2, "effets": [{"ressource": "elan", "valeur": "1"}]}
+// attaques[] : "effets": [{"qui": "cible", "ressource": "blindage", "valeur": "-1", "si": "subis > 0"}]
+```
+
+**Tables** (`tables`). `des` : une notation ; `modificateur` : une formule ; des lignes par plage, sans trou ni chevauchement (les extrêmes s'ouvrent si on omet `de` ou `a`). Une ligne porte un `texte`, et au besoin `etat` (et `duree`), `degats`, `effets`, ou `table` (une autre table, 5 renvois au plus, cycle refusé à l'import). Un palier l'appelle par `table` ; `attaques[].tables` la remplace pour un type d'attaque ; le MJ la lance aussi à la main, avec un « divers ». **Rien ne s'applique seul** : la ligne sort, le MJ valide. Réservée au MJ, sauf `"joueurs": true`.
+
+```jsonc
+"tables": [{"cle": "eclats", "nom": "Coups d'éclat", "des": "1d6", "lignes": [
+  {"a": 3, "texte": "La cible recule d'un pas."},
+  {"de": 4, "a": 5, "texte": "Elle perd l'équilibre.", "etat": "sonne", "duree": 1},
+  {"de": 6, "texte": "Le coup porte deux fois.", "degats": "1d4"}]}]
+// attaques[] : "tables": {"eclat": "eclats_tranchants"}
+```
+
+**Dégâts.**
+
+- `combat.reduction` lit aussi `rang_jet`, `marge`, `ecart`, `total` et `arme.…`, avec les mêmes règles que `degats_jet`. `reduction_sans_jet` ne les lit pas.
+- `paliers[].degats.plus` : une notation de dés ajoutée après le facteur, jamais multipliée. Avec `"sur": "max"`, un dé qui explose vaut son maximum, sans exploser.
+- `attaques[].ressource` : la jauge visée au lieu de la vie ; `attaques[].ressource_si` la choisit par une condition (`{"ressource": "souffle", "si": "degats < cible.v.garde"}`). L'attaque d'un combattant sans cette jauge est refusée en le disant.
+- `zone.si_palier` : un mode par palier de la sauvegarde (`{"parfaite": "aucun", "ratee_net": "fragile"}`) ; `si_reussie` vaut pour les paliers réussis qu'il ne cite pas.
+
+```jsonc
+"combat": {"reduction": "rang_jet >= 3 ? degats : max(0, degats - cible.champ.protection + arme.percement)"}
+// un palier : {"cle": "eclat", "si": "nat == 7", "reussite": true, "rang": 3, "degats": {"facteur": 1, "sur": "max", "plus": "1d6!"}}
+```
+
+**Valeurs d'arme** (`valeurs_arme`) : nombres ou cases à cocher, saisis sur l'attaque d'un monstre, l'arme d'une feuille ou l'objet, et lus sous `arme.<clé>` par toutes les formules d'une attaque.
+
+```jsonc
+"valeurs_arme": [{"cle": "percement", "nom": "Percement", "genre": "nombre", "defaut": 0}, {"cle": "legere", "nom": "Légère", "genre": "coche"}]
+```
+
+**Encaissement** (`attaques[].encaissement`), après la touche, les modes et la réduction : la cible lance un `jet`, ou paie seulement (`cout`), ou les deux. `si` dit quand il est proposé, `facultatif` si on peut le passer. `degats` donne ce qui reste, en lisant `degats` et `encaisse.total`, `.rang`, `.reussi`. `echec` pose un état. L'attaque attend alors, comme une zone avec sauvegarde ; sans jet ni choix à faire, elle se règle aussitôt.
+
+```jsonc
+"encaissement": {"nom": "Tenir bon", "jet": "reserve", "valeur": "cible.carac.vigueur", "si": "degats > 0",
+                 "facultatif": true, "cout": {"elan": "1"}, "degats": "max(0, degats - encaisse.total)", "echec": {"etat": "sonne", "duree": 1}}
+```
+
+**Dépense d'un montant libre** : `montant` donne ses bornes ; `cout` et `valeur` le lisent.
+
+```jsonc
+{"cle": "fortune", "nom": "Forcer le sort", "ressource": "veine", "genre": "ajouter", "montant": {"min": "1", "max": "ressource.veine.actuel"}, "cout": "montant", "valeur": "-montant"}
+```
+
+**Initiative lancée** (projet 22) : `combat.initiative_jet` `{"jet": "eveil", "chaque_round": false}`. Le jet lit `bonus` (la formule `combat.initiative`) ; l'ordre se fait sur son total. Absente : l'initiative calculée d'aujourd'hui.
+
+**Limites** : 30 sortes de dés, 30 symboles, de 2 à 100 faces (répétitions comprises), 6 symboles différents par face et 10 de chaque, valeurs à ±1 000, 100 dés par lancer, 12 paramètres et 12 résultats par jet, 50 tables de 200 lignes, 12 valeurs d'arme, 6 effets par palier. Les plafonds généraux (8 Mo, 2 000 formules, textes) ne bougent pas. L'ordre des sections ne compte pas : toutes les clés sont relevées avant la première vérification, comme aujourd'hui.
+
+**Non-fuite.** Partent chez les joueurs et sur l'afficheur : `symboles` et `des` (il faut les dessiner), le nom des `tests`, les tables `joueurs`. Restent chez le MJ : les autres tables et leurs lignes, `effets`, `encaissement`, `parametres` d'une attaque, `valeurs_arme` d'un adversaire, et `combat` comme aujourd'hui. Un jet caché ne part toujours pas. L'afficheur montre les dés et résultats d'un jet public ; jamais l'encaissement chiffré d'un adversaire. Un marqueur par ajout dans `TestFeuilleChampMJSansFuite`, et un test sur l'afficheur.
+
+### Lot 2 : génération par une IA
+
+Aucune clé nouvelle dans le pack, seulement son import.
+
+- **`exemples/GUIDE-IA.md`**, à donner seul avec le livre : format complet, marche à suivre chapitre par chapitre, relevé des faces de dés (compter les faces, vérifier leur somme), questions à poser plutôt que deviner, descriptions courtes et reformulées, contrôle des chiffres en fin de travail. Un test vérifie que chaque extrait est un pack accepté et que toute clé du format y figure : le guide ne peut pas prendre de retard.
+- **Toutes les erreurs d'un coup** (200 au plus), au lieu de la première. Une erreur qui découle d'une autre n'est pas répétée. Un JSON mal formé reste une erreur seule : rien ne se lit après.
+
+```jsonc
+// POST /api/pack/import → 422
+{"detail": "3 erreurs dans ce pack.", "erreurs": [
+  {"fichier": "regles.json", "chemin": "jets.0.des.1.de", "message": "dé « brumes » inconnu", "attendu": "une clé de « des » : brume, veille", "recu": "brumes"}]}
+```
+
+- **« Copier pour l'IA »** : un texte prêt à coller (consigne, puis chaque erreur avec son endroit, ce qui a été lu et ce qui est attendu).
+- **Plusieurs fichiers** : chacun est un `cof-dm-pack` avec la même `cle` et une `partie`, `regles`, `elements` ou `creatures` (le bestiaire, importé séparément jusqu'ici). Une section présente deux fois est refusée, sauf `parcours.elements` et les créatures, qui s'ajoutent. L'ensemble est vérifié avant d'écrire quoi que ce soit : tout entre, ou rien. 20 fichiers et 8 Mo en tout.
+
+```jsonc
+{"format": "cof-dm-pack", "version": 1, "cle": "brumes", "titre": "Brumes", "partie": "elements", "parcours": {"elements": []}}
+```
+
+### Lot 3 : création d'un personnage
+
+`creation.etapes`, dans l'ordre voulu. Sans la section, l'assistant en déduit de quoi remplir la feuille : parcours, caractéristiques, champs, compétences, récapitulatif.
+
+| `genre` | Ce qu'on y fait |
+|---|---|
+| `parcours` | choisir un ou plusieurs éléments d'un `type` ; leurs `champs` se posent, leurs `modificateurs` sont proposés |
+| `caracteristiques` | par une des `methodes` : `tirage` (notation, `repartir`), `tableau` (valeurs à placer), `points` (`budget`, `cout`), `saisie` |
+| `competences`, `rangs` | dépenser un `budget`, avec `cout` et `max` par valeur |
+| `champs`, `textes` | remplir les champs cités par `cles` |
+| `equipement` | des objets et une bourse, donnés ou au choix |
+
+```jsonc
+"creation": {"etapes": [
+  {"cle": "lignee", "nom": "D'où venez-vous ?", "genre": "parcours", "type": "origine", "nombre": 1, "aide": "Votre lignée change deux caractéristiques."},
+  {"cle": "forces", "nom": "Vos forces", "genre": "caracteristiques", "methodes": [
+    {"cle": "des", "nom": "Lancer les dés", "genre": "tirage", "des": "2d6+4", "repartir": true},
+    {"cle": "points", "nom": "Répartir des points", "genre": "points", "budget": "20", "cout": "valeur - 6", "min": 6, "max": 16}]},
+  {"cle": "talents", "nom": "Vos talents", "genre": "competences", "budget": "4 + mod.esprit", "cout": "1", "max": "3"},
+  {"cle": "sac", "nom": "Votre équipement", "genre": "equipement", "bourse": {"ecu": "2d6"}, "choix": [{"nombre": 1, "objets": ["Lanterne", "Corde"]}]}]}
+```
+
+Le serveur calcule et vérifie chaque étape ; l'écran n'évalue rien. Rien ne s'écrit avant la fin. Une étape peut toujours être passée ou corrigée à la main par le MJ, qui a le dernier mot. Un champ `mj` n'apparaît jamais à un joueur, budget compris.
+
+### Versions et reprise
+
+| Lot | Branche | `VersionModele` | `versionDonnees` |
+|---|---|---|---|
+| 1 | `feat/des-du-pack` | 24 (pack, `valeurs_arme` des attaques et des objets) | 11 |
+| 2 | `feat/pack-par-ia` | 24 (l'import seul change) | 11 |
+| 3 | `feat/creation-pj` | 25 (section `creation`) | 11 |
+
+`versionDonnees` ne monte pas : tout est ajout, une clé absente garde le comportement d'avant, aucune donnée rangée ne change de sens. Pas de reprise, donc pas de copie avant reprise pour la bêta 3 elle-même ; un univers de la bêta 1 garde la sienne (10 → 11). Le `version` du pack reste 1. Si un ajout obligeait à changer une donnée rangée, ce serait un arrêt et une question. Un pack de la bêta 3 est refusé par un poste en bêta 2 (modèle plus récent), des deux côtés, sans rien changer.
+
+Une réserve commune de la table (question 3), si elle est retenue, voyage avec l'univers : elle entre dans le modèle 24.
+
+### Étapes
+
+Commit poussé, CI verte et références COF inchangées à chaque étape ; au premier chiffre qui bouge, arrêt.
+
+1. **Lot 1, A** : un seul analyseur de notation, sans rien de neuf (les références doivent passer telles quelles), puis dés du pack, `!`, conversions.
+2. **Lot 1, B** : le moteur de jet : `symb`, `des`, `resultats`, `compte`, `parametres`, choix, dé soustrait, montant libre.
+3. **Lot 1, C** : `tests` hors combat et en combat ; `effets` ; tables ; lanceur du MJ et des joueurs, afficheur.
+4. **Lot 1, D** : dégâts, valeurs d'arme, encaissement, initiative lancée, repos et montée de niveau.
+5. **Lot 1, E** : seize packs d'essai inventés (`internal/pack/testdata/jeux/`, clés neutres), chacun joue création de la feuille, test, combat et repos ; écrans, documentation, relecture, PR.
+6. **Lot 2** : toutes les erreurs, plusieurs fichiers, écran d'import, puis le guide, essayé en écrivant un pack inventé avec lui seul.
+7. **Lot 3** : moteur de création, écran, étape `creation` ajoutée aux packs d'essai et au guide.
+
+### Questions au MJ
+
+1. **Ajouts au-delà de la demande.** L'épreuve en montre dix qui reviennent souvent : `tests` (16 jeux), `valeurs_arme` (10), `effets` d'un palier (8), initiative lancée (7), jauge visée par une attaque (6), dés en plus par palier (4), paramètres du jet (3), armure qui s'use, `si_palier`, `compte`. *Recommandation : tous les prendre dans le lot 1. Sans `tests`, un jeu d'enquête ou narratif n'a rien à lancer hors combat.*
+2. **Test lancé par un joueur** depuis sa feuille. *Recommandation : oui, comme un jet de dés public. Sans difficulté annoncée, il montre le résultat et laisse le MJ juger ; ce que le verdict change à une jauge s'applique seulement si sa feuille est déverrouillée, sinon c'est proposé au MJ. C'est une écriture de plus ouverte aux joueurs.*
+3. **Réserve commune de la table ou du MJ** (6 jeux). *Recommandation : oui, en petit : `combat.reserves` (nom, maximum, visible des joueurs ou non), une valeur par univers, que les effets d'un palier peuvent changer. Une valeur par univers et non par campagne, pour respecter « pas d'état par campagne ».*
+4. **Expérience dépensée** (12 jeux). *Recommandation : 1.9. Une jauge « expérience » et la saisie à la main suffisent pour jouer ; l'assistant du lot 3 donnera la mécanique des budgets, à reprendre alors.*
+5. **Qui utilise l'assistant de création.** *Recommandation : le MJ toujours ; un joueur seulement pour le PJ que le MJ lui a donné, avec l'édition ouverte et une feuille encore vide, comme pour ses écritures actuelles.*
+6. **Effets et tables : appliqués seuls ou validés.** *Recommandation : un effet de palier part avec « Appliquer », une ligne de table est toujours validée par le MJ. « Annuler » rend tout.*
+7. **Taille du lot 1.** *Recommandation : une seule branche et une seule PR, comme demandé, mais livrée en cinq étapes relisables une par une. Elle sera nettement plus grosse que les PR 99 à 102 ; la couper en deux PR (dés et tests, puis combat) se ferait entre les étapes 3 et 4.*
+8. **Éditions** : celles retenues ci-dessus conviennent-elles ? *Recommandation : oui ; le format vise des mécaniques, une autre édition ne changerait que le pack d'essai.*
 
 ## Où vit quoi
 
