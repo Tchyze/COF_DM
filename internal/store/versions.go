@@ -102,9 +102,12 @@ import "strconv"
 // bonus, la cible « resiste.<type>.<mode> ».
 //
 // Modèle 22 : effets de zone. L'action d'une capacité et l'attaque d'un monstre portent « zone ».
+//
+// Modèle 23 : monnaies du pack. Bourse, pot commun, butin et propositions de partage sont des tables
+// clé de monnaie → nombre ; le pack porte « abrege ». Rien de rangé ne change de forme.
 const (
 	VersionProtocole = 1
-	VersionModele    = 22
+	VersionModele    = 23
 )
 
 // MetaModele : le modèle le plus récent qui a ouvert cet univers. Une application plus ancienne

@@ -66,6 +66,14 @@ func (f *Feuille) Reposer(cle string, de *int, tirer func(faces int) int, niveau
 		return nil, invalide("Ce repos n'est pas dans le pack système.")
 	}
 	r, c := rg.Pack.Repos[i], f.contexteAu(niveau, rg)
+	for _, res := range rg.Pack.Ressources { // un repos qui touche à ce qui n'est pas connu attend la saisie
+		_, coute := r.Cout[res.Cle]
+		_, rend := r.Rend[res.Cle]
+		if (coute || rend) && c.manque()["ressource."+res.Cle+".max"] || c.depend(rg.prog.Formule(fmt.Sprintf("repos.%d.cout.%s", i, res.Cle))) ||
+			c.depend(rg.prog.Formule(fmt.Sprintf("repos.%d.rend.%s", i, res.Cle))) {
+			return nil, f.exigerSaisie(rg)
+		}
+	}
 	x := &ReposFait{Cle: r.Cle, Nom: r.Nom, Change: []RessourceChange{}, NouveauJour: r.NouveauJour}
 	if r.De != "" {
 		x.De = f.texteChamp(rg, r.De)

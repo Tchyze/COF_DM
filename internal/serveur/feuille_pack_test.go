@@ -167,7 +167,9 @@ func TestFeuilleChampMJSansFuite(t *testing.T) {
 	   "sauvegardes":[{"cle":"plonger","nom":"Plonger","jet":"sauve"}]}}`)
 	b, reg := bancServeur(t)
 	mj := b.connecter("meneur")
-	if c, v, _ := b.proxy("POST", "/api/pack/import", json.RawMessage(regles), mj); c != 200 {
+	// une monnaie que le pack n'a plus : la joueuse n'en voit rien, et ne l'efface pas
+	avec := strings.Replace(regles, `{`, `{"monnaies":[{"cle":"tresor_cache","nom":"Trésor","vaut":1}],`, 1)
+	if c, v, _ := b.proxy("POST", "/api/pack/import", json.RawMessage(avec), mj); c != 200 {
 		t.Fatalf("pack : %d %v", c, v)
 	}
 	// types et résistances : un bonus qui lit le champ réservé, un mode dont la formule ne sort pas
@@ -183,6 +185,7 @@ func TestFeuilleChampMJSansFuite(t *testing.T) {
 	if c, v, _ := b.proxy("PUT", u, map[string]any{"champs": map[string]any{"ombre": 37}, "ressources": map[string]any{"pv": jauge(30, 1), "pr": jauge(4, 4)},
 		"voies":       []any{map[string]any{"nom": "Voie du givre", "rang": 1}},
 		"resistances": []any{map[string]any{"type": "gel", "mode": "amorti", "valeur": 1}},
+		"bourse":      map[string]any{"tresor_cache": 7777},
 		"inventaire": []any{map[string]any{"nom": "Bague", "porte": true, "emplacement": "anneau", "bonus": bonus(2),
 			"utilisation": map[string]any{"conso": "illimite", "effet": map[string]any{"bonus": bonus(1), "duree": map[string]any{"genre": "main"}}}}}}, mj); c != 200 {
 		t.Fatalf("feuille : %d %v", c, v)
@@ -191,6 +194,9 @@ func TestFeuilleChampMJSansFuite(t *testing.T) {
 		"effet": map[string]any{"bonus": bonus(1), "duree": map[string]any{"genre": "main"}}}, mj); c != 200 {
 		t.Fatalf("effet : %d %v", c, v)
 	}
+	if c, v, _ := b.proxy("POST", "/api/pack/import", json.RawMessage(regles), mj); c != 200 {
+		t.Fatalf("pack sans la monnaie : %d %v", c, v)
+	}
 	// le MJ, lui, voit tout
 	_, vmj, _ := b.proxy("GET", u, nil, mj)
 	if x := toJSON(vmj); !strings.Contains(x, "SECRET-OMBRE") || !strings.Contains(x, "SECRET-DERIVEE") || !strings.Contains(x, "champ.ombre") {
@@ -198,7 +204,7 @@ func TestFeuilleChampMJSansFuite(t *testing.T) {
 	}
 	joueuse := joueurDe(t, b, reg, pj)
 	b.proxy("PUT", "/api/joueurs/edition", map[string]any{"active": true}, mj)
-	fuite := regexp.MustCompile(`SECRET-|\bombre\b|\bsecrete\b|\bflair\b|"reserve"|"defenses"|"degats_jet"|"zone"|4321|8765|6543`)
+	fuite := regexp.MustCompile(`SECRET-|\bombre\b|\bsecrete\b|\bflair\b|"reserve"|"defenses"|"degats_jet"|"zone"|tresor_cache|4321|7777|8765|6543`)
 	lire := func(quoi, methode, url string, corps any) map[string]any {
 		t.Helper()
 		c, v, _ := b.proxy(methode, url, corps, joueuse)
@@ -227,6 +233,9 @@ func TestFeuilleChampMJSansFuite(t *testing.T) {
 		t.Helper()
 		_, f, _ := b.proxy("GET", u, nil, mj)
 		champs, _ := f["champs"].(map[string]any)
+		if !strings.Contains(toJSON(f["bourse"]), `"tresor_cache":7777`) {
+			t.Fatalf("%s : bourse %v", quand, f["bourse"])
+		}
 		inv := toJSON(f["inventaire"])
 		if champs["ombre"] != float64(37) || !strings.Contains(inv, `"bonus":[{"cible":"champ.ombre","valeur":2}]`) ||
 			!strings.Contains(toJSON(f["effets_actifs"]), "champ.ombre") {

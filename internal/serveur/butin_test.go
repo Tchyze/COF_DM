@@ -276,6 +276,10 @@ func TestButinJoueurs(t *testing.T) {
 			}
 		}
 	}
+	// une monnaie que le pack n'a pas n'existe pas pour un joueur
+	if c, corps := b.joueurLibre("POST", "/api/joueur/pot/propositions", map[string]any{"pj": aldric, "pieces": map[string]any{"ambre": 1}}, true); c != 422 || !strings.Contains(corps, "Monnaie inconnue") {
+		t.Fatalf("monnaie inconnue : %d %s", c, corps)
+	}
 	// le MJ valide celle d'Aldric : sa feuille la reçoit, l'historique le montre aux joueurs
 	_, mj := b.local("GET", fmt.Sprintf("/api/campagnes/%v/pot", camp), nil)
 	props := mj["propositions"].([]any)
@@ -340,6 +344,9 @@ func TestButinCompteJoueur(t *testing.T) {
 	_, v, _ := b.proxy("GET", fmt.Sprintf("/api/campagnes/%v/pot", camp), nil, mj)
 	if p := v["propositions"].([]any)[0].(map[string]any); p["pj"] != lea {
 		t.Fatalf("la proposition est pour %v, pas pour son PJ (%v)", p["pj"], lea)
+	}
+	if c, v, _ := b.proxy("POST", "/api/joueur/pot/propositions", map[string]any{"pieces": map[string]any{"ambre": 1}}, joueuse); c != 422 {
+		t.Fatalf("monnaie inconnue : %d %v", c, v)
 	}
 	// et rien du pot côté MJ
 	if c, _, _ := b.proxy("GET", fmt.Sprintf("/api/campagnes/%v/pot", camp), nil, joueuse); c != 403 {

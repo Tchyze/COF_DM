@@ -106,7 +106,7 @@ func TestZoneBoutEnBout(t *testing.T) {
 		t.Fatalf("cible inconnue : %d %v", c, v)
 	}
 
-	// « Brasier » : une capacité de zone sans jet d'attaque, appliquée aussitôt, puis rendue
+	// « Brasier » : une capacité de zone sans jet d'attaque : sa sauvegarde la fait attendre, puis elle est rendue
 	l = cbts(ok(200, "GET", uc, nil))
 	var brasier string
 	actives, _ := l["Maud"]["actives"].([]any)
@@ -116,6 +116,12 @@ func TestZoneBoutEnBout(t *testing.T) {
 		}
 	}
 	e = ok(200, "POST", uc+"/actions", map[string]any{"type": "capacite", "id": m, "capacite": brasier, "cibles": []any{bete, n}, "dm": "3d6"})["etat"].(map[string]any)
+	if z, _ = e["zone"].(map[string]any); z["applique"] != false || vie(noe) != 30 {
+		t.Fatalf("Brasier n'attend pas : %s, vie %v", toJSON(e["zone"]), vie(noe))
+	}
+	sansFuite()
+	afficheurSansFuite(t, e, fuite)
+	e = ok(200, "POST", uc+"/actions", map[string]any{"type": "appliquer_dm"})["etat"].(map[string]any)
 	if z, _ = e["zone"].(map[string]any); z["applique"] != true || vie(noe) >= 30 {
 		t.Fatalf("Brasier : %s, vie %v", toJSON(e["zone"]), vie(noe))
 	}

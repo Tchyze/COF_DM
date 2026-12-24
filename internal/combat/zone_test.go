@@ -365,6 +365,10 @@ func TestZoneCapacite(t *testing.T) {
 	p := Action{Type: "capacite", ID: a.ID, Capacite: "v_1", Cibles: []string{a.ID, b.ID, a.ID}, Dm: &dm}
 	faire(t, st, p)
 	// difficulté 13 ; A : 2 + 3 raté, B : 18 réussi ; 3+5+1 = 9 : A 9-2 = 7, B 4-2 = 2
+	if st.Zone.Applique || a.Pv != 40 || b.Pv != 50 {
+		t.Fatal("une zone avec sauvegarde attend « Appliquer », même aux dés virtuels :", a.Pv, b.Pv)
+	}
+	faire(t, st, Action{Type: "appliquer_dm"})
 	if st.Zone.Sauvegarde.Difficulte != 13 || len(st.Zone.Cibles) != 2 || !st.Zone.Applique || a.Pv != 33 || b.Pv != 48 || len(*reste) != 0 {
 		t.Fatal(a.Pv, b.Pv, mustJSON(st.Zone))
 	}
@@ -388,6 +392,36 @@ func TestZoneCapacite(t *testing.T) {
 	faire(t, st, Action{Type: "appliquer_dm", Cle: "des", Valeurs: []int{9}, ParCible: map[string]SaisieCible{b.ID: {Montant: &zero}}})
 	if a.Pv != 26 || b.Pv != 48 {
 		t.Fatal(a.Pv, b.Pv)
+	}
+}
+
+// Dés virtuels, sans jet d'attaque : un PJ dépense sur sa sauvegarde avant que les dégâts tombent. Sans
+// sauvegarde, la capacité s'applique aussitôt.
+func TestZoneCapaciteAttend(t *testing.T) {
+	reste := desZone(t, 6, 3, 5)
+	st, m, a, _ := sceneZone(t, "total", nil, 0)
+	z := avecSauvegarde(zn("", "", 3), "10", "tenace")
+	m.Actives = []CapaciteActive{{Cle: "v_1", Nom: "Onde", Action: &pack.Action{Degats: "2d6+1", Zone: z}}}
+	dm := "2d6+1"
+	p := Action{Type: "capacite", ID: m.ID, Capacite: "v_1", Cibles: []string{a.ID}, Dm: &dm}
+	faire(t, st, p)
+	l := st.Zone.ligne(a.ID)
+	if st.Zone.Applique || a.Pv != 50 || *l.Final != 7 || len(l.Sauvegarde.Permises) != 1 {
+		t.Fatal(a.Pv, mustJSON(st.Zone))
+	}
+	faire(t, st, Action{Type: "depense", Sur: "sauvegarde", ID: a.ID, Cle: "plus"})
+	if l = st.Zone.ligne(a.ID); !l.Sauvegarde.Reussi || *l.Final != 2 || a.Pv != 50 || a.Ressources["pc"].Actuel != 1 {
+		t.Fatal(a.Pv, mustJSON(l))
+	}
+	faire(t, st, Action{Type: "appliquer_dm"})
+	if !st.Zone.Applique || a.Pv != 48 || len(*reste) != 0 {
+		t.Fatal(a.Pv, *reste)
+	}
+	// sans sauvegarde : 4 + 4 + 1 = 9, réduits à 7, aussitôt
+	m.Actives[0].Action.Zone = zn("", "", 3)
+	faire(t, st, p)
+	if !st.Zone.Applique || a.Pv != 41 {
+		t.Fatal("sans sauvegarde, rien n'attend :", a.Pv, mustJSON(st.Zone))
 	}
 }
 

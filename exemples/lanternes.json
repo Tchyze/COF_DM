@@ -392,9 +392,9 @@
     {"cle": "breloque", "nom": "Breloque", "nombre": 3}
   ],
   "monnaies": [
-    {"cle": "po", "nom": "Pièce d'or", "vaut": 100},
-    {"cle": "pa", "nom": "Pièce d'argent", "vaut": 10},
-    {"cle": "pc", "nom": "Pièce de cuivre", "vaut": 1}
+    {"cle": "lune", "nom": "Lune de verre", "abrege": "ln", "vaut": 144},
+    {"cle": "meche", "nom": "Mèche tressée", "vaut": 12},
+    {"cle": "goutte", "nom": "Goutte de suif", "abrege": "gt", "vaut": 1}
   ],
   "combat": {
     "initiative": "v.initiative",

@@ -55,8 +55,18 @@ func (s *Serveur) feuilleDe(e store.Entite) (f *fiches.Feuille, modifie float64,
 	if f, err = fiches.RelireFeuille(raw, niveauDe(e), nil); err != nil {
 		return nil, 0, false, err
 	}
+	f.CompleterBourse(s.regles())
 	s.deriver(e, f)
 	return f, modifie, true, nil
+}
+
+// rangee : la feuille f si elle est enregistrée, sinon nil : une feuille neuve prend les valeurs de
+// départ du pack, une feuille rangée garde ce qui lui manque à saisir.
+func rangee(f *fiches.Feuille, existe bool) *fiches.Feuille {
+	if existe {
+		return f
+	}
+	return nil
 }
 
 // nouveauJour : les capacités « par jour » des PJ redeviennent utilisables, et leurs effets actifs
@@ -205,7 +215,12 @@ func (s *Serveur) vueFeuille(e store.Entite, f fiches.Feuille, modifie float64, 
 	if l := manquesFeuille(lu); len(l) > 0 {
 		m["regles_manquent"] = l
 	}
-	if l := f.Inconnues(lu.Regles); len(l) > 0 {
+	// ce que le pack demande et que la feuille n'a jamais eu, et ce qui ne se calcule pas sans
+	if l := f.ASaisir(lu.Regles); len(l) > 0 {
+		m["a_saisir"], m["incalculables"] = l, f.Incalculables()
+	}
+	m["monnaies"] = lu.Pack.LesMonnaies()
+	if l := append(f.Inconnues(lu.Regles), monnaiesInconnues(pack.ClesMonnaies(lu.Pack.LesMonnaies()), f.Bourse)...); len(l) > 0 {
 		m["inconnues"] = l
 	}
 	if lu.Pack != nil {
@@ -290,7 +305,7 @@ func (s *Serveur) enregistrerFeuille(w http.ResponseWriter, r *http.Request, e s
 		Evenement string  `json:"evenement"`
 	}
 	_ = json.Unmarshal(corps, &attendu)
-	ancienne, _, _, errAncienne := s.feuilleDe(e)
+	ancienne, _, existe, errAncienne := s.feuilleDe(e)
 	if errAncienne != nil {
 		if garderNotes { // illisible : l'écrire effacerait ce que le joueur ne voit pas
 			erreur(w, 422, "Cette feuille ne se relit pas : voyez avec le MJ.")
@@ -311,7 +326,8 @@ func (s *Serveur) enregistrerFeuille(w http.ResponseWriter, r *http.Request, e s
 	}
 	// les bonus des capacités dépendent des voies de la feuille reçue
 	var recue struct {
-		Voies []fiches.Voie `json:"voies"`
+		Voies  []fiches.Voie `json:"voies"`
+		Bourse fiches.Pieces `json:"bourse"`
 	}
 	_ = json.Unmarshal(corps, &recue)
 	// un joueur ne touche pas à ce qu'il ne voit pas
@@ -325,7 +341,8 @@ func (s *Serveur) enregistrerFeuille(w http.ResponseWriter, r *http.Request, e s
 			garder = func(f *fiches.Feuille) { c.garderReserves(f, ancienne) }
 		}
 	}
-	f, err := s.normaliser(e, corps, recue.Voies, garder)
+	deja := rangee(ancienne, existe)
+	f, err := s.normaliser(e, corps, recue.Voies, deja, garder)
 	if err != nil {
 		refus(err)
 		return
@@ -347,12 +364,21 @@ func (s *Serveur) enregistrerFeuille(w http.ResponseWriter, r *http.Request, e s
 			return
 		}
 	}
+	// la bourse : les monnaies que le pack ne déclare pas restent celles d'avant
+	var bourse fiches.Pieces
+	if ancienne != nil {
+		bourse = ancienne.Bourse
+	}
+	if f.Bourse, err = monnaiesSaisies(s.clesMonnaies(), recue.Bourse, bourse, garderNotes); err != nil {
+		erreurStore(w, err)
+		return
+	}
 	// un objet du monde a le nom et les chiffres de sa fiche ; la feuille se revalide avec eux
 	if err := s.lierInventaire(f); err != nil {
 		erreur(w, 422, err.Error())
 		return
 	}
-	if f, err = s.normaliser(e, f.JSON(), f.Voies, garder); err != nil {
+	if f, err = s.normaliser(e, f.JSON(), f.Voies, deja, garder); err != nil {
 		refus(err)
 		return
 	}
@@ -395,6 +421,8 @@ func (s *Serveur) enregistrerFeuille(w http.ResponseWriter, r *http.Request, e s
 	s.salles.recaler(e.ID, f.Utilisations)
 	if !garderNotes && effetsFinis {
 		s.salles.recalerFeuille(e.ID, true) // repos du MJ en combat ; jamais pour un joueur
+	} else if !garderNotes {
+		s.salles.completerFeuille(e.ID)
 	}
 	s.joueurs.fiche(e.ID)
 	if garderNotes {

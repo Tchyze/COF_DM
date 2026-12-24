@@ -10,7 +10,8 @@ import { panneauFeuille } from "./views/feuille.js";
 import { propre, court } from "./regles.js";
 import { texteDm, typePrincipal } from "./degats.js";
 import { monterNiveau } from "./niveau.js";
-import { identitePJ, poserTermes, terme } from "./regles.js";
+import { identitePJ, poserTermes, terme, poserMonnaies, textePieces, texteTotal } from "./regles.js";
+import { saisiePieces } from "./composants.js";
 import { lignesEffets, libellePar, voieLiee } from "./capacites.js";
 import { texteRestantes } from "./jets-choix.js";
 import { recapHTML, recapMarkdown, dateCourte } from "./recap.js";
@@ -334,31 +335,50 @@ async function vueDocument(id) {
 // Le pot commun de la campagne du PJ : ce que le groupe a gagné et pas encore partagé. Le joueur y
 // propose un partage pour son PJ ; le MJ le valide (pièces dans la bourse, objets dans l'inventaire)
 // ou le refuse.
-const MONNAIES = ["po", "pa", "pc"];
-const textePieces = p => MONNAIES.filter(k => p?.[k]).map(k => `${p[k]} ${k}`).join(", ");
 const texteObjets = l => (l || []).map(o => (o.quantite > 1 ? `${o.quantite} × ` : "") + o.nom).join(", ");
 const ligneButin = (p, l) => [textePieces(p), texteObjets(l)].filter(Boolean).join(", ") || "rien";
 
-async function vuePot() {
+// ce que le joueur a commencé à saisir, repris quand le pot change sous ses yeux
+let potParti = false; // une proposition en cours d'envoi
+const cleSaisie = i => (i.dataset.m !== undefined ? "m:" + i.dataset.m : i.dataset.ligne !== undefined ? "l:" + i.dataset.ligne : i.dataset.note !== undefined ? "note" : "");
+function saisiePot() {
+  const l = $$(".pot-form input", vue).filter(cleSaisie);
+  return { valeurs: new Map(l.map(i => [cleSaisie(i), i.value])), active: l.includes(document.activeElement) ? cleSaisie(document.activeElement) : "" };
+}
+function rendreSaisiePot({ valeurs, active }) {
+  for (const i of $$(".pot-form input", vue)) {
+    const v = valeurs.get(cleSaisie(i));
+    if (v !== undefined && v !== i.value) {
+      i.value = i.max !== "" && +v > +i.max ? i.max : v;
+      i.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    if (active && cleSaisie(i) === active) i.focus();
+  }
+}
+
+async function vuePot(garder = true) {
   vue.className = "combat";
   if (!vue.querySelector(".pot-joueur")) vue.innerHTML = `<section class="panel pot-joueur"><h1>Pot commun</h1><p class="hint">Chargement…</p></section>`;
   let p;
   try { p = await api("GET", avecPJ("/api/joueur/pot")); }
   catch (e) { if (etat.vue === "pot") vue.innerHTML = `<section class="panel pot-joueur"><h1>Pot commun</h1><p class="empty">${esc(e.message)}</p></section>`; return; }
   if (etat.vue !== "pot") return;
+  poserMonnaies(p.monnaies);
   const vide = !textePieces(p.pieces) && !p.objets.length;
   const miennes = p.propositions.filter(x => x.mienne).length;
+  const commencee = garder && saisiePot();
   vue.innerHTML = `<section class="panel pot-joueur">
       <h1>Pot commun</h1><span class="hint">${esc(p.campagne)} · ce que le groupe a gagné et pas encore partagé</span>
       ${vide ? `<p class="empty">Le pot est vide. Le butin des combats y arrive quand le MJ le verse.</p>`
         : `<div class="pot-pieces">${esc(textePieces(p.pieces) || "Aucune pièce")}</div>
+          ${texteTotal(p.pieces) ? `<p class="hint pieces-total">${esc(texteTotal(p.pieces))}</p>` : ""}
           ${p.objets.length ? `<ul class="pot-objets">${p.objets.map(o => `<li>${esc(o.nom)}${o.quantite > 1 ? ` <span class="hint">× ${o.quantite}</span>` : ""}</li>`).join("")}</ul>` : ""}`}
       ${p.propositions.length ? `<h2>En attente du MJ</h2><ul class="pot-attente">${p.propositions.map(x => `<li${x.valable ? "" : ` class="perime" title="Le pot n'a plus tout ce qu'elle demande"`}>
           <b>${esc(x.pj_nom || "PJ")}</b> : ${esc(ligneButin(x.pieces, x.objets))}${x.note ? ` <span class="hint">« ${esc(x.note)} »</span>` : ""}
           ${x.mienne && !fige() ? `<button type="button" class="ghost petit" data-retirer="${x.id}">Retirer</button>` : ""}</li>`).join("")}</ul>` : ""}
       ${vide || fige() ? "" : `<h2>Proposer un partage pour ${esc(etat.pj.nom)}</h2>
         <form class="pot-form colonne" autocomplete="off">
-          <div class="pieces">${MONNAIES.map(k => `<label><input type="number" min="0" max="${p.pieces[k] || 0}" inputmode="numeric" data-m="${k}" placeholder="0" aria-label="${k}"${p.pieces[k] ? "" : " disabled"}><span>${k}</span></label>`).join("")}</div>
+          <div data-pieces></div>
           ${p.objets.length ? `<div class="pot-choix">${p.objets.map(o => `<label class="row"><input type="number" min="0" max="${o.quantite}" value="0" data-ligne="${o.ligne}" aria-label="Quantité de ${esc(o.nom)}"><span>${esc(o.nom)} <span class="hint">sur ${o.quantite}</span></span></label>`).join("")}</div>` : ""}
           <input data-note maxlength="200" placeholder="Un mot pour le groupe et le MJ (facultatif)" aria-label="Note">
           <div class="row"><button class="primary" type="submit">Proposer au MJ</button>${miennes ? `<span class="hint">${miennes} proposition${miennes > 1 ? "s" : ""} en attente</span>` : ""}</div>
@@ -368,16 +388,20 @@ async function vuePot() {
           ${m.genre === "partage" ? `<b>${esc(m.pj_nom || "PJ")}</b> a reçu` : m.genre === "retrait" ? "Sorti du pot" : "Entré dans le pot"}${m.libelle ? ` <span class="hint">(${esc(m.libelle)})</span>` : ""} : ${esc(m.texte)}${m.annule ? ` <span class="hint">— rendu au pot</span>` : ""}</li>`).join("")}</ul></details>` : ""}
     </section>`;
   const form = $(".pot-form", vue);
+  const saisie = form && saisiePieces($("[data-pieces]", form), {}, undefined, { stock: p.pieces, borner: true });
+  if (form && commencee) rendreSaisiePot(commencee);
   if (form) form.onsubmit = async e => {
     e.preventDefault();
-    const pieces = Object.fromEntries(MONNAIES.map(k => [k, Math.max(0, Math.trunc(+$(`[data-m=${k}]`, form).value || 0))]));
+    if (potParti) return; // double clic
+    const pieces = saisie.lire();
     const objets = $$("[data-ligne]", form).map(i => ({ ligne: +i.dataset.ligne, quantite: Math.trunc(+i.value || 0) })).filter(o => o.quantite > 0);
-    if (!pieces.po && !pieces.pa && !pieces.pc && !objets.length) { toast("Choisissez des pièces ou un objet.", true); return; }
+    if (!Object.values(pieces).some(Boolean) && !objets.length) { toast("Choisissez des pièces ou un objet.", true); return; }
+    potParti = true;
     try {
       await api("POST", lien("/api/joueur/pot/propositions"), { pj: etat.pj.id, pieces, objets, note: $("[data-note]", form).value.trim() });
       toast("Proposition envoyée au MJ.");
-      vuePot();
-    } catch (err) { toast(err.message, true); }
+      await vuePot(false);
+    } catch (err) { toast(err.message, true); } finally { potParti = false; }
   };
   $$("[data-retirer]", vue).forEach(b => b.onclick = async () => {
     try { await api("POST", lien(`/api/joueur/pot/propositions/${b.dataset.retirer}/retirer`), { pj: etat.pj.id }); toast("Proposition retirée."); vuePot(); }

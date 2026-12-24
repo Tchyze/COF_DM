@@ -115,8 +115,8 @@ func (rg *Regles) progression() *pack.Progression {
 
 // contexteAu : les valeurs de la feuille, bonus compris, comme si le PJ était à ce niveau.
 func (f *Feuille) contexteAu(niveau int, rg *Regles) contexte {
-	bonus, _ := f.resoudre(niveau, rg)
-	c, _ := f.calculer(niveau, rg, bonus)
+	bonus, _, inconnus := f.resoudre(niveau, rg)
+	c, _ := f.calculer(niveau, rg, bonus, inconnus)
 	return c
 }
 
@@ -162,12 +162,16 @@ func (rg *Regles) niveauPour(c contexte, niveau int, origine string, rang int) i
 	return 0
 }
 
-// Prevoir : ce que donnera la montée à ce niveau (nil sans règles chiffrées).
+// Prevoir : ce que donnera la montée à ce niveau (nil sans règles chiffrées, ou s'il reste des valeurs à
+// saisir).
 func (f *Feuille) Prevoir(niveau int, rg *Regles) *MonteePrevue {
 	if !rg.Chiffree() {
 		return nil
 	}
 	p, c := rg.progression(), f.contexteAu(niveau, rg)
+	if f.monteeBloquee(c, rg) {
+		return nil
+	}
 	m := &MonteePrevue{Niveau: niveau, Gains: []GainPrevu{}, Rangs: [][]RangPrevu{}}
 	if p.Points > 0 {
 		m.Points = p.Points + f.PointsCapacite
@@ -270,8 +274,11 @@ func (f *Feuille) Monter(niveau int, c ChoixMontee, rg *Regles, quand float64) (
 	p, ctx := rg.progression(), contexte{}
 	var gains []GainPris
 	if rg.Chiffree() {
-		ctx = f.contexteAu(niveau, rg)
 		var err error
+		ctx = f.contexteAu(niveau, rg)
+		if f.monteeBloquee(ctx, rg) {
+			return nil, f.exigerSaisie(rg)
+		}
 		if gains, err = f.gains(ctx, rg, c); err != nil {
 			return nil, err
 		}

@@ -139,6 +139,9 @@ func (s *Serveur) syncEchanger(w http.ResponseWriter, r *http.Request) {
 		erreurStore(w, err)
 		return
 	}
+	if slices.ContainsFunc(in.Changements, func(c store.Changement) bool { return c.Objet == store.ObjReglage && c.Cle == store.MetaPack }) {
+		s.salles.packChange()
+	}
 	s.recalerRecues(in.Changements)
 	if e := s.editionJoueurs(); e != edition { // réglée sur un bureau relié : les pages des joueurs suivent
 		s.joueurs.envoyer(map[string]any{"type": "edition", "active": e})
@@ -150,10 +153,18 @@ func (s *Serveur) syncEchanger(w http.ResponseWriter, r *http.Request) {
 // d'une feuille (perte, repos, objet utilisé) ; un combat en cours ici les adopte, comme s'il l'avait
 // fait sur place, faute de quoi son prochain report les déferait.
 func (s *Serveur) recalerRecues(chs []store.Changement) {
-	vus := map[int64]bool{}
+	vus, saisies := map[int64]bool{}, map[int64]bool{}
+	defer func() { // les caractéristiques que ces combats attendaient peut-être
+		for pj := range saisies {
+			s.salles.completerFeuille(pj)
+		}
+	}()
 	for _, c := range chs {
 		pj, err := strconv.ParseInt(c.Cle, 10, 64)
 		cle, _, _ := strings.Cut(strings.TrimPrefix(c.Champ, "data."), ".")
+		if c.Objet == store.ObjFeuille && err == nil && cle == "carac" {
+			saisies[pj] = true
+		}
 		if c.Objet != store.ObjFeuille || err != nil || vus[pj] || !slices.Contains([]string{"ressources", "effets_actifs", "utilisations"}, cle) {
 			continue
 		}

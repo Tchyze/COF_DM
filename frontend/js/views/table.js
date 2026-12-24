@@ -10,7 +10,7 @@ import { COURTS, RESUMES } from "./fiche.js";
 import { aideEditionJoueurs } from "./comptes.js";
 import { monterNiveau } from "../niveau.js";
 import { terme, niveauN, niveauEn } from "../regles.js";
-import { textePieces } from "../composants.js";
+import { poserMonnaies, textePieces } from "../regles.js";
 import { encartProchaine } from "./agenda.js";
 import { panneauTemps } from "../temps.js";
 
@@ -134,12 +134,13 @@ export async function mount(el, arg) {
     if (e) {
       // la jauge : la ressource de vie du pack ; puis les valeurs de la feuille et les autres ressources
       const v = e.ressources?.find(r => r.role === "vie");
-      if (v) {
+      if (v?.a_saisir) vie = `<span class="t-stats"><span>${esc(v.nom)} <b>à saisir</b></span></span>`;
+      else if (v) {
         const pct = v.max > 0 ? Math.max(0, Math.min(100, Math.round(v.actuel / v.max * 100))) : 0;
         const ton = v.actuel <= 0 ? "ko" : pct <= 25 ? "bas" : pct <= 50 ? "moyen" : "haut";
         vie = `<span class="t-pv ${ton}"><i style="width:${pct}%"></i><span>${v.actuel <= 0 ? "à terre · " : ""}${esc(v.actuel)} / ${esc(v.max)} ${esc(v.nom)}</span></span>`;
       }
-      vie += `<span class="t-stats">${(e.valeurs || []).map(x => `<span>${esc(x.nom)} <b>${esc(x.valeur)}</b></span>`).join("")}${(e.ressources || []).filter(r => r !== v && (r.max || r.actuel)).map(r => `<span>${esc(r.nom)} <b>${esc(r.actuel)}</b>/${esc(r.max)}</span>`).join("")}</span>`;
+      vie += `<span class="t-stats">${(e.valeurs || []).map(x => `<span>${esc(x.nom)} <b>${esc(x.valeur)}</b></span>`).join("")}${(e.ressources || []).filter(r => r !== v && (r.max || r.actuel || r.a_saisir)).map(r => (r.a_saisir ? `<span>${esc(r.nom)} <b>à saisir</b></span>` : `<span>${esc(r.nom)} <b>${esc(r.actuel)}</b>/${esc(r.max)}</span>`)).join("")}</span>`;
     } else if (fonctionActive("feuilles")) vie = `<span class="t-stats">pas encore de feuille de personnage</span>`;
     const niv = +(carte.niveau || 1) + 1;
     const monter = e && !lecture && terme("niveau") && fonctionActive("feuilles") ? `<button type="button" class="petit t-niveau" data-niveau="${p.fiche.id}" title="${esc(`Passer ${niveauEn(niv, "au ")}`)} : gains, rangs de voie" aria-label="${esc(`${p.fiche.nom} : passer ${niveauEn(niv, "au ")}`)}">⬆</button>` : "";
@@ -333,6 +334,7 @@ export async function mount(el, arg) {
     let p;
     try { p = await api("GET", `/api/campagnes/${c.id}/pot`); } catch { return; }
     if (!vivant) return;
+    poserMonnaies(p.monnaies);
     const pieces = textePieces(p.pieces), n = p.propositions.length, objets = p.objets.length;
     maj(box, pieces || objets || n ? `<a href="#/f/${c.id}" title="Pot commun de ${esc(c.nom)} : ${esc([pieces, objets ? objets + " objet" + (objets > 1 ? "s" : "") : ""].filter(Boolean).join(", ") || "vide")}">💰 <span>${esc(pieces || (objets ? objets + " obj." : "vide"))}</span>${n ? ` <span class="badge" title="Propositions de partage à valider">${n} à valider</span>` : ""}</a>` : "");
   }

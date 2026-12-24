@@ -28,6 +28,10 @@ func (s *Serveur) perdre(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.deriver(e, f)
+	if f.Manque("ressource." + s.ressourcePerdue(in.Cle) + ".max") {
+		erreur(w, 422, "À saisir d'abord sur la feuille : "+s.nomsASaisir(f)+".")
+		return
+	}
 	c := combat.DepuisFiche(s.ficheDePJ(e, f), "pj", "", "pj")
 	st := combat.Nouveau(e.Nom, []*combat.Combattant{c}, s.reglesCombat())
 	a := combat.Action{Type: "perte", Cle: in.Cle, Cibles: []string{c.ID}, Montants: in.Montants, Variantes: in.Variantes, Divers: in.Divers}
@@ -61,7 +65,7 @@ func (s *Serveur) perdre(w http.ResponseWriter, r *http.Request) {
 	repondre(w, 200, out)
 }
 
-// ressourcePerdue : la ressource que coûte cette perte, que le moteur vient d'accepter.
+// ressourcePerdue : la ressource que coûte cette perte (vide : le pack n'a pas cette perte).
 func (s *Serveur) ressourcePerdue(cle string) string {
 	if p := s.store.Pack().Pack; p != nil && p.Combat != nil {
 		for _, x := range p.Combat.Pertes {

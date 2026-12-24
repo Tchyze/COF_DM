@@ -88,7 +88,7 @@ FEUILLE = {
     "voies": [{"nom": "Voie des nœuds", "origine": "profil", "rang": 1}], "notes": "à garder", "crit": 19,
     "valeurs": {"FOR": 13, "SAG": 15}, "carac": {"FOR": 1}, "dv": "d6", "pv": 21, "pv_actuel": 8, "rd": 1, "defense": 12, "init": 10,
     "def_divers": 2, "init_divers": 0, "att_divers": {"C": 0, "D": 1, "M": 0}, "carac_magie": "SAG",
-    "pc": 1, "pc_max": 2, "pr": 0, "pr_max": 4, "pm": 3, "pm_max": 5,
+    "pc": 1, "pc_max": 2, "pr": 0, "pr_max": 4, "pm": 3, "pm_max": 5, "bourse": {"po": 3, "pa": 0, "pc": 7},
     "attaques": [{"nom": "Gaule", "type": "C", "dm": "1d6"}, {"nom": "Lueur", "type": "M"}],
     "inventaire": [{"id": 1, "nom": "Fronde", "porte": True, "bonus": [{"cible": "att", "valeur": 1}, {"cible": "pv", "valeur": 3}],
                     "arme": {"type": "D", "dm": "1d4"},
@@ -185,6 +185,8 @@ class Conversion(unittest.TestCase):
                           "pr": {"actuel": 0, "max": 4}}, f["ressources"])
         self.assertEqual({"dv": "d6", "carac_magie": "sag", "rd": 1}, f["champs"])
         self.assertEqual({"defense": 2, "att_distance": 1}, f["divers"])
+        self.assertEqual(FEUILLE["bourse"], f["bourse"])  # la bourse passe inchangée, sous les clés du pack
+        self.assertEqual([("po", 100), ("pa", 10), ("pc", 1)], [(m["cle"], m["vaut"]) for m in pack["monnaies"]])
         self.assertEqual(["contact", "magie"], [a["type"] for a in f["attaques"]])
         self.assertEqual((19, "à garder", FEUILLE["voies"]), (f["crit"], f["notes"], f["voies"]))
         objet = f["inventaire"][0]

@@ -86,10 +86,14 @@ func (f *Feuille) FigerBonus(l []modele.BonusEffet, niveau, rang int, rg *Regles
 			v += niveau
 		}
 		if b.Carac != "" {
+			if f.manque["mod."+b.Carac] {
+				return nil, invalide("bonus : %s est à saisir d'abord sur la feuille.", rg.NomCible("carac."+b.Carac))
+			}
 			v += f.Valeurs["mod."+b.Carac]
 		}
 		if b.Formule != "" {
-			c := f.entrees(niveau, rg, nil, nil)
+			c := f.entrees(niveau, rg, nil, nil, nil)
+			delete(c, cleManque)
 			for k, n := range f.Valeurs {
 				if strings.HasPrefix(k, "carac.") || strings.HasPrefix(k, "mod.") || strings.HasPrefix(k, "champ.") {
 					c[k] = n
@@ -108,6 +112,10 @@ func (f *Feuille) FigerBonus(l []modele.BonusEffet, niveau, rang int, rg *Regles
 			}
 			x, err := formules.Compiler(b.Formule, p)
 			if err == nil {
+				c[cleManque] = f.manque
+				if c.depend(x) {
+					return nil, invalide("bonus sur %s : il lit une valeur à saisir d'abord sur la feuille.", rg.NomCible(b.Cible))
+				}
 				v, err = x.Entier(c.evaluer())
 			}
 			if err != nil {
@@ -442,7 +450,9 @@ func (f *Feuille) Avertissements(eff *modele.Effet, actif *EffetActif, pourJoueu
 			continue
 		}
 		var a string
-		if haut := f.MaxDe(x.Cible); haut > 0 && f.ActuelDe(x.Cible) >= haut {
+		if f.manque["ressource."+x.Cible+".max"] {
+			a = rg.NomCible(x.Cible) + " à saisir sur la feuille : rien ne lui sera rendu"
+		} else if haut := f.MaxDe(x.Cible); haut > 0 && f.ActuelDe(x.Cible) >= haut {
 			a = rg.NomCible(x.Cible) + " déjà au maximum"
 		}
 		if a == "" {

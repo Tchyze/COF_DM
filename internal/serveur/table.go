@@ -50,6 +50,8 @@ type ressourceVie struct {
 	Role   string `json:"role,omitempty"`
 	Actuel int    `json:"actuel"`
 	Max    int    `json:"max"`
+	// ASaisir : la feuille ne l'a pas encore, ou n'a pas de quoi la calculer
+	ASaisir bool `json:"a_saisir,omitempty"`
 }
 
 type valeurVie struct {
@@ -73,7 +75,7 @@ func (s *Serveur) vieDe(e store.Entite) *viePJ {
 		return v
 	}
 	for _, x := range p.Ressources {
-		v.Ressources = append(v.Ressources, ressourceVie{Cle: x.Cle, Nom: x.Court(), Role: x.Role, Actuel: f.ActuelDe(x.Cle), Max: f.MaxDe(x.Cle)})
+		v.Ressources = append(v.Ressources, ressourceVie{Cle: x.Cle, Nom: x.Court(), Role: x.Role, Actuel: f.ActuelDe(x.Cle), Max: f.MaxDe(x.Cle), ASaisir: f.Manque("ressource." + x.Cle + ".max")})
 	}
 	for _, x := range p.Derivees {
 		n, ok := f.Valeurs["v."+x.Cle]

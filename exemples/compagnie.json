@@ -83,6 +83,10 @@
       {"type": "tour", "nom": "Art du feu", "rangs": [{"nom": "Poignée de braises", "texte": "Des braises jetées au visage : elles se passent de jet, mais le cuir protège.", "action": {"genre": "sort", "degats": "1d10", "cout": {"aplomb": 1}}}, {"nom": "Peau tannée", "texte": "Des années de fumée.", "bonus": [{"cible": "champ.armure", "valeur": "1"}]}, {"nom": "Grand fauchage", "texte": "Un seul geste pour trois adversaires : chacun pare ou s'écarte à sa façon.", "action": {"genre": "attaque", "attaque": "lame", "degats": "1d8", "type_degats": "tranchant", "zone": {"cibles_max": 3, "jet": "commun", "degats": "commun"}}}]}
     ]
   },
+  "monnaies": [
+    {"cle": "jeton", "nom": "Jeton de caisse", "abrege": "j", "vaut": 20},
+    {"cle": "clou", "nom": "Clou de solde", "vaut": 1}
+  ],
   "feuille": {
     "pages": [
       {"titre": "Au combat", "colonnes": [[{"bloc": "caracteristiques"}, {"bloc": "ressources"}, {"bloc": "derivees"}, {"bloc": "repos"}], [{"bloc": "attaques"}, {"bloc": "effets"}, {"bloc": "parcours", "type": "tour"}, {"bloc": "utilisations"}]]},

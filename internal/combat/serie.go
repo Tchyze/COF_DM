@@ -67,7 +67,7 @@ func (st *Etat) valeurDe(c *Combattant, chemin string) (int, error) {
 	if f == nil {
 		return 0, nil
 	}
-	n, err := f.Entier(formules.Contexte{Valeurs: st.effectives(c), ModDe: modDe(c)})
+	n, err := f.Entier(formules.Contexte{Valeurs: st.effectives(c), ModDe: st.rg.modDe(c)})
 	if err != nil {
 		return 0, ErrAction(c.Nom + " : " + refusDuJet(err).Error())
 	}
@@ -195,6 +195,9 @@ func (st *Etat) perte(p Action) error {
 	}
 	nom := st.rg.nomRessource(x.Ressource)
 	for _, c := range cibles { // avant tout jet : personne ne perd rien si l'un d'eux ne peut pas
+		if err := st.exiger(c, "ressource."+x.Ressource+".max"); err != nil {
+			return err
+		}
 		if st.compteur(c, x.Ressource).Max == 0 {
 			return ErrAction(fmt.Sprintf("%s n'a pas de %s.", c.Nom, nom))
 		}

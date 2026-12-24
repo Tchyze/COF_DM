@@ -874,7 +874,7 @@ async function zone(ctx) {
   await p.eval(`document.querySelector("#result [data-a=skipDm]").click()`);
   await p.attendre(`!document.querySelector("#atkForm").hidden`, 5000, "la zone ignorée");
 
-  // la capacité avec sauvegarde, dés virtuels : appliquée aussitôt
+  // la capacité avec sauvegarde, dés virtuels : elle attend « Appliquer »
   const capacite = async () => {
     await fiche(moi.id);
     await p.cliquerTexte("#ficheCbt [data-a=capa]", "Brasier");
@@ -886,8 +886,14 @@ async function zone(ctx) {
   await p.eval(`document.querySelector("#cpOk").click()`);
   await p.attendreSel("#result .zone-res");
   e = await etat();
-  ctx.verifier(e.zone?.applique === true && e.zone.cibles.length === 2 && e.zone.cibles.every(x => x.sauvegarde), "le Brasier n'a pas ses deux sauvegardes : " + JSON.stringify(e.zone?.cibles));
+  ctx.verifier(e.zone?.applique === false && e.zone.cibles.length === 2 && e.zone.cibles.every(x => x.sauvegarde), "le Brasier n'attend pas, ou n'a pas ses deux sauvegardes : " + JSON.stringify(e.zone?.cibles));
+  const pvBrasier = Object.fromEntries(betes.map(b => [b.id, e.cbts[b.id].pv]));
   await ctx.etape("capacite-resultat");
+  await p.eval(`document.querySelector("#result [data-a=zAppliquer]").click()`);
+  await p.attendre(`document.querySelector("#result [data-a=zFermer]")`, 5000, "le Brasier appliqué");
+  e = await etat();
+  for (const x of e.zone.cibles) ctx.verifier(e.cbts[x.cible].pv === Math.max(0, pvBrasier[x.cible] - x.final), `Brasier : dégâts de ${x.nom} faux`);
+  await ctx.etape("capacite-appliquee");
   await p.eval(`document.querySelector("#result [data-a=zFermer]").click()`);
 
   // vrais dés : une saisie refusée reste, puis les dégâts communs en deux parts
@@ -1120,6 +1126,39 @@ async function depensesDeZone(ctx) {
   ctx.verifier(await p.eval(`document.querySelector("#result [data-zm]").value`) === String(l.final), "le montant à appliquer n'est pas recalculé");
   await ctx.etape("depense-sauvegarde-faite");
 
+  // la même dépense sur une capacité sans jet d'attaque : la zone attend « Appliquer », dés virtuels compris
+  await ouvrir("Brasier sur soi");
+  for (let k = 0; k < 10; k++) {
+    await capacite("Brasier", "#cpZone");
+    await cocher(moi.id, "#cpZone");
+    await cocher(betes[0].id, "#cpZone");
+    await p.eval(`document.querySelector("#cpOk").click()`);
+    await p.attendreSel("#result .zone-res");
+    e = await etat();
+    if (!ligne(e, moi.id).sauvegarde.reussi) break;
+    await app.api("POST", url + "/actions", { type: "annuler" });
+    await p.attendre(`!document.querySelector("#result .zone-res")`, 5000);
+  }
+  avant = reste(e);
+  const pvMoi = e.cbts[moi.id].pv;
+  ctx.verifier(e.zone.applique === false && !ligne(e, moi.id).sauvegarde.reussi, "la capacité avec sauvegarde devait attendre");
+  // rien ne la remplace par mégarde, viser ne la cache pas, et le montant corrigé d'une autre cible reste
+  const montant = dansLigne(betes[0].id, "[data-zm]");
+  await p.saisir(montant, "7");
+  await p.eval(`document.querySelector("#bNext").click()`);
+  await p.attendre(`document.body.innerText.includes("n'est pas encore appliquée")`, 5000, "la zone en attente retient le tour suivant");
+  await p.eval(`document.querySelector('[data-a=viser][data-id="${betes[0].id}"]').click()`);
+  ctx.verifier((await etat()).zone?.applique === false && await p.eval(`!!document.querySelector("#result .zone-res")`), "la zone en attente a disparu");
+  await p.cliquer(dansLigne(moi.id, "[data-a=zDepSauv][data-cle=sursaut]"));
+  await p.attendre(`!document.querySelector("#result [data-a=zDepSauv]")`, 5000, "la dépense sur la sauvegarde de la capacité");
+  ctx.verifier(await p.eval(`document.querySelector(${JSON.stringify(montant)}).value`) === "7", "la dépense d'une cible efface la saisie d'une autre");
+  e = await etat();
+  ctx.verifier(ligne(e, moi.id).sauvegarde.reussi && e.cbts[moi.id].pv === pvMoi && reste(e) === avant - 1, "la dépense devait précéder les dégâts");
+  await ctx.etape("capacite-depense");
+  await p.eval(`document.querySelector("#result [data-a=zAppliquer]").click()`);
+  await p.attendre(`document.querySelector("#result [data-a=zFermer]")`, 5000, "la capacité appliquée");
+  ctx.verifier((await etat()).cbts[moi.id].pv === Math.max(0, pvMoi - ligne(e, moi.id).final), "dégâts de la capacité faux");
+
   // 3. vrais dés : la sauvegarde se saisit avant la dépense qui fait toucher
   await ouvrir("Gerbe aux dés");
   await des("reels");
@@ -1247,7 +1286,301 @@ async function fichier(ctx) {
   ctx.verifier((await app.api("GET", "/api/univers")).courant.nom === b + " renommé", "l'univers ouvert n'a pas été renommé");
 }
 
-const PARCOURS = { libre, lanternes, "pack-faux": packFaux, joueurs, afficheur, "d100-enquete": d100("veilleurs"), "d100-mercenaires": d100("compagnie"), degats, zone, fichier };
+// ---------------------------------------------------------------- monnaies : sans pack, puis celles d'un pack
+async function monnaies(ctx) {
+  const { app } = ctx, p = ctx.page;
+  await app.api("POST", "/api/univers/nouveau", { nom: "Monnaies " + ctx.largeur, libre: true });
+  await app.api("PUT", "/api/fonctionnalites", { feuilles: true, butin: true, page_joueurs: true });
+  const camp = (await app.api("POST", "/api/entites", { type: "campagne", nom: "Les Brumes" }, 201)).id;
+  const pjs = [];
+  for (const nom of ["Aldric", "Brune", "Corin"]) pjs.push((await app.api("POST", "/api/entites", { type: "pj", nom, data: { statut: "actif", campagne: camp } }, 201)).id);
+  const rencontre = async (nom, pieces) => (await app.api("POST", "/api/entites", { type: "rencontre", nom, data: { campagne: camp, butin_chiffre: { pieces, objets: [{ nom: "Torche", quantite: 2 }] } } }, 201)).id;
+  const gue = await rencontre("Gué", { po: 20, pa: 4, pc: 1 }), pont = await rencontre("Pont", { po: 2, pa: 3 });
+  const lePot = () => app.api("GET", `/api/campagnes/${camp}/pot`);
+  const labourse = async pj => (await app.api("GET", `/api/entites/${pj}/feuille`)).bourse;
+  const texteDe = sel => p.eval(`document.querySelector(${JSON.stringify(sel)})?.innerText || ""`);
+  const cases = racine => p.eval(`[...document.querySelectorAll(${JSON.stringify(racine + " .pieces input[data-m]")})].map(i => i.dataset.m).join()`);
+  const piece = (racine, cle) => `${racine} input[data-m="${cle}"]`;
+  const confirmer = async sel => { await p.cliquer(sel); await p.cliquer(sel); };
+
+  // --- sans pack : butin d'une rencontre, versement, pot, partage à trois avec reste
+  await ctx.aller(`/#/f/${gue}/modifier`);
+  await p.attendreSel(piece('[data-champ="butin_chiffre"]', "po"));
+  ctx.verifier(await cases('[data-champ="butin_chiffre"]') === "po,pa,pc", "sans pack : le butin n'a pas les cases po, pa, pc");
+  await p.saisir(piece('[data-champ="butin_chiffre"]', "pc"), "1");
+  await ctx.etape("butin-edition");
+  await p.cliquerTexte("#vue button.primary", "Enregistrer");
+  await p.attendreSel("#verser");
+  ctx.verifier((await p.texte()).includes("20 po, 4 pa, 1 pc, 2 × Torche"), "le butin de la rencontre n'est pas écrit « 20 po, 4 pa, 1 pc »");
+  await confirmer("#verser");
+  await p.attendre(`document.body.innerText.includes("versé au pot")`, 8000, "butin versé");
+
+  await ctx.aller(`/#/f/${camp}`);
+  await p.attendreSel("#pot .pot-pieces");
+  ctx.verifier(await texteDe("#pot .pot-pieces") === "20 po, 4 pa, 1 pc", "pot : " + await texteDe("#pot .pot-pieces"));
+  ctx.verifier(await texteDe("#pot .pieces-total") === "Total : 2041 pc", "total du pot : " + await texteDe("#pot .pieces-total"));
+  await ctx.etape("pot");
+  const partager = async (i, parts) => {
+    await p.eval(`document.querySelector("#pot-partage").open = true`);
+    await p.saisir("#pot-partage [data-pj]", pjs[i]);
+    for (const [k, n] of Object.entries(parts)) await p.saisir(piece("#pot-partage", k), n);
+    if (i === 0) await ctx.etape("partage-saisie-" + Object.keys(parts)[0]);
+    const avant = (await lePot()).historique.length;
+    await p.cliquer("#pot-partage [data-donner]");
+    for (let n = 0; n < 40 && (await lePot()).historique.length === avant; n++) await pause(100);
+    await p.attendre(`!document.querySelector("#pot-partage")?.open`, 8000, "le pot repeint après le partage");
+    await pause(200);
+  };
+  for (let i = 0; i < 3; i++) await partager(i, { po: 6, pa: 1 });
+  ctx.verifier(await texteDe("#pot .pot-pieces") === "2 po, 1 pa, 1 pc", "reste après le partage à trois : " + await texteDe("#pot .pot-pieces"));
+  await p.eval(`document.querySelectorAll("#pot details.pot-volet").forEach(d => d.open = true)`);
+  await confirmer("#pot [data-annuler]");
+  await p.attendre(`document.querySelector("#pot .pot-pieces")?.innerText === "8 po, 2 pa, 1 pc"`, 8000, "le dernier partage annulé revient au pot");
+  await ctx.etape("partage-annule");
+
+  // --- la bourse d'un PJ
+  await ctx.aller(`/#/f/${pjs[0]}`);
+  await p.attendreSel("#p-feuille .pieces-total");
+  ctx.verifier((await texteDe("#p-feuille")).includes("6 po, 1 pa") && (await texteDe("#p-feuille")).includes("Total : 610 pc"), "la bourse d'Aldric n'est pas « 6 po, 1 pa » (total 610 pc)");
+  await ctx.etape("bourse");
+  await p.cliquer("#fp-modifier");
+  await p.attendreSel("#fp-form");
+  ctx.verifier(await cases("#fp-bourse") === "po,pa,pc", "sans pack : la bourse n'a pas les cases po, pa, pc");
+  await p.saisir(piece("#fp-bourse", "pc"), "7");
+  await p.eval(`document.querySelector("#fp-form button[type=submit]").click()`);
+  await p.attendre(`!document.querySelector("#fp-form")`, 8000, "bourse enregistrée");
+  ctx.verifier((await labourse(pjs[0])).pc === 7, "les pièces de cuivre saisies ne sont pas enregistrées");
+
+  // --- un pack avec ses monnaies, sans recharger la page
+  await app.api("POST", "/api/pack/import?confirmer=1", PACK);
+  await p.eval(`window.__sansRecharger = 1`);
+  const va = async (hash, sel) => { await p.eval(`location.hash = ${JSON.stringify(hash)}`); await p.attendreSel(sel); };
+
+  await va(`#/f/${camp}`, "#pot .pot-pieces");
+  await p.attendre(`document.querySelector("#pot .pot-pieces")?.innerText.includes("inconnue du pack")`, 8000, "anciennes pièces signalées au pot");
+  await va(`#/f/${pjs[0]}`, "#p-feuille #fp-modifier");
+  // le pack range la bourse dans un onglet de la feuille
+  const ongletBourse = async () => {
+    await p.attendre(`!!document.querySelector('#p-feuille [data-bloc="monnaies"]')`, 8000, "le bloc de la bourse");
+    await p.eval(`(()=>{const page=document.querySelector('#p-feuille [data-bloc="monnaies"]').closest(".fp-page");document.querySelectorAll("#p-feuille [data-page]")[[...page.parentNode.children].indexOf(page)]?.click()})()`);
+  };
+  await ongletBourse();
+  await p.attendre(`document.querySelector("#p-feuille").innerText.includes("6 po (inconnue du pack)")`, 8000, "anciennes pièces signalées sur la feuille");
+  await p.cliquer("#fp-modifier");
+  await p.attendreSel("#fp-bourse [data-inconnue]");
+  ctx.verifier(await cases("#fp-bourse") === "lune,meche,goutte", "les cases de la bourse ne sont pas celles du pack : " + await cases("#fp-bourse"));
+  // les caractéristiques et les ressources du nouveau pack ont un minimum : la feuille d’avant ne les a pas
+  await p.eval(`document.querySelectorAll('#fp-form [data-t="carac"], #fp-form [data-t="ressources"]').forEach(i => { i.value = 10; })`);
+  await p.saisir(piece("#fp-bourse", "lune"), "2");
+  await p.saisir(piece("#fp-bourse", "meche"), "3");
+  await p.saisir(piece("#fp-bourse", "goutte"), "4");
+  await confirmer('#fp-bourse [data-inconnue="pc"] button');
+  await p.eval(`document.querySelector("#fp-bourse").scrollIntoView({ block: "center" })`);
+  await ctx.etape("bourse-nouvelle-edition");
+  await p.eval(`document.querySelector("#fp-form button[type=submit]").click()`);
+  await p.attendre(`!document.querySelector("#fp-form")`, 8000, "bourse enregistrée");
+  const b = await labourse(pjs[0]);
+  ctx.verifier(b.po === 6 && b.pa === 1 && !("pc" in b) && b.lune === 2 && b.meche === 3 && b.goutte === 4, "bourse après enregistrement : " + JSON.stringify(b));
+  await ongletBourse();
+  const lue = await texteDe("#p-feuille");
+  ctx.verifier(lue.includes("2 ln, 3 Mèche tressée, 4 gt, ") && lue.includes("Total : 328 gt"), "bourse dans les nouvelles monnaies mal écrite");
+  await p.eval(`document.querySelector("#p-feuille .pieces-total").scrollIntoView({ block: "center" })`);
+  await ctx.etape("bourse-nouvelle");
+  // une case vidée met sa monnaie à zéro, les autres ne bougent pas
+  await p.cliquer("#fp-modifier");
+  await p.attendreSel("#fp-form");
+  await p.saisir(piece("#fp-bourse", "goutte"), "");
+  await p.eval(`document.querySelector("#fp-form button[type=submit]").click()`);
+  await p.attendre(`!document.querySelector("#fp-form")`, 8000, "bourse enregistrée, une case vidée");
+  const v = await labourse(pjs[0]);
+  ctx.verifier(!v.goutte && v.lune === 2 && v.po === 6 && v.pa === 1, "bourse après une case vidée : " + JSON.stringify(v));
+
+  // le butin d'une rencontre : anciennes pièces en lecture, l'une mise à zéro
+  await va(`#/f/${pont}/modifier`, '[data-champ="butin_chiffre"] [data-inconnue]');
+  await p.saisir(piece('[data-champ="butin_chiffre"]', "goutte"), "10");
+  await confirmer('[data-champ="butin_chiffre"] [data-inconnue="pa"] button');
+  await p.eval(`document.querySelector('[data-champ="butin_chiffre"]').scrollIntoView({ block: "center" })`);
+  await ctx.etape("butin-anciennes");
+  await p.cliquerTexte("#vue button.primary", "Enregistrer");
+  await p.attendreSel("#verser");
+  const butin = (await app.api("GET", `/api/entites/${pont}`)).data.butin_chiffre.pieces;
+  ctx.verifier(butin.po === 2 && !("pa" in butin) && butin.goutte === 10, "butin après enregistrement : " + JSON.stringify(butin));
+  await confirmer("#verser");
+  await p.attendre(`document.body.innerText.includes("versé au pot")`, 8000, "second butin versé");
+
+  // le pot : partage à trois dans la nouvelle monnaie, puis d'une ancienne
+  await va(`#/f/${camp}`, "#pot-partage");
+  for (let i = 0; i < 3; i++) await partager(i, { goutte: 3 });
+  await partager(0, { po: 4 });
+  let pot = await lePot();
+  ctx.verifier(pot.pieces.goutte === 1 && pot.pieces.po === 6 && pot.pieces.pa === 2, "pot après les partages : " + JSON.stringify(pot.pieces));
+  await p.eval(`document.querySelector("#pot-partage").open = true`);
+  await ctx.etape("pot-nouvelles");
+  await p.saisir(piece("#pot-partage", "pc"), "1");
+  await confirmer("#pot-partage [data-retirer]");
+  await p.attendre(`!document.querySelector("#pot .pot-pieces")?.innerText.includes(" pc")`, 8000, "ancienne monnaie retirée du pot");
+
+  ctx.verifier(await p.eval(`window.__sansRecharger === 1`), "la page du MJ a été rechargée après le changement de pack");
+
+  // --- page des joueurs : proposition de partage, sans trace des anciennes monnaies
+  ctx.collecter();
+  await ctx.aller("/joueur.html#/pot");
+  await p.attendre(`${p.vu(".carte-pj")}||${p.vu(".pot-form")}`, 8000, "page des joueurs");
+  if (await p.eval(p.vu(".carte-pj"))) { await p.cliquer(".carte-pj"); await p.eval(`location.hash = "#/pot"`); }
+  await p.attendreSel(".pot-form .pieces input");
+  ctx.verifier(await cases(".pot-form") === "lune,meche,goutte", "page des joueurs : cases " + await cases(".pot-form"));
+  const page = await texteDe(".pot-joueur");
+  ctx.verifier(!/inconnue|\d (po|pa|pc)\b/.test(page), "page des joueurs : une ancienne monnaie se voit : " + page);
+  await p.saisir(piece(".pot-form", "goutte"), "1");
+  await p.saisir(".pot-form [data-note]", "Pour la corde");
+  // le pot change pendant la saisie : elle reste ; un double clic ne propose qu'une fois
+  await app.api("POST", `/api/campagnes/${camp}/pot/ajouter`, { pieces: { goutte: 5 }, libelle: "Trouvé en route" });
+  await p.attendre(`document.querySelector(".pot-joueur").textContent.includes("Trouvé en route")`, 8000, "le pot suit chez le joueur");
+  ctx.verifier(await p.eval(`document.querySelector(${JSON.stringify(piece(".pot-form", "goutte"))}).value+"|"+document.querySelector(".pot-form [data-note]").value`) === "1|Pour la corde", "la saisie du joueur s'efface quand le pot change");
+  await ctx.etape("joueur-proposition");
+  await p.eval(`{const b=document.querySelector(".pot-form button[type=submit]");b.click();b.click()}`);
+  await p.attendreSel(".pot-attente");
+  await ctx.etape("joueur-en-attente");
+  await pause(500);
+  const recues = ctx.corps.filter(c => c.url.startsWith("/api/joueur/pot"));
+  ctx.verifier(recues.length > 0, "aucune réponse du pot relevée sur la page des joueurs");
+  for (const c of recues) ctx.verifier(!/"(po|pa|pc)"/.test(c.texte), "une ancienne monnaie part chez le joueur : " + c.url);
+  pot = await lePot();
+  ctx.verifier(pot.propositions.length === 1 && pot.propositions[0].pieces.goutte === 1 && pot.pieces.po === 6, "proposition : " + JSON.stringify(pot.propositions));
+}
+
+// ---------------------------------------------------------------- 12. à saisir
+// Un pack importé sur des feuilles qui n'ont pas ses caractéristiques : elles s'enregistrent, ce qui
+// manque est « à saisir » et ce qui en dépend « ? », jamais 0 ; le combat le dit aussi.
+async function aSaisir(ctx) {
+  const { app } = ctx, p = ctx.page;
+  ctx.attend(/\/api\/bestiaire\/tables$/, 404);
+  await app.api("POST", "/api/univers/nouveau", { nom: "À saisir " + ctx.largeur, libre: true });
+  await app.api("PUT", "/api/fonctionnalites", { feuilles: true, combat: true });
+  const pj = await app.api("POST", "/api/entites", { type: "pj", nom: "Orpheline", data: { statut: "actif", niveau: 2 } }, 201);
+  const url = `/api/entites/${pj.id}/feuille`;
+  await app.api("PUT", url, { notes: "d'avant le pack", capacites: "Sait nager." });
+  await app.api("POST", "/api/pack/import", PACK);
+  const monstre = await app.api("POST", "/api/bestiaire", { nom: "Brume-rôdeur", nc: 1, pv: 12, valeurs: { "v.defense": 11, "v.att_melee": 3 }, attaques: [{ nom: "Griffe", type: "melee", bonus: 3, dm: "1d6" }] }, 201);
+  const vue = () => p.eval(`document.querySelector("#vue").innerText`);
+  const fiche = async () => {
+    await ctx.aller(`/#/f/${pj.id}`);
+    await p.eval("location.reload()");
+    await pause(500);
+    await p.attendreSel("#fp-modifier");
+  };
+  const editer = async () => {
+    await p.cliquer("#fp-modifier");
+    await p.attendreSel("#fp-form [data-t=carac]");
+  };
+  const enregistrer = async () => {
+    await p.eval(`document.querySelector("#fp-form button[type=submit]").click()`);
+    await p.attendre(`!document.querySelector("#fp-form")`, 8000, "la feuille enregistrée");
+  };
+
+  // sans sa vie, il reste hors du combat, et l'écran dit pourquoi
+  const refus = await app.api("POST", "/api/combats", { nom: "Trop tôt", pj: [pj.id] }, 201);
+  ctx.verifier(refus.absents.length === 1 && refus.absents[0].includes("Orpheline") && refus.absents[0].includes("PV"), "absent sans raison : " + JSON.stringify(refus.absents));
+
+  // la feuille : signalée, rien d'inventé
+  await fiche();
+  await p.attendreSel(".fp-a-saisir");
+  ctx.verifier(await p.eval(`[...document.querySelectorAll("#vue .carac .fp-manque")].filter(x=>x.textContent==="à saisir").length`) === PACK.caracteristiques.length, "les caractéristiques ne sont pas toutes « à saisir »");
+  ctx.verifier(await p.eval(`!!document.querySelector('.fp-res[data-manque="vie"]')&&!document.querySelector('.fp-res[data-res="vie"]')`), "la vie a une jauge alors qu'elle est à saisir");
+  await ctx.etape("feuille-signalee");
+
+  // le bouton de niveau dit ce qu'il attend
+  await p.eval(`document.querySelector("#fp-niveau").click()`);
+  await p.attendre(`document.body.innerText.includes("À saisir d'abord sur la feuille")`, 8000, "la montée de niveau dit ce qui manque");
+  ctx.verifier(!await p.eval(`!!document.querySelector("#mn")`), "la montée s'ouvre sans les valeurs qu'elle lit");
+
+  // l'enregistrement passe sans rien saisir, et ne range aucun chiffre
+  await editer();
+  ctx.verifier(await p.eval(`[...document.querySelectorAll("#fp-form [data-t=carac]")].every(i=>i.value===""&&i.placeholder==="à saisir")`), "le formulaire propose une valeur pour ce qui manque");
+  await p.saisir("#fp-form [data-p=capacites]", "Sait nager et lire les marées.");
+  await ctx.etape("feuille-edition");
+  await enregistrer();
+  let f = await app.api("GET", url);
+  ctx.verifier(f.capacites === "Sait nager et lire les marées." && f.a_saisir?.length === PACK.caracteristiques.length + 1 && !Object.keys(f.carac).length, "enregistrement sans saisie : " + JSON.stringify([f.capacites, f.a_saisir, f.carac]));
+
+  // une valeur refusée, puis effacée, ne revient pas
+  ctx.attend(new RegExp(url + "$"), 422);
+  await editer();
+  await p.saisir('#fp-form [data-t=carac][data-k="carrure"]', "40");
+  await p.eval(`document.querySelector("#fp-form").noValidate=true;document.querySelector("#fp-form button[type=submit]").click()`);
+  await pause(600);
+  ctx.verifier(await p.eval(`!!document.querySelector("#fp-form")`), "une caractéristique hors bornes est acceptée");
+  await p.saisir('#fp-form [data-t=carac][data-k="carrure"]', "");
+  await enregistrer();
+  ctx.verifier(!Object.keys((await app.api("GET", url)).carac).length, "une valeur effacée est restée");
+
+  // la vie et une attaque seules : il peut se battre
+  await editer();
+  await p.saisir('#fp-form [data-t=ressources][data-k="vie"]', "14");
+  await p.cliquer("#fp-atk");
+  await p.saisir("#fp-atks [data-k=nom]", "Gaffe");
+  await p.saisir("#fp-atks [data-k=type]", "melee");
+  await p.saisir("#fp-atks [data-k=dm]", "1d6");
+  await enregistrer();
+  f = await app.api("GET", url);
+  ctx.verifier(f.a_saisir.length === PACK.caracteristiques.length && f.ressources.vie.max === 14 && f.valeurs["v.defense"] === undefined, "la vie saisie seule : " + JSON.stringify([f.a_saisir, f.ressources.vie, f.valeurs]));
+  await ctx.etape("vie-saisie");
+
+  // le combat : ce qui manque se lit « ? », et le jet qui en a besoin est refusé en le nommant
+  const c = await app.api("POST", "/api/combats", { nom: "Dans la brume", pj: [pj.id] }, 201);
+  ctx.verifier(c.absents.length === 0, "absent malgré sa vie : " + c.absents);
+  const uc = `/api/combats/${c.combat.id}`;
+  await app.api("POST", uc + "/actions", { type: "ajouter", kind: "monstre", ref_id: monstre.id, qte: 1, camp: "ennemi" });
+  const etat = async () => (await app.api("GET", uc)).etat;
+  const cbt = async () => Object.values((await etat()).cbts).find(x => x.camp === "pj");
+  let moi = await cbt();
+  const bete = Object.values((await etat()).cbts).find(x => x.camp !== "pj");
+  await ctx.aller(`/#/combat/${c.combat.id}`);
+  await p.eval(`localStorage.setItem("cof-des","tous");location.reload()`);
+  await pause(700);
+  await p.attendre(`document.querySelector("#aAtt option")`, 10000, "le combat");
+  await p.eval(`document.querySelector("[data-ouvre=fTous]").click();document.querySelector('#orderTous [data-a=fiche][data-id="${moi.id}"]').click()`);
+  await p.attendre(`document.querySelector("#ficheCbt .warnbox")?.textContent.includes("À saisir")`, 8000, "la fiche du combattant dit ce qui manque");
+  ctx.verifier(/Défense \?|DEF \?/i.test(await p.eval(`document.querySelector("#ficheCbt .stats").textContent`)), "la défense inconnue ne se lit pas « ? » : " + await p.eval(`document.querySelector("#ficheCbt .stats").textContent`));
+  await ctx.etape("combattant-signale");
+  // « Modifier » sans rien donner : ce qui manque manque toujours
+  await p.eval(`document.querySelector("#ficheCbt [data-a=edit]").click()`);
+  await p.attendre(`document.querySelector('#dlgForm [data-valeur="v.defense"]')?.placeholder==="à saisir"`, 8000, "« Modifier » dit ce qui manque");
+  await ctx.etape("combattant-modifier");
+  await p.eval(`document.querySelector('#dlgForm button[value=ok]').click()`);
+  await pause(500);
+  ctx.verifier((await cbt()).inconnues.includes("v.defense"), "« Modifier » a donné 0 à ce qui manque");
+  // l'attaque du monstre
+  ctx.attend(new RegExp(uc + "/actions$"), 422);
+  await p.eval(`document.querySelector("[data-pane=action]").click()`);
+  await p.saisir("#aAtt", bete.id);
+  await p.saisir("#aTgt", moi.id);
+  await p.attendre(`document.querySelector("#vs").textContent.includes("?")`, 5000, "la cible montre « ? »");
+  await p.eval(`document.querySelector("#bAtk").click()`);
+  await p.attendre(`document.body.innerText.includes("manque à Orpheline")`, 8000, "le jet refusé nomme ce qui manque");
+  await ctx.etape("jet-refuse");
+  ctx.verifier(!(await etat()).resultat, "une attaque contre une défense inconnue a un résultat");
+
+  // le MJ complète la feuille : le combat suit
+  await fiche();
+  await editer();
+  for (const x of PACK.caracteristiques) await p.saisir(`#fp-form [data-t=carac][data-k="${x.cle}"]`, "12");
+  await enregistrer();
+  ctx.verifier(!await p.eval(`!!document.querySelector(".fp-manque, .fp-a-saisir")`), "la feuille complète signale encore : " + await vue());
+  await ctx.etape("feuille-complete");
+  moi = await cbt();
+  ctx.verifier(!moi.a_saisir && !moi.inconnues && moi.valeurs["v.defense"] === 11 && moi.attaques.length === 1, "le combat n'a pas suivi la feuille : " + JSON.stringify(moi));
+  await ctx.aller(`/#/combat/${c.combat.id}`);
+  await p.attendre(`document.querySelector("#aAtt option")`, 10000, "le combat");
+  await p.eval(`document.querySelector("[data-pane=action]").click()`);
+  await p.saisir("#aAtt", bete.id);
+  await p.saisir("#aTgt", moi.id);
+  await p.eval(`document.querySelector("#bAtk").click()`);
+  await p.attendre(`document.querySelector("#result").textContent.trim()`, 8000, "l'attaque se joue");
+  await ctx.etape("combat-complet");
+}
+
+const PARCOURS = { libre, lanternes, "pack-faux": packFaux, joueurs, afficheur, "d100-enquete": d100("veilleurs"), "d100-mercenaires": d100("compagnie"), degats, zone, fichier, monnaies, "a-saisir": aSaisir };
 
 // ---------------------------------------------------------------- exécution
 async function main() {

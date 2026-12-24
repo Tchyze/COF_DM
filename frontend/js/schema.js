@@ -1,7 +1,7 @@
 // Schéma des fiches (servi par /api/schema) et aides d'affichage.
 import { api, esc, lien } from "./ui.js";
 import { texteUtilisation } from "./effets.js";
-import { nomCible, montantBonus, poserTermes } from "./regles.js";
+import { nomCible, montantBonus, poserTermes, textePieces } from "./regles.js";
 import { texteDm } from "./degats.js";
 
 export let schema = null;
@@ -66,8 +66,7 @@ export function valeurCourte(type, cle, v, refs = {}) {
     case "adversaires": return esc((v || []).map(a => `${a.qte} × ${a.nom || "créature"}`).join(", "));
     case "equipement": return esc([v.emplacement, ...(v.bonus || []).map(b => `${nomCible(b.cible)}${montantBonus(b.cible, b.valeur)}`), v.arme && `arme ${texteDm(v.arme.dm, v.arme, v.arme.type)}`.trim(), v.utilisation && `utilisation : ${texteUtilisation(v.utilisation)}`].filter(Boolean).join(", "));
     case "butin": {
-      const p = v.pieces || {}, pieces = [["po", p.po], ["pa", p.pa], ["pc", p.pc]].filter(([, n]) => n).map(([k, n]) => `${n} ${k}`);
-      return esc([...pieces, ...(v.objets || []).map(o => (o.quantite > 1 ? `${o.quantite} × ` : "") + (o.nom || (o.fiche ? `objet n°${o.fiche}` : "objet")))].join(", "));
+      return esc([textePieces(v.pieces), ...(v.objets || []).map(o => (o.quantite > 1 ? `${o.quantite} × ` : "") + (o.nom || (o.fiche ? `objet n°${o.fiche}` : "objet")))].filter(Boolean).join(", "));
     }
     default: return esc(v);
   }

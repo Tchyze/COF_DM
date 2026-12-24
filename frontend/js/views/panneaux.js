@@ -3,9 +3,9 @@
 // pot commun d'une campagne.
 import { $, $$, esc, api, toast, armer, dateHeure } from "../ui.js";
 import { lienFiche, vignette, badgeType, actif as fonctionActive } from "../schema.js";
-import { selecteur, selecteurMonstre, saisiePieces, editeurButin, texteButin, textePieces } from "../composants.js";
+import { selecteur, selecteurMonstre, saisiePieces, editeurButin, texteButin } from "../composants.js";
 import { lireMonstre, blocMonstre, nc } from "../monstres.js";
-import { lirePack, profilMonstre } from "../regles.js";
+import { lirePack, profilMonstre, poserMonnaies, lireMonnaies, textePieces, texteTotal } from "../regles.js";
 import { lancerCombat } from "./combat.js";
 import { recapHTML } from "../recap.js";
 import { dialogueFin, ecrituresFin } from "../fin.js";
@@ -137,6 +137,7 @@ export async function combatsSeance(box, f, apres) {
       const renc = st.rencontre_id && fonctionActive("butin") ? await api("GET", "/api/entites/" + st.rencontre_id).catch(() => null) : null;
       if (renc?.data?.butin_chiffre) {
         const verse = renc.data.butin_verse, camp = renc.data.campagne;
+        await lireMonnaies();
         d.insertAdjacentHTML("beforeend", `<div class="ligne combat-butin">💰 <span>Butin de ${lienFiche(renc)} : <b>${esc(texteButin(renc.data.butin_chiffre, renc.refs))}</b></span>
           ${verse ? `<span class="badge">versé au pot</span>${camp ? `<a href="#/f/${camp}" class="hint">voir le pot</a>` : ""}`
             : !camp ? `<span class="hint">rencontre sans campagne : pas de pot où le verser</span>`
@@ -313,6 +314,7 @@ export async function potCommun(box, f, apres) {
   try {
     [p, pjs] = await Promise.all([api("GET", `/api/campagnes/${f.id}/pot`), api("GET", `/api/entites?type=pj&campagne=${f.id}`)]);
   } catch (e) { zone.innerHTML = `<p class="alerte">${esc(e.message)}</p>`; return; }
+  poserMonnaies(p.monnaies);
   const nom = id => p.noms[id] || `fiche n°${id}`;
   const lienDe = id => p.noms[id] ? `<a href="#/f/${id}">${esc(p.noms[id])}</a>` : esc(nom(id));
   const objetsPris = x => (x.objets || []).map(o => ({ ...o, nom: p.objets.find(l => l.id === o.ligne)?.nom || "objet parti du pot" }));
@@ -329,6 +331,7 @@ export async function potCommun(box, f, apres) {
 
   zone.innerHTML = `${vide ? `<p class="vide">Le pot est vide. Le butin d'une rencontre y arrive à la fin du combat ; vous pouvez aussi y ajouter une récompense.</p>`
       : `<div class="pot-pieces">${esc(textePieces(p.pieces) || "Aucune pièce")}</div>
+        ${texteTotal(p.pieces) ? `<p class="hint pieces-total">${esc(texteTotal(p.pieces))}</p>` : ""}
         ${p.objets.length ? `<ul class="pot-objets">${p.objets.map(o => `<li>${o.fiche ? lienDe(o.fiche) : esc(o.nom)}${o.quantite > 1 ? ` <span class="hint">× ${o.quantite}</span>` : ""}</li>`).join("")}</ul>` : ""}`}
     ${propositions ? `<div class="rel-groupe"><small>Propositions de partage à valider</small>${propositions}</div>` : ""}
     ${ecrire && !vide ? `<details class="pot-volet" id="pot-partage"><summary>Partager ou retirer</summary><form class="colonne" style="gap:8px">
@@ -344,9 +347,12 @@ export async function potCommun(box, f, apres) {
         <div><button type="submit" class="primary petit">Ajouter</button></div></form></details>` : ""}
     ${historique ? `<details class="pot-volet"><summary>Historique</summary><ul class="pot-histo">${historique}</ul></details>` : ""}`;
 
+  let parti = false; // double clic : une seule écriture à la fois
   const action = async (chemin, corps, message) => {
-    try { await api("POST", `/api/campagnes/${f.id}/pot/${chemin}`, corps); toast(message); change(); apres(); }
-    catch (err) { toast(err.message, true); }
+    if (parti) return;
+    parti = true;
+    try { await api("POST", `/api/campagnes/${f.id}/pot/${chemin}`, corps); toast(message); change(); await apres(); }
+    catch (err) { toast(err.message, true); } finally { parti = false; }
   };
   $$("[data-valider]", zone).forEach(b => b.onclick = () => action(`propositions/${b.dataset.valider}/valider`, {}, "Partage validé : le PJ a reçu sa part."));
   $$("[data-refuser]", zone).forEach(b => armer(b, "Refuser ?", () => action(`propositions/${b.dataset.refuser}/refuser`, {}, "Proposition refusée.")));
@@ -354,7 +360,7 @@ export async function potCommun(box, f, apres) {
 
   const partage = $("#pot-partage form", zone);
   if (partage) {
-    const pieces = saisiePieces($("[data-pieces]", partage), {});
+    const pieces = saisiePieces($("[data-pieces]", partage), {}, undefined, { stock: p.pieces });
     const choix = () => ({ pieces: pieces.lire(), objets: $$("[data-ligne]", partage).map(i => ({ ligne: +i.dataset.ligne, quantite: Math.trunc(+i.value || 0) })).filter(o => o.quantite > 0) });
     $("[data-donner]", partage).onclick = () => {
       const pj = +$("[data-pj]", partage).value;

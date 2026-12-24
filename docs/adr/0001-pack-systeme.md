@@ -165,7 +165,7 @@ Précisions de schéma : un champ de genre `carac` restreint ses choix par `opti
 - **Champ `min` / `max`** : bornes de la saisie et du `defaut` d'un champ `nombre`.
 
 - **Mise en page** (`feuille`) : elle ne vaut que pour la lecture. Blocs à clés : `caracteristiques`, `ressources`, `derivees`, `attaques`, `competences`, `champs` (`cles` : lesquelles, et dans quel ordre ; absent : toutes). `parcours` demande un `type`, `texte` un `champ`. Blocs que le code remplit, une seule fois chacun : `inventaire`, `monnaies`, `identite`, `capacites`, `effets`, `utilisations`, `niveaux`, `repos`, `notes`. `titre` renomme un bloc. Plusieurs pages : des onglets. Ce qui n'est ni placé ni nommé dans `masques` (mêmes blocs, `cles` comprises) s'affiche à la fin, clé par clé ; ce qui est placé nommément l'emporte sur un masque, un bloc sans `cles` laisse les clés masquées. Un bloc masqué qui contient des données est signalé au MJ. Ce qui est réservé au MJ reste filtré par le code, quoi que dise le pack.
-- **Monnaies** : `monnaies` est validé mais pas encore lu ; la bourse et le pot commun ne connaissent que `po`, `pa`, `pc`. Pour les ouvrir **sans conversion** : la bourse rangée est déjà un objet JSON clé → nombre ; il suffit de remplacer les trois champs Go par une table, en gardant ces trois clés par défaut sans pack. Un pack qui veut reprendre les bourses existantes déclare `po`, `pa`, `pc` ; une clé qu'il ne déclare pas est gardée et signalée, comme toute clé inconnue. `VersionModele` augmente, pas `versionDonnees`.
+- **Monnaies** : lues depuis le lot « Monnaies du pack » (plus bas) ; sans la section, `po`, `pa`, `pc`.
 
 ### Les créatures
 
@@ -523,7 +523,7 @@ L'action reçoit `cibles` (liste d'identifiants, au plus `cibles_max`) ; `cible`
 - La sauvegarde réussie s'applique à chaque part avant les modes de son type ; avec `aucun`, ni dégât ni réduction, et l'état de la capacité n'est pas posé. Avec un mode, l'état est posé à tous ceux que l'effet atteint.
 - L'état d'une attaque de zone (`etat`, `duree` de l'action) se pose à l'application.
 - Dégâts communs : mêmes dés pour toutes les cibles, facteur de chaque palier. Vrais dés : un total par part pour toutes ; quand des cibles n'ont pas le même facteur sur les dés (`des`, `max`), celles qui l'ont ont leur propre total.
-- Une zone sans attaque s'applique aussitôt, sauf si des dégâts sont à saisir : un PJ ne peut alors dépenser sur sa sauvegarde qu'avec les vrais dés (dés virtuels : la dépense arriverait après les dégâts).
+- Une zone sans attaque ni sauvegarde s'applique aussitôt, sauf si des dégâts sont à saisir. Avec une sauvegarde, elle attend « Appliquer », même aux dés virtuels : un PJ peut dépenser sur la sienne (décision du MJ, 24 décembre 2026).
 - Sauvegarde, difficulté ou mode que le pack n'a plus : la zone se joue sans sauvegarde et le dit.
 - Une feuille de PJ ne porte pas de zone (ses capacités en portent).
 
@@ -536,6 +536,14 @@ L'action reçoit `cibles` (liste d'identifiants, au plus `cibles_max`) ; `cible`
 ```
 
 Bourse, pot commun, butin (`internal/modele`, qui n'en vérifie que la forme : clés et entiers positifs ; les clés sont vérifiées contre le pack par `serveur`) et propositions de partage deviennent une table clé → entier positif ; la bourse rangée avait déjà cette forme, donc rien ne change dans le fichier. Plus aucune clé de monnaie dans le code (`modele/valider.go`, `fiches/pot.go`, `composants.js`, `joueur.js`, `schema.js`, `mcp/outils.go`). Une clé que le pack ne déclare pas est gardée et signalée, jamais effacée. Partage du pot : monnaie par monnaie, sans conversion ; ce qui ne se divise pas reste au pot. `vaut` ne sert qu'à afficher un total ; pas de change automatique.
+
+**Tel que codé.**
+
+- `pack.LesMonnaies()` donne les monnaies en vigueur (celles du pack, sinon celles de `minimal.json`). Validation : clé, unicité, 200 au plus, `nom`, `vaut` ≥ 1, `abrege` facultatif (longueur d'un nom) ; rien d'autre, pour qu'aucun pack rangé ne devienne illisible.
+- `modele.Pieces` est la table ; la forme rangée garde chaque monnaie en vigueur, zéro compris, et une autre seulement si son montant n'est pas nul. Une bourse `{"po":3,"pa":0,"pc":0}` se relit et se récrit à l'identique ; la relecture (synchronisation, restauration) ne complète rien.
+- Un montant inconnu : nouveau ou changé, `422` ; omis ou renvoyé tel quel, gardé ; à zéro, retiré par le MJ. Le pot le laisse retirer et partager, pas ajouter. Joueurs : jamais montré, jamais accepté, jamais effacé.
+- Textes : « montant `abrege` », sinon le nom ; une clé inconnue, sous sa clé.
+- Bornes : 1 000 000 000 à la saisie d'un butin, 10^15 pour toute somme, 400 clés par table, 40 caractères par clé.
 
 ## Où vit quoi
 

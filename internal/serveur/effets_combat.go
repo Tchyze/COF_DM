@@ -283,7 +283,16 @@ func (s *Serveur) feuillesAnnuler(st *combat.Etat, ecarts map[int64]ecartEffets,
 // l'écart des effets, et avecPv ses ressources. L'historique des annulations suit : écart des
 // effets, ressources décalées d'autant (un « Annuler » ne défait pas ce qui s'est passé hors du
 // combat). Jamais pour une écriture d'un joueur : il n'agit pas sur un combat.
-func (h *salles) recalerFeuille(pj int64, avecPv bool) {
+func (h *salles) recalerFeuille(pj int64, avecPv bool) { h.recalerSi(pj, avecPv, nil) }
+
+// completerFeuille : le MJ vient d'enregistrer la feuille du PJ pj ; les combats qui attendaient ce qui
+// lui manquait le prennent. Jamais pour une écriture d'un joueur.
+func (h *salles) completerFeuille(pj int64) {
+	h.recalerSi(pj, false, func(st *combat.Etat) bool { return st.PJASaisir(pj) })
+}
+
+// recalerSi : recalerFeuille dans les combats retenus (nil : tous).
+func (h *salles) recalerSi(pj int64, avecPv bool, si func(*combat.Etat) bool) {
 	docs, err := h.s.store.ListerDocs(collCombats)
 	if err != nil {
 		return
@@ -293,7 +302,7 @@ func (h *salles) recalerFeuille(pj int64, avecPv bool) {
 		if json.Unmarshal(d.Data, &st) != nil || st.Termine {
 			continue
 		}
-		if _, ok := st.EffetsPJ(pj); !ok {
+		if _, ok := st.EffetsPJ(pj); !ok || si != nil && !si(&st) {
 			continue
 		}
 		sa, err := h.salle(d.ID)
@@ -304,6 +313,70 @@ func (h *salles) recalerFeuille(pj int64, avecPv bool) {
 		h.recalerSalle(sa, d.ID, pj, avecPv)
 		sa.mu.Unlock()
 	}
+}
+
+// packChange : le pack de l'univers vient d'être reçu ; les combats en cours le suivent aussitôt.
+func (h *salles) packChange() {
+	docs, err := h.s.store.ListerDocs(collCombats)
+	if err != nil {
+		return
+	}
+	for _, d := range docs {
+		var st combat.Etat
+		if json.Unmarshal(d.Data, &st) != nil || st.Termine {
+			continue
+		}
+		if sa, err := h.salle(d.ID); err == nil {
+			sa.mu.Lock()
+			h.suivrePack(sa, d.ID)
+			sa.mu.Unlock()
+		}
+	}
+}
+
+// suivrePack règle le combat sur le pack de l'univers, sous le verrou de la salle. S'il a changé depuis
+// (ou si le combat vient d'être rouvert), ce que les PJ n'avaient pas se prend sur leur feuille, ou se dit
+// à saisir, historique des annulations compris : jamais compté 0.
+func (h *salles) suivrePack(sa *salle, id int64) {
+	rg := h.s.reglesCombat()
+	sa.etat.Regler(rg)
+	change := sa.regles != nil
+	if sa.regles == rg {
+		return
+	}
+	sa.regles = rg
+	if sa.etat.Termine || !h.s.regles().Chiffree() {
+		return
+	}
+	fiches := map[int64]combat.FicheCombat{}
+	for _, pj := range pjsDuCombat(sa.etat) {
+		e, err := h.s.store.Lire(pj)
+		if err != nil {
+			continue
+		}
+		if fe, _, existe, err := h.s.feuilleDe(e); err == nil && existe {
+			fiches[pj] = h.s.ficheDePJ(e, fe)
+		}
+	}
+	suivre := func(st *combat.Etat) (fait bool) {
+		for pj, f := range fiches {
+			fait = st.SuivrePack(pj, f, change) || fait
+		}
+		return fait
+	}
+	if !suivre(sa.etat) {
+		return
+	}
+	for i, instantane := range sa.hist {
+		if ancien := h.restaurer(instantane); suivre(ancien) {
+			sa.hist[i], _ = json.Marshal(ancien)
+		}
+	}
+	data, _ := json.Marshal(sa.etat)
+	if _, err := h.s.store.MajDoc(collCombats, id, data, sa.etat.Nom, ""); err != nil {
+		log.Printf("nouveau pack dans le combat %d : %v", id, err)
+	}
+	sa.diffuser(sa.message(id))
 }
 
 // recalerSalle : recalerFeuille pour une salle, sous son verrou (feuille lue sous le verrou).
@@ -317,13 +390,17 @@ func (h *salles) recalerSalle(sa *salle, id, pj int64, avecPv bool) {
 		return
 	}
 	apres := h.s.ficheDePJ(e, fe)
-	sa.etat.Regler(h.s.reglesCombat())
+	h.suivrePack(sa, id)
 	avant, ok := sa.etat.RessourcesPJ(pj)
 	if !ok || !h.s.rafraichir(sa.etat, e, fe, apres, avecPv) {
 		return
 	}
 	ecarts, _ := sa.etat.RessourcesPJ(pj)
 	for k := range ecarts {
+		if _, ok := avant[k]; !ok { // elle vient d'être saisie : chaque instantané la prend de la feuille
+			delete(ecarts, k)
+			continue
+		}
 		ecarts[k] -= avant[k]
 	}
 	for i, instantane := range sa.hist {

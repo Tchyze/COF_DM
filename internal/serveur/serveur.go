@@ -446,7 +446,7 @@ func (s *Serveur) schema(w http.ResponseWriter, r *http.Request) {
 			modele.Ref: "identifiant (id) d'une fiche d'un des types « cibles »", modele.Refs: "liste d'identifiants",
 			modele.DateMonde: "{\"an\":1216,\"mois\":1,\"jour\":1} selon le calendrier", modele.DateReelle: "\"AAAA-MM-JJ\"", modele.Heure: "\"HH:MM\" (heure réelle, dans le fuseau de l'univers)",
 			modele.Etapes: "[{\"texte\":\"…\",\"fait\":false}]",
-			modele.Butin:  "{\"pieces\":{\"po\":30,\"pa\":0,\"pc\":0},\"objets\":[{\"fiche\":12},{\"nom\":\"Torche\",\"quantite\":4}]}",
+			modele.Butin:  "{\"pieces\":{\"<clé d'une monnaie de GET /api/pack>\":30},\"objets\":[{\"fiche\":12},{\"nom\":\"Torche\",\"quantite\":4}]}",
 		},
 	})
 }
@@ -506,6 +506,8 @@ type ficheComplete struct {
 	RefsNoms   map[string]store.Resume       `json:"refs"` // fiches citées par les champs Ref / Refs
 	Medias     []store.Media                 `json:"medias"`
 	Dates      map[string]string             `json:"dates"` // champs date en jeu, mis en texte
+	// Inconnues : les monnaies d'un butin que le pack ne déclare pas (« monnaie.<clé> »).
+	Inconnues []string `json:"inconnues,omitempty"`
 }
 
 func (s *Serveur) complete(id int64) (ficheComplete, error) {
@@ -513,7 +515,7 @@ func (s *Serveur) complete(id int64) (ficheComplete, error) {
 	if err != nil {
 		return ficheComplete{}, err
 	}
-	c := ficheComplete{Entite: e, RefsNoms: map[string]store.Resume{}, Dates: map[string]string{}}
+	c := ficheComplete{Entite: e, RefsNoms: map[string]store.Resume{}, Dates: map[string]string{}, Inconnues: s.butinsInconnus(e)}
 	if c.Relations, err = s.store.Relations(id); err != nil {
 		return c, err
 	}
@@ -621,6 +623,10 @@ func (s *Serveur) creer(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if err := s.monnaiesDesButins(in.Type, in.Data, nil, false); err != nil {
+		erreurStore(w, err)
+		return
+	}
 	e, err := s.store.Creer(in.Type, in.Nom, in.Data, in.Tags, auteurDe(r))
 	if err != nil {
 		erreurStore(w, err)
@@ -652,7 +658,15 @@ func (s *Serveur) maj(w http.ResponseWriter, r *http.Request, remplacer bool) {
 	if remplacer {
 		m.Remplacer = true
 	}
-	switch t, _ := s.store.TypeDeFiche(id); t {
+	t, _ := s.store.TypeDeFiche(id)
+	// les monnaies que l'écran ne montre pas se reprennent de la fiche
+	if e, err := s.store.Lire(id); err == nil {
+		if err := s.monnaiesDesButins(t, m.Data, e.Data, m.Remplacer); err != nil {
+			erreurStore(w, err)
+			return
+		}
+	}
+	switch t {
 	case "pj":
 		if err := s.niveauPermis(t, m.Data); err != nil {
 			erreurStore(w, err)

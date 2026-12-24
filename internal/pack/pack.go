@@ -354,11 +354,13 @@ type Bloc struct {
 	Champ string   `json:"champ,omitempty"`
 }
 
-// Monnaie : Vaut est sa valeur dans la plus petite.
+// Monnaie : Vaut est sa valeur dans la plus petite (pour afficher un total, jamais pour changer) ;
+// Abrege, ce qui suit un montant dans un texte (sinon le nom).
 type Monnaie struct {
-	Cle  string `json:"cle"`
-	Nom  string `json:"nom"`
-	Vaut int    `json:"vaut"`
+	Cle    string `json:"cle"`
+	Nom    string `json:"nom"`
+	Abrege string `json:"abrege,omitempty"`
+	Vaut   int    `json:"vaut"`
 }
 
 // ---------------------------------------------------------------- combat

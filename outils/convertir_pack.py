@@ -391,6 +391,13 @@ def somme_pv(termes, fixe, de):
     return out
 
 
+# les trois monnaies d'un univers de l'ancien format : sous ces clés, ses bourses et ses butins passent
+# inchangés
+MONNAIES = [{"cle": "po", "nom": "Pièce d'or", "abrege": "po", "vaut": 100},
+            {"cle": "pa", "nom": "Pièce d'argent", "abrege": "pa", "vaut": 10},
+            {"cle": "pc", "nom": "Pièce de cuivre", "abrege": "pc", "vaut": 1}]
+
+
 def feuille(p, rapport, pack):
     """Partie « personnage » (absente : {}) vers caractéristiques, ressources, champs, dérivées…"""
     p = p or {}
@@ -1060,6 +1067,7 @@ def construire(regles, collections, cle, titre, rapport):
             "titre": (titre or regles["titre"] or "Règles converties")[:100],
             "termes": {"origine": "Peuple", "metier": "Profil", "niveau": "Niveau"}}
     feuille(p, rapport, pack)
+    pack["monnaies"] = [dict(m) for m in MONNAIES]
     repos_cles = repos(p, rapport, pack)
     progression(p, rapport, pack)
     etats_cles = combat(regles.get("combat"), rapport, pack)

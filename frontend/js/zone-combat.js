@@ -10,6 +10,10 @@ const empreinte = s => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 
 /** Ce qui distingue l'effet de zone affiché d'un autre (les saisies en dépendent). */
 export const signature = z => (z ? empreinte(JSON.stringify([z.att, z.attaque, z.cibles.map(l => [l.cible, l.evt, l.calc, l.sauvegarde?.calc])])) : "");
 
+// Les saisies d'une cible ne dépendent que d'elle : une dépense sur une autre ne les efface pas.
+const effet = z => empreinte(JSON.stringify([z.att, z.attaque, z.cibles.map(l => [l.cible, l.evt])]));
+const signeCible = (z, l) => empreinte(JSON.stringify([z.att, z.attaque, l.cible, l.evt, l.calc, l.sauvegarde?.calc]));
+
 /**
  * Les fonctions de l'écran de combat : st(), V, jetDe(cle), virtuel(c), foes(a, b), etats(c) (leurs
  * définitions), champDes, saisirDes, variantesDe, facesMax, depenses, patch.
@@ -110,14 +114,18 @@ export function zoneCombat(E) {
     const d = z.type && l.jet?.verdict?.degats;
     return !d ? "" : d.sur === "max" ? "dés au maximum" : d.sur === "des" && d.facteur !== 1 ? `dés × ${d.facteur}` : "";
   };
+  // sans formule de dégâts, un montant peut se saisir sur toute cible atteinte
+  const agira = z => z.cibles.some(l => agit(z, l) || attend(l) || (l.touche && !aDesDegats(z)));
+  /** L'effet affiché attend encore « Appliquer à tous » ou « Ignorer ». */
+  const enAttente = () => { const st = E.st(), z = st?.zone; return !!z && !z.applique && !st.termine && agira(z); };
   // les cibles dont le serveur a réclamé les dégâts à part, pour l'effet affiché
   let reclamees = { sig: "", ids: new Set() };
-  const reclamee = (z, l) => reclamees.sig === signature(z) && reclamees.ids.has(l.cible);
+  const reclamee = (z, l) => reclamees.sig === effet(z) && reclamees.ids.has(l.cible);
   /** Le refus du serveur nomme-t-il une cible qui attend ses dés ? Sa saisie s'ouvre alors. */
   function reclamer(message) {
     const z = E.st().zone;
     if (!z) return false;
-    const sig = signature(z), { communs } = partage(z);
+    const sig = effet(z), { communs } = partage(z);
     const l = communs.filter(x => message.includes(x.nom)).sort((a, b) => b.nom.length - a.nom.length)[0];
     if (!l) return false;
     if (reclamees.sig !== sig) reclamees = { sig, ids: new Set() };
@@ -148,8 +156,8 @@ export function zoneCombat(E) {
     return l.brut != null ? `<div class="calc">DM ${esc(l.dm_detail)} = ${l.brut}${fin}</div>` : "";
   }
 
-  function ligne(z, l, sig, siens) {
-    const st = E.st(), t = st.cbts[l.cible], a = st.cbts[z.att], s = l.sauvegarde, d = l.defense, ouvert = !z.applique && !st.termine;
+  function ligne(z, l, siens) {
+    const sig = signeCible(z, l), st = E.st(), t = st.cbts[l.cible], a = st.cbts[z.att], s = l.sauvegarde, d = l.defense, ouvert = !z.applique && !st.termine;
     const titre = { hit: "Touché", crit: "Coup critique !", miss: st.evts?.[l.evt - 1]?.ec ? "Échec critique" : "Raté" }[l.verdict];
     const verdict = z.type ? (l.contree ? `Contré : ${d.nom}` : l.palier || titre) : s ? (s.reussi ? "Sauvegarde réussie" : "Sauvegarde ratée") : "Atteint";
     const total = l.applique != null ? `${l.applique} DM appliqués` : !l.touche ? "" : attend(l) ? "dés à saisir" : aDesDegats(z) && l.final != null ? `${l.final} DM` : "";
@@ -182,7 +190,7 @@ export function zoneCombat(E) {
   /** Dessine etat.zone dans « box » ; appliquee ou non. */
   function resultat(box) {
     const st = E.st(), z = st.zone, a = st.cbts[z.att], sig = signature(z), s = z.sauvegarde, ouvert = !z.applique && !st.termine;
-    const { attentes, siens, communs } = partage(z), n = z.cibles.length;
+    const { siens, communs } = partage(z), n = z.cibles.length;
     const reussie = s && (s.si_reussie === "aucun" ? "aucun dégât" : s.si_reussie_nom || s.si_reussie);
     const jet = z.type && z.jet === "commun" ? `un seul jet pour toutes (${z.cibles[0].nat} au dé)` : "";
     let h = `<div class="result zone-res" data-sig="${sig}"><div class="verdict">${esc(z.attaque)} <small>· zone</small></div>
@@ -192,11 +200,11 @@ export function zoneCombat(E) {
     if (ouvert && communs.length) {
       const c = communs[0], quoi = communs.every(l => critique(z, l)) ? `, ${critique(z, c)}` : "";
       h += `<div class="zone-communs"><div class="calc">Dégâts à lancer une fois${siens.length ? ` pour ${communs.map(l => esc(l.nom)).join(", ")}` : ""}${esc(quoi)}</div>
-        <div class="dmrow des parts">${champsParts(`zv-${sig}-commun`, c.degats_parts)}</div></div>`;
+        <div class="dmrow des parts">${champsParts(`zv-${effet(z)}-commun`, c.degats_parts)}</div></div>`;
     }
-    h += `<ol class="zone-lignes">${z.cibles.map(l => ligne(z, l, sig, siens.includes(l))).join("")}</ol>`;
-    // sans formule de dégâts, un montant peut se saisir sur toute cible atteinte
-    const agissent = z.cibles.some(l => agit(z, l) || (l.touche && !aDesDegats(z))) || attentes.length > 0;
+    h += `<ol class="zone-lignes">${z.cibles.map(l => ligne(z, l, siens.includes(l))).join("")}</ol>`;
+    const agissent = agira(z);
+    if (z.applique) reclamees = { sig: "", ids: new Set() };
     h += `<div class="zone-actions">${ouvert && agissent ? `<button type="button" class="primary big" data-a="zAppliquer">Appliquer à tous</button><button type="button" class="ghost" data-a="skipDm">Ignorer</button>` : ""}
       ${z.applique ? `<span class="hint">Appliqué.</span>` : ""}
       ${z.applique || !agissent || st.termine ? `<button type="button" class="${z.applique ? "primary" : ""}" data-a="zFermer">Nouvelle attaque</button>` : ""}</div></div>`;
@@ -207,7 +215,7 @@ export function zoneCombat(E) {
 
   /** L'action « appliquer_dm » de la zone affichée ; null : il manque une saisie. */
   function appliquer(box) {
-    const z = E.st().zone, sig = signature(z), { attentes, siens, communs } = partage(z), par = {};
+    const z = E.st().zone, { attentes, siens, communs } = partage(z), par = {};
     const de = (id, k, v) => { (par[id] ||= {})[k] = v; };
     const lireParts = (prefixe, parts, qui) => {
       const champs = parts.map((x, i) => box.querySelector("#" + CSS.escape(`${prefixe}-${i}`)));
@@ -216,9 +224,9 @@ export function zoneCombat(E) {
       return champs.map(i => Math.floor(+i.value));
     };
     let valeurs;
-    if (communs.length) { valeurs = lireParts(`zv-${sig}-commun`, communs[0].degats_parts, ""); if (!valeurs) return null; }
+    if (communs.length) { valeurs = lireParts(`zv-${effet(z)}-commun`, communs[0].degats_parts, ""); if (!valeurs) return null; }
     for (const l of siens) {
-      const v = lireParts(`zv-${sig}-${l.cible}`, l.degats_parts, ` pour ${l.nom}`);
+      const v = lireParts(`zv-${signeCible(z, l)}-${l.cible}`, l.degats_parts, ` pour ${l.nom}`);
       if (!v) return null;
       de(l.cible, "valeurs", v);
     }
@@ -246,5 +254,5 @@ export function zoneCombat(E) {
     return { type: "depense", cle, ...(id ? { id } : {}), saisies, ...(auto ? { opp_auto: true } : {}) };
   }
 
-  return { cibles, lire, ecouter, resultat, appliquer, depense, reclamer };
+  return { cibles, enAttente, lire, ecouter, resultat, appliquer, depense, reclamer };
 }

@@ -72,6 +72,7 @@ type salle struct {
 	hist    [][]byte
 	ecarts  []map[int64]ecartEffets // par instantané de hist : ce que l'action a changé aux effets des feuilles
 	ecrans  map[*ecran]bool
+	regles  *combat.Regles   // celles que le combat a suivies en dernier (suivrePack)
 	reporte map[int64]string // dernières valeurs (PV, PC, PM, utilisations) reportées sur les feuilles des PJ
 }
 
@@ -176,7 +177,7 @@ func (h *salles) agir(id int64, a combat.Action, auteur string) (sa *salle, err 
 	}
 	sa.mu.Lock()
 	defer sa.mu.Unlock()
-	sa.etat.Regler(h.s.reglesCombat())
+	h.suivrePack(sa, id)
 	avant, _ := json.Marshal(sa.etat)
 	var fini *combat.Combattant
 	// ecarts : ce que l'action change aux effets des feuilles, que « Annuler » défera
@@ -293,6 +294,9 @@ func (s *Serveur) reporterSurFeuilles(st *combat.Etat, deja map[int64]string) {
 				continue // sans feuille chiffrée, rien ne s'y écrit ; ou le pack a changé en plein combat
 			}
 			x, _ := ressources[k].(map[string]any)
+			if x == nil && (c.Inconnue("ressource."+k+".max") || rg.MaxSaisi(k)) {
+				continue // elle reste à saisir : une valeur donnée au combat seul ne dit pas son maximum
+			}
 			if a, ok := x["actuel"].(float64); ok && int(a) == n || x == nil && k != vie && n == 0 {
 				continue
 			}
@@ -460,6 +464,9 @@ func (s *Serveur) ficheCombat(kind string, id int64) (*combat.FicheCombat, error
 		if err != nil || !existe {
 			return nil, combat.ErrAction(e.Nom + " n'a pas encore de feuille de personnage.")
 		}
+		if fe.Manque("ressource." + s.store.Pack().Combat.Vie() + ".max") { // sans sa vie, il n'y a rien à suivre
+			return nil, combat.ErrAction(e.Nom + " : à saisir d'abord sur sa feuille : " + s.nomsASaisir(fe) + ".")
+		}
 		f := s.ficheDePJ(e, fe)
 		return &f, nil
 	}
@@ -488,11 +495,32 @@ func (s *Serveur) ficheDePJ(e store.Entite, fe *fiches.Feuille) combat.FicheComb
 	}
 	ressources := map[string]combat.Compteur{}
 	for _, k := range rg.Ressources() {
+		if fe.Manque("ressource." + k + ".max") {
+			continue // jamais un compteur inventé
+		}
 		ressources[k] = combat.Compteur{Actuel: fe.ActuelDe(k), Max: fe.MaxDe(k)}
 	}
-	return combat.FicheCombat{ID: e.ID, Nom: e.Nom, Pv: fe.MaxDe(rg.Vie()), PvActuel: fe.Ressources[rg.Vie()].Actuel, Crit: fe.Crit, BonusCrit: fe.Valeurs[fiches.CleBonusCrit],
+	var aSaisir []combat.Nomme
+	for _, k := range fe.ASaisir(lu.Regles) {
+		aSaisir = append(aSaisir, combat.Nomme{Cle: k, Nom: lu.Regles.NomCible(k)})
+	}
+	var inconnues []string
+	if len(aSaisir) > 0 {
+		inconnues = fe.Manques()
+	}
+	return combat.FicheCombat{ID: e.ID, Nom: e.Nom, ASaisir: aSaisir, Inconnues: inconnues, Pv: fe.MaxDe(rg.Vie()), PvActuel: fe.Ressources[rg.Vie()].Actuel, Crit: fe.Crit, BonusCrit: fe.Valeurs[fiches.CleBonusCrit],
 		Valeurs: valeurs, Textes: textes, Ressources: ressources, Attaques: attaquesCombat(fe), Resistances: fe.ResistancesEffectives, Capacites: fe.Capacites,
 		Voies: capacitesAcquises(fe.Voies), Actives: s.capacitesActives(fe), Effets: fe.EffetsActifs}
+}
+
+// nomsASaisir : ce que le pack demande et que cette feuille n'a pas, en toutes lettres.
+func (s *Serveur) nomsASaisir(fe *fiches.Feuille) string {
+	rg := s.regles()
+	var noms []string
+	for _, k := range fe.ASaisir(rg) {
+		noms = append(noms, rg.NomCible(k))
+	}
+	return strings.Join(noms, ", ")
 }
 
 // capacitesAcquises : les capacités des voies d'un PJ jusqu'à son rang dans chacune.

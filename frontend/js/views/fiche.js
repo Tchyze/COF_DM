@@ -5,7 +5,7 @@ import { rendu, inline, resolveur } from "../md.js";
 import { selecteur, saisieDate, completerLiens, hauteurAuto, selecteurMonstre, editeurAdversaires, editeurChiffres, texteChiffres, listeEmplacements, editeurButin, texteButin } from "../composants.js";
 import * as panneaux from "./panneaux.js";
 import { panneauFeuille } from "./feuille.js";
-import { lirePack } from "../regles.js";
+import { lirePack, lireMonnaies } from "../regles.js";
 import { organigramme } from "./organigramme.js";
 import { ouvrirMontrer } from "../montrer.js";
 import { ouvrirDeroule } from "../deroule.js";
@@ -22,8 +22,12 @@ export async function mount(el, id, edition) {
   courant = f.type;
   document.title = f.nom + " — COF DM";
   if (f.data?.equipement) await lirePack(); // ses valeurs et ses repos, par leur nom
+  await monnaiesDuType(f.type);
   return edition ? formulaire(el, f, false) : lecture(el, f);
 }
+
+// les monnaies du pack, pour les fiches qui portent un butin
+const monnaiesDuType = type => (typeDe(type)?.champs.some(c => c.genre === "butin") ? lireMonnaies() : null);
 
 /** Nouvelle fiche : choix du type si besoin, puis formulaire. Les paramètres préremplissent. */
 export async function creer(el, type, params) {
@@ -38,6 +42,7 @@ export async function creer(el, type, params) {
   courant = type;
   document.title = "Nouvelle fiche — COF DM";
   const t = typeDe(type);
+  await monnaiesDuType(type);
   const data = {};
   for (const [k, v] of params) {
     const ch = t.champs.find(c => c.cle === k);
