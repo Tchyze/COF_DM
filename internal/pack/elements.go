@@ -330,8 +330,10 @@ func (v *validation) des(ou, f string) {
 	if n, err := strconv.Atoi(f); err == nil && n >= 0 && n <= nombreAbsMax {
 		return
 	}
-	if _, err := des.Lancer(f); err != nil {
-		v.echec(ou, "formule de dés illisible")
+	if err := v.jeu.Verifier(f, des.Table); err != nil {
+		v.echec(ou, "%v", err)
+	} else if _, err := v.jeu.Lancer(f); err != nil {
+		v.echec(ou, "%v", err)
 	}
 }
 

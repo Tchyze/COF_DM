@@ -232,13 +232,10 @@ export async function mount(el, arg) {
         ...Object.fromEntries(POUR_JOUER.map(([k]) => [k, (g(k) || "").trim()])),
       };
     };
-    const DM_OK = /^\s*([+-]?\s*(\d*d\d+|\d+)\s*)+$/i;
     form.onsubmit = async e => {
       e.preventDefault();
       const d = lire();
       if (!d.nom) { toast("Le nom est obligatoire.", true); form.nom.focus(); return; }
-      const faux = d.attaques.find(a => [a.dm, ...(a.parts || []).map(x => x.dm)].some(x => x && !DM_OK.test(x)));
-      if (faux) { toast(`Dégâts illisibles pour « ${faux.nom} » : utilisez une formule comme 1d8+2.`, true); return; }
       const sansDiff = d.attaques.find(a => a.zone?.sauvegarde && !a.zone.difficulte);
       if (sansDiff) { toast(`Zone de « ${sansDiff.nom} » : donnez la difficulté de la sauvegarde.`, true); return; }
       delete d.id; delete d.modifie; delete d.inconnues;

@@ -141,7 +141,7 @@ func formuleEffet(v any) (string, error) {
 		n, _ := strconv.Atoi(s)
 		return strconv.Itoa(n), nil
 	}
-	if _, err := des.Lancer(s); err != nil {
+	if err := des.Syntaxe(s); err != nil { // un dé du pack ne se vérifie que par le pack
 		return "", fmt.Errorf("formule « %s » : %v", s, err)
 	}
 	return strings.ToLower(strings.Join(strings.Fields(s), "")), nil

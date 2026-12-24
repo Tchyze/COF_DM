@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/Tchyze/cof_dm/internal/des"
 	"github.com/Tchyze/cof_dm/internal/formules"
 	"github.com/Tchyze/cof_dm/internal/modele"
 )
@@ -22,6 +23,15 @@ type Programmes struct {
 	formules map[string]*formules.Formule
 	// Ordre de calcul des valeurs : mod.x, comp.x, v.x, ressource.x.max.
 	Ordre []string
+	jeu   *des.Jeu
+}
+
+// Jeu : les dés que lance ce pack (nil, sans dé à lui, vaut les dés ordinaires).
+func (p *Programmes) Jeu() *des.Jeu {
+	if p == nil {
+		return nil
+	}
+	return p.jeu
 }
 
 // Formule rend la formule du chemin donné (« derivees.2.formule »), nil s'il n'y en a pas.
@@ -57,6 +67,7 @@ type validation struct {
 	p     *Pack
 	err   error
 	prog  map[string]*formules.Formule
+	jeu   *des.Jeu
 	nb    int
 	effet bool                         // les bonus lus sont ceux d'un effet temporaire
 	sans  map[string]*formules.Formule // formules des valeurs, pour le graphe
@@ -101,7 +112,7 @@ func (p *Pack) Compiler() (*Programmes, error) {
 	if v.err != nil {
 		return nil, v.err
 	}
-	return &Programmes{formules: v.prog, Ordre: ordre}, nil
+	return &Programmes{formules: v.prog, Ordre: ordre, jeu: v.jeu}, nil
 }
 
 // textes borne le poids des textes : les règles partent avec chaque feuille lue, et le pack entier avec
@@ -226,6 +237,13 @@ func (v *validation) connu(chemin, cle string, table map[string]int, quoi string
 
 func (v *validation) cles() {
 	p := v.p
+	for i := range p.Symboles {
+		p.Symboles[i].Nom = strings.TrimSpace(p.Symboles[i].Nom)
+	}
+	for i := range p.Des {
+		p.Des[i].Nom = strings.TrimSpace(p.Des[i].Nom)
+	}
+	v.jeu = des.NouveauJeu(p.Symboles, p.Des, v.echec)
 	v.caracs = v.section("caracteristiques", len(p.Caracteristiques), func(i int) string { return p.Caracteristiques[i].Cle })
 	v.ressources = v.section("ressources", len(p.Ressources), func(i int) string { return p.Ressources[i].Cle })
 	v.competences = v.section("competences", len(p.Competences), func(i int) string { return p.Competences[i].Cle })

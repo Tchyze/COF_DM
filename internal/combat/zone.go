@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Tchyze/cof_dm/internal/des"
 	"github.com/Tchyze/cof_dm/internal/fiches"
 	"github.com/Tchyze/cof_dm/internal/formules"
 	"github.com/Tchyze/cof_dm/internal/jets"
@@ -611,7 +612,7 @@ func (st *Etat) totaliser(z *ResultatZone, l *LigneZone, parts []PartSubie) erro
 }
 
 // lancerPart : les dés d'une part (rang 0 : la principale), lancés une fois puis relus.
-func lancerPart(z *ResultatZone, tirages *[]Tirage, rang int, dm string, facteur int, sur string) (brut int, detail string, err error) {
+func lancerPart(jeu *des.Jeu, z *ResultatZone, tirages *[]Tirage, rang int, dm string, facteur int, sur string) (brut int, detail string, err error) {
 	for len(*tirages) <= rang {
 		*tirages = append(*tirages, Tirage{})
 	}
@@ -622,19 +623,19 @@ func lancerPart(z *ResultatZone, tirages *[]Tirage, rang int, dm string, facteur
 	case z.Type != "": // une attaque : le facteur du palier s'applique aux mêmes dés
 		lus := 0
 		t.Des = slices.Clone(t.Des)
-		j, ok := lancerDmAvec(dm, facteur, sur, func(faces int) int {
+		j, err := lancerDm(jeu, dm, facteur, sur, func(faces int) int {
 			if lus == len(t.Des) {
 				t.Des = append(t.Des, De(faces))
 			}
 			lus++
 			return t.Des[lus-1]
 		})
-		if !ok {
-			return 0, "", ErrAction(fmt.Sprintf("Formule de dégâts illisible : « %s ». Exemple : 1d8+2.", dm))
+		if err != nil {
+			return 0, "", err
 		}
 		brut, detail = j.Total, j.Detail
 	case !t.Lance:
-		r, err := lancerOuNombre(dm)
+		r, err := lancerOuNombre(jeu, dm)
 		if err != nil {
 			return 0, "", ErrAction("Dégâts : " + err.Error())
 		}
@@ -693,7 +694,7 @@ func (st *Etat) calculerZone(z *ResultatZone) error {
 			brut, detail := 0, "0"
 			if !aucun {
 				var err error
-				if brut, detail, err = lancerPart(z, tirages, rang, x.Dm, facteur, sur); err != nil {
+				if brut, detail, err = lancerPart(st.rg.jeu(), z, tirages, rang, x.Dm, facteur, sur); err != nil {
 					return err
 				}
 				if x.Principale {
@@ -965,7 +966,7 @@ func (st *Etat) capaciteZone(p Action, c *Combattant, zone *modele.Zone) error {
 		soin := 0
 		for i := range r.Cibles {
 			if i == 0 || r.Degats == modele.ZoneChaque {
-				x, err := lancerOuNombre(r.Soin)
+				x, err := lancerOuNombre(st.rg.jeu(), r.Soin)
 				if err != nil {
 					return ErrAction("Soin : " + err.Error())
 				}

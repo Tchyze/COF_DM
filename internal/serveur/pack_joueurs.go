@@ -203,6 +203,7 @@ func packPourJoueurs(p *pack.Pack, c caches) *pack.Pack {
 		return nil
 	}
 	out := &pack.Pack{Format: p.Format, Version: p.Version, Cle: p.Cle, Titre: p.Titre, Termes: p.Termes,
+		Symboles: p.Symboles, Des: p.Des,
 		Caracteristiques: p.Caracteristiques, CompetencesLibres: p.CompetencesLibres,
 		Emplacements: p.Emplacements, Monnaies: p.Monnaies, Textes: p.Textes}
 	for _, x := range p.Champs {

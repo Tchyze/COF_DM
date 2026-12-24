@@ -3,6 +3,7 @@ package combat
 import (
 	"errors"
 	"fmt"
+	"github.com/Tchyze/cof_dm/internal/des"
 	"slices"
 	"strings"
 	"sync"
@@ -613,3 +614,8 @@ func surArme(cible string) bool { return strings.HasPrefix(cible, "arme.") }
 func surDegats(cible string) bool {
 	return cible == "degats" || cible == "arme.degats" || strings.HasPrefix(cible, "degats.")
 }
+
+// Jeu : les dés du pack, que toute formule peut lancer.
+func (rg *Regles) Jeu() *des.Jeu { return rg.jeu() }
+
+func (rg *Regles) jeu() *des.Jeu { return rg.prog.Jeu() }

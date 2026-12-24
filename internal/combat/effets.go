@@ -233,7 +233,7 @@ func (st *Etat) poserEffet(p Action) error {
 		if !st.rg.suivie(r.Cible) {
 			return ErrAction("En combat, un effet récurrent rend ou retire une ressource que le combat suit.")
 		}
-		if _, err := lancerOuNombre(r.Formule); err != nil {
+		if _, err := lancerOuNombre(st.rg.jeu(), r.Formule); err != nil {
 			return ErrAction("Effet récurrent : formule « " + r.Formule + " » illisible.")
 		}
 	}
@@ -329,7 +329,7 @@ func (st *Etat) effetsFinTour(c *Combattant) {
 			st.log(fmt.Sprintf("%s : %s (%s), jet à saisir.", gras(c.Nom), e.Origine, r.Formule), "etat")
 			continue
 		}
-		res, err := lancerOuNombre(r.Formule)
+		res, err := lancerOuNombre(st.rg.jeu(), r.Formule)
 		if err != nil {
 			continue
 		}

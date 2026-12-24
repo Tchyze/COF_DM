@@ -183,7 +183,7 @@ func (s *Serveur) desLancerMJ(w http.ResponseWriter, r *http.Request) {
 		erreurStore(w, err)
 		return
 	}
-	res, err := des.Lancer(in.Formule)
+	res, err := s.reglesCombat().Jeu().Lancer(in.Formule)
 	if err != nil {
 		erreur(w, 422, err.Error())
 		return
@@ -218,7 +218,7 @@ func (s *Serveur) desLancerJoueur(w http.ResponseWriter, r *http.Request) {
 	if refusHorsJeu(w, e) { // mort ou parti : plus de jet en son nom
 		return
 	}
-	res, err := des.Lancer(in.Formule)
+	res, err := s.reglesCombat().Jeu().Lancer(in.Formule)
 	if err != nil {
 		erreur(w, 422, err.Error())
 		return

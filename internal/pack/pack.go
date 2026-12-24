@@ -6,6 +6,8 @@
 // compilée par internal/formules.
 package pack
 
+import "github.com/Tchyze/cof_dm/internal/des"
+
 // Format et version du fichier.
 const (
 	Format  = "cof-dm-pack"
@@ -40,6 +42,10 @@ type Pack struct {
 
 	// Termes : noms des champs de la fiche PJ (origine, metier, niveau). "" masque le champ.
 	Termes map[string]string `json:"termes,omitempty"`
+
+	// Symboles, Des : les dés propres au jeu, que toute formule de dés lance par leur clé (« 2dveille »).
+	Symboles []des.Symbole `json:"symboles,omitempty"`
+	Des      []des.Sorte   `json:"des,omitempty"`
 
 	Caracteristiques  []Caracteristique `json:"caracteristiques,omitempty"`
 	Ressources        []Ressource       `json:"ressources,omitempty"`

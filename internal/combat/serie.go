@@ -165,7 +165,7 @@ func (rg *Regles) VerifierMontants(perte string, montants map[string]string) err
 			return ErrAction(fmt.Sprintf("« %.40s » : ce n'est ni « reussite », ni « echec », ni un palier du jet de cette perte.", k))
 		}
 		if f := strings.TrimSpace(montants[k]); f != "" {
-			if _, err := lancerOuNombre(f); err != nil {
+			if _, err := lancerOuNombre(rg.jeu(), f); err != nil {
 				return ErrAction("Montant : " + err.Error())
 			}
 		}
@@ -219,7 +219,7 @@ func (st *Etat) perte(p Action) error {
 		}
 		var tire des.Resultat
 		if ligne.Montant = strings.TrimSpace(montant); ligne.Montant != "" {
-			if tire, err = lancerOuNombre(ligne.Montant); err != nil {
+			if tire, err = lancerOuNombre(st.rg.jeu(), ligne.Montant); err != nil {
 				return ErrAction("Montant : " + err.Error())
 			}
 			ligne.Detail = tire.Detail

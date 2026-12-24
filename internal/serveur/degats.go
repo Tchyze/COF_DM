@@ -1,9 +1,12 @@
 package serveur
 
 import (
+	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
+	"github.com/Tchyze/cof_dm/internal/des"
 	"github.com/Tchyze/cof_dm/internal/fiches"
 	"github.com/Tchyze/cof_dm/internal/modele"
 	"github.com/Tchyze/cof_dm/internal/pack"
@@ -63,6 +66,36 @@ func (s *Serveur) verifierDegats(m, ancien *fiches.Monstre) error {
 				quoi = "de résistance"
 			}
 			return store.ErrValidation{Msg: fmt.Sprintf("Dégâts. Le pack système n'a pas %s « %s ».", quoi, k)}
+		}
+	}
+	return s.verifierDes(m, ancien)
+}
+
+// verifierDes refuse des dégâts qui ne se liraient pas en combat : une formule illisible, ou un dé que le
+// pack n'a pas. Ceux que la fiche avait déjà restent.
+func (s *Serveur) verifierDes(m, ancien *fiches.Monstre) error {
+	formules := func(x *fiches.Monstre) (l [][2]string) {
+		for _, a := range x.Attaques {
+			l = append(l, [2]string{a.Nom, a.Dm})
+			for _, p := range a.Parts {
+				l = append(l, [2]string{a.Nom, p.Dm})
+			}
+		}
+		return l
+	}
+	var deja [][2]string
+	if ancien != nil {
+		deja = formules(ancien)
+	}
+	for _, x := range formules(m) {
+		if strings.TrimSpace(x[1]) == "" || slices.ContainsFunc(deja, func(y [2]string) bool { return y[1] == x[1] }) {
+			continue
+		}
+		err := s.reglesCombat().Jeu().Verifier(x[1], des.Degats)
+		if precis := des.ErrDe(""); errors.As(err, &precis) {
+			return store.ErrValidation{Msg: fmt.Sprintf("Dégâts de « %s » : %v.", x[0], err)}
+		} else if err != nil {
+			return store.ErrValidation{Msg: fmt.Sprintf("Dégâts illisibles pour « %s » : « %.40s ». Écrivez une formule comme 1d8+2.", x[0], x[1])}
 		}
 	}
 	return nil

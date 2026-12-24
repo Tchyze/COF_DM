@@ -1362,12 +1362,12 @@ func (st *Etat) capacite(p Action) error {
 	// les formules d'abord : une formule refusée ne doit rien dépenser
 	var rdm, rsoin des.Resultat
 	if dm != "" && !typee {
-		if rdm, err = lancerOuNombre(dm); err != nil {
+		if rdm, err = lancerOuNombre(st.rg.jeu(), dm); err != nil {
 			return ErrAction("Dégâts : " + err.Error())
 		}
 	}
 	if soin != "" {
-		if rsoin, err = lancerOuNombre(soin); err != nil {
+		if rsoin, err = lancerOuNombre(st.rg.jeu(), soin); err != nil {
 			return ErrAction("Soin : " + err.Error())
 		}
 	}
@@ -1378,7 +1378,7 @@ func (st *Etat) capacite(p Action) error {
 		res := st.resistances(t)
 		subis = 0
 		for i := range l {
-			r, err := lancerOuNombre(l[i].Dm)
+			r, err := lancerOuNombre(st.rg.jeu(), l[i].Dm)
 			if err != nil {
 				return ErrAction("Dégâts : " + err.Error())
 			}
@@ -1421,14 +1421,14 @@ func (st *Etat) capacite(p Action) error {
 }
 
 // lancerOuNombre : une formule de dés, ou un simple nombre (« 5 » : 5 PV rendus).
-func lancerOuNombre(f string) (des.Resultat, error) {
+func lancerOuNombre(jeu *des.Jeu, f string) (des.Resultat, error) {
 	if n, err := strconv.Atoi(strings.TrimSpace(f)); err == nil && n >= 0 {
 		if n > formules.ResultatMax {
 			return des.Resultat{}, ErrAction("ce nombre est trop grand.")
 		}
 		return des.Resultat{Formule: f, Total: n, Detail: strconv.Itoa(n)}, nil
 	}
-	return des.Lancer(f)
+	return jeu.Nombre(f)
 }
 
 // usage : une capacité à usage limité (« une fois par combat ») est marquée utilisée, ou rendue.

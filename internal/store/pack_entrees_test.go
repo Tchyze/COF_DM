@@ -48,6 +48,24 @@ func fautifs() map[string]func(p map[string]any) {
 			p["combat"].(map[string]any)["pertes"] = []any{map[string]any{"cle": "e", "nom": "E", "ressource": "nulle", "jet": "attaque", "valeur": "1"}}
 		},
 		"réduction sans jet": func(p map[string]any) { p["combat"].(map[string]any)["reduction_sans_jet"] = "degats - nul" },
+		// bêta 3 : dés et symboles du pack
+		"dé à une face": func(p map[string]any) {
+			p["des"] = []any{map[string]any{"cle": "veille", "nom": "V", "faces": []any{map[string]any{}}}}
+		},
+		"dé de trop de faces": func(p map[string]any) {
+			p["des"] = []any{map[string]any{"cle": "veille", "nom": "V", "faces": []any{map[string]any{"fois": 101}}}}
+		},
+		"dé au symbole inconnu": func(p map[string]any) {
+			p["des"] = []any{map[string]any{"cle": "veille", "nom": "V", "faces": []any{map[string]any{"fois": 2, "symboles": map[string]any{"nul": 1}}}}}
+		},
+		"clé de dé ambiguë": func(p map[string]any) {
+			p["des"] = []any{map[string]any{"cle": "d8", "nom": "V", "faces": []any{map[string]any{"fois": 2}}}}
+		},
+		"trop de sortes de dés": func(p map[string]any) { p["des"] = grandeListe(31) },
+		"trop de symboles":      func(p map[string]any) { p["symboles"] = grandeListe(31) },
+		"dessin inconnu": func(p map[string]any) {
+			p["symboles"] = []any{map[string]any{"cle": "lueur", "nom": "L", "icone": "<svg>"}}
+		},
 		// projet 21 : types de dégâts, modes et parts
 		"type réservé": func(p map[string]any) {
 			sectionCombat(p)["types_degats"] = []any{map[string]any{"cle": "aucun", "nom": "A"}}

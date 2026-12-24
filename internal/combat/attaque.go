@@ -620,9 +620,9 @@ func (st *Etat) resoudre(r *Resultat) error {
 			}
 			r.DegatsParts, brut, d = l, total, texteParts(l)
 		} else {
-			j, ok := lancerDm(r.DmExpr, facteur, sur)
-			if !ok {
-				return ErrAction(fmt.Sprintf("Formule de dégâts illisible : « %s ». Exemple : 1d8+2.", r.DmExpr))
+			j, err := lancerDm(st.rg.jeu(), r.DmExpr, facteur, sur, De)
+			if err != nil {
+				return err
 			}
 			brut, d = plusJet(j.Total, r.DmJet, j.Detail)
 		}

@@ -4,6 +4,17 @@
   "titre": "Brumes (exemple inventé)",
   "revision": "3",
   "termes": {"origine": "Lignée", "metier": "Voie d'arme", "niveau": "Palier"},
+  "symboles": [
+    {"cle": "lueur", "nom": "Lueur", "icone": "etoile", "vaut": 1},
+    {"cle": "ombre", "nom": "Ombre", "icone": "lune", "vaut": -1},
+    {"cle": "echo", "nom": "Écho", "icone": "onde"}
+  ],
+  "des": [
+    {"cle": "veille", "nom": "Dé de veille", "couleur": "#c9a227", "faces": [
+      {"fois": 2}, {"symboles": {"lueur": 1}, "fois": 3}, {"symboles": {"lueur": 1, "echo": 1}}]},
+    {"cle": "brume", "nom": "Dé de brume", "couleur": "#5b6b8c", "faces": [
+      {}, {"symboles": {"ombre": 1}, "fois": 2}, {"valeur": 3, "symboles": {"ombre": 2}}]}
+  ],
   "caracteristiques": [
     {"cle": "vigueur", "nom": "Vigueur", "abrege": "VIG", "min": 2, "max": 24, "defaut": 12, "mod": "div(valeur - 12, 3)"},
     {"cle": "agilite", "nom": "Agilité", "abrege": "AGI", "defaut": 12, "mod": "div(valeur - 12, 3)"},
