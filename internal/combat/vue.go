@@ -28,6 +28,8 @@ type VueAttaque struct {
 	// Defenses : ce que la cible peut opposer, au choix du MJ ; JetDefense : le jet qu'elle lance alors
 	Defenses   []Nomme `json:"defenses"`
 	JetDefense string  `json:"jet_defense,omitempty"`
+	// Paliers : ceux de son jet, à qui une arme peut donner sa table
+	Paliers []Nomme `json:"paliers,omitempty"`
 }
 
 // VueDemande : une sauvegarde ou une perte que le MJ peut demander. Ressource : celle que coûte une
@@ -37,6 +39,13 @@ type VueDemande struct {
 	Jet       string  `json:"jet"`
 	Ressource *Nomme  `json:"ressource,omitempty"`
 	Paliers   []Nomme `json:"paliers,omitempty"`
+}
+
+// VueTable : une table que le MJ peut lancer. Joueurs : son résultat se montre à la table.
+type VueTable struct {
+	Nomme
+	Des     string `json:"des"`
+	Joueurs bool   `json:"joueurs,omitempty"`
 }
 
 // VueEtat : un état du pack ; Modifs : ce qu'il ajoute à chaque valeur, quand c'est un nombre.
@@ -71,7 +80,12 @@ type Vue struct {
 	Reduction   string       `json:"reduction"`  // la valeur que lit la réduction des dégâts (« RD »), si elle est seule
 	Etats       []VueEtat    `json:"etats"`
 	Jets        []pack.Jet   `json:"jets"`
-	Cibles      []Nomme      `json:"cibles"` // ce qu'un effet peut viser en combat
+	// Tests, Tables, Reserves : ceux du pack ; Competences : ce que visent les tests
+	Tests       []pack.Test       `json:"tests,omitempty"`
+	Competences []pack.Competence `json:"competences,omitempty"`
+	Tables      []VueTable        `json:"tables,omitempty"`
+	Reserves    []pack.Reserve    `json:"reserves,omitempty"`
+	Cibles      []Nomme           `json:"cibles"` // ce qu'un effet peut viser en combat
 	// TypesDegats, ModesDegats : ceux du pack ; une résistance est « resiste.<type>.<mode> »
 	TypesDegats []Nomme `json:"types_degats,omitempty"`
 	ModesDegats []Nomme `json:"modes_degats,omitempty"`
@@ -117,6 +131,9 @@ func (rg *Regles) faireVue() Vue {
 		if j := rg.jets[a.Jet]; j != nil && len(a.Defenses) > 0 {
 			x.JetDefense = j.Opposant()
 		}
+		if len(p.Tables) > 0 {
+			x.Paliers = rg.paliers(a.Jet)
+		}
 		v.Attaques = append(v.Attaques, x)
 	}
 	for _, k := range rg.suivi {
@@ -138,7 +155,15 @@ func (rg *Regles) faireVue() Vue {
 	for _, c := range rg.Cibles() {
 		v.Cibles = append(v.Cibles, Nomme{c, p.NomCible(c)})
 	}
+	v.Tests = p.Tests
+	if rg.TesteCompetences() {
+		v.Competences = p.Competences
+	}
+	for _, t := range p.Tables {
+		v.Tables = append(v.Tables, VueTable{Nomme{t.Cle, t.Nom}, t.Des, t.Joueurs})
+	}
 	if c := p.Combat; c != nil {
+		v.Reserves = c.Reserves
 		for _, x := range c.TypesDegats {
 			v.TypesDegats = append(v.TypesDegats, Nomme{x.Cle, x.Nom})
 		}

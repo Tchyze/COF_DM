@@ -2,6 +2,7 @@ package serveur
 
 import (
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -96,7 +97,13 @@ type jet struct {
 	MJ      bool    `json:"mj,omitempty"`
 	Cache   bool    `json:"cache,omitempty"` // jet caché du MJ : jamais montré aux joueurs
 	Libelle string  `json:"libelle,omitempty"`
+	// Remplace : le jet que celui-ci corrige (une dépense faite après l'avoir vu)
+	Remplace int64 `json:"remplace,omitempty"`
 	des.Resultat
+	// Test, Table : un test ou une table du pack, tels que toute la table les voit ; Prive : pour le MJ seul
+	Test  *vueTest   `json:"test,omitempty"`
+	Table *vueTable  `json:"table,omitempty"`
+	Prive *priveTest `json:"prive,omitempty"`
 }
 
 type tableJets struct {
@@ -125,6 +132,9 @@ func (t *tableJets) depuis(id int64, caches bool) ([]jet, int64) {
 	out := []jet{}
 	for _, j := range t.liste {
 		if j.ID > id && (caches || !j.Cache) {
+			if !caches {
+				j.Prive = nil
+			}
 			out = append(out, j)
 		}
 	}
@@ -233,8 +243,43 @@ func (s *Serveur) publierJet(w http.ResponseWriter, j jet) {
 // annoncerJet range un jet à la table et le montre aux joueurs, sauf s'il est caché.
 func (s *Serveur) annoncerJet(j jet) jet {
 	j = s.jets.ajouter(j)
+	s.montrerJet(j)
+	return j
+}
+
+func (s *Serveur) montrerJet(j jet) {
 	if !j.Cache {
+		j.Prive = nil
 		s.joueurs.envoyer(map[string]any{"type": "jet", "jet": j})
 	}
+}
+
+// corrigerJet : une dépense a changé le jet id ; il prend un nouveau numéro, pour que les écrans qui
+// relisent « depuis » le voient, et l'ancien s'en va.
+func (s *Serveur) corrigerJet(id int64, j jet) jet {
+	s.jets.oublier(id)
+	j.Remplace = id
+	j = s.jets.ajouter(j)
+	s.montrerJet(j)
 	return j
+}
+
+func (t *tableJets) oublier(id int64) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.liste = slices.DeleteFunc(slices.Clone(t.liste), func(j jet) bool { return j.ID == id })
+}
+
+func (t *tableJets) changer(id int64, f func(*jet)) *jet {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.liste = slices.Clone(t.liste)
+	for i := range t.liste {
+		if t.liste[i].ID == id {
+			f(&t.liste[i])
+			j := t.liste[i]
+			return &j
+		}
+	}
+	return nil
 }

@@ -285,6 +285,11 @@ func suiteResultats(r jets.Resultat) string {
 // Libre : le nom sous lequel la valeur d'une compétence libre suit un PJ.
 const Libre = "libre."
 
+// TesteCompetences : un test du pack porte sur les compétences.
+func (rg *Regles) TesteCompetences() bool {
+	return slices.ContainsFunc(rg.Pack.Tests, func(t pack.Test) bool { return t.Sur == "competences" })
+}
+
 func (rg *Regles) test(cle string) *pack.Test {
 	if i := slices.IndexFunc(rg.Pack.Tests, func(t pack.Test) bool { return t.Cle == cle }); i >= 0 {
 		return &rg.Pack.Tests[i]
@@ -605,3 +610,19 @@ func (st *Etat) appliquerTable(p Action) error {
 	t.Applique = true
 	return st.appliquerEffets(t.Effets)
 }
+
+// ---------------------------------------------------------------- hors combat
+
+// NomsAvantVerdict : les valeurs que lit un jet avant d'être jugé (dés, modificateur, résultats) : ce que
+// montre un jet dont le seuil est tenu secret.
+func (rg *Regles) NomsAvantVerdict(cle string) []string {
+	i := slices.IndexFunc(rg.Pack.Jets, func(j pack.Jet) bool { return j.Cle == cle })
+	ou := fmt.Sprintf("jets.%d.", i)
+	return rg.prog.Noms(ou+"des.", ou+"modificateur", ou+"garder", ou+"compte", ou+"resultats.", ou+"variantes.")
+}
+
+// NomsDuJet : toutes celles qu'il lit.
+func (rg *Regles) NomsDuJet(cle string) []string { return rg.nomsDuJet(cle) }
+
+// CalculDuTest : le calcul du test affiché, en clair.
+func (st *Etat) CalculDuTest() string { return st.calcul(st.Test.Jet) }

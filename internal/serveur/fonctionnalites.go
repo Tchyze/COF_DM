@@ -78,8 +78,11 @@ func fonctionsDeRoute(r *http.Request) []string {
 	if debut("/api/agenda", "/api/joueur/agenda", "/api/sondages", "/api/joueur/sondages") {
 		f = append(f, "agenda")
 	}
+	if strings.HasPrefix(p, "/api/joueur/pj/") && strings.HasSuffix(p, "/test") {
+		f = append(f, "feuilles", "des")
+	}
 	switch {
-	case debut("/api/des", "/api/joueur/des"):
+	case debut("/api/des", "/api/joueur/des", "/api/tests", "/api/tables", "/api/joueur/tests"):
 		f = append(f, "des")
 	case debut("/api/aides", "/api/joueur/documents"):
 		f = append(f, "aides")

@@ -1,6 +1,7 @@
 package pack
 
 import (
+	"cmp"
 	"maps"
 	"slices"
 	"strconv"
@@ -306,7 +307,7 @@ func (v *validation) corpsJet(ou string, s porteesJet, seuil bool, des []De, gar
 		if d.De == "" {
 			v.obligatoire(o+".faces", d.Faces)
 		} else if sorte == nil {
-			v.echec(o+".de", "dé « %.40s » inconnu ; ceux du pack : %s", d.De, strings.Join(v.jeu.Cles(), ", "))
+			v.echec(o+".de", "dé « %.40s » inconnu ; ceux du pack : %s", d.De, cmp.Or(strings.Join(v.jeu.Cles(), ", "), "aucun"))
 		} else if d.Faces != "" {
 			v.echec(o+".faces", "« faces » ou « de », pas les deux")
 		}

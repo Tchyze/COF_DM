@@ -1,6 +1,7 @@
 package des
 
 import (
+	"cmp"
 	"regexp"
 	"slices"
 	"strconv"
@@ -172,7 +173,7 @@ func (j *Jeu) sorteNeuve(ou string, x *Sorte, nom func(string, string), echec fu
 		for s, n := range f.Symboles {
 			y, ok := j.symboles[s]
 			if !ok {
-				echec(o+".symboles", "symbole « %.40s » inconnu ; ceux du pack : %s", s, strings.Join(j.rangs, ", "))
+				echec(o+".symboles", "symbole « %.40s » inconnu ; ceux du pack : %s", s, cmp.Or(strings.Join(j.rangs, ", "), "aucun"))
 				continue
 			}
 			if n < 1 || n > memeSymbole {

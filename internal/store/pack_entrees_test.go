@@ -102,8 +102,10 @@ func fautifs() map[string]func(p map[string]any) {
 		"clé de dé ambiguë": func(p map[string]any) {
 			p["des"] = []any{map[string]any{"cle": "d8", "nom": "V", "faces": []any{map[string]any{"fois": 2}}}}
 		},
-		"trop de sortes de dés": func(p map[string]any) { p["des"] = grandeListe(31) },
-		"trop de symboles":      func(p map[string]any) { p["symboles"] = grandeListe(31) },
+		"trop de sortes de dés": func(p map[string]any) {
+			p["des"] = grandeListe(31, "faces", []any{map[string]any{"valeur": 1}, map[string]any{"valeur": 2}})
+		},
+		"trop de symboles": func(p map[string]any) { p["symboles"] = grandeListe(31, "icone", "etoile") },
 		"dé de jet inconnu": func(p map[string]any) {
 			jet(p)["des"] = []any{map[string]any{"nombre": "1", "de": "nul"}}
 		},
@@ -125,7 +127,7 @@ func fautifs() map[string]func(p map[string]any) {
 			sectionCombat(p)["modes_degats"] = []any{map[string]any{"cle": "m", "nom": "M", "formule": "degats - cible.v.defense"}}
 		},
 		"attaque d'un type inconnu": func(p map[string]any) { p["attaques"].([]any)[0].(map[string]any)["type_degats"] = "nul" },
-		"trop de types":             func(p map[string]any) { sectionCombat(p)["types_degats"] = grandeListe(201) },
+		"trop de types":             func(p map[string]any) { sectionCombat(p)["types_degats"] = grandeListe(201, "", nil) },
 		"résistance inconnue": func(p map[string]any) {
 			sectionCombat(p)["etats"] = []any{map[string]any{"cle": "e", "nom": "E", "bonus": []any{map[string]any{"cible": "resiste.nul.nul", "valeur": "1"}}}}
 		},
@@ -141,7 +143,7 @@ func fautifs() map[string]func(p map[string]any) {
 		},
 		"trop lourd":  func(p map[string]any) { p["titre"] = strings.Repeat("a", pack.TailleMax) },
 		"profondeur":  func(p map[string]any) { p["textes"] = map[string]any{"a": profond(200)} },
-		"énumération": func(p map[string]any) { p["ressources"] = grandeListe(5000) },
+		"énumération": func(p map[string]any) { p["ressources"] = grandeListe(5000, "max_saisi", true) },
 	}
 }
 
@@ -194,10 +196,15 @@ func profond(n int) any {
 	return v
 }
 
-func grandeListe(n int) []any {
+// grandeListe : n entrées bien formées, avec le champ que demande leur genre.
+func grandeListe(n int, champ string, valeur any) []any {
 	l := make([]any, n)
 	for i := range l {
-		l[i] = map[string]any{"cle": fmt.Sprintf("r%d", i), "nom": "R", "max_saisi": true}
+		x := map[string]any{"cle": fmt.Sprintf("r_%d", i), "nom": "R"}
+		if champ != "" {
+			x[champ] = valeur
+		}
+		l[i] = x
 	}
 	return l
 }
@@ -383,4 +390,13 @@ func TestInvisiblesDoublon(t *testing.T) {
 func toJSONElements(s *Store) string {
 	b, _ := json.Marshal(s.Pack().Pack.Elements())
 	return string(b)
+}
+
+// Chaque pack fautif l'est pour ce qu'annonce son cas : une limite de nombre se dit comme telle.
+func TestPacksFautifsRaison(t *testing.T) {
+	for nom, attendu := range map[string]string{"trop de sortes de dés": "des : 30 entrées", "trop de symboles": "symboles : 30 entrées", "trop de types": "types_degats : ", "énumération": "ressources : 200 entrées"} {
+		if _, err := pack.Lire([]byte(packFautif(t, fautifs()[nom]))); err == nil || !strings.Contains(err.Error(), attendu) {
+			t.Errorf("%s : %v", nom, err)
+		}
+	}
 }

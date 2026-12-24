@@ -157,13 +157,17 @@ func TestFeuilleChampMJSansFuite(t *testing.T) {
 	   "paliers":[{"cle":"touche","si":"reussi","reussite":true,"rang":1},{"cle":"rate","si":"true","reussite":false,"rang":0}]},
 	  {"cle":"garde","des":[{"nombre":"1","faces":"20"}],"seuil":"valeur","sens":"au_plus",
 	   "paliers":[{"cle":"tient","si":"reussi","reussite":true,"rang":1},{"cle":"cede","si":"true","reussite":false,"rang":0}]},
-	  {"cle":"sauve","des":[{"nombre":"1","faces":"20"}],"seuil":"difficulte"}],
-	 "attaques":[{"cle":"contact","nom":"Contact","jet":"attaque","bonus":"v.att_contact","contre":"cible.champ.ombre + 3","degats_jet":"max(0, ecart) + 4321",
+	  {"cle":"sauve","des":[{"nombre":"1","faces":"20"}],"seuil":"difficulte"},
+	  {"cle":"essai","des":[{"nombre":"1","faces":"20"}],"seuil":"0","paliers":[{"cle":"fait","nom":"Fait","si":"true","reussite":true,"rang":1,"table":"cachee",
+	   "effets":[{"ressource":"pr","valeur":"-1","si":"total < 5544"},{"reserve":"sombre","valeur":"1"}]}]}],
+	 "tests":[{"cle":"essai","nom":"Essai","jet":"essai","sur":"competences"}],
+	 "tables":[{"cle":"cachee","nom":"SECRET-TABLE","des":"1d4","lignes":[{"a":4,"texte":"SECRET-LIGNE"}]},{"cle":"temps","nom":"Le temps","des":"1d4","joueurs":true,"lignes":[{"a":4,"texte":"Pluie","table":"cachee","degats":"1d2+3322"}]}],
+	 "attaques":[{"cle":"contact","nom":"Contact","tables":{"touche":"cachee"},"jet":"attaque","bonus":"v.att_contact","contre":"cible.champ.ombre + 3","degats_jet":"max(0, ecart) + 4321",
 	  "defenses":[{"cle":"parade","nom":"SECRET-PARADE","valeur":"cible.v.defense + 8765"}]}],
 	 "groupes":[{"cle":"melange","nom":"Mélange","cibles":["v.secrete","v.defense"]}],
 	 "repos":[{"cle":"halte","nom":"Halte","cout":{"pr":"1"},"rend":{"pv":"de_lance + champ.ombre"},"de":"champ.dv"},{"cle":"cher","nom":"Cher","cout":{"pr":"champ.ombre"}}],
 	 "progression":{"niveau_max":9,"gains":[{"cible":"ressource.pv.max","formule":"1 + champ.ombre"}]},
-	 "combat":{"types_degats":[{"cle":"sel","nom":"Sel"},{"cle":"gel","nom":"Gel"}],"modes_degats":[{"cle":"amorti","nom":"Amorti","formule":"degats - valeur - 6543"}],
+	 "combat":{"reserves":[{"cle":"sombre","nom":"SECRET-RESERVE","max":9}],"types_degats":[{"cle":"sel","nom":"Sel"},{"cle":"gel","nom":"Gel"}],"modes_degats":[{"cle":"amorti","nom":"Amorti","formule":"degats - valeur - 6543"}],
 	   "sauvegardes":[{"cle":"plonger","nom":"Plonger","jet":"sauve"}]}}`)
 	b, reg := bancServeur(t)
 	mj := b.connecter("meneur")
@@ -186,6 +190,7 @@ func TestFeuilleChampMJSansFuite(t *testing.T) {
 		"voies":       []any{map[string]any{"nom": "Voie du givre", "rang": 1}},
 		"resistances": []any{map[string]any{"type": "gel", "mode": "amorti", "valeur": 1}},
 		"bourse":      map[string]any{"tresor_cache": 7777},
+		"attaques":    []any{map[string]any{"nom": "Gaule", "type": "contact", "dm": "1d6", "tables": map[string]string{"touche": "cachee"}}},
 		"inventaire": []any{map[string]any{"nom": "Bague", "porte": true, "emplacement": "anneau", "bonus": bonus(2),
 			"utilisation": map[string]any{"conso": "illimite", "effet": map[string]any{"bonus": bonus(1), "duree": map[string]any{"genre": "main"}}}}}}, mj); c != 200 {
 		t.Fatalf("feuille : %d %v", c, v)
@@ -204,7 +209,7 @@ func TestFeuilleChampMJSansFuite(t *testing.T) {
 	}
 	joueuse := joueurDe(t, b, reg, pj)
 	b.proxy("PUT", "/api/joueurs/edition", map[string]any{"active": true}, mj)
-	fuite := regexp.MustCompile(`SECRET-|\bombre\b|\bsecrete\b|\bflair\b|"reserve"|"defenses"|"degats_jet"|"zone"|tresor_cache|4321|7777|8765|6543`)
+	fuite := regexp.MustCompile(`SECRET-|\bombre\b|\bsecrete\b|\bflair\b|"reserve"|"defenses"|"degats_jet"|"zone"|tresor_cache|cachee|sombre|"effets":\[\{"(qui|ressource|reserve)|3322|5544|4321|7777|8765|6543`)
 	heures := regexp.MustCompile(`"(le|quand|modifie)":[0-9.e+]+`) // une heure peut contenir ces chiffres par hasard
 	lire := func(quoi, methode, url string, corps any) map[string]any {
 		t.Helper()
@@ -226,6 +231,7 @@ func TestFeuilleChampMJSansFuite(t *testing.T) {
 		t.Fatalf("détail d'une résistance réservée : %s", x)
 	}
 	lire("pack", "GET", "/api/pack", nil)
+	lire("état de la page", "GET", "/api/joueur/etat", nil)
 	lire("parcours", "GET", fmt.Sprintf("/api/pack/parcours?pj=%v", pj), nil)
 	ligne := v["inventaire"].([]any)[0].(map[string]any)["id"]
 	lire("utilisation en essai", "POST", fmt.Sprintf("/api/joueur/pj/%v/utiliser", pj), map[string]any{"source": fmt.Sprintf("ligne:%v", ligne), "essai": true})
@@ -236,6 +242,9 @@ func TestFeuilleChampMJSansFuite(t *testing.T) {
 		champs, _ := f["champs"].(map[string]any)
 		if !strings.Contains(toJSON(f["bourse"]), `"tresor_cache":7777`) {
 			t.Fatalf("%s : bourse %v", quand, f["bourse"])
+		}
+		if !strings.Contains(toJSON(f["attaques"]), `"touche":"cachee"`) && !strings.Contains(quand, "retiré") {
+			t.Fatalf("%s : table de l'arme perdue : %v", quand, f["attaques"])
 		}
 		inv := toJSON(f["inventaire"])
 		if champs["ombre"] != float64(37) || !strings.Contains(inv, `"bonus":[{"cible":"champ.ombre","valeur":2}]`) ||
@@ -275,6 +284,14 @@ func TestFeuilleChampMJSansFuite(t *testing.T) {
 	if x := toJSON(lire("feuille après un effet de groupe", "GET", u, nil)["effets_actifs"]); !strings.Contains(x, "groupe.melange") {
 		t.Fatalf("l'effet de groupe doit rester visible : %s", x)
 	}
+	// un test du pack : ni la table, ni les effets, ni la réserve, ni une compétence réservée
+	if c, v, _ := b.proxy("POST", fmt.Sprintf("/api/joueur/pj/%v/test", pj), map[string]any{"test": "essai", "competence": "guet"}, joueuse); c != 201 || fuite.MatchString(heures.ReplaceAllString(toJSON(v), "")) {
+		t.Fatalf("test : %d %v", c, v)
+	}
+	if c, v, _ := b.proxy("POST", fmt.Sprintf("/api/joueur/pj/%v/test", pj), map[string]any{"test": "essai", "competence": "flair"}, joueuse); c != 422 || v["detail"] != msgReserve {
+		t.Fatalf("compétence réservée : %d %v", c, v)
+	}
+	lire("jets", "GET", "/api/joueur/des", nil)
 	// un refus ne dit rien non plus
 	if c, v, _ := b.proxy("POST", fmt.Sprintf("/api/joueur/pj/%v/repos", pj), map[string]any{"cle": "cher"}, joueuse); c != 422 || v["detail"] != msgReserve {
 		t.Fatalf("repos trop cher : %d %v", c, v)
