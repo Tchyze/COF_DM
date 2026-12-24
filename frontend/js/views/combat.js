@@ -4,7 +4,7 @@
 // GET /api/pack ; sans pack, l'application en donne une version minimale.
 import { $, $$, esc, api, toast, armer, lien, dialogue } from "../ui.js";
 import { editeurEffet, texteActif, texteDuree } from "../effets.js";
-import { poserRegles, propre, caracsMonstre, profilMonstre, nomAttaque, typesDegats, nomType } from "../regles.js";
+import { poserRegles, propre, caracsMonstre, profilMonstre, nomAttaque, typesDegats, nomType, lireMonnaies } from "../regles.js";
 import { texteDm, texteResistances } from "../degats.js";
 import { maxZone, texteZone } from "../zone.js";
 import { zoneCombat, signature } from "../zone-combat.js";
@@ -617,6 +617,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     try { r = await api("GET", "/api/entites/" + st.rencontre_id); } catch { return; }
     const b = r.data.butin_chiffre;
     if (!b) return;
+    await lireMonnaies();
     z.innerHTML = r.data.butin_verse ? `<p class="hint">💰 Le butin de « ${esc(r.nom)} » est versé au pot commun.</p>`
       : `<div class="row fin-butin"><span>💰 Butin de « ${esc(r.nom)} » : <b>${esc(texteButin(b, r.refs))}</b></span><button type="button" class="primary" data-a="verserButin">Verser au pot commun</button></div>`;
   }

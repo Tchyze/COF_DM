@@ -1,9 +1,9 @@
 // Composants de formulaire : sélecteur de fiches, saisie de date en jeu, complétion des [[liens]].
-import { $, $$, esc, api, toast, delai } from "./ui.js";
+import { $, $$, esc, api, toast, delai, armer } from "./ui.js";
 import { schema, typeDe, vignette, badgeType } from "./schema.js";
 import { listerMonstres, libelleMonstre } from "./monstres.js";
 import { editeurUtilisation, texteUtilisation, reposDesRegles } from "./effets.js";
-import { lirePack, packLu, cibles, nomCible, estResistance, montantBonus } from "./regles.js";
+import { lirePack, packLu, cibles, nomCible, estResistance, montantBonus, monnaiesEnVigueur, textePieces, court, propre } from "./regles.js";
 import { texteDm, champsDegats, lireDegats, poserDegats, selectBonus, remplirBonus } from "./degats.js";
 
 /** Cherche des fiches parmi certains types (tous si cibles est vide). */
@@ -292,19 +292,42 @@ export function editeurChiffres(conteneur, valeur, auChangement) {
 
 // ---------------------------------------------------------------- butin et pièces
 
-const MONNAIES = [["po", "po"], ["pa", "pa"], ["pc", "pc"]];
-
-/** Les pièces en une ligne : « 12 po, 3 pa » ("" sans pièce). */
-export function textePieces(p) {
-  return MONNAIES.filter(([k]) => p?.[k]).map(([k, n]) => `${p[k]} ${n}`).join(", ");
-}
-
-/** Saisie de pièces (po, pa, pc) ; lire() : {po, pa, pc}. */
-export function saisiePieces(conteneur, valeur, auChangement) {
+/**
+ * Saisie de pièces : une case par monnaie en vigueur. lire() : {clé: montant}. Un montant d'une monnaie
+ * que le pack n'a pas se lit sans se changer, avec un bouton qui le met à zéro : lire() l'envoie toujours,
+ * inchangé ou à 0 (une clé absente d'un butin vaut 0). Chaque monnaie montrée est envoyée, 0 pour une
+ * case vide. stock : ce qu'il y a au pot, dont les monnaies
+ * inconnues se saisissent aussi ; borner : pas plus que le stock (page des joueurs).
+ */
+export function saisiePieces(conteneur, valeur, auChangement, { monnaies = monnaiesEnVigueur(), stock = null, borner = false } = {}) {
   const v = valeur || {};
-  conteneur.innerHTML = `<div class="pieces">${MONNAIES.map(([k, n]) => `<label><input type="number" min="0" inputmode="numeric" data-m="${k}" value="${v[k] || ""}" placeholder="0" aria-label="${n}"><span>${n}</span></label>`).join("")}</div>`;
+  // la liste n'a pas pu être lue : les clés reçues, pour qu'un enregistrement ne vide rien
+  const liste = monnaies.length ? monnaies : Object.keys(stock || v).map(k => ({ cle: k, nom: k }));
+  const autres = Object.keys(stock || v).filter(k => (stock || v)[k] && !liste.some(m => m.cle === k));
+  const retirees = new Set();
+  const entree = (k, nom, court_, inconnue) => {
+    const max = stock ? propre(stock, k) || 0 : 0;
+    return `<label title="${esc(nom)}"><input type="number" min="0" inputmode="numeric" data-m="${esc(k)}" value="${esc(propre(v, k) || "")}" placeholder="0" aria-label="${esc(nom)}"${borner ? ` max="${max}"${max ? "" : " disabled"}` : ""}><span>${esc(court_)}${inconnue ? ` <small class="hint">(inconnue du pack)</small>` : ""}</span></label>`;
+  };
+  conteneur.innerHTML = `<div class="pieces">${liste.map(m => entree(m.cle, m.nom, court(m))).join("")}${autres.map(k => (stock ? entree(k, k, k, true)
+    : `<span class="piece-inconnue" data-inconnue="${esc(k)}"><b>${esc(v[k])}</b> ${esc(k)} <small class="hint">(inconnue du pack)</small><button type="button" class="ghost petit">Mettre à zéro</button></span>`)).join("")}</div>`;
+  $$("[data-inconnue]", conteneur).forEach(z => armer($("button", z), "Mettre à zéro ?", () => {
+    retirees.add(z.dataset.inconnue);
+    z.innerHTML = `<span class="hint">${esc(z.dataset.inconnue)} : mise à zéro à l'enregistrement</span>`;
+    auChangement?.();
+  }));
   conteneur.addEventListener("input", () => auChangement?.());
-  return { lire: () => Object.fromEntries(MONNAIES.map(([k]) => [k, Math.max(0, Math.trunc(+$(`[data-m=${k}]`, conteneur).value || 0))])) };
+  return {
+    lire() {
+      const out = {};
+      for (const i of $$("[data-m]", conteneur)) {
+        const n = Math.max(0, Math.trunc(+i.value || 0));
+        if (n || liste.some(m => m.cle === i.dataset.m)) out[i.dataset.m] = n;
+      }
+      if (!stock) for (const k of autres) out[k] = retirees.has(k) ? 0 : v[k];
+      return out;
+    },
+  };
 }
 
 /** Butin chiffré d'une rencontre : pièces et objets (fiche « Objet » du monde, ou objet courant et
@@ -341,13 +364,15 @@ export function editeurButin(conteneur, valeur, refs, auChangement) {
   return {
     valeur() {
       const p = pieces.lire(), objets = [...liste.children].map(d => d.lire()).filter(Boolean);
-      return p.po || p.pa || p.pc || objets.length ? { pieces: p, objets } : null;
+      // une monnaie mise à zéro s'envoie, même s'il ne reste rien
+      const retrait = Object.keys(p).some(k => propre(v.pieces, k) && !p[k] && !monnaiesEnVigueur().some(m => m.cle === k));
+      return Object.values(p).some(Boolean) || objets.length || retrait ? { pieces: p, objets } : null;
     },
   };
 }
 
-/** Le butin en une ligne : « 30 po, Dague d'écume, 4 × Torche ». refs : fiches connues. */
-export function texteButin(b, refs = {}) {
+/** Le butin en une ligne : les pièces, puis les objets (« Dague d’écume, 4 × Torche »). refs : fiches connues. */
+export function texteButin(b, refs = {}, monnaies) {
   if (!b) return "";
-  return [textePieces(b.pieces), ...(b.objets || []).map(o => (o.quantite > 1 ? `${o.quantite} × ` : "") + (o.fiche ? refs[o.fiche]?.nom || o.nom || `objet n°${o.fiche}` : o.nom))].filter(Boolean).join(", ");
+  return [textePieces(b.pieces, monnaies), ...(b.objets || []).map(o => (o.quantite > 1 ? `${o.quantite} × ` : "") + (o.fiche ? refs[o.fiche]?.nom || o.nom || `objet n°${o.fiche}` : o.nom))].filter(Boolean).join(", ");
 }

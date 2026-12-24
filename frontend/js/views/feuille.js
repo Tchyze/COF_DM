@@ -4,7 +4,7 @@
 // Sans pack, les chiffres rangés restent en lecture.
 import { $, $$, esc, api, toast, armer, dateHeure, dialogue } from "../ui.js";
 import { lignesEffets, libellePar, cle, voieLiee } from "../capacites.js";
-import { selecteur, optionsArmes } from "../composants.js";
+import { selecteur, optionsArmes, saisiePieces } from "../composants.js";
 import { monterNiveau, annulerMontee, accorderNiveau, texteMontee } from "../niveau.js";
 import { actif as fonctionActive } from "../schema.js";
 import { editeurEffet, editeurUtilisation, texteActif, texteDuree, texteUtilisation } from "../effets.js";
@@ -13,7 +13,7 @@ import { casesVariantes, champsMontants, direAnnulees, lireMontants, variantesCo
 import { touchee, ligneSomme } from "../valeurs-choix.js";
 import { lireParcours } from "../parcours.js";
 import { disposer } from "../blocs.js";
-import { poserRegles, propre, court, nomCible, cibles, deriveeAttaque, terme, niveauN, niveauEn, lirePack, reglesCombat, estResistance, montantBonus } from "../regles.js";
+import { poserRegles, propre, court, nomCible, cibles, deriveeAttaque, terme, niveauN, niveauEn, lirePack, reglesCombat, estResistance, montantBonus, poserMonnaies, monnaiesEnVigueur, textePieces, texteTotal } from "../regles.js";
 import { texteDm, texteResistances, champsDegats, lireDegats, poserDegats, champsResistances, lireResistances, selectBonus } from "../degats.js";
 
 const signe = n => (n >= 0 ? "+" : "−") + Math.abs(n);
@@ -35,6 +35,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
   try { F = await api("GET", url); }
   catch (e) { box.innerHTML = `<h3>Feuille de personnage</h3><p class="alerte">${esc(e.message)}</p>`; return; }
   poserRegles(F.regles);
+  poserMonnaies(F.monnaies);
   // le MJ lit toute la bibliothèque ; un joueur, les voies de ce PJ, son profil et son peuple
   let enLecture = false; // la vue de lecture est affichée (et non le formulaire)
   if (!joueur && peutEcrire && !reglesCombat()) lirePack().then(() => { if (enLecture && reglesCombat()?.pertes?.length) lire(); });
@@ -248,10 +249,12 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
           ${comptees().some(x => x.par === "jour") || effetsJour() ? `<button class="petit" id="fp-jour" title="Les capacités « par jour » redeviennent utilisables ; les effets « jusqu'au Nouveau jour » prennent fin">☀ Nouveau jour</button>` : ""}</div>` : "");
   const voiesHTML = () => (F.voies.length ? `<h3 style="margin-top:12px">${esc(nomVoies())}</h3>${grilleLecture()}` : "");
   const capacitesHTML = () => (F.capacites ? `<h3 style="margin-top:12px">Capacités</h3><div class="bst-texte">${esc(F.capacites)}</div>` : "");
-  const bourseTexte = () => ["po", "pa", "pc"].filter(k => F.bourse?.[k]).map(k => `${F.bourse[k]} ${k}`).join(", ");
+  const lesMonnaies = () => F.monnaies || monnaiesEnVigueur();
+  const bourseTexte = () => textePieces(F.bourse, lesMonnaies());
+  const totalHTML = () => { const t = texteTotal(F.bourse, lesMonnaies()); return t ? `<p class="hint pieces-total">${esc(t)}</p>` : ""; };
   function inventaireBloc() {
     const bourse = bourseTexte();
-    return inventaire().length || bourse ? `<h3 style="margin-top:12px">Inventaire</h3>${inventaireHTML()}${bourse ? `<p class="hint">Bourse : ${esc(bourse)}</p>` : ""}` : "";
+    return inventaire().length || bourse ? `<h3 style="margin-top:12px">Inventaire</h3>${inventaireHTML()}${bourse ? `<p class="hint">Bourse : ${esc(bourse)}</p>${totalHTML()}` : ""}` : "";
   }
   const champLong = c => { const v = effectif(c); return [c.nom, c.genre === "coche" ? (v ? "oui" : "") : c.genre === "carac" && v ? nomCible("carac." + v, R()) : v]; };
   const etatCivil = () => [["Sexe", F.sexe], ["Âge", F.age], ["Taille", F.taille_physique], ["Poids", F.poids], ["Divinité", F.divinite], ["Langues", F.langues]];
@@ -310,7 +313,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
     competences: b => competencesHTML(parCle(listeComps(), b.cles), b.cles.includes("*") ? F.competences_libres || [] : []),
     repos: reposHTML, effets: effetsHTML, utilisations: utilisationsHTML, niveaux: niveauxHTML, capacites: capacitesHTML, notes: notesHTML,
     inventaire: () => (inventaire().length ? inventaireHTML() : ""),
-    monnaies: () => (bourseTexte() ? `<p>${esc(bourseTexte())}</p>` : ""),
+    monnaies: () => (bourseTexte() ? `<p>${esc(bourseTexte())}</p>${totalHTML()}` : ""),
     identite: () => proprietesHTML(etatCivil()),
     texte: b => { const c = champs().find(x => x.cle === b.champ), v = c && effectif(c); return v ? `<div class="bst-texte">${esc(v)}</div>` : ""; },
     parcours: (b, seule) => {
@@ -881,11 +884,13 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
         <div class="colonne" style="gap:6px" id="fp-inv"></div>
         <div class="ligne"><button type="button" class="petit" id="fp-objet">＋ Objet</button>
           ${joueur ? "" : `<div id="fp-objet-monde" style="flex:1;min-width:220px" title="Une fiche « Objet » : le PJ en devient le détenteur"></div>`}</div>
-        <div class="bst-grille">${nombre("Pièces d'or", "bourse.po", 'min="0"')}${nombre("Pièces d'argent", "bourse.pa", 'min="0"')}${nombre("Pièces de cuivre", "bourse.pc", 'min="0"')}</div>
+        <h3>Bourse</h3>
+        <div id="fp-bourse"></div>
         <div class="bst-grille">${texte("Sexe", "sexe")}${texte("Âge", "age")}${texte("Taille", "taille_physique")}${texte("Poids", "poids")}${texte("Divinité", "divinite")}${texte("Langues", "langues")}</div>
         ${joueur ? "" : `<label class="champ"><span>Notes du MJ <small>jamais montrées au joueur</small></span><textarea data-p="notes" rows="3">${esc(f.notes)}</textarea></label>`}
         <div class="ligne"><button type="submit" class="primary">Enregistrer</button><button type="button" id="fp-annuler">Annuler</button></div>
       </form>`;
+    const bourse = saisiePieces($("#fp-bourse", box), f.bourse, undefined, { monnaies: lesMonnaies() });
     const atks = $("#fp-atks", box), voies = $("#fp-voies", box), inv = $("#fp-inv", box);
     const ligneAtk = (a, i) => `<div class="fp-atk" data-i="${i}">
         <input data-k="nom" value="${esc(a.nom)}" placeholder="Nom" aria-label="Nom de l'attaque">
@@ -1079,6 +1084,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
       });
       f.resistances = lireResistances(box) ?? f.resistances;
       f.inventaire = lireInventaire();
+      f.bourse = { ...f.bourse, ...bourse.lire() };
       // une voie liée garde une copie des noms de la bibliothèque, lisible sans elle
       f.voies = ed.filter(v => v.nom.trim()).map(v => {
         const lib = voieDeRef(v);

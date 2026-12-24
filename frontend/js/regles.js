@@ -3,7 +3,7 @@
 // par esc() à l'affichage, et ses tables par clé se lisent avec propre().
 import { api } from "./ui.js";
 
-let P = null, G = null, attente = null;
+let P = null, G = null, M = [], attente = null;
 
 /** Le pack déjà lu (null : pas lu, ou pas de pack). */
 export const packLu = () => P;
@@ -13,15 +13,39 @@ export function poserRegles(p, combat) { if (p) P = p; if (combat) G = combat; }
 export const reglesCombat = () => G;
 /** Le pack de l'univers (GET /api/pack), lu une fois. */
 export function lirePack() {
-  attente ??= api("GET", "/api/pack").then(r => { G = r.combat || null; return (P = r.pack || null); }, () => { attente = null; return P; });
+  attente ??= api("GET", "/api/pack").then(r => { G = r.combat || null; poserMonnaies(r.monnaies); return (P = r.pack || null); }, () => { attente = null; return P; });
   return attente;
 }
 /** À appeler quand le pack change (import, retrait). */
-export function oublierPack() { P = null; G = null; attente = null; }
+export function oublierPack() { P = null; G = null; M = []; attente = null; }
 
 /** La valeur d'une clé du pack dans une table (« constructor » est une clé permise). */
 export const propre = (t, k) => (t && Object.hasOwn(t, k) ? t[k] : undefined);
 export const court = x => x?.abrege || x?.nom || x?.cle || "";
+
+// ---------------------------------------------------------------- monnaies
+// Celles en vigueur ([{cle, nom, abrege?, vaut}], dans l'ordre du pack), telles que le serveur les donne
+// avec le pack, la feuille et le pot : aucune n'est écrite ici.
+
+/** Des monnaies reçues avec une réponse de l'API. */
+export function poserMonnaies(l) { if (Array.isArray(l) && l.length) M = l; }
+export const monnaiesEnVigueur = () => M;
+/** Relues (GET /api/pack) à chaque appel : un pack changé se voit sans recharger la page. */
+export const lireMonnaies = () => api("GET", "/api/pack").then(r => { poserMonnaies(r.monnaies); return M; }, () => M);
+/** Une table de pièces en une ligne : les montants suivis de leur abréviation ("" sans pièce). Un montant d'une monnaie que le
+ *  pack n'a pas (le MJ seul le reçoit) se montre sous sa clé. */
+export function textePieces(p, l = M) {
+  const connues = l.filter(m => propre(p, m.cle)).map(m => `${p[m.cle]} ${court(m)}`);
+  const autres = Object.keys(p || {}).filter(k => p[k] && !l.some(m => m.cle === k)).map(k => `${p[k]} ${k}${l.length ? " (inconnue du pack)" : ""}`);
+  return [...connues, ...autres].join(", ");
+}
+/** Le total dans la plus petite monnaie ; "" avec une seule monnaie ou sans pièce. */
+export function texteTotal(p, l = M) {
+  if (l.length < 2) return "";
+  const petite = l.reduce((a, b) => (b.vaut < a.vaut ? b : a));
+  const total = l.reduce((n, m) => n + (propre(p, m.cle) || 0) * m.vaut, 0) / petite.vaut;
+  return total ? `Total : ${Math.floor(total)} ${court(petite)}` : "";
+}
 
 // Les mots du pack pour trois champs de la fiche PJ (schéma, état de la page des joueurs).
 let T = {};
@@ -53,6 +77,7 @@ export function nomCible(c, p = P) {
   if (c === "arme.attaque") return "ATK de l'arme";
   if (c === "arme.degats") return "DM de l'arme";
   if (c === "degats") return "DM";
+  if (c.startsWith("monnaie.")) return `monnaie « ${c.slice(8)} »`;
   if (estResistance(c)) { const [, t, m] = c.split("."); return `${nomMode(m, p)} (${nomType(t, p)})`; }
   if (c.startsWith("type_degats.")) return "type de dégâts " + enMajuscules(c.slice(12));
   const i = c.indexOf("."), genre = i < 0 ? "" : c.slice(0, i), reste = i < 0 ? c : c.slice(i + 1);

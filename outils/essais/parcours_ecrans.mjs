@@ -1043,7 +1043,165 @@ async function fichier(ctx) {
   ctx.verifier((await app.api("GET", "/api/univers")).courant.nom === b + " renommé", "l'univers ouvert n'a pas été renommé");
 }
 
-const PARCOURS = { libre, lanternes, "pack-faux": packFaux, joueurs, afficheur, "d100-enquete": d100("veilleurs"), "d100-mercenaires": d100("compagnie"), degats, zone, fichier };
+// ---------------------------------------------------------------- monnaies : sans pack, puis celles d'un pack
+async function monnaies(ctx) {
+  const { app } = ctx, p = ctx.page;
+  await app.api("POST", "/api/univers/nouveau", { nom: "Monnaies " + ctx.largeur, libre: true });
+  await app.api("PUT", "/api/fonctionnalites", { feuilles: true, butin: true, page_joueurs: true });
+  const camp = (await app.api("POST", "/api/entites", { type: "campagne", nom: "Les Brumes" }, 201)).id;
+  const pjs = [];
+  for (const nom of ["Aldric", "Brune", "Corin"]) pjs.push((await app.api("POST", "/api/entites", { type: "pj", nom, data: { statut: "actif", campagne: camp } }, 201)).id);
+  const rencontre = async (nom, pieces) => (await app.api("POST", "/api/entites", { type: "rencontre", nom, data: { campagne: camp, butin_chiffre: { pieces, objets: [{ nom: "Torche", quantite: 2 }] } } }, 201)).id;
+  const gue = await rencontre("Gué", { po: 20, pa: 4, pc: 1 }), pont = await rencontre("Pont", { po: 2, pa: 3 });
+  const lePot = () => app.api("GET", `/api/campagnes/${camp}/pot`);
+  const labourse = async pj => (await app.api("GET", `/api/entites/${pj}/feuille`)).bourse;
+  const texteDe = sel => p.eval(`document.querySelector(${JSON.stringify(sel)})?.innerText || ""`);
+  const cases = racine => p.eval(`[...document.querySelectorAll(${JSON.stringify(racine + " .pieces input[data-m]")})].map(i => i.dataset.m).join()`);
+  const piece = (racine, cle) => `${racine} input[data-m="${cle}"]`;
+  const confirmer = async sel => { await p.cliquer(sel); await p.cliquer(sel); };
+
+  // --- sans pack : butin d'une rencontre, versement, pot, partage à trois avec reste
+  await ctx.aller(`/#/f/${gue}/modifier`);
+  await p.attendreSel(piece('[data-champ="butin_chiffre"]', "po"));
+  ctx.verifier(await cases('[data-champ="butin_chiffre"]') === "po,pa,pc", "sans pack : le butin n'a pas les cases po, pa, pc");
+  await p.saisir(piece('[data-champ="butin_chiffre"]', "pc"), "1");
+  await ctx.etape("butin-edition");
+  await p.cliquerTexte("#vue button.primary", "Enregistrer");
+  await p.attendreSel("#verser");
+  ctx.verifier((await p.texte()).includes("20 po, 4 pa, 1 pc, 2 × Torche"), "le butin de la rencontre n'est pas écrit « 20 po, 4 pa, 1 pc »");
+  await confirmer("#verser");
+  await p.attendre(`document.body.innerText.includes("versé au pot")`, 8000, "butin versé");
+
+  await ctx.aller(`/#/f/${camp}`);
+  await p.attendreSel("#pot .pot-pieces");
+  ctx.verifier(await texteDe("#pot .pot-pieces") === "20 po, 4 pa, 1 pc", "pot : " + await texteDe("#pot .pot-pieces"));
+  ctx.verifier(await texteDe("#pot .pieces-total") === "Total : 2041 pc", "total du pot : " + await texteDe("#pot .pieces-total"));
+  await ctx.etape("pot");
+  const partager = async (i, parts) => {
+    await p.eval(`document.querySelector("#pot-partage").open = true`);
+    await p.saisir("#pot-partage [data-pj]", pjs[i]);
+    for (const [k, n] of Object.entries(parts)) await p.saisir(piece("#pot-partage", k), n);
+    if (i === 0) await ctx.etape("partage-saisie-" + Object.keys(parts)[0]);
+    const avant = (await lePot()).historique.length;
+    await p.cliquer("#pot-partage [data-donner]");
+    for (let n = 0; n < 40 && (await lePot()).historique.length === avant; n++) await pause(100);
+    await p.attendre(`!document.querySelector("#pot-partage")?.open`, 8000, "le pot repeint après le partage");
+    await pause(200);
+  };
+  for (let i = 0; i < 3; i++) await partager(i, { po: 6, pa: 1 });
+  ctx.verifier(await texteDe("#pot .pot-pieces") === "2 po, 1 pa, 1 pc", "reste après le partage à trois : " + await texteDe("#pot .pot-pieces"));
+  await p.eval(`document.querySelectorAll("#pot details.pot-volet").forEach(d => d.open = true)`);
+  await confirmer("#pot [data-annuler]");
+  await p.attendre(`document.querySelector("#pot .pot-pieces")?.innerText === "8 po, 2 pa, 1 pc"`, 8000, "le dernier partage annulé revient au pot");
+  await ctx.etape("partage-annule");
+
+  // --- la bourse d'un PJ
+  await ctx.aller(`/#/f/${pjs[0]}`);
+  await p.attendreSel("#p-feuille .pieces-total");
+  ctx.verifier((await texteDe("#p-feuille")).includes("6 po, 1 pa") && (await texteDe("#p-feuille")).includes("Total : 610 pc"), "la bourse d'Aldric n'est pas « 6 po, 1 pa » (total 610 pc)");
+  await ctx.etape("bourse");
+  await p.cliquer("#fp-modifier");
+  await p.attendreSel("#fp-form");
+  ctx.verifier(await cases("#fp-bourse") === "po,pa,pc", "sans pack : la bourse n'a pas les cases po, pa, pc");
+  await p.saisir(piece("#fp-bourse", "pc"), "7");
+  await p.eval(`document.querySelector("#fp-form button[type=submit]").click()`);
+  await p.attendre(`!document.querySelector("#fp-form")`, 8000, "bourse enregistrée");
+  ctx.verifier((await labourse(pjs[0])).pc === 7, "les pièces de cuivre saisies ne sont pas enregistrées");
+
+  // --- un pack avec ses monnaies, sans recharger la page
+  await app.api("POST", "/api/pack/import?confirmer=1", PACK);
+  await p.eval(`window.__sansRecharger = 1`);
+  const va = async (hash, sel) => { await p.eval(`location.hash = ${JSON.stringify(hash)}`); await p.attendreSel(sel); };
+
+  await va(`#/f/${camp}`, "#pot .pot-pieces");
+  await p.attendre(`document.querySelector("#pot .pot-pieces")?.innerText.includes("inconnue du pack")`, 8000, "anciennes pièces signalées au pot");
+  await va(`#/f/${pjs[0]}`, "#p-feuille #fp-modifier");
+  // le pack range la bourse dans un onglet de la feuille
+  const ongletBourse = async () => {
+    await p.attendre(`!!document.querySelector('#p-feuille [data-bloc="monnaies"]')`, 8000, "le bloc de la bourse");
+    await p.eval(`(()=>{const page=document.querySelector('#p-feuille [data-bloc="monnaies"]').closest(".fp-page");document.querySelectorAll("#p-feuille [data-page]")[[...page.parentNode.children].indexOf(page)]?.click()})()`);
+  };
+  await ongletBourse();
+  await p.attendre(`document.querySelector("#p-feuille").innerText.includes("6 po (inconnue du pack)")`, 8000, "anciennes pièces signalées sur la feuille");
+  await p.cliquer("#fp-modifier");
+  await p.attendreSel("#fp-bourse [data-inconnue]");
+  ctx.verifier(await cases("#fp-bourse") === "lune,meche,goutte", "les cases de la bourse ne sont pas celles du pack : " + await cases("#fp-bourse"));
+  // les caractéristiques et les ressources du nouveau pack ont un minimum : la feuille d’avant ne les a pas
+  await p.eval(`document.querySelectorAll('#fp-form [data-t="carac"], #fp-form [data-t="ressources"]').forEach(i => { i.value = 10; })`);
+  await p.saisir(piece("#fp-bourse", "lune"), "2");
+  await p.saisir(piece("#fp-bourse", "meche"), "3");
+  await p.saisir(piece("#fp-bourse", "goutte"), "4");
+  await confirmer('#fp-bourse [data-inconnue="pc"] button');
+  await p.eval(`document.querySelector("#fp-bourse").scrollIntoView({ block: "center" })`);
+  await ctx.etape("bourse-nouvelle-edition");
+  await p.eval(`document.querySelector("#fp-form button[type=submit]").click()`);
+  await p.attendre(`!document.querySelector("#fp-form")`, 8000, "bourse enregistrée");
+  const b = await labourse(pjs[0]);
+  ctx.verifier(b.po === 6 && b.pa === 1 && !("pc" in b) && b.lune === 2 && b.meche === 3 && b.goutte === 4, "bourse après enregistrement : " + JSON.stringify(b));
+  await ongletBourse();
+  const lue = await texteDe("#p-feuille");
+  ctx.verifier(lue.includes("2 ln, 3 Mèche tressée, 4 gt, ") && lue.includes("Total : 328 gt"), "bourse dans les nouvelles monnaies mal écrite");
+  await p.eval(`document.querySelector("#p-feuille .pieces-total").scrollIntoView({ block: "center" })`);
+  await ctx.etape("bourse-nouvelle");
+  // une case vidée met sa monnaie à zéro, les autres ne bougent pas
+  await p.cliquer("#fp-modifier");
+  await p.attendreSel("#fp-form");
+  await p.saisir(piece("#fp-bourse", "goutte"), "");
+  await p.eval(`document.querySelector("#fp-form button[type=submit]").click()`);
+  await p.attendre(`!document.querySelector("#fp-form")`, 8000, "bourse enregistrée, une case vidée");
+  const v = await labourse(pjs[0]);
+  ctx.verifier(!v.goutte && v.lune === 2 && v.po === 6 && v.pa === 1, "bourse après une case vidée : " + JSON.stringify(v));
+
+  // le butin d'une rencontre : anciennes pièces en lecture, l'une mise à zéro
+  await va(`#/f/${pont}/modifier`, '[data-champ="butin_chiffre"] [data-inconnue]');
+  await p.saisir(piece('[data-champ="butin_chiffre"]', "goutte"), "10");
+  await confirmer('[data-champ="butin_chiffre"] [data-inconnue="pa"] button');
+  await p.eval(`document.querySelector('[data-champ="butin_chiffre"]').scrollIntoView({ block: "center" })`);
+  await ctx.etape("butin-anciennes");
+  await p.cliquerTexte("#vue button.primary", "Enregistrer");
+  await p.attendreSel("#verser");
+  const butin = (await app.api("GET", `/api/entites/${pont}`)).data.butin_chiffre.pieces;
+  ctx.verifier(butin.po === 2 && !("pa" in butin) && butin.goutte === 10, "butin après enregistrement : " + JSON.stringify(butin));
+  await confirmer("#verser");
+  await p.attendre(`document.body.innerText.includes("versé au pot")`, 8000, "second butin versé");
+
+  // le pot : partage à trois dans la nouvelle monnaie, puis d'une ancienne
+  await va(`#/f/${camp}`, "#pot-partage");
+  for (let i = 0; i < 3; i++) await partager(i, { goutte: 3 });
+  await partager(0, { po: 4 });
+  let pot = await lePot();
+  ctx.verifier(pot.pieces.goutte === 1 && pot.pieces.po === 6 && pot.pieces.pa === 2, "pot après les partages : " + JSON.stringify(pot.pieces));
+  await p.eval(`document.querySelector("#pot-partage").open = true`);
+  await ctx.etape("pot-nouvelles");
+  await p.saisir(piece("#pot-partage", "pc"), "1");
+  await confirmer("#pot-partage [data-retirer]");
+  await p.attendre(`!document.querySelector("#pot .pot-pieces")?.innerText.includes(" pc")`, 8000, "ancienne monnaie retirée du pot");
+
+  ctx.verifier(await p.eval(`window.__sansRecharger === 1`), "la page du MJ a été rechargée après le changement de pack");
+
+  // --- page des joueurs : proposition de partage, sans trace des anciennes monnaies
+  ctx.collecter();
+  await ctx.aller("/joueur.html#/pot");
+  await p.attendre(`${p.vu(".carte-pj")}||${p.vu(".pot-form")}`, 8000, "page des joueurs");
+  if (await p.eval(p.vu(".carte-pj"))) { await p.cliquer(".carte-pj"); await p.eval(`location.hash = "#/pot"`); }
+  await p.attendreSel(".pot-form .pieces input");
+  ctx.verifier(await cases(".pot-form") === "lune,meche,goutte", "page des joueurs : cases " + await cases(".pot-form"));
+  const page = await texteDe(".pot-joueur");
+  ctx.verifier(!/inconnue|\d (po|pa|pc)\b/.test(page), "page des joueurs : une ancienne monnaie se voit : " + page);
+  await p.saisir(piece(".pot-form", "goutte"), "1");
+  await ctx.etape("joueur-proposition");
+  await p.cliquer(".pot-form button[type=submit]");
+  await p.attendreSel(".pot-attente");
+  await ctx.etape("joueur-en-attente");
+  await pause(500);
+  const recues = ctx.corps.filter(c => c.url.startsWith("/api/joueur/pot"));
+  ctx.verifier(recues.length > 0, "aucune réponse du pot relevée sur la page des joueurs");
+  for (const c of recues) ctx.verifier(!/"(po|pa|pc)"/.test(c.texte), "une ancienne monnaie part chez le joueur : " + c.url);
+  pot = await lePot();
+  ctx.verifier(pot.propositions.length === 1 && pot.propositions[0].pieces.goutte === 1 && pot.pieces.po === 6, "proposition : " + JSON.stringify(pot.propositions));
+}
+
+const PARCOURS = { libre, lanternes, "pack-faux": packFaux, joueurs, afficheur, "d100-enquete": d100("veilleurs"), "d100-mercenaires": d100("compagnie"), degats, zone, fichier, monnaies };
 
 // ---------------------------------------------------------------- exécution
 async function main() {

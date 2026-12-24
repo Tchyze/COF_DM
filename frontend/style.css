@@ -378,7 +378,10 @@ ul.fp-comps{margin:0;padding-left:18px;columns:2 200px}
 .fp-libre input[data-l=valeur]{width:6em}
 .liste-adv{display:flex;flex-direction:column;gap:6px;margin-bottom:6px}
 .pieces{display:flex;flex-wrap:wrap;gap:8px}
-.pieces label{display:flex;align-items:center;gap:4px}
+.pieces label{display:flex;align-items:center;gap:4px;min-width:0;max-width:100%}
+.pieces label span{overflow-wrap:anywhere}
+.piece-inconnue{display:flex;flex-wrap:wrap;align-items:center;gap:6px;overflow-wrap:anywhere}
+.pieces-total{margin:0 0 6px}
 .pieces input{width:6.5em}
 .liste-butin{display:flex;flex-direction:column;gap:6px}
 .pot-pieces{font:600 1.05rem var(--f-display);margin-bottom:4px}

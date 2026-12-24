@@ -10,7 +10,7 @@ import { COURTS, RESUMES } from "./fiche.js";
 import { aideEditionJoueurs } from "./comptes.js";
 import { monterNiveau } from "../niveau.js";
 import { terme, niveauN, niveauEn } from "../regles.js";
-import { textePieces } from "../composants.js";
+import { poserMonnaies, textePieces } from "../regles.js";
 import { encartProchaine } from "./agenda.js";
 import { panneauTemps } from "../temps.js";
 
@@ -333,6 +333,7 @@ export async function mount(el, arg) {
     let p;
     try { p = await api("GET", `/api/campagnes/${c.id}/pot`); } catch { return; }
     if (!vivant) return;
+    poserMonnaies(p.monnaies);
     const pieces = textePieces(p.pieces), n = p.propositions.length, objets = p.objets.length;
     maj(box, pieces || objets || n ? `<a href="#/f/${c.id}" title="Pot commun de ${esc(c.nom)} : ${esc([pieces, objets ? objets + " objet" + (objets > 1 ? "s" : "") : ""].filter(Boolean).join(", ") || "vide")}">💰 <span>${esc(pieces || (objets ? objets + " obj." : "vide"))}</span>${n ? ` <span class="badge" title="Propositions de partage à valider">${n} à valider</span>` : ""}</a>` : "");
   }
