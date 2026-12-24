@@ -1194,3 +1194,10 @@ html.deroule-ouvert,html.deroule-ouvert body{overflow:hidden}
 .dg-cible:not([hidden]){display:inline-flex;flex-wrap:wrap;gap:6px}
 .dg-cible select{width:auto}
 .dg-zone{flex-basis:100%}
+
+/* effets de zone : la saisie d'une zone (bestiaire, capacités) */
+.zone-ed{grid-column:1/-1;flex-basis:100%;min-width:0;display:flex;flex-direction:column;gap:6px}
+.zone-case{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:.9rem}
+.zone-champs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;align-items:end;border-left:3px solid var(--line);padding-left:8px}
+.zone-champs[hidden],.zone-champs > [hidden]{display:none}
+.zone-champs :is(input,select){width:100%;min-width:0}

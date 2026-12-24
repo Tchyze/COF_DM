@@ -487,3 +487,33 @@
 .combat .souvenir-doc{border-top:1px solid var(--line);padding:8px 0}
 .combat .souvenir-doc summary{cursor:pointer}
 .combat .souvenir-doc img{max-width:100%;border-radius:6px}
+
+/* effets de zone : le choix des cibles, puis une ligne par cible et un seul « Appliquer à tous » */
+.combat .zone-cibles{display:flex;flex-direction:column;gap:6px;min-width:0}
+.combat .zone-cibles[hidden],.combat #atkForm .row > label[hidden]{display:none}
+.combat .zone-tete{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.combat .zone-compte{font-weight:700}
+.combat .zone-compte.trop{color:var(--warn)}
+.combat .zone-cibles .hint{margin:0}
+.combat .zone-liste{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr));gap:2px 12px}
+.combat .zone-liste li{min-width:0;display:flex;flex-direction:column;gap:2px;align-items:flex-start}
+.combat .zone-liste label.case{min-height:34px;min-width:0;overflow-wrap:anywhere;cursor:pointer}
+.combat .zone-liste li:has(.zone-saisies){grid-column:1/-1}
+.combat .zone-saisies{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:flex-end;padding:0 0 6px 1.6rem}
+.combat #atkForm .zone-saisies input{width:6rem}
+.combat #atkForm.zone > div:last-child{position:sticky;bottom:0;padding:4px 0;background:var(--surface);z-index:1}
+.combat .zone-lignes{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.combat .zone-ligne{display:flex;flex-direction:column;gap:3px;padding:4px 0 6px 8px;border-left:3px solid var(--line);border-bottom:1px solid var(--line);min-width:0}
+.combat .zone-ligne.hit{border-left-color:var(--ok,var(--accent))}
+.combat .zone-ligne.miss{border-left-color:var(--faint)}
+.combat .zl-tete{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;min-width:0}
+.combat .zl-tete b{overflow-wrap:anywhere}
+.combat .zl-verdict{font-size:.86rem;color:var(--muted)}
+.combat .zl-total{margin-left:auto;font-weight:700}
+.combat label.zl-montant{flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px}
+.combat .zl-montant input{width:5rem}
+.combat .zone-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;position:sticky;bottom:0;background:var(--sunk);padding:6px 0;z-index:1}
+.combat .result .verdict small{font-size:.9rem;font-family:var(--f-body);color:var(--muted)}
+@container hote (max-height:520px){
+  .combat .result .zone-ligne .calc{white-space:normal}
+}

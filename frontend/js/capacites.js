@@ -2,6 +2,7 @@
 // bulle de la feuille et l'arbre des voies de la page des joueurs.
 import { packLu, nomCible, montantBonus } from "./regles.js";
 import { texteDm } from "./degats.js";
+import { texteZone } from "./zone.js";
 
 /** Un nom sans accents ni majuscules, pour rapprocher deux écritures d'une voie. */
 export const cle = s => (s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[\s'’,-]+/g, " ").trim();
@@ -31,7 +32,7 @@ export function lignesEffets(c, repos = []) {
   if (c.action) {
     const a = c.action;
     lignes.push([GENRES[a.genre] || a.genre, ...Object.entries(a.cout || {}).map(([k, n]) => n && `${n} ${nomCible(k)}`), a.attaque && `attaque ${(packLu()?.attaques?.find(x => x.cle === a.attaque)?.nom || a.attaque).toLowerCase()}${a.bonus ? ` ${signe(a.bonus)}` : ""}`,
-      (a.degats || a.parts?.length) && `DM ${texteDm(a.degats, a)}`, a.soin && `soigne ${a.soin}`, a.etat && `état : ${a.etat}`].filter(Boolean).join(" · "));
+      (a.degats || a.parts?.length) && `DM ${texteDm(a.degats, a)}`, a.soin && `soigne ${a.soin}`, a.etat && `état : ${a.etat}`, a.zone && texteZone(a.zone)].filter(Boolean).join(" · "));
   }
   if (c.utilisations) lignes.push(`${c.utilisations.fois} fois ${libellePar(c.utilisations.par, repos)}`);
   if (c.limitee) lignes.push("Action limitée");
