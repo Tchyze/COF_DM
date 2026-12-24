@@ -184,7 +184,7 @@ Sur des **copies** de ses univers, bureau et serveur mis à jour ensemble (modè
 - Un joueur dont la feuille est ouverte à l'édition peut changer ses **résistances saisies**, comme ses attaques. Le laisser ?
 
 Connu, non corrigé :
-- Un pack importé sur des feuilles qui n'ont pas ses caractéristiques : l'enregistrement est refusé tant qu'elles (et la vie) ne sont pas saisies. Ne touche pas un univers converti.
+- Un pack importé sur des feuilles qui n'ont pas ses caractéristiques : l'enregistrement est refusé tant qu'elles (et la vie) ne sont pas saisies. Ne devrait pas toucher un univers converti (non vérifié sur ceux du MJ).
 - Un pack qui déclare ses monnaies sans `abrege` montre leur nom entier (« 12 Pièce d'or »).
 - La fiche d'un combattant ne montre pas les résistances que lui donne un état ou un effet ; elles comptent bien dans le calcul.
 - L'import d'un bestiaire ne vérifie pas les clés de types et de zones : une clé inconnue est gardée, sans effet et signalée.
