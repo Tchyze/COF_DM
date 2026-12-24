@@ -39,7 +39,7 @@
     {"cle": "epreuve", "nom": "Contre une difficulté", "des": [{"nombre": "1", "faces": "100"}], "seuil": "bonus + divers - difficulte", "sens": "au_plus", "marge": "div(seuil, 10) - div(total, 10)", "paliers": [{"cle": "deroute", "nom": "Déroute", "si": "nat >= 96", "reussite": false, "rang": 0}, {"cle": "maitre_coup", "nom": "Maître coup", "si": "reussi && dizaine == unite", "reussite": true, "rang": 2, "degats": {"facteur": 2, "sur": "des"}}, {"cle": "reussite", "nom": "Réussite", "si": "reussi || nat <= 5", "reussite": true, "rang": 1}, {"cle": "echec", "nom": "Échec", "si": "true", "reussite": false, "rang": 0}]}
   ],
   "attaques": [
-    {"cle": "lame", "nom": "Lame", "jet": "degres", "bonus": "comp.lames", "degats_plus": "v.poigne", "degats_jet": "max(0, ecart)", "defenses": [{"cle": "parade", "nom": "Parade", "valeur": "cible.comp.lames"}, {"cle": "bouclier", "nom": "Bouclier", "valeur": "cible.comp.bouclier"}, {"cle": "esquive", "nom": "Pas de côté", "valeur": "cible.comp.pas_de_cote"}]},
+    {"cle": "lame", "nom": "Lame", "jet": "degres", "type_degats": "tranchant", "bonus": "comp.lames", "degats_plus": "v.poigne", "degats_jet": "max(0, ecart)", "defenses": [{"cle": "parade", "nom": "Parade", "valeur": "cible.comp.lames"}, {"cle": "bouclier", "nom": "Bouclier", "valeur": "cible.comp.bouclier"}, {"cle": "esquive", "nom": "Pas de côté", "valeur": "cible.comp.pas_de_cote"}]},
     {"cle": "trait", "nom": "Trait", "jet": "degres", "bonus": "comp.traits", "degats_jet": "max(0, marge)"}
   ],
   "progression": {"niveau_max": 10, "aide": "Une solde de plus : des points à répartir dans les compétences.", "gains": [{"cible": "ressource.entrain.max", "formule": "1"}]},
@@ -49,6 +49,8 @@
   ],
   "combat": {
     "initiative": "v.allant",
+    "types_degats": [{"cle": "tranchant", "nom": "Tranchant"}, {"cle": "perce", "nom": "Perce"}],
+    "modes_degats": [{"cle": "ecaille", "nom": "Écaillé", "formule": "degats - valeur"}],
     "egalite": ["carac.oeil", "camp"],
     "budget": [["attaque", "mouvement"], ["limitee"]],
     "test": {"jet": "degres"},

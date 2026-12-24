@@ -103,6 +103,11 @@ type Feuille struct {
 	// Erreurs : les formules qui n'ont pas pu se calculer (la valeur vaut 0), par valeur ; calculé.
 	Erreurs map[string]string `json:"erreurs,omitempty"`
 
+	// Resistances : celles que l'on saisit sur la feuille. ResistancesEffectives : avec celles des objets
+	// portés, des effets et des capacités, calculées (jamais lues d'un écran, jamais rangées).
+	Resistances           []modele.Resistance `json:"resistances,omitempty"`
+	ResistancesEffectives []modele.Resistance `json:"resistances_effectives,omitempty"`
+
 	apports       Apports
 	apportsConnus bool // false : feuille relue sans la bibliothèque (synchronisation, restauration)
 }
@@ -302,6 +307,7 @@ func (f *Feuille) FigerChiffres(avant *Feuille) {
 	}
 	f.Carac, f.Ressources, f.Champs, f.Competences = avant.Carac, avant.Ressources, avant.Champs, avant.Competences
 	f.CompetencesLibres, f.Divers, f.Valeurs, f.Crit = avant.CompetencesLibres, avant.Divers, avant.Valeurs, avant.Crit
+	f.Resistances = avant.Resistances
 	f.Attaques = sansAttaquesObjets(slices.Clone(avant.Attaques))
 }
 
@@ -440,9 +446,15 @@ func (f *Feuille) verifier(rg *Regles, emplacements []pack.Emplacement) error {
 		if strings.TrimSpace(a.Nom) == "" {
 			a.Nom = "Attaque"
 		}
+		if err := modele.VerifierParts(a.TypeDegats, a.Parts); err != nil {
+			return invalide("attaques.%d.%v.", i, err)
+		}
 		if a.BonusDm < -20 || a.BonusDm > 20 {
 			return invalide("attaques.%d.bonus_dm : de -20 à +20.", i)
 		}
+	}
+	if err := modele.VerifierResistances(f.Resistances); err != nil {
+		return invalide("%v.", err)
 	}
 	if f.Voies == nil {
 		f.Voies = []Voie{}
@@ -608,7 +620,7 @@ func (f *Feuille) Fixer(cle string, n *int) {
 // Stockage : la feuille telle qu'elle se range, sans ce que la bibliothèque et les objets portés y
 // ajoutent.
 func (f Feuille) Stockage() []byte {
-	f.Effets, f.Erreurs = nil, nil
+	f.Effets, f.Erreurs, f.ResistancesEffectives = nil, nil, nil
 	f.Attaques = sansAttaquesObjets(slices.Clone(f.Attaques))
 	for i := range f.Attaques {
 		a := &f.Attaques[i]

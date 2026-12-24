@@ -1,0 +1,155 @@
+// Types de dégâts, résistances et vulnérabilités : saisie et texte, partagés par le bestiaire, la
+// feuille, les objets, les capacités et le combat. Les types et les modes viennent du pack de
+// l'univers ; sans eux, rien ne s'affiche et ce qui est rangé reste tel quel.
+import { $, $$, esc } from "./ui.js";
+import { packLu, typesDegats, modesDegats, nomType, nomMode, estResistance } from "./regles.js";
+
+const PARTS_MAX = 10;
+// au-delà, la cible « résistance » d'un bonus se choisit en deux listes (type, puis mode)
+const COMPOSEES_MAX = 40;
+
+const opt = ([v, n], k) => `<option value="${esc(v)}"${v === k ? " selected" : ""}>${esc(n)}</option>`;
+const opts = (liste, k) => liste.map(x => opt(x, k)).join("");
+// les choix du pack, et la clé rangée qu'il ne connaît plus
+const avec = (liste, k, nom) => [...liste.map(x => [x.cle, x.nom]), ...(k && !liste.some(x => x.cle === k) ? [[k, nom(k)]] : [])];
+
+/** Le type de la part principale : le sien, sinon celui que donne son type d'attaque ; "" : aucun. */
+export function typePrincipal(x, attaque, p = packLu()) {
+  const l = p?.attaques || [];
+  const t = x?.type_degats || (l.find(a => a.cle === attaque) || l[0])?.type_degats || "";
+  return t === "aucun" ? "" : t;
+}
+
+/** « 1d8+2 Entaille + 1d6 Braise » (non échappé) ; attaque : le type d'attaque, pour le type par défaut. */
+export function texteDm(dm, x, attaque, p = packLu()) {
+  const types = typesDegats(p).length > 0;
+  const nomme = (d, t) => [d, types && t && t !== "aucun" ? nomType(t, p) : ""].filter(Boolean).join(" ");
+  return [dm ? nomme(dm, x?.type_degats || (attaque === undefined ? "" : typePrincipal(x, attaque, p))) : "",
+    ...(x?.parts || []).map(y => nomme(y.dm, y.type_degats))].filter(Boolean).join(" + ");
+}
+
+/** « Amorti (Choc) 3, Fragile (Braise) » (non échappé). */
+export const texteResistances = (l, p = packLu()) => (l || []).map(r => `${nomMode(r.mode, p)} (${nomType(r.type, p)})${r.valeur ? ` ${r.valeur}` : ""}`).join(", ");
+
+// ---------------------------------------------------------------- saisie du type et des parts
+
+/** La saisie du type et des dégâts en plus ("" sans types dans le pack). defaut : le libellé du type vide. */
+export function champsDegats(x, { p = packLu(), defaut = "Selon le type d'attaque" } = {}) {
+  const types = typesDegats(p);
+  if (!types.length) return "";
+  const nom = k => nomType(k, p);
+  const part = y => `<div class="dg-part"><input data-dg-dm value="${esc(y.dm || "")}" placeholder="1d6" aria-label="Dégâts en plus" maxlength="40">
+      <select data-dg-pt aria-label="Type des dégâts en plus">${opts([["", "Sans type"], ...avec(types, y.type_degats === "aucun" ? "" : y.type_degats, nom)], y.type_degats === "aucun" ? "" : y.type_degats || "")}</select>
+      <button type="button" class="ghost petit" data-dg-retirer aria-label="Retirer ces dégâts">✕</button></div>`;
+  const t = x?.type_degats || "";
+  return `<div class="dg" data-dg>
+    <div class="dg-ligne"><label class="dg-type"><small>Type de dégâts</small><select data-dg-type>${opts([["", defaut], ["aucun", "Sans type"], ...avec(types, t === "aucun" ? "" : t, nom)], t)}</select></label>
+      <button type="button" class="petit" data-dg-ajout>＋ Dégâts en plus</button></div>
+    <div class="dg-parts">${(x?.parts || []).map(part).join("")}</div>
+    <template>${part({})}</template></div>`;
+}
+
+/** {type_degats, parts} saisis sous « racine » ; null : rien à saisir ici (garder ce qui est rangé). */
+export function lireDegats(racine) {
+  const z = racine && $("[data-dg]", racine);
+  if (!z) return null;
+  const parts = $$(".dg-part", z).map(l => ({ dm: $("[data-dg-dm]", l).value.trim(), type_degats: $("[data-dg-pt]", l).value || undefined })).filter(y => y.dm || y.type_degats);
+  return { type_degats: $("[data-dg-type]", z).value || undefined, parts: parts.length ? parts : undefined };
+}
+
+/** Pose sur « objet » le type et les parts lus (lu nul : il garde les siens). */
+export function poserDegats(objet, lu) {
+  if (lu) Object.assign(objet, lu);
+  return objet;
+}
+
+// ---------------------------------------------------------------- saisie des résistances
+
+/** La liste des résistances à saisir ("" sans types ni modes dans le pack). */
+export function champsResistances(liste, p = packLu()) {
+  const types = typesDegats(p), modes = modesDegats(p);
+  if (!types.length || !modes.length) return "";
+  const ligne = r => `<div class="dg-res">
+      <select data-res-type aria-label="Type de dégâts">${opts(avec(types, r.type, k => nomType(k, p)), r.type)}</select>
+      <select data-res-mode aria-label="Résistance ou vulnérabilité">${opts(avec(modes, r.mode, k => nomMode(k, p)), r.mode)}</select>
+      <input data-res-valeur type="number" min="0" max="9999" inputmode="numeric" value="${esc(r.valeur || 0)}" aria-label="Valeur" title="Valeur ; 0 si le mode n'en a pas besoin">
+      <button type="button" class="ghost petit" data-res-retirer aria-label="Retirer cette résistance">✕</button></div>`;
+  return `<div class="dg-resistances" data-resistances><div class="dg-liste">${(liste || []).map(ligne).join("")}</div>
+    <div><button type="button" class="petit" data-res-ajout>＋ Résistance</button></div>
+    <template>${ligne({ type: types[0].cle, mode: modes[0].cle })}</template></div>`;
+}
+
+/** Les résistances saisies ; null : rien à saisir ici (garder ce qui est rangé). */
+export function lireResistances(racine) {
+  const z = racine && $("[data-resistances]", racine);
+  return z ? $$(".dg-res", z).map(l => ({ type: $("[data-res-type]", l).value, mode: $("[data-res-mode]", l).value,
+    valeur: Math.max(0, Math.trunc(+$("[data-res-valeur]", l).value || 0)) })) : null;
+}
+
+// ---------------------------------------------------------------- cible d'un bonus
+
+const deuxListes = liste => liste.filter(([k]) => estResistance(k)).length > COMPOSEES_MAX;
+
+// les options d'une cible de bonus : les résistances dans un groupe à part, ou sous un seul choix
+function optionsBonus(liste, k) {
+  const autres = liste.filter(([c]) => !estResistance(c)), res = liste.filter(([c]) => estResistance(c));
+  if (!res.length) return opts(liste, k);
+  if (deuxListes(liste)) {
+    const valeur = estResistance(k) ? k : res[0][0];
+    return `${opts(autres, k)}<option value="${esc(valeur)}" data-resiste${valeur === k ? " selected" : ""}>Résistance…</option>`;
+  }
+  return `${opts(autres, k)}<optgroup label="Résistances">${opts(res, k)}</optgroup>`;
+}
+
+function listesResistance(cible) {
+  const [, type, mode] = (estResistance(cible) ? cible : "resiste..").split(".");
+  const types = typesDegats(), modes = modesDegats();
+  return `<select data-rt aria-label="Type de dégâts">${opts(avec(types, type, k => nomType(k)), type)}</select>
+    <select data-rm aria-label="Résistance ou vulnérabilité">${opts(avec(modes, mode, k => nomMode(k)), mode)}</select>`;
+}
+
+/** La liste « ce qui change » d'un bonus ; liste : cibles(), avec la cible choisie. */
+export function selectBonus(attrs, liste, k) {
+  const res = deuxListes(liste);
+  return `<select ${attrs} data-bonus-cible>${optionsBonus(liste, k)}</select><span class="dg-cible"${res && estResistance(k) ? "" : " hidden"}>${res ? listesResistance(k) : ""}</span>`;
+}
+
+/** Refait une liste posée par selectBonus (le pack vient d'être lu). */
+export function remplirBonus(select, liste, k) {
+  select.innerHTML = optionsBonus(liste, k);
+  const z = select.nextElementSibling;
+  if (!z?.classList.contains("dg-cible")) return;
+  const res = deuxListes(liste);
+  z.innerHTML = res ? listesResistance(k) : "";
+  z.hidden = !(res && estResistance(select.value));
+}
+
+// les boutons « ajouter » et « retirer », et les deux listes d'une résistance : partout pareil
+document.addEventListener("click", e => {
+  const b = e.target.closest?.("[data-dg-ajout], [data-dg-retirer], [data-res-ajout], [data-res-retirer]");
+  if (!b) return;
+  if (b.matches("[data-dg-retirer]")) b.closest(".dg-part").remove();
+  else if (b.matches("[data-res-retirer]")) b.closest(".dg-res").remove();
+  else {
+    const zone = b.closest("[data-dg], [data-resistances]"), liste = $(".dg-parts, .dg-liste", zone);
+    if (liste.classList.contains("dg-parts") && liste.children.length >= PARTS_MAX) return;
+    liste.append($("template", zone).content.cloneNode(true));
+    $("input, select", liste.lastElementChild).focus();
+  }
+});
+// en capture : la cible composée est posée avant que l'écran ne lise la liste
+document.addEventListener("change", e => {
+  const t = e.target;
+  const z = t.closest?.(".dg-cible");
+  if (z) {
+    const s = z.previousElementSibling, o = $("option[data-resiste]", s);
+    o.value = `resiste.${$("[data-rt]", z).value}.${$("[data-rm]", z).value}`;
+    s.value = o.value;
+  } else if (t.matches?.("select[data-bonus-cible]")) {
+    const s = t.nextElementSibling;
+    if (s?.classList.contains("dg-cible") && s.innerHTML) {
+      s.hidden = !t.selectedOptions[0]?.hasAttribute("data-resiste");
+      if (!s.hidden) { const [, type, mode] = t.value.split("."); $("[data-rt]", s).value = type; $("[data-rm]", s).value = mode; }
+    }
+  }
+}, true);

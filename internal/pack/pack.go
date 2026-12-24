@@ -161,6 +161,8 @@ type Attaque struct {
 	DegatsJet string `json:"degats_jet,omitempty"`
 	// Defenses : ce que le défenseur oppose, au choix du MJ ; le jet de l'attaque a une opposition.
 	Defenses []Defense `json:"defenses,omitempty"`
+	// TypeDegats : le type par défaut de la part principale des attaques de ce genre.
+	TypeDegats string `json:"type_degats,omitempty"`
 }
 
 // Defense : un jet opposé à une attaque. Valeur est évaluée sur la cible (« cible.… »).
@@ -374,12 +376,29 @@ type Combat struct {
 	// Pertes : jets qui font perdre une ressource selon leur verdict.
 	Pertes []Perte `json:"pertes,omitempty"`
 	Etats  []Etat  `json:"etats,omitempty"`
+	// TypesDegats : les types de dégâts ; ModesDegats : ce qu'une résistance leur fait, appliqués
+	// dans cet ordre.
+	TypesDegats []TypeDegats `json:"types_degats,omitempty"`
+	ModesDegats []ModeDegats `json:"modes_degats,omitempty"`
 	// Test : le test de caractéristique ; absent : aucun.
 	Test *TestCarac `json:"test,omitempty"`
 	// Ressources : celles que le combat montre et dépense, en plus de la vie ; absent : toutes, vide :
 	// aucune. Afficheur : celles que la télé de la table montre pour les PJ ; absent : la vie seule.
 	Ressources []string `json:"ressources,omitzero"`
 	Afficheur  []string `json:"afficheur,omitempty"`
+}
+
+// TypeDegats : un type de dégâts.
+type TypeDegats struct {
+	Cle string `json:"cle"`
+	Nom string `json:"nom"`
+}
+
+// ModeDegats : un mode de résistance ; Formule lit « degats » et « valeur » et donne les dégâts.
+type ModeDegats struct {
+	Cle     string `json:"cle"`
+	Nom     string `json:"nom"`
+	Formule string `json:"formule,omitempty"`
 }
 
 // Sauvegarde : un jet que lit « bonus » (formule du contexte d'un combattant), « divers » et « difficulte ».

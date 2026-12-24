@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Tchyze/cof_dm/internal/formules"
+	"github.com/Tchyze/cof_dm/internal/modele"
 )
 
 var reCle = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)
@@ -50,6 +51,7 @@ type validation struct {
 	autre map[string][]*formules.Formule
 
 	caracs, ressources, competences, champs, derivees, attaques, jets, types, etats, repos, groupes map[string]int
+	typesDegats, modesDegats                                                                        map[string]int
 
 	fiche, rang, combat, jet, bonusStable, bonusLibre formules.Portee
 	bonusCarac, bonusChamp, progressionRang           formules.Portee
@@ -226,6 +228,8 @@ func (v *validation) cles() {
 	}
 	if x := p.Combat; x != nil {
 		v.etats = v.section("combat.etats", len(x.Etats), func(i int) string { return x.Etats[i].Cle })
+		v.typesDegats = v.section("combat.types_degats", len(x.TypesDegats), func(i int) string { return x.TypesDegats[i].Cle })
+		v.modesDegats = v.section("combat.modes_degats", len(x.ModesDegats), func(i int) string { return x.ModesDegats[i].Cle })
 	}
 }
 
@@ -563,6 +567,7 @@ func (v *validation) attaquesEtJets() {
 		v.nombre(ou+".degats_plus", a.DegatsPlus, v.combat)
 		v.nombre(ou+".contre", a.Contre, v.combat)
 		v.attaqueNeuve(ou, a)
+		v.typeDegats(ou+".type_degats", a.TypeDegats)
 	}
 	for i := range p.Jets {
 		v.unJet(joindre("jets", i), &p.Jets[i])
@@ -674,6 +679,10 @@ func (v *validation) cible(ou, c string) string {
 		if cle != "" {
 			v.echec(ou, "cible inconnue")
 		}
+	case "resiste":
+		type_, mode, _ := strings.Cut(cle, ".")
+		v.connu(ou, type_, v.typesDegats, "type de dégâts")
+		v.connu(ou, mode, v.modesDegats, "mode de dégâts")
 	case "carac":
 		v.connu(ou, cle, v.caracs, "caractéristique")
 	case "comp":
@@ -693,7 +702,7 @@ func (v *validation) cible(ou, c string) string {
 		}
 		v.connu(ou, r, v.ressources, "ressource")
 	default:
-		v.echec(ou, "cible « %.60s » inconnue (carac, comp, v, groupe, champ, ressource.x.max, degats)", c)
+		v.echec(ou, "cible « %.60s » inconnue (carac, comp, v, groupe, champ, ressource.x.max, resiste.type.mode, degats)", c)
 	}
 	return genre
 }
@@ -931,6 +940,7 @@ func (v *validation) combats() {
 	v.nombre("combat.reduction", c.Reduction, reduction)
 	v.nombre("combat.reduction_sans_jet", c.ReductionSansJet, reduction)
 	v.sauvegardesEtPertes(c)
+	v.degats(c)
 	for i := range c.Etats {
 		e, ou := &c.Etats[i], joindre("combat.etats", i)
 		v.nom(ou+".nom", &e.Nom)
@@ -950,6 +960,36 @@ func (v *validation) combats() {
 				v.echec(o+".variante", "variante « %.40s » inconnue", x.Variante)
 			}
 		}
+	}
+}
+
+// degats : les types et les modes de dégâts (projet 21).
+func (v *validation) degats(c *Combat) {
+	for i := range c.TypesDegats {
+		x, ou := &c.TypesDegats[i], joindre("combat.types_degats", i)
+		if x.Cle == modele.SansType {
+			v.echec(ou+".cle", "« %s » est réservée", modele.SansType)
+		}
+		v.nom(ou+".nom", &x.Nom)
+	}
+	portee := formules.Portee{"degats": formules.Nombre, "valeur": formules.Nombre}
+	for i := range c.ModesDegats {
+		x, ou := &c.ModesDegats[i], joindre("combat.modes_degats", i)
+		if x.Cle == modele.SansType {
+			v.echec(ou+".cle", "« %s » est réservée", modele.SansType)
+		}
+		v.nom(ou+".nom", &x.Nom)
+		v.obligatoire(ou+".formule", x.Formule)
+		if f := v.nombre(ou+".formule", x.Formule, portee); f != nil && f.AppelleModDe() {
+			v.echec(ou+".formule", "mod_de n'est pas permis ici")
+		}
+	}
+}
+
+// typeDegats : vide, « aucun » (sans type) ou un type du pack.
+func (v *validation) typeDegats(chemin, cle string) {
+	if cle != "" && cle != modele.SansType {
+		v.connu(chemin, cle, v.typesDegats, "type de dégâts")
 	}
 }
 

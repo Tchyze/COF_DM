@@ -48,6 +48,7 @@ Ajoutez une section à la fois et réimportez : un import refusé ne change rien
 | `progression`, `repos` | ce que donne un niveau, ce que rend un repos | un dé de vie par niveau |
 | `feuille` | la mise en page | trois onglets |
 | `combat` | initiative, actions, états, ressources suivies, sauvegardes, pertes | six états, dont l'avantage ; six sauvegardes |
+| `combat.types_degats`, `combat.modes_degats` | types de dégâts et ce qu'une résistance leur fait | quatre types ; amorti, tenace, fragile, insensible |
 | `emplacements`, `listes`, `creatures`, `rencontre` | où se portent les objets, choix proposés, créateur de monstre, difficulté | les deux premières |
 
 `monnaies` est accepté mais pas encore utilisé : la bourse compte des pièces d'or, d'argent et de cuivre.
@@ -61,6 +62,13 @@ Ajoutez une section à la fois et réimportez : un import refusé ne change rien
 - **Variantes** : des cases à cocher sur chaque jet ; un état peut les cocher d'avance. `annule` nomme celles qui se neutralisent.
 - **Sauvegardes** : `combat.sauvegardes`, un jet contre la difficulté que dit le MJ, demandé à plusieurs combattants à la fois.
 - **Pertes** : `combat.pertes`, un jet qui fait baisser une ressource (sang-froid, moral…). Le montant n'est pas dans le pack : le MJ le saisit, ou le range sur la créature du bestiaire.
+
+## Types de dégâts et résistances
+
+- **Types** : `combat.types_degats` (`cle`, `nom`). **Modes** : `combat.modes_degats` (`cle`, `nom`, `formule`), appliqués dans l'ordre écrit ; la formule lit `degats` et `valeur` seulement, et le résultat ne descend pas sous 0. La clé `aucun` est réservée.
+- **Attaques** : `attaques[].type_degats` donne le type par défaut. L'action d'une capacité prend `type_degats` et des dégâts en plus, `parts` (`[{"dm": "1d6", "type_degats": "suie"}]`, 10 au plus) ; `"aucun"` veut dire « sans type », même si l'attaque a un défaut.
+- **Résistances** : un bonus sur `resiste.<type>.<mode>` (une capacité, un état, un objet porté, un effet), la formule donnant `valeur`. Exception au cumul : un même mode sur un même type ne compte qu'une fois, avec la plus grande valeur. Les monstres et les feuilles en saisissent aussi.
+- **Calcul** : critique sur chaque part, puis les modes de son type, puis la somme, puis `combat.reduction` une seule fois.
 
 ## Les formules
 
@@ -87,7 +95,6 @@ Du texte : `+ - * /`, comparaisons, `&&`, `||`, `!`, `condition ? a : b`, et `mi
 
 - Le test du combat porte sur une caractéristique ; pour une compétence, ajoutez la différence dans « divers », ou déclarez une sauvegarde.
 - La zone touchée est donnée pour information : l'application ne retire rien par membre et ne connaît pas d'armure par zone.
-- Pas de types de dégâts, ni de résistances.
 
 Ce qu'un pack ne peut pas dépasser : 8 Mo ; 4 Mo de textes, dont 512 Ko hors des éléments de parcours ; 5 000 éléments ; niveau 100. Les caractères invisibles (souvent collés depuis un PDF) sont refusés, avec l'endroit où ils se trouvent.
 

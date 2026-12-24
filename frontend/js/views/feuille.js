@@ -13,7 +13,8 @@ import { casesVariantes, champsMontants, direAnnulees, lireMontants, variantesCo
 import { touchee, ligneSomme } from "../valeurs-choix.js";
 import { lireParcours } from "../parcours.js";
 import { disposer } from "../blocs.js";
-import { poserRegles, propre, court, nomCible, cibles, deriveeAttaque, terme, niveauN, niveauEn, lirePack, reglesCombat } from "../regles.js";
+import { poserRegles, propre, court, nomCible, cibles, deriveeAttaque, terme, niveauN, niveauEn, lirePack, reglesCombat, estResistance, montantBonus } from "../regles.js";
+import { texteDm, texteResistances, champsDegats, lireDegats, poserDegats, champsResistances, lireResistances, selectBonus } from "../degats.js";
 
 const signe = n => (n >= 0 ? "+" : "−") + Math.abs(n);
 const nomCap = c => c.nom ? c.nom + (c.limitee ? " (L)" : "") + (c.sort ? "*" : "") : "";
@@ -232,7 +233,11 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
   }
   const autresRessources = () => ressources().filter(r => r !== laVie() && (maxDe(r) || actuelDe(r)));
   const listeComps = () => R().competences || Object.keys(F.competences || {}).map(k => ({ cle: k, nom: k.toUpperCase() }));
-  const attaquesHTML = (l = F.attaques) => (l.length ? `<ul class="attaques">${l.map(a => `<li><b>${esc(a.nom)}</b>${a.objet ? ` <span class="hint" title="Arme portée, dans l'inventaire">🗡</span>` : ""} ${a.indisponible ? `<span title="Ce type d'attaque ne s'emploie pas">–</span>` : jetAttaque(a)}${a.dm_total || a.dm ? `, DM ${a.dm_temp || tempsArme(a, "DM") ? `<span class="fp-avec fp-temp" title="${esc(tempsArme(a, "DM"))}">${esc(a.dm_total)}</span>` : esc(a.dm_total || a.dm)}${a.dm_detail ? ` <span class="hint">(${esc(a.dm_detail)})</span>` : ""}` : ""}${a.portee ? ` · ${esc(a.portee)}` : ""}${a.notes ? ` <span class="hint">${esc(a.notes)}</span>` : ""}</li>`).join("")}</ul>` : "");
+  // le type des DM d'une attaque, et ses dégâts en plus
+  const typeDm = a => texteDm("x", { type_degats: a.type_degats }, a.type, R()).slice(1);
+  const partsDm = a => { const t = texteDm("", { parts: a.parts }, undefined, R()); return t && (a.dm_total || a.dm ? " + " : " ") + t; };
+  const resistancesHTML = () => (F.resistances_effectives?.length ? `<p class="dg-eff"><b>Résistances</b> ${esc(texteResistances(F.resistances_effectives, R()))}</p>` : "");
+  const attaquesHTML = (l = F.attaques) => (l.length ? `<ul class="attaques">${l.map(a => `<li><b>${esc(a.nom)}</b>${a.objet ? ` <span class="hint" title="Arme portée, dans l'inventaire">🗡</span>` : ""} ${a.indisponible ? `<span title="Ce type d'attaque ne s'emploie pas">–</span>` : jetAttaque(a)}${a.dm_total || a.dm || a.parts?.length ? `, DM ${a.dm_temp || tempsArme(a, "DM") ? `<span class="fp-avec fp-temp" title="${esc(tempsArme(a, "DM"))}">${esc(a.dm_total)}</span>` : esc(a.dm_total || a.dm || "")}${esc(typeDm(a))}${a.dm_detail ? ` <span class="hint">(${esc(a.dm_detail)})</span>` : ""}${esc(partsDm(a))}` : ""}${a.portee ? ` · ${esc(a.portee)}` : ""}${a.notes ? ` <span class="hint">${esc(a.notes)}</span>` : ""}</li>`).join("")}</ul>` : "");
   const competencesHTML = (comps, libres) => (comps.length || libres.length ? `<ul class="fp-comps">${comps.map(c => `<li>${propre(F.competences, c.cle)?.coche ? "✔ " : ""}${esc(c.nom)} <b>${AB("comp." + c.cle, val("comp." + c.cle) ?? propre(F.competences, c.cle)?.points ?? 0)}</b></li>`).join("")}${libres.map(c => `<li>${esc(c.nom)} <b>${esc(c.valeur)}</b></li>`).join("")}</ul>` : "");
   const dmFixesHTML = () => (peutEcrire && dmFixes().length ? `<p class="hint fp-doublon">⚠ À vérifier : ${dmFixes().map(esc).join(", ")}. Les règles ajoutent déjà une caractéristique aux DM : un bonus écrit dans la formule compterait deux fois. Mettez les dés seuls dans « DM » et le reste dans le bonus de DM de l'arme.</p>` : "");
   const doublonsHTML = () => (peutEcrire && doublons().length ? `<p class="hint fp-doublon">⚠ À vérifier : ${doublons().map(esc).join(", ")} s'ajoute${doublons().length > 1 ? "nt" : ""} aux bonus des capacités. Un bonus saisi à la main pour la même capacité compterait deux fois.</p>` : "");
@@ -361,6 +366,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
       ${manquent()}
       ${F.existe ? "" : `<p class="vide">Feuille vierge${peutEcrire ? " : cliquez sur « Modifier » pour la remplir" : ""}.</p>`}
       ${sansPack() ? `<p class="alerte">Pas de pack système : les chiffres rangés sont gardés, mais ne se calculent ni ne se saisissent sans lui.</p>` : ""}
+      ${resistancesHTML()}
       ${signaler()}`;
   // la disposition par défaut : les chiffres dans un cadre, puis chaque partie sous son titre
   function defautHTML() {
@@ -685,8 +691,8 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
   const emplacements = () => F.emplacements || [];
   const nomEmplacement = c => emplacements().find(e => e.cle === c)?.nom || c;
   const nomArme = t => R().attaques?.find(a => a.cle === t)?.nom || t;
-  const chiffres = o => [...(o.bonus || []).map(b => `${nomCible(b.cible, R())} ${signe(b.valeur)}`),
-    o.arme && `${nomArme(o.arme.type)}${o.arme.dm ? ` ${o.arme.dm}` : ""}${o.arme.mod ? ` ${signe(o.arme.mod)}` : ""}${o.arme.bonus_dm ? `, DM ${signe(o.arme.bonus_dm)}` : ""}${o.arme.portee ? ` · ${o.arme.portee}` : ""}`].filter(Boolean).join(", ");
+  const chiffres = o => [...(o.bonus || []).map(b => `${nomCible(b.cible, R())}${montantBonus(b.cible, b.valeur)}`),
+    o.arme && `${nomArme(o.arme.type)}${o.arme.dm || o.arme.parts?.length ? ` ${texteDm(o.arme.dm, o.arme, o.arme.type, R())}` : ""}${o.arme.mod ? ` ${signe(o.arme.mod)}` : ""}${o.arme.bonus_dm ? `, DM ${signe(o.arme.bonus_dm)}` : ""}${o.arme.portee ? ` · ${o.arme.portee}` : ""}`].filter(Boolean).join(", ");
   function inventaireHTML() {
     // ce qui est porté d'abord, dans l'ordre des emplacements ; puis le reste, dans l'ordre saisi
     const rang = o => (o.porte ? 0 : 1) * 1000 + Math.max(0, emplacements().findIndex(e => e.cle === o.emplacement));
@@ -836,6 +842,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
     const defense = chiffree ? derivees().filter(d => d.divers && !deAttaque(d)) : [], attaques = chiffree ? derivees().filter(d => d.divers && deAttaque(d)) : [];
     const comps = chiffree ? (R().competences || []).filter(c => c.saisie === "points" || c.saisie === "coche") : [];
     const plus = (R().attaques || []).filter(a => a.degats_plus).map(a => `${nomFormule(a.degats_plus)} (${a.nom})`);
+    const resistances = chiffree ? champsResistances(f.resistances, rg) : "";
     const libre = (c = { nom: "", valeur: 0 }) => `<div class="fp-libre ligne"><input data-l="nom" value="${esc(c.nom)}" placeholder="Compétence" aria-label="Compétence" maxlength="120">
         <input data-l="valeur" type="number" value="${esc(c.valeur)}" aria-label="Valeur" style="width:6em"><button type="button" class="ghost petit" data-retirer aria-label="Retirer">✕</button></div>`;
     box.innerHTML = `<h3>Feuille de personnage</h3>
@@ -854,6 +861,8 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
         <div class="colonne" style="gap:6px" id="fp-atks"></div>
         <div><button type="button" class="petit" id="fp-atk">＋ Attaque</button></div>
         <p class="hint">Le bonus d'attaque est calculé par les règles, plus le bonus d'attaque de l'arme. Les DM : les dés de l'arme${plus.length ? ` + ${esc(plus.join(", "))}` : ""} + bonus de DM de l'arme. Une arme portée de l'inventaire ajoute sa ligne d'elle-même.</p>
+        ${resistances ? `<h3>Résistances et vulnérabilités</h3>
+        <p class="hint">Celles des objets portés, des effets et des capacités s'ajoutent d'elles-mêmes.</p>${resistances}` : ""}
         ${comps.length || R().competences_libres ? `<h3>Compétences</h3>
         <div class="bst-grille">${comps.map(c => c.saisie === "coche"
           ? `<label class="t-coche"><input type="checkbox" data-comp="${esc(c.cle)}" data-s="coche"${propre(f.competences, c.cle)?.coche ? " checked" : ""}> ${esc(c.nom)}</label>`
@@ -878,7 +887,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
         <div class="ligne"><button type="submit" class="primary">Enregistrer</button><button type="button" id="fp-annuler">Annuler</button></div>
       </form>`;
     const atks = $("#fp-atks", box), voies = $("#fp-voies", box), inv = $("#fp-inv", box);
-    const ligneAtk = a => `<div class="fp-atk">
+    const ligneAtk = (a, i) => `<div class="fp-atk" data-i="${i}">
         <input data-k="nom" value="${esc(a.nom)}" placeholder="Nom" aria-label="Nom de l'attaque">
         <select data-k="type" aria-label="Type">${optionsArmes(a.type)}</select>
         <label class="fp-mini fp-att" title="Bonus d'attaque propre à l'arme"><small>Att.</small><input data-k="mod" type="number" value="${esc(a.mod ?? 0)}" aria-label="Bonus d'attaque propre à l'arme"></label>
@@ -886,7 +895,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
         <label class="fp-mini fp-bdm" title="Bonus de DM propre à l'arme"><small>DM</small><input data-k="bonus_dm" type="number" min="-20" max="20" value="${esc(a.bonus_dm ?? 0)}" aria-label="Bonus de DM propre à l'arme"></label>
         <input data-k="portee" value="${esc(a.portee)}" placeholder="Portée" aria-label="Portée">
         <input data-k="notes" value="${esc(a.notes)}" placeholder="Notes" aria-label="Notes">
-        <button type="button" class="ghost petit" data-retirer aria-label="Retirer">✕</button></div>`;
+        <button type="button" class="ghost petit" data-retirer aria-label="Retirer">✕</button>${champsDegats(a, { p: rg })}</div>`;
     // les voies en grille, comme en lecture : ed garde ce qui est saisi entre deux dessins
     const ed = f.voies.map(v => ({ ...v, capacites: [...(v.capacites || [])] }));
     const origines = typesParcours().filter(t => t.origine).map(t => t.cle);
@@ -927,13 +936,13 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
       bulle().hidden = true;
       peindreVoies();
     };
-    if (atks) atks.innerHTML = f.attaques.filter(a => !a.objet).map(ligneAtk).join(""); // celles des armes portées se recalculent
+    if (atks) atks.innerHTML = f.attaques.map((a, i) => (a.objet ? "" : ligneAtk(a, i))).join(""); // celles des armes portées se recalculent
 
     // l'inventaire : une ligne par objet ; ses chiffres (bonus, arme) dans un volet, pour le MJ
     const optionsEmpl = c => `<option value="">— aucun —</option>${emplacements().map(e => `<option value="${esc(e.cle)}"${e.cle === c ? " selected" : ""}>${esc(e.nom)}</option>`).join("")}${c && !emplacements().some(e => e.cle === c) ? `<option value="${esc(c)}" selected>${esc(c)}</option>` : ""}`;
     const ajoutables = cibles({}, R());
-    const optCibles = k => (!k || ajoutables.some(([x]) => x === k) ? ajoutables : [...ajoutables, [k, nomCible(k, R())]]).map(([c, n]) => `<option value="${esc(c)}"${c === k ? " selected" : ""}>${esc(n)}</option>`).join("");
-    const ligneBonus = b => `<span class="fp-inv-bonus"><select data-b="cible" aria-label="Valeur augmentée">${optCibles(b.cible)}</select><input data-b="valeur" type="number" min="-20" max="20" value="${esc(b.valeur ?? 1)}" aria-label="Bonus"><button type="button" class="ghost petit" data-retirer-bonus aria-label="Retirer le bonus">✕</button></span>`;
+    const avecCible = k => (!k || ajoutables.some(([x]) => x === k) ? ajoutables : [...ajoutables, [k, nomCible(k, R())]]);
+    const ligneBonus = b => `<span class="fp-inv-bonus">${selectBonus(`data-b="cible" aria-label="Valeur augmentée"`, avecCible(b.cible), b.cible)}<input data-b="valeur" type="number" min="-20" max="20" value="${esc(b.valeur ?? 1)}" aria-label="Bonus"><button type="button" class="ghost petit" data-retirer-bonus aria-label="Retirer le bonus">✕</button></span>`;
     // un objet du monde (lié à une fiche « Objet ») : son nom et ses chiffres sont ceux de la fiche ;
     // l'ôter de l'inventaire lui retire son détenteur, ce qui reste au MJ
     const ligneObjet = o => `<div class="fp-inv-ed" data-id="${o.id || ""}" data-fiche="${o.fiche || ""}">
@@ -952,7 +961,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
             <input data-a="dm" value="${esc(o.arme?.dm || "")}" placeholder="DM : 1d8" aria-label="Dégâts">
             <label class="fp-mini" title="Bonus d'attaque propre à l'arme"><small>Att.</small><input data-a="mod" type="number" value="${esc(o.arme?.mod || 0)}" aria-label="Bonus d'attaque propre à l'arme"></label>
             <label class="fp-mini" title="Bonus de DM propre à l'arme"><small>DM</small><input data-a="bonus_dm" type="number" min="-20" max="20" value="${esc(o.arme?.bonus_dm || 0)}" aria-label="Bonus de DM propre à l'arme"></label>
-            <input data-a="portee" value="${esc(o.arme?.portee || "")}" placeholder="Portée" aria-label="Portée"></div>
+            <input data-a="portee" value="${esc(o.arme?.portee || "")}" placeholder="Portée" aria-label="Portée">${champsDegats(o.arme, { p: rg })}</div>
           <div class="fp-inv-utilisation" data-util-objet></div>
         </details>`}
         <input data-o="notes" value="${esc(o.notes || "")}" placeholder="Notes" aria-label="Notes">
@@ -993,8 +1002,9 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
       const o = { ...ancien, id: +l.dataset.id || 0, fiche: +l.dataset.fiche || undefined, nom: v("nom").value.trim(), quantite: Math.max(1, +v("quantite").value || 1),
         emplacement: v("emplacement").value, porte: v("porte").checked, notes: v("notes").value.trim() };
       if (!joueur && !o.fiche) {
-        o.bonus = $$(".fp-inv-bonus", l).map(b => ({ cible: $("[data-b=cible]", b).value, valeur: +$("[data-b=valeur]", b).value || 0 })).filter(b => b.cible && b.valeur);
-        o.arme = a("arme").checked ? { type: a("type").value, dm: a("dm").value.trim(), mod: +a("mod").value || 0, bonus_dm: +a("bonus_dm").value || 0, portee: a("portee").value.trim() } : undefined;
+        o.bonus = $$(".fp-inv-bonus", l).map(b => ({ cible: $("[data-b=cible]", b).value, valeur: +$("[data-b=valeur]", b).value || 0 })).filter(b => b.cible && (b.valeur || estResistance(b.cible)));
+        o.arme = a("arme").checked ? { type_degats: ancien.arme?.type_degats, parts: ancien.arme?.parts, type: a("type").value, dm: a("dm").value.trim(), mod: +a("mod").value || 0, bonus_dm: +a("bonus_dm").value || 0, portee: a("portee").value.trim() } : undefined;
+        if (o.arme) poserDegats(o.arme, lireDegats(l));
         o.utilisation = l.util?.valeur() || undefined;
       }
       return o;
@@ -1002,7 +1012,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
     peindreVoies();
     if (atks) {
       atks.onclick = e => { const b = e.target.closest("[data-retirer]"); if (b) b.closest(".fp-atk").remove(); };
-      $("#fp-atk", box).onclick = () => atks.insertAdjacentHTML("beforeend", ligneAtk({ nom: "", type: "", mod: 0, dm: "", bonus_dm: 0, portee: "", notes: "" }));
+      $("#fp-atk", box).onclick = () => atks.insertAdjacentHTML("beforeend", ligneAtk({ nom: "", type: "", mod: 0, dm: "", bonus_dm: 0, portee: "", notes: "" }, -1));
     }
     const libres = $("#fp-libres", box);
     if (libres) {
@@ -1062,8 +1072,12 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
       }
       Object.assign(f, { carac: Object.fromEntries(carac), ressources: Object.fromEntries(res), champs: Object.fromEntries(ch), divers: Object.fromEntries(divers), competences: Object.fromEntries(comp) });
       if (libres) f.competences_libres = $$(".fp-libre", libres).map(l => ({ nom: $("[data-l=nom]", l).value.trim(), valeur: +$("[data-l=valeur]", l).value || 0 })).filter(c => c.nom);
-      if (atks) f.attaques = $$(".fp-atk", atks).map(r => ({ nom: $("[data-k=nom]", r).value.trim(), type: $("[data-k=type]", r).value, mod: +$("[data-k=mod]", r).value || 0,
-        dm: $("[data-k=dm]", r).value.trim(), bonus_dm: +$("[data-k=bonus_dm]", r).value || 0, portee: $("[data-k=portee]", r).value.trim(), notes: $("[data-k=notes]", r).value.trim() }));
+      if (atks) f.attaques = $$(".fp-atk", atks).map(r => {
+        const avant = F.attaques[r.dataset.i];
+        return poserDegats({ type_degats: avant?.type_degats, parts: avant?.parts, nom: $("[data-k=nom]", r).value.trim(), type: $("[data-k=type]", r).value, mod: +$("[data-k=mod]", r).value || 0,
+          dm: $("[data-k=dm]", r).value.trim(), bonus_dm: +$("[data-k=bonus_dm]", r).value || 0, portee: $("[data-k=portee]", r).value.trim(), notes: $("[data-k=notes]", r).value.trim() }, lireDegats(r));
+      });
+      f.resistances = lireResistances(box) ?? f.resistances;
       f.inventaire = lireInventaire();
       // une voie liée garde une copie des noms de la bibliothèque, lisible sans elle
       f.voies = ed.filter(v => v.nom.trim()).map(v => {

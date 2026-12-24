@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Tchyze/cof_dm/internal/modele"
 	"github.com/Tchyze/cof_dm/internal/pack"
 )
 
@@ -71,6 +72,9 @@ type Vue struct {
 	Etats       []VueEtat    `json:"etats"`
 	Jets        []pack.Jet   `json:"jets"`
 	Cibles      []Nomme      `json:"cibles"` // ce qu'un effet peut viser en combat
+	// TypesDegats, ModesDegats : ceux du pack ; une résistance est « resiste.<type>.<mode> »
+	TypesDegats []Nomme `json:"types_degats,omitempty"`
+	ModesDegats []Nomme `json:"modes_degats,omitempty"`
 }
 
 // SansCombat : le pack n'a pas de section « combat », et celle du mini-pack ne va pas à ses valeurs.
@@ -135,6 +139,12 @@ func (rg *Regles) faireVue() Vue {
 		v.Cibles = append(v.Cibles, Nomme{c, p.NomCible(c)})
 	}
 	if c := p.Combat; c != nil {
+		for _, x := range c.TypesDegats {
+			v.TypesDegats = append(v.TypesDegats, Nomme{x.Cle, x.Nom})
+		}
+		for _, x := range c.ModesDegats {
+			v.ModesDegats = append(v.ModesDegats, Nomme{x.Cle, x.Nom})
+		}
 		for _, k := range c.Afficheur {
 			v.Afficheur = append(v.Afficheur, Nomme{k, rg.nomRessource(k)})
 		}
@@ -159,6 +169,9 @@ func (rg *Regles) faireVue() Vue {
 			x := VueEtat{Etat: e, Modifs: map[string]int{}}
 			for _, b := range e.Bonus {
 				if n, err := strconv.Atoi(strings.TrimSpace(b.Valeur)); err == nil {
+					if _, _, resiste := modele.CibleResistance(b.Cible); resiste {
+						continue
+					}
 					for _, k := range rg.cibles(b.Cible) {
 						x.Modifs[k] += n
 					}

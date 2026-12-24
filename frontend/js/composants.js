@@ -3,7 +3,8 @@ import { $, $$, esc, api, toast, delai } from "./ui.js";
 import { schema, typeDe, vignette, badgeType } from "./schema.js";
 import { listerMonstres, libelleMonstre } from "./monstres.js";
 import { editeurUtilisation, texteUtilisation, reposDesRegles } from "./effets.js";
-import { lirePack, packLu, cibles, nomCible } from "./regles.js";
+import { lirePack, packLu, cibles, nomCible, estResistance, montantBonus } from "./regles.js";
+import { texteDm, champsDegats, lireDegats, poserDegats, selectBonus, remplirBonus } from "./degats.js";
 
 /** Cherche des fiches parmi certains types (tous si cibles est vide). */
 export async function chercherFiches(q, cibles = [], limite = 12) {
@@ -222,8 +223,6 @@ const signe = n => (n >= 0 ? "+" : "−") + Math.abs(n);
 const nomType = t => packLu()?.attaques?.find(a => a.cle === t)?.nom || t;
 const listeAvec = (liste, k) => (!k || liste.some(([x]) => x === k) ? liste : [...liste, [k, nomCible(k)]]);
 const optionsDe = (liste, k) => liste.map(([v, n]) => `<option value="${esc(v)}"${v === k ? " selected" : ""}>${esc(n)}</option>`).join("");
-/** Les cibles d'un bonus d'objet (celles des capacités, sans les DM), la cible choisie gardée. */
-export const optionsCibles = k => optionsDe(listeAvec(cibles(), k), k);
 /** Les types d'attaque du pack ; vide : le premier. */
 export const optionsArmes = k => {
   const l = (packLu()?.attaques || []).map(a => [a.cle, a.nom]);
@@ -234,14 +233,14 @@ export const optionsArmes = k => {
 export function texteChiffres(c) {
   if (!c) return "";
   const a = c.arme;
-  return [...(c.bonus || []).map(b => `${nomCible(b.cible)} ${signe(b.valeur)}`),
-    a && `${nomType(a.type)}${a.dm ? ` ${a.dm}` : ""}${a.mod ? ` ${signe(a.mod)}` : ""}${a.bonus_dm ? `, DM ${signe(a.bonus_dm)}` : ""}${a.portee ? ` · ${a.portee}` : ""}`].filter(Boolean).join(", ");
+  return [...(c.bonus || []).map(b => `${nomCible(b.cible)}${montantBonus(b.cible, b.valeur)}`),
+    a && `${nomType(a.type)}${a.dm || a.parts?.length ? ` ${texteDm(a.dm, a, a.type)}` : ""}${a.mod ? ` ${signe(a.mod)}` : ""}${a.bonus_dm ? `, DM ${signe(a.bonus_dm)}` : ""}${a.portee ? ` · ${a.portee}` : ""}`].filter(Boolean).join(", ");
 }
 
 /** Saisie des chiffres d'une fiche « Objet » : emplacement, bonus, arme. valeur() : null si rien. */
 export function editeurChiffres(conteneur, valeur, auChangement) {
   const v = valeur || {};
-  const ligneBonus = b => `<span class="fp-inv-bonus"><select data-b="cible" aria-label="Valeur augmentée">${optionsCibles(b.cible)}</select><input data-b="valeur" type="number" min="-20" max="20" value="${esc(b.valeur ?? 1)}" aria-label="Bonus"><button type="button" class="ghost petit" data-retirer-bonus aria-label="Retirer le bonus">✕</button></span>`;
+  const ligneBonus = b => `<span class="fp-inv-bonus">${selectBonus(`data-b="cible" aria-label="Valeur augmentée"`, listeAvec(cibles(), b.cible), b.cible)}<input data-b="valeur" type="number" min="-20" max="20" value="${esc(b.valeur ?? 1)}" aria-label="Bonus"><button type="button" class="ghost petit" data-retirer-bonus aria-label="Retirer le bonus">✕</button></span>`;
   conteneur.innerHTML = `<div class="colonne" style="gap:8px">
       <label class="champ"><span>Emplacement <small>où il se porte ; un seul objet par emplacement</small></span><select data-e="emplacement"><option value="">— aucun —</option></select></label>
       <div class="ligne" data-bonus>${(v.bonus || []).map(ligneBonus).join("")}<button type="button" class="petit" data-ajout-bonus>＋ Bonus</button></div>
@@ -250,7 +249,7 @@ export function editeurChiffres(conteneur, valeur, auChangement) {
         <input data-a="dm" value="${esc(v.arme?.dm || "")}" placeholder="DM : 1d8" aria-label="Dégâts" style="width:9em">
         <label class="fp-mini" title="Bonus d'attaque propre à l'arme"><small>Att.</small><input data-a="mod" type="number" value="${esc(v.arme?.mod || 0)}" aria-label="Bonus d'attaque propre à l'arme" style="width:5em"></label>
         <label class="fp-mini" title="Bonus de DM propre à l'arme"><small>DM</small><input data-a="bonus_dm" type="number" min="-20" max="20" value="${esc(v.arme?.bonus_dm || 0)}" aria-label="Bonus de DM propre à l'arme" style="width:5em"></label>
-        <input data-a="portee" value="${esc(v.arme?.portee || "")}" placeholder="Portée" aria-label="Portée" style="width:8em"></div>
+        <input data-a="portee" value="${esc(v.arme?.portee || "")}" placeholder="Portée" aria-label="Portée" style="width:8em"><div class="dg-zone">${champsDegats(v.arme)}</div></div>
       <details class="ef-details"${v.utilisation ? " open" : ""}><summary>Utilisation${v.utilisation ? ` : ${esc(texteUtilisation(v.utilisation))}` : " <span class=\"hint\">potion, parchemin, objet à charges…</span>"}</summary><div data-util></div></details>
     </div>`;
   const sel = $("[data-e=emplacement]", conteneur), a = k => $(`[data-a=${k}]`, conteneur);
@@ -262,8 +261,9 @@ export function editeurChiffres(conteneur, valeur, auChangement) {
   ajoutB.hidden = !cibles().length;
   lirePack().then(() => {
     ajoutB.hidden = !cibles().length;
-    $$("[data-b=cible]", conteneur).forEach(s => { s.innerHTML = optionsCibles(s.value); });
+    $$("[data-b=cible]", conteneur).forEach(s => { remplirBonus(s, listeAvec(cibles(), s.value), s.value); });
     a("type").innerHTML = optionsArmes(a("type").value || v.arme?.type);
+    $(".dg-zone", conteneur).innerHTML = champsDegats(v.arme); // le pack vient d'être lu
     const r = $(".ef-details > summary", conteneur);
     if (r && v.utilisation) r.textContent = `Utilisation : ${texteUtilisation(v.utilisation)}`;
   });
@@ -280,9 +280,10 @@ export function editeurChiffres(conteneur, valeur, auChangement) {
   return {
     valeur() {
       const c = { emplacement: sel.value || undefined,
-        bonus: $$(".fp-inv-bonus", conteneur).map(b => ({ cible: $("[data-b=cible]", b).value, valeur: +$("[data-b=valeur]", b).value || 0 })).filter(b => b.cible && b.valeur),
-        arme: a("arme").checked ? { type: a("type").value, dm: a("dm").value.trim(), mod: +a("mod").value || 0, bonus_dm: +a("bonus_dm").value || undefined, portee: a("portee").value.trim() } : undefined,
+        bonus: $$(".fp-inv-bonus", conteneur).map(b => ({ cible: $("[data-b=cible]", b).value, valeur: +$("[data-b=valeur]", b).value || 0 })).filter(b => b.cible && (b.valeur || estResistance(b.cible))),
+        arme: a("arme").checked ? { type_degats: v.arme?.type_degats, parts: v.arme?.parts, type: a("type").value, dm: a("dm").value.trim(), mod: +a("mod").value || 0, bonus_dm: +a("bonus_dm").value || undefined, portee: a("portee").value.trim() } : undefined,
         utilisation: util.valeur() || undefined };
+      if (c.arme) poserDegats(c.arme, lireDegats(conteneur));
       if (!c.bonus.length) delete c.bonus;
       return c.emplacement || c.bonus || c.arme || c.utilisation ? c : null;
     },

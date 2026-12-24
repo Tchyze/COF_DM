@@ -65,11 +65,11 @@ var GenresDuree = []string{"rounds", "combat", "repos", "jour", "main"}
 //
 // Bonus d'un objet porté : une caractéristique (carac.x), une valeur dérivée (v.x), une compétence
 // (comp.x), un champ nombre (champ.x), un groupe déclaré par le pack (groupe.x) ou le maximum d'une
-// ressource (ressource.x.max). Un effet temporaire vise aussi les dégâts (degats : tous ; degats.x :
+// ressource (ressource.x.max), ou une résistance (resiste.type.mode, sa valeur étant celle du bonus). Un effet temporaire vise aussi les dégâts (degats : tous ; degats.x :
 // ceux d'un type d'attaque) et l'arme choisie au moment de l'utilisation (arme.attaque, arme.degats).
 var (
 	reCle        = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)
-	reCibleBonus = regexp.MustCompile(`^(?:crit|(?:carac|v|comp|champ|groupe)\.[a-z][a-z0-9_]{0,39}|ressource\.[a-z][a-z0-9_]{0,39}\.max)$`)
+	reCibleBonus = regexp.MustCompile(`^(?:crit|(?:carac|v|comp|champ|groupe)\.[a-z][a-z0-9_]{0,39}|ressource\.[a-z][a-z0-9_]{0,39}\.max|resiste\.[a-z][a-z0-9_]{0,39}\.[a-z][a-z0-9_]{0,39})$`)
 	reCibleEffet = regexp.MustCompile(`^(?:degats(?:\.[a-z][a-z0-9_]{0,39})?|arme\.(?:attaque|degats))$`)
 )
 
@@ -82,7 +82,7 @@ func CibleBonus(s string) bool { return reCibleBonus.MatchString(s) }
 // CibleEffet : s a la forme d'une cible d'effet temporaire.
 func CibleEffet(s string) bool { return CibleBonus(s) || reCibleEffet.MatchString(s) }
 
-const formeCible = "carac.x, v.x, comp.x, champ.x, groupe.x, ressource.x.max ou crit"
+const formeCible = "carac.x, v.x, comp.x, champ.x, groupe.x, ressource.x.max, resiste.type.mode ou crit"
 
 // formuleBonusMax : la longueur d'une formule de bonus (en octets), avant sa compilation.
 const formuleBonusMax = 1200
@@ -210,7 +210,8 @@ func NormaliserEffet(v any) (*Effet, error) {
 		if y.Carac != "" && !CleValide(y.Carac) {
 			return nil, fmt.Errorf("bonus : la clé d'une caractéristique")
 		}
-		if y.Valeur == 0 && !y.Niveau && y.Carac == "" {
+		// une résistance à 0 compte : son mode ne lit pas toujours la valeur
+		if _, _, resiste := CibleResistance(y.Cible); !resiste && y.Valeur == 0 && !y.Niveau && y.Carac == "" {
 			continue
 		}
 		e.Bonus = append(e.Bonus, y)
@@ -367,6 +368,9 @@ func NomSans(c string) string {
 	if r, ok := strings.CutPrefix(c, "ressource."); ok {
 		return strings.ToUpper(strings.TrimSuffix(r, ".max")) + " max"
 	}
+	if type_, mode, ok := CibleResistance(c); ok {
+		return strings.ToUpper(strings.ReplaceAll(mode+" ("+type_+")", "_", " "))
+	}
 	genre, cle, ok := strings.Cut(c, ".")
 	if !ok {
 		cle = c
@@ -412,6 +416,9 @@ func (e *Effet) Texte(noms Noms) string {
 			continue
 		}
 		v := fmt.Sprintf("%s %+d", nom, x.Valeur)
+		if _, _, resiste := CibleResistance(x.Cible); resiste && x.Valeur == 0 {
+			v = nom
+		}
 		if x.ParRang {
 			v += " × rang"
 		}

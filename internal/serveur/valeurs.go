@@ -105,8 +105,12 @@ func ciblesDe(c modele.ChiffresObjet) map[string]bool {
 	for _, b := range c.Bonus {
 		out[b.Cible] = true
 	}
-	if c.Arme != nil {
-		out["attaque."+c.Arme.Type] = true
+	if a := c.Arme; a != nil {
+		out["attaque."+a.Type] = true
+		out["type_degats."+a.TypeDegats] = true
+		for _, p := range a.Parts {
+			out["type_degats."+p.TypeDegats] = true
+		}
 	}
 	if u := c.Utilisation; u != nil && u.Effet != nil {
 		for _, b := range u.Effet.Bonus {
@@ -139,6 +143,17 @@ func (s *Serveur) objetConnu(data, avant map[string]any) error {
 	if a := c.Arme; a != nil && a.Type != "" && !rg.AttaqueConnue(a.Type) && !deja["attaque."+a.Type] {
 		return fmt.Errorf("Chiffres : le pack système n'a pas de type d'attaque « %s ».", a.Type)
 	}
+	if a := c.Arme; a != nil {
+		types := []string{a.TypeDegats}
+		for _, p := range a.Parts {
+			types = append(types, p.TypeDegats)
+		}
+		for _, t := range types {
+			if _, ok := rg.Pack.TypeDegats(t); !ok && t != "" && t != modele.SansType && !deja["type_degats."+t] {
+				return fmt.Errorf("Chiffres : le pack système n'a pas de type de dégâts « %s ».", t)
+			}
+		}
+	}
 	if c.Utilisation != nil {
 		if err := ciblesConnues(rg, c.Utilisation.Effet, deja); err != nil {
 			return fmt.Errorf("Utilisation : %v.", err)
@@ -155,7 +170,7 @@ func reglesDeFeuille(p *pack.Pack) *pack.Pack {
 		return nil
 	}
 	x := *p.SansElements()
-	x.Combat, x.Creatures, x.Rencontre, x.Jets, x.Listes = nil, nil, nil, nil, nil
+	x.Combat, x.Creatures, x.Rencontre, x.Jets, x.Listes = degatsDuPack(p, false), nil, nil, nil, nil
 	return &x
 }
 
@@ -183,6 +198,12 @@ func (c caches) joueur(m map[string]any, p *pack.Pack) {
 	table(m["erreurs"], "")
 	if t, _ := m["erreurs"].(map[string]any); t != nil {
 		maps.DeleteFunc(t, func(_ string, v any) bool { x, _ := v.(string); return c.nomme(x) || c.cite(x) })
+	}
+	if l, _ := m["resistances"].([]any); l != nil {
+		m["resistances"] = slices.DeleteFunc(l, func(x any) bool {
+			r, _ := x.(map[string]any)
+			return c.tue(fmt.Sprintf("resiste.%v.%v", r["type"], r["mode"]))
+		})
 	}
 	if l, ok := m["inconnues"].([]string); ok {
 		m["inconnues"] = slices.DeleteFunc(l, c.tue)
@@ -379,6 +400,13 @@ func (c caches) garderReserves(f, avant *fiches.Feuille) {
 	f.Champs = garder(c, "champ.", f.Champs, avant.Champs)
 	f.Divers = garder(c, "v.", f.Divers, avant.Divers)
 	f.Competences = garder(c, "comp.", f.Competences, avant.Competences)
+	tue := func(r modele.Resistance) bool { return c.tue("resiste." + r.Type + "." + r.Mode) }
+	f.Resistances = slices.DeleteFunc(slices.Clone(f.Resistances), tue)
+	for _, r := range avant.Resistances {
+		if tue(r) {
+			f.Resistances = append(f.Resistances, r)
+		}
+	}
 }
 
 // garder : la table reçue, où les clés non montrées ont leur valeur d'avant.

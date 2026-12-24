@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/Tchyze/cof_dm/internal/fiches"
+	"github.com/Tchyze/cof_dm/internal/modele"
 	"github.com/Tchyze/cof_dm/internal/pack"
 	"github.com/Tchyze/cof_dm/internal/store"
 )
@@ -30,6 +31,8 @@ type caches struct {
 	groupes     map[string]bool
 	// montrees : les valeurs (« champ.x », « v.x », « comp.x », « groupe.x ») que le pack déclare
 	montrees map[string]bool
+	// types, modes : les types et les modes de dégâts que le pack déclare
+	types, modes map[string]bool
 	// noms : les noms des champs et des valeurs réservés, qu'aucun texte envoyé ne doit citer
 	noms []string
 }
@@ -83,6 +86,11 @@ func (c caches) tue(cible string) bool {
 		return c.competences[cle] || !c.montrees[cible]
 	case "groupe":
 		return c.groupes[cle] || !c.montrees[cible]
+	case "type_degats":
+		return !c.types[cle]
+	case "resiste":
+		t, m, _ := strings.Cut(cle, ".")
+		return !c.types[t] || !c.modes[m]
 	}
 	return false
 }
@@ -94,7 +102,7 @@ func (c caches) nomme(texte string) bool {
 
 func champsCaches(p *pack.Pack) caches {
 	c := caches{joueurs: true, champs: map[string]bool{}, derivees: map[string]bool{}, competences: map[string]bool{},
-		groupes: map[string]bool{}, montrees: map[string]bool{}}
+		groupes: map[string]bool{}, montrees: map[string]bool{}, types: map[string]bool{}, modes: map[string]bool{}}
 	if p == nil {
 		return c
 	}
@@ -103,6 +111,14 @@ func champsCaches(p *pack.Pack) caches {
 			if n != "" {
 				c.noms = append(c.noms, n)
 			}
+		}
+	}
+	if p.Combat != nil {
+		for _, x := range p.Combat.TypesDegats {
+			c.types[x.Cle] = true
+		}
+		for _, x := range p.Combat.ModesDegats {
+			c.modes[x.Cle] = true
 		}
 	}
 	for _, x := range p.Champs {
@@ -241,6 +257,7 @@ func packPourJoueurs(p *pack.Pack, c caches) *pack.Pack {
 		}
 		out.Progression = &x
 	}
+	out.Combat = degatsDuPack(p, true)
 	out.Feuille = c.feuille(p.Feuille)
 	if p.Parcours != nil && len(p.Parcours.Types) > 0 {
 		out.Parcours = &pack.Parcours{Types: p.Parcours.Types}
@@ -325,6 +342,10 @@ func (c caches) element(e pack.Element) pack.Element {
 	maps.DeleteFunc(x.Champs, func(k string, _ any) bool { return c.tue("champ." + k) })
 	bonus := func(l []pack.Bonus) []pack.Bonus {
 		return slices.DeleteFunc(l, func(b pack.Bonus) bool {
+			// les clés d'une résistance ne sont pas des formules : « resiste.v.x » ne cite rien
+			if _, _, resiste := modele.CibleResistance(b.Cible); resiste {
+				return c.cite(b.Valeur)
+			}
 			return c.tue(b.Cible) || c.cite(b.Cible, b.Valeur)
 		})
 	}
@@ -337,6 +358,11 @@ func (c caches) element(e pack.Element) pack.Element {
 			}
 			if c.cite(a.Soin) {
 				a.Soin = ""
+			}
+			for k := range a.Parts {
+				if c.cite(a.Parts[k].Dm) {
+					a.Parts[k].Dm = ""
+				}
 			}
 		}
 		if f := r.Effet; f != nil {

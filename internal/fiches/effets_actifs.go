@@ -44,6 +44,8 @@ type BonusActif struct {
 	Vise []string `json:"vise,omitempty"`
 	// Reserve : le montant vient d'une valeur réservée au MJ
 	Reserve bool `json:"reserve,omitempty"`
+	// Malus : un mode de résistance qui aggrave les dégâts (le joueur n'y met pas fin)
+	Malus bool `json:"malus,omitempty"`
 }
 
 // EnClair : le nom de la cible.
@@ -112,7 +114,7 @@ func (f *Feuille) FigerBonus(l []modele.BonusEffet, niveau, rang int, rg *Regles
 				return nil, invalide("bonus sur %s : %v.", rg.NomCible(b.Cible), err)
 			}
 		}
-		if v != 0 {
+		if _, _, resiste := modele.CibleResistance(b.Cible); v != 0 || resiste {
 			out = append(out, rg.BonusActif(b.Cible, v))
 		}
 	}
@@ -125,7 +127,23 @@ func (rg *Regles) BonusActif(cible string, v int) BonusActif {
 	if l := rg.Cibles(cible); len(l) != 1 || l[0] != cible {
 		b.Vise = l
 	}
+	b.Malus = rg.aggrave(cible, v)
 	return b
+}
+
+// aggrave : la cible est un mode de résistance qui, à cette valeur, augmente les dégâts.
+func (rg *Regles) aggrave(cible string, v int) bool {
+	_, mode, ok := modele.CibleResistance(cible)
+	if !ok || rg == nil || rg.Pack.Combat == nil {
+		return false
+	}
+	for i, m := range rg.Pack.Combat.ModesDegats {
+		if f := rg.prog.Formule(fmt.Sprintf("combat.modes_degats.%d.formule", i)); m.Cle == mode && f != nil {
+			n, err := f.Entier(contexte{"degats": 100, "valeur": v}.evaluer())
+			return err == nil && n > 100
+		}
+	}
+	return false
 }
 
 // VeutArme : l'effet demande de choisir une arme.
@@ -269,7 +287,7 @@ func (e EffetActif) Benefique() bool {
 		return false
 	}
 	for _, b := range e.Bonus {
-		if b.Valeur < 0 {
+		if b.Valeur < 0 || b.Malus {
 			return false
 		}
 	}
@@ -330,6 +348,9 @@ func (e EffetActif) TexteBonus() string {
 	var l []string
 	for _, b := range e.Bonus {
 		s := fmt.Sprintf("%s %+d", b.EnClair(), b.Valeur)
+		if _, _, resiste := modele.CibleResistance(b.Cible); resiste && b.Valeur == 0 {
+			s = b.EnClair()
+		}
 		if strings.HasPrefix(b.Cible, "arme.") && e.Arme != nil {
 			s += " (" + e.Arme.Nom + ")"
 		}

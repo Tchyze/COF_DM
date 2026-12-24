@@ -8,6 +8,7 @@ import { panneauCompte } from "./views/comptes.js";
 import { boutonInstaller } from "./installer.js";
 import { panneauFeuille } from "./views/feuille.js";
 import { propre, court } from "./regles.js";
+import { texteDm, typePrincipal } from "./degats.js";
 import { monterNiveau } from "./niveau.js";
 import { identitePJ, poserTermes, terme } from "./regles.js";
 import { lignesEffets, libellePar, voieLiee } from "./capacites.js";
@@ -542,7 +543,7 @@ async function vueDes() {
     <div class="des-groupe"><span class="hint">Tests</span>${caracs.map(([k, v]) => `<button type="button" data-formule="" data-test="${v}" data-libelle="Test de ${esc(k)}">${esc(k)} <b>${signe(v) || "+0"}</b></button>`).join("")}</div>
     ${attaques.length ? `<div class="des-groupe"><span class="hint">Attaques</span>${attaques.map(a => `
       <button type="button" data-formule="" data-test="${a.bonus || 0}" data-libelle="${esc(a.nom)}">${esc(a.nom)} <b>${signe(a.bonus) || "+0"}</b></button>
-      ${a.dm_total || a.dm ? `<button type="button" class="ghost" data-formule="${esc(a.dm_total || a.dm)}" data-libelle="Dégâts : ${esc(a.nom)}">DM ${esc(a.dm_total || a.dm)}</button>` : ""}`).join("")}</div>` : ""}`;
+      ${[{ dm: a.dm_total || a.dm, type_degats: typePrincipal(a, a.type, f.regles) }, ...(a.parts || [])].filter(x => x.dm).map(x => `<button type="button" class="ghost" data-formule="${esc(x.dm)}" data-libelle="Dégâts : ${esc(a.nom)}">DM ${esc(texteDm(x.dm, x, undefined, f.regles))}</button>`).join("")}`).join("")}</div>` : ""}`;
 }
 
 /** Le dé du test (avec le dé bonus ou malus choisi) et son modificateur. */

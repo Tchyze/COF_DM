@@ -853,6 +853,10 @@ func (e *exporteur) chiffres(v any) string {
 		if tue(x.Cible) {
 			continue
 		}
+		if _, _, resiste := modele.CibleResistance(x.Cible); resiste && x.Valeur == 0 {
+			l = append(l, "- "+nom(x.Cible))
+			continue
+		}
 		l = append(l, fmt.Sprintf("- %s %+d", nom(x.Cible), x.Valeur))
 	}
 	if a := c.Arme; a != nil {
@@ -860,8 +864,17 @@ func (e *exporteur) chiffres(v any) string {
 		if a.Type != "" {
 			ligne += " (" + nom("attaque."+a.Type) + ")"
 		}
-		if a.Dm != "" {
-			ligne += " : DM " + a.Dm
+		var dm []string
+		for _, x := range append([]modele.PartDegats{{Dm: a.Dm, TypeDegats: a.TypeDegats}}, a.Parts...) {
+			if x.Dm != "" && x.TypeDegats != "" && x.TypeDegats != modele.SansType && !tue("type_degats."+x.TypeDegats) {
+				x.Dm += " " + nom("type_degats."+x.TypeDegats)
+			}
+			if x.Dm != "" {
+				dm = append(dm, x.Dm)
+			}
+		}
+		if len(dm) > 0 {
+			ligne += " : DM " + strings.Join(dm, " + ")
 		}
 		if a.Mod != 0 {
 			ligne += fmt.Sprintf(", %+d", a.Mod)

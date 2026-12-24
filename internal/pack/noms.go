@@ -1,6 +1,7 @@
 package pack
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/Tchyze/cof_dm/internal/modele"
@@ -12,7 +13,20 @@ func (p *Pack) NomCible(c string) string {
 	if p == nil {
 		return modele.NomSans(c)
 	}
+	if type_, mode, ok := modele.CibleResistance(c); ok {
+		if p.Combat != nil {
+			i := slices.IndexFunc(p.Combat.TypesDegats, func(x TypeDegats) bool { return x.Cle == type_ })
+			j := slices.IndexFunc(p.Combat.ModesDegats, func(x ModeDegats) bool { return x.Cle == mode })
+			if i >= 0 && j >= 0 {
+				return p.Combat.ModesDegats[j].Nom + " (" + p.Combat.TypesDegats[i].Nom + ")"
+			}
+		}
+		return modele.NomSans(c)
+	}
 	genre, cle, compose := strings.Cut(c, ".")
+	if x, ok := p.TypeDegats(cle); ok && genre == "type_degats" {
+		return x.Nom
+	}
 	if !compose {
 		genre, cle = "", c
 	}

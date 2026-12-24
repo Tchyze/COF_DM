@@ -12,6 +12,7 @@ import (
 
 	"github.com/Tchyze/cof_dm/internal/des"
 	"github.com/Tchyze/cof_dm/internal/formules"
+	"github.com/Tchyze/cof_dm/internal/modele"
 )
 
 // Étiquette d'un élément : une simple marque pour trier et filtrer, qui ne verrouille rien. Sans
@@ -86,6 +87,9 @@ type Action struct {
 	Degats  string         `json:"degats,omitempty"` // formule de dés
 	Soin    string         `json:"soin,omitempty"`   // formule de dés
 	Etat    string         `json:"etat,omitempty"`   // clé d'un état de combat
+	// TypeDegats : le type des dégâts (« degats ») ; Parts : les dégâts en plus.
+	TypeDegats string              `json:"type_degats,omitempty"`
+	Parts      []modele.PartDegats `json:"parts,omitempty"`
 }
 
 // Utilisations : « Fois fois par » combat, jour, repos (« repos:<clé> ») ou remise à zéro à la main.
@@ -239,7 +243,7 @@ func (v *validation) unRang(ou string, r *Rang) {
 	v.court(ou+".nom", r.Nom)
 	v.bonus(ou+".bonus", r.Bonus, nil)
 	if a := r.Action; a != nil {
-		if a.Genre == "" && len(a.Cout) == 0 && a.Attaque == "" && a.Bonus == 0 && a.Degats == "" && a.Soin == "" && a.Etat == "" {
+		if a.Genre == "" && len(a.Cout) == 0 && a.Attaque == "" && a.Bonus == 0 && a.Degats == "" && a.Soin == "" && a.Etat == "" && a.TypeDegats == "" && len(a.Parts) == 0 {
 			r.Action = nil // « action »: {} : comme absente
 		} else {
 			v.action(ou+".action", a)
@@ -299,6 +303,14 @@ func (v *validation) action(ou string, a *Action) {
 		if d.f != "" {
 			v.des(ou+"."+d.nom, d.f)
 		}
+	}
+	v.typeDegats(ou+".type_degats", a.TypeDegats)
+	v.taille(ou+".parts", len(a.Parts), modele.PartsMax)
+	for i, x := range a.Parts {
+		o := joindre(ou+".parts", i)
+		v.obligatoire(o+".dm", x.Dm)
+		v.des(o+".dm", x.Dm)
+		v.typeDegats(o+".type_degats", x.TypeDegats)
 	}
 	if a.Etat != "" {
 		v.connu(ou+".etat", a.Etat, v.etats, "état")

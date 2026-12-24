@@ -123,9 +123,9 @@
     }
   ],
   "attaques": [
-    {"cle": "melee", "nom": "Mêlée", "jet": "attaque", "bonus": "v.att_melee", "degats_plus": "mod.carrure", "contre": "cible.v.defense"},
-    {"cle": "jet", "nom": "Jet et tir", "jet": "attaque", "bonus": "v.att_jet", "degats_plus": "mod.souplesse", "contre": "cible.v.defense"},
-    {"cle": "flamme", "nom": "Flamme", "jet": "attaque", "bonus": "v.att_flamme", "contre": "cible.v.defense"}
+    {"cle": "melee", "nom": "Mêlée", "jet": "attaque", "bonus": "v.att_melee", "degats_plus": "mod.carrure", "contre": "cible.v.defense", "type_degats": "entaille"},
+    {"cle": "jet", "nom": "Jet et tir", "jet": "attaque", "bonus": "v.att_jet", "degats_plus": "mod.souplesse", "contre": "cible.v.defense", "type_degats": "entaille"},
+    {"cle": "flamme", "nom": "Flamme", "jet": "attaque", "bonus": "v.att_flamme", "contre": "cible.v.defense", "type_degats": "braise"}
   ],
   "jets": [
     {
@@ -231,7 +231,7 @@
             "action": {"genre": "attaque", "attaque": "melee", "degats": "2d6", "etat": "renverse"},
             "utilisations": {"fois": 2, "par": "combat"}
           },
-          {"nom": "Endurci", "texte": "Les tempêtes l'ont tanné.", "bonus": [{"cible": "ressource.vie.max", "valeur": "rang * 2"}]},
+          {"nom": "Endurci", "texte": "Les tempêtes l'ont tanné.", "bonus": [{"cible": "ressource.vie.max", "valeur": "rang * 2"}, {"cible": "resiste.choc.amorti", "valeur": "2"}]},
           {"nom": "Deux coups", "texte": "Il frappe une fois de plus à son tour."},
           {"nom": "Mur vivant", "texte": "Ses voisins se tiennent derrière lui.", "bonus": [{"cible": "groupe.sauvegardes", "valeur": "1"}]}
         ]
@@ -265,7 +265,7 @@
             "nom": "Brasier",
             "texte": "Le feu gronde. Une mesure du cercle 2.",
             "sort": true,
-            "action": {"genre": "sort", "attaque": "flamme", "degats": "5d6", "cout": {"huile_2": 1}}
+            "action": {"genre": "sort", "attaque": "flamme", "degats": "3d6", "parts": [{"dm": "2d6", "type_degats": "suie"}], "cout": {"huile_2": 1}}
           },
           {
             "nom": "Chaleur du foyer",
@@ -397,6 +397,13 @@
   ],
   "combat": {
     "initiative": "v.initiative",
+    "types_degats": [{"cle": "entaille", "nom": "Entaille"}, {"cle": "choc", "nom": "Choc"}, {"cle": "braise", "nom": "Braise"}, {"cle": "suie", "nom": "Suie"}],
+    "modes_degats": [
+      {"cle": "amorti", "nom": "Amorti", "formule": "degats - valeur"},
+      {"cle": "tenace", "nom": "Tenace", "formule": "div(degats, 2)"},
+      {"cle": "fragile", "nom": "Fragile", "formule": "degats * 2"},
+      {"cle": "insensible", "nom": "Insensible", "formule": "0"}
+    ],
     "egalite": ["carac.souplesse", "camp"],
     "budget": [["mouvement", "attaque"], ["mouvement", "limitee"]],
     "sauvegardes": [

@@ -1,7 +1,8 @@
 // Bestiaire de l'univers (repris de tracker_COF) : filtres, fiches officielles verrouillées, éditeur
 // des monstres maison, import de fichiers.
 import { $, $$, esc, api, toast, armer } from "../ui.js";
-import { poserRegles, reglesCombat, caracsMonstre, chiffresMonstre, profilMonstre, propre } from "../regles.js";
+import { poserRegles, reglesCombat, caracsMonstre, chiffresMonstre, profilMonstre, propre, packLu } from "../regles.js";
+import { texteDm, texteResistances, champsDegats, lireDegats, poserDegats, champsResistances, lireResistances } from "../degats.js";
 import { champsMontants, lireMontants, textePertes } from "../demandes.js";
 
 const FILTRES_VIDES = { q: "", source: "", categorie: "", taille: "", ncMin: "", ncMax: "", tri: "nc" };
@@ -31,7 +32,8 @@ export function blocStats(m, attaques = m.attaques || []) {
     <div class="bst-nc">${["NC " + fmtNC(m.nc), m.categorie, m.taille && "taille " + m.taille].filter(Boolean).map(esc).join(" · ")}</div>
     <div class="bst-car">${caracsMonstre(m.valeurs).map(([c, n, cle]) => `<span><b>${esc(n)}</b> ${signe(valeur(m, cle))}${sup(m, c)}</span>`).join("")}</div>
     <div class="bst-car">${profilMonstre(m).map(([n, v]) => `<span><b>${esc(n)}</b> ${esc(v)}</span>`).join("")}</div>
-    ${attaques.map(a => `<div><b>${esc(a.nom)}</b> ${signe(+a.bonus || 0)} DM ${esc(a.dm || "—")}${a.notes ? ` <span class="hint">${esc(a.notes)}</span>` : ""}</div>`).join("")}
+    ${attaques.map(a => `<div><b>${esc(a.nom)}</b> ${signe(+a.bonus || 0)} DM ${esc(texteDm(a.dm || "—", a, a.type))}${a.notes ? ` <span class="hint">${esc(a.notes)}</span>` : ""}</div>`).join("")}
+    ${m.resistances?.length ? `<div class="dg-eff"><b>Résistances</b> ${esc(texteResistances(m.resistances))}</div>` : ""}
     ${m.superieures?.length ? `<p class="hint">* Caractéristique supérieure.</p>` : ""}
   </div>`;
 }
@@ -146,7 +148,7 @@ export async function mount(el, arg) {
     // la seule case qui change sur une fiche officielle verrouillée
     $("#b-sbire", fiche).sbire.onchange = async e => {
       const d = { ...m, sbire: e.target.checked };
-      delete d.id; delete d.modifie;
+      delete d.id; delete d.modifie; delete d.inconnues;
       try { const r = await api("PUT", `/api/bestiaire/${m.id}`, d); Object.assign(m, r); toast(r.sbire ? "Il disparaîtra en tombant." : "Il restera grisé en tombant."); await charger(); }
       catch (err) { e.target.checked = !e.target.checked; toast(err.message, true); }
     };
@@ -189,6 +191,7 @@ export async function mount(el, arg) {
         <h3>Attaques</h3>
         <div class="colonne" style="gap:6px" id="b-atks"></div>
         <div><button type="button" class="petit" id="b-atk">＋ Attaque</button></div>
+        ${champsResistances(f.resistances, packLu()) ? `<h3>Résistances et vulnérabilités</h3>${champsResistances(f.resistances, packLu())}` : ""}
         ${pertes.map(p => `<fieldset class="bst-perte" data-perte="${esc(p.cle)}"><legend>${esc(p.nom)} <small>ce que l'affronter coûte en ${esc(p.ressource?.nom || "")}, selon le jet ; vide : rien</small></legend>${champsMontants(p, propre(f.pertes, p.cle) || {})}</fieldset>`).join("")}
         <label class="champ"><span>Capacités <small>affichées pendant le combat</small></span><textarea name="capacites" rows="5">${esc(f.capacites)}</textarea></label>
         <label class="champ"><span>Description</span><textarea name="description" rows="3">${esc(f.description)}</textarea></label>
@@ -197,14 +200,14 @@ export async function mount(el, arg) {
         <div class="ligne"><button type="submit" class="primary">Enregistrer</button>${estNouveau ? "" : `<button type="button" id="b-dup">Dupliquer</button><span style="flex:1"></span><button type="button" class="danger" id="b-suppr">Supprimer</button>`}</div>
       </form>`;
     const atks = $("#b-atks", fiche);
-    const ligneAtk = a => `<div class="bst-atk">
+    const ligneAtk = (a, i) => `<div class="bst-atk" data-i="${i}">
         <input data-k="nom" value="${esc(a.nom)}" placeholder="Nom de l'attaque" aria-label="Nom de l'attaque">
         <select data-k="type" aria-label="Type">${[...typesAttaque().map(t => [t.cle, t.nom]), ...(a.type && !typesAttaque().some(t => t.cle === a.type) ? [[a.type, a.type]] : [])].map(([k, v]) => `<option value="${esc(k)}"${a.type === k ? " selected" : ""}>${esc(v)}</option>`).join("")}</select>
         <input data-k="bonus" type="number" value="${esc(a.bonus)}" aria-label="Bonus d'attaque">
         <input data-k="dm" value="${esc(a.dm)}" placeholder="1d8+2" aria-label="Dégâts">
-        <button type="button" class="ghost petit" data-retirer aria-label="Retirer cette attaque">✕</button></div>`;
-    atks.innerHTML = (f.attaques || []).map(ligneAtk).join("");
-    $("#b-atk", fiche).onclick = () => { atks.insertAdjacentHTML("beforeend", ligneAtk({ nom: "", type: typesAttaque()[0]?.cle || "", bonus: 0, dm: "" })); atks.lastElementChild.querySelector("input").focus(); };
+        <button type="button" class="ghost petit" data-retirer aria-label="Retirer cette attaque">✕</button>${champsDegats(a, { p: packLu() })}</div>`;
+    atks.innerHTML = (f.attaques || []).map((a, i) => ligneAtk(a, i)).join("");
+    $("#b-atk", fiche).onclick = () => { atks.insertAdjacentHTML("beforeend", ligneAtk({ nom: "", type: typesAttaque()[0]?.cle || "", bonus: 0, dm: "" }, -1)); atks.lastElementChild.querySelector("input").focus(); };
     atks.onclick = e => { if (e.target.closest("[data-retirer]")) e.target.closest(".bst-atk").remove(); };
     const form = $("#b-form", fiche);
     // celles que le pack ne connaît plus sont gardées telles quelles
@@ -221,8 +224,9 @@ export async function mount(el, arg) {
         pv: Math.max(1, +g("pv") || 1), crit: !critique ? f.crit || 0 : +g("crit") ? Math.max(2, +g("crit")) : 0, pertes: lirePertes(),
         valeurs: { ...f.valeurs, ...Object.fromEntries([...chiffres.map(v => v.cle), ...caracs.map(c => c[2])].map(k => [k, +g("v_" + k) || 0])) },
         superieures: superieures ? caracs.map(([k]) => k).filter(k => fd.get("s_" + k)) : f.superieures,
-        attaques: $$(".bst-atk", atks).map(r => ({ nom: $("[data-k=nom]", r).value.trim() || "Attaque", type: $("[data-k=type]", r).value,
-          bonus: +$("[data-k=bonus]", r).value || 0, dm: $("[data-k=dm]", r).value.trim() })),
+        attaques: $$(".bst-atk", atks).map(r => poserDegats({ ...f.attaques?.[r.dataset.i], nom: $("[data-k=nom]", r).value.trim() || "Attaque", type: $("[data-k=type]", r).value,
+          bonus: +$("[data-k=bonus]", r).value || 0, dm: $("[data-k=dm]", r).value.trim() }, lireDegats(r))),
+        resistances: lireResistances(form) ?? f.resistances,
         capacites: g("capacites") || "", description: g("description") || "", notes: g("notes") || "", sbire: fd.get("sbire") === "on",
         ...Object.fromEntries(POUR_JOUER.map(([k]) => [k, (g(k) || "").trim()])),
       };
@@ -232,9 +236,9 @@ export async function mount(el, arg) {
       e.preventDefault();
       const d = lire();
       if (!d.nom) { toast("Le nom est obligatoire.", true); form.nom.focus(); return; }
-      const faux = d.attaques.find(a => a.dm && !DM_OK.test(a.dm));
+      const faux = d.attaques.find(a => [a.dm, ...(a.parts || []).map(x => x.dm)].some(x => x && !DM_OK.test(x)));
       if (faux) { toast(`Dégâts illisibles pour « ${faux.nom} » : utilisez une formule comme 1d8+2.`, true); return; }
-      delete d.id; delete d.modifie;
+      delete d.id; delete d.modifie; delete d.inconnues;
       try {
         const r = estNouveau ? await api("POST", "/api/bestiaire", d) : await api("PUT", `/api/bestiaire/${f.id}`, d);
         toast(estNouveau ? "Monstre créé." : "Monstre enregistré."); await charger(); ouvrir(r); aller(r.id);

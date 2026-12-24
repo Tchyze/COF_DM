@@ -95,9 +95,14 @@ import "strconv"
 // Modèle 20 : le « critique sur » d'une feuille vaut 0 pour le maximum du dé (versionDonnees 11) et la
 // cible de bonus « crit » s'y ajoute ; un monstre porte « pertes » ; le pack connaît l'opposition, les
 // défenses, les dégâts selon le jet, la localisation, les sauvegardes, les pertes et « annule ».
+//
+// Modèle 21 : types de dégâts et résistances. Le pack connaît « types_degats », « modes_degats », le
+// « type_degats » d'un type d'attaque et d'une action, et les « parts » ; les attaques (feuille,
+// monstre, arme) portent « type_degats » et « parts » ; feuilles et monstres, « resistances » ; les
+// bonus, la cible « resiste.<type>.<mode> ».
 const (
 	VersionProtocole = 1
-	VersionModele    = 20
+	VersionModele    = 21
 )
 
 // MetaModele : le modèle le plus récent qui a ouvert cet univers. Une application plus ancienne

@@ -533,11 +533,11 @@ const d100 = nom => async ctx => {
   await ctx.etape("combat-attaque");
   ctx.verifier(await p.eval(`(()=>{const b=document.querySelector("#bAtk").getBoundingClientRect();return b.height>0&&b.bottom<=innerHeight+1&&b.right<=innerWidth+1})()`), "le bouton « Résoudre l'attaque » sort de l'écran");
   await p.eval(`document.querySelector("#bAtk").click()`);
-  await p.attendreSel("#rDes");
+  await p.attendreSel("#rDes, .rPart"); // un coup typé se saisit part par part
   await ctx.etape("combat-resultat");
   let e = (await app.api("GET", url)).etat;
   ctx.verifier(e.resultat.defense?.cle === x.defense && e.resultat.defense.jet.nat === 94 && e.resultat.variantes?.length === 1, "la défense ou la variante choisie n'est pas partie");
-  await p.saisir("#rDes", "4");
+  await p.saisir("#rDes, .rPart", "4");
   await p.eval(`document.querySelector("[data-a=applyDes]").click()`);
   await p.attendreSel("[data-a=nouvelleAttaque]");
 
@@ -599,7 +599,152 @@ const d100 = nom => async ctx => {
   await ctx.etape("afficheur");
 };
 
-// ---------------------------------------------------------------- 7. Mes univers
+// ---------------------------------------------------------------- 7. types de dégâts et résistances
+// Saisie au bestiaire, sur la feuille, sur un objet et une capacité, attaque aux vrais dés à deux parts
+// sur une créature fragile ; l'afficheur n'en dit rien.
+async function degats(ctx) {
+  const { app } = ctx, p = ctx.page;
+  ctx.attend(/\/api\/bestiaire\/tables$/, 404);
+  const ids = await univers(ctx, "Dégâts " + ctx.largeur);
+  const valider = async (sel, quoi) => { await p.eval(`document.querySelector(${JSON.stringify(sel)}).click()`); await pause(700); await ctx.etape(quoi); };
+
+  // bestiaire : type, dégâts en plus, résistance
+  await ctx.aller(`/#/bestiaire/${ids.monstre}`);
+  await p.attendreSel("#b-form .bst-atk [data-dg-type]");
+  await p.saisir("#b-form [data-dg-type]", "choc");
+  await p.cliquer("#b-form [data-dg-ajout]");
+  await p.saisir("#b-form .dg-part [data-dg-dm]", "1d4");
+  await p.saisir("#b-form .dg-part [data-dg-pt]", "suie");
+  await p.cliquer("#b-form [data-res-ajout]");
+  await p.saisir("#b-form .dg-res [data-res-type]", "braise");
+  await p.saisir("#b-form .dg-res [data-res-mode]", "fragile");
+  await ctx.etape("bestiaire-saisie");
+  await valider("#b-form button[type=submit]", "bestiaire-enregistre");
+  const m = await app.api("GET", `/api/bestiaire/${ids.monstre}`);
+  ctx.verifier(m.attaques[0].type_degats === "choc" && m.attaques[0].parts?.[0]?.dm === "1d4" && m.attaques[0].parts[0].type_degats === "suie", "attaque du monstre mal enregistrée : " + JSON.stringify(m.attaques));
+  ctx.verifier(m.resistances?.length === 1 && m.resistances[0].mode === "fragile" && m.resistances[0].type === "braise" && m.resistances[0].valeur === 0, "résistances du monstre : " + JSON.stringify(m.resistances));
+
+  // feuille : une attaque à deux parts et une résistance saisie
+  await ctx.aller(`/#/f/${ids.pj}`);
+  await p.cliquer("#fp-modifier");
+  await p.attendreSel("#fp-atk");
+  await p.cliquer("#fp-atk");
+  await p.saisir(".fp-atk:last-child [data-k=nom]", "Lame couvante");
+  await p.saisir(".fp-atk:last-child [data-k=type]", "melee");
+  await p.saisir(".fp-atk:last-child [data-k=dm]", "1d6");
+  await p.cliquer(".fp-atk:last-child [data-dg-ajout]");
+  await p.saisir(".fp-atk:last-child [data-dg-dm]", "1d4");
+  await p.saisir(".fp-atk:last-child [data-dg-pt]", "braise");
+  await p.cliquer("#fp-form [data-res-ajout]");
+  await p.saisir("#fp-form .dg-res [data-res-type]", "choc");
+  await p.saisir("#fp-form .dg-res [data-res-mode]", "amorti");
+  await p.saisir("#fp-form .dg-res [data-res-valeur]", "3");
+  await p.eval(`document.querySelector("#fp-form .dg-res").scrollIntoView({block:"center"})`);
+  await ctx.etape("feuille-saisie");
+  await p.eval(`document.querySelector("#fp-form button[type=submit]").click()`);
+  await p.attendre(`!document.querySelector("#fp-form")&&document.querySelector(".dg-eff")?.textContent.includes("Amorti (Choc) 3")`, 8000, "la résistance du PJ sur sa feuille");
+  const f = await app.api("GET", `/api/entites/${ids.pj}/feuille`);
+  const lame = f.attaques.find(a => a.nom === "Lame couvante");
+  ctx.verifier(lame?.parts?.[0]?.type_degats === "braise" && f.resistances?.[0]?.valeur === 3, "feuille mal enregistrée : " + JSON.stringify([f.attaques, f.resistances]));
+  ctx.verifier((await p.texte()).includes("1d4 Braise"), "la feuille ne dit pas les dégâts en plus");
+  await p.eval(`document.querySelector(".dg-eff").scrollIntoView({block:"center"})`);
+  await ctx.etape("feuille-lue");
+
+  // un objet du monde : son arme
+  const objet = await app.api("POST", "/api/entites", { type: "objet", nom: "Brandon", data: { equipement: { arme: { type: "melee", dm: "1d4", type_degats: "braise" } } } }, 201);
+  await ctx.aller(`/#/f/${objet.id}`);
+  await p.attendre(`document.querySelector("#vue").innerText.includes("1d4 Braise")`, 8000, "le type sur la fiche de l'objet");
+  await ctx.etape("objet");
+
+  // le combat : deux totaux, un par part, sur la créature fragile à la braise
+  delete m.id; delete m.modifie;
+  await app.api("PUT", `/api/bestiaire/${ids.monstre}`, { ...m, pv: 40 }); // elle survit : le résultat reste à l'écran
+  const c = await app.api("POST", "/api/combats", { nom: "Au feu", pj: [ids.pj] }, 201);
+  const url = `/api/combats/${c.combat.id}`;
+  await app.api("POST", url + "/actions", { type: "ajouter", kind: "monstre", ref_id: ids.monstre, qte: 1, camp: "ennemi" });
+  const e0 = (await app.api("GET", url)).etat, moi = Object.values(e0.cbts).find(y => y.camp === "pj"), elle = Object.values(e0.cbts).find(y => y.camp !== "pj");
+  await ctx.aller(`/#/combat/${c.combat.id}`);
+  await p.attendre(`document.querySelector("#aAtt option")`, 10000, "le combat");
+  await p.eval(`document.querySelector("[data-pane=action]").click()`);
+  await p.saisir("#aAtt", moi.id);
+  await p.saisir("#aTgt", elle.id);
+  await p.saisir("#aAtk", String(moi.attaques.findIndex(a => a.nom === "Lame couvante")));
+  await p.attendre(`document.querySelector("#aDg").textContent.includes("Braise")`, 5000, "les parts annoncées avant le jet");
+  if (await p.eval(`!document.querySelector("#natWrap").hidden`)) await p.saisir("#aNat", "15");
+  await ctx.etape("combat-attaque");
+  ctx.verifier(await p.eval(`(()=>{const b=document.querySelector("#bAtk").getBoundingClientRect();return b.height>0&&b.bottom<=innerHeight+1&&b.right<=innerWidth+1})()`), "le bouton « Résoudre l'attaque » sort de l'écran");
+  await p.eval(`document.querySelector("#bAtk").click()`);
+  await p.attendre(`document.querySelectorAll("#result .rPart").length===2`, 5000, "un champ par part");
+  const champs = await p.eval(`[...document.querySelectorAll("#result .parts label")].map(l=>l.textContent).join("|")`);
+  ctx.verifier(/Entaille.*Braise/.test(champs), "libellés des parts : " + champs);
+  await p.saisir("#result .rPart", "5");
+  await p.eval(`document.querySelector("[data-a=applyDes]").click()`);
+  await pause(500);
+  ctx.verifier((await app.api("GET", url)).etat.resultat.applique === null, "une part non saisie a été comptée 0");
+  await p.eval(`(()=>{const i=document.querySelectorAll("#result .rPart")[1];i.value="4";i.dispatchEvent(new Event("input",{bubbles:true}))})()`);
+  await ctx.etape("combat-saisie");
+  await p.eval(`document.querySelector("[data-a=applyDes]").click()`);
+  await p.attendre(`document.querySelector("#result").innerText.includes("Fragile → 8")`, 5000, "le détail par part");
+  const r = (await app.api("GET", url)).etat.resultat;
+  ctx.verifier(r.brut === 13 && r.applique === 13, `dégâts : brut ${r.brut}, appliqués ${r.applique} au lieu de 13`);
+  await ctx.etape("combat-resultat");
+  await p.eval(`document.querySelector("[data-ouvre=fTous]").click();document.querySelector('#orderTous [data-a=fiche][data-id="${elle.id}"]').click()`);
+  await p.attendre(`document.querySelector("#ficheCbt").innerText.includes("Fragile (Braise)")`, 5000, "les résistances dans la fiche du combattant");
+  await ctx.etape("combattant");
+
+  await ctx.aller("/afficheur.html");
+  await p.attendre(`document.body.innerText.includes("Brume-rôdeur")`, 10000, "l'adversaire dans l'afficheur");
+  const table = await p.eval("document.documentElement.outerHTML");
+  for (const s of ["Fragile", "Amorti", "Braise", "Suie", "resiste."]) ctx.verifier(!table.includes(s), `« ${s} » est dans l'afficheur`);
+  await ctx.etape("afficheur");
+
+  // beaucoup de types : la résistance d'un bonus se choisit en deux listes, et la valeur 0 est gardée
+  const gros = structuredClone(PACK);
+  for (let i = 1; i <= 10; i++) gros.combat.types_degats.push({ cle: "t" + i, nom: "Essai " + i });
+  for (const [pack, suite] of [[PACK, "groupe"], [gros, "deux-listes"]]) {
+    await app.api("POST", "/api/univers/nouveau", { nom: `Bonus ${suite} ${ctx.largeur}`, pack });
+    const o = await app.api("POST", "/api/entites", { type: "objet", nom: "Manteau", data: {} }, 201);
+    await ctx.aller(`/#/f/${o.id}`);
+    await p.eval("location.reload()");
+    await pause(400);
+    await p.cliquerTexte("#vue button", "Modifier");
+    await p.attendre(`document.querySelector("[data-ajout-bonus]:not([hidden])")`, 8000, "les bonus d'un objet");
+    await p.cliquer("[data-ajout-bonus]");
+    if (suite === "groupe") await p.saisir(".fp-inv-bonus [data-b=cible]", "resiste.choc.tenace");
+    else {
+      await p.saisir(".fp-inv-bonus [data-b=cible]", await p.eval(`document.querySelector(".fp-inv-bonus option[data-resiste]").value`));
+      await p.saisir(".fp-inv-bonus [data-rt]", "choc");
+      await p.saisir(".fp-inv-bonus [data-rm]", "tenace");
+    }
+    await p.saisir(".fp-inv-bonus [data-b=valeur]", "0");
+    await p.eval(`document.querySelector("[data-ajout-bonus]").scrollIntoView({block:"center"})`);
+    await ctx.etape("bonus-" + suite);
+    await p.cliquerTexte("#vue button.primary", "Enregistrer");
+    await pause(700);
+    const b = (await app.api("GET", `/api/entites/${o.id}`)).data.equipement?.bonus?.[0];
+    ctx.verifier(b?.cible === "resiste.choc.tenace" && !b.valeur, `bonus (${suite}) : ${JSON.stringify(b)}`);
+    ctx.verifier((await p.texte()).includes("Tenace (Choc)"), `bonus (${suite}) : pas dit sur la fiche`);
+  }
+
+  // la bibliothèque : le type et les parts d'une capacité sont gardés à l'enregistrement
+  await ctx.aller("/#/voies/voies");
+  await p.cliquer("#v-liste [data-id]");
+  await p.attendre(`!!document.querySelector(".v-rang [data-dg-type]")`, 8000, "le type de dégâts d'une capacité");
+  await p.eval(`(()=>{const r=document.querySelector(".v-rang");r.open=true;const s=r.querySelector("[data-a=genre]");s.value=s.options[1].value;s.dispatchEvent(new Event("change",{bubbles:true}))})()`);
+  await p.saisir(".v-rang [data-a=degats]", "2d6");
+  await p.saisir(".v-rang [data-dg-type]", "braise");
+  await p.cliquer(".v-rang [data-dg-ajout]");
+  await p.saisir(".v-rang .dg-part [data-dg-dm]", "1d6");
+  await p.saisir(".v-rang .dg-part [data-dg-pt]", "suie");
+  await p.eval(`document.querySelector(".v-rang .dg").scrollIntoView({block:"center"})`);
+  await ctx.etape("capacite");
+  await p.eval(`document.querySelector("#v-form button[type=submit]").click()`);
+  await pause(800);
+  const voies = (await app.api("GET", "/api/pack/parcours")).elements;
+  ctx.verifier(voies.some(v => v.rangs?.some(x => x.action?.type_degats === "braise" && x.action.parts?.[0]?.type_degats === "suie")), "la capacité ne garde pas son type et ses parts");
+}
+
+// ---------------------------------------------------------------- 8. Mes univers
 async function fichier(ctx) {
   const { app } = ctx, p = ctx.page;
   const a = "Alpha" + ctx.largeur, b = "Beta" + ctx.largeur;
@@ -644,7 +789,7 @@ async function fichier(ctx) {
   ctx.verifier((await app.api("GET", "/api/univers")).courant.nom === b + " renommé", "l'univers ouvert n'a pas été renommé");
 }
 
-const PARCOURS = { libre, lanternes, "pack-faux": packFaux, joueurs, afficheur, "d100-enquete": d100("veilleurs"), "d100-mercenaires": d100("compagnie"), fichier };
+const PARCOURS = { libre, lanternes, "pack-faux": packFaux, joueurs, afficheur, "d100-enquete": d100("veilleurs"), "d100-mercenaires": d100("compagnie"), degats, fichier };
 
 // ---------------------------------------------------------------- exécution
 async function main() {

@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/Tchyze/cof_dm/internal/formules"
 )
 
 var (
@@ -51,7 +53,7 @@ func lancerDm(expr string, mult int, sur string) (Jet, bool) {
 				n, _ = strconv.Atoi(m[1])
 			}
 			f, _ := strconv.Atoi(m[2])
-			if n < 1 || n > 40 || f < 2 {
+			if n < 1 || n > 40 || f < 2 || f > formules.ResultatMax {
 				return Jet{}, false
 			}
 			rs := make([]string, n)
@@ -73,7 +75,10 @@ func lancerDm(expr string, mult int, sur string) (Jet, bool) {
 			}
 			parts = append(parts, prefixe+strconv.Itoa(n)+"d"+strconv.Itoa(f)+"["+strings.Join(rs, ",")+"]")
 		} else if reNum.MatchString(corps) {
-			v, _ := strconv.Atoi(corps)
+			v, err := strconv.Atoi(corps)
+			if err != nil || v > formules.ResultatMax {
+				return Jet{}, false
+			}
 			fixe += sg * v
 			if sg < 0 {
 				parts = append(parts, "− "+corps)

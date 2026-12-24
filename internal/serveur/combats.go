@@ -406,7 +406,7 @@ func recalerEtat(st *combat.Etat, pj int64, utils map[string]fiches.Utilisation)
 
 func ficheDeMonstre(id int64, m *fiches.Monstre) combat.FicheCombat {
 	return combat.FicheCombat{ID: id, Nom: m.Nom, Pv: m.Pv, Valeurs: m.Valeurs, Crit: m.Crit,
-		Attaques: m.Attaques, Capacites: m.Capacites, Superieures: m.Superieures, Sbire: m.Sbire, Pertes: m.Pertes}
+		Attaques: m.Attaques, Resistances: m.Resistances, Capacites: m.Capacites, Superieures: m.Superieures, Sbire: m.Sbire, Pertes: m.Pertes}
 }
 
 // attaquesCombat : les attaques d'un PJ en combat, avec leurs DM entiers (la caractéristique que
@@ -491,7 +491,7 @@ func (s *Serveur) ficheDePJ(e store.Entite, fe *fiches.Feuille) combat.FicheComb
 		ressources[k] = combat.Compteur{Actuel: fe.ActuelDe(k), Max: fe.MaxDe(k)}
 	}
 	return combat.FicheCombat{ID: e.ID, Nom: e.Nom, Pv: fe.MaxDe(rg.Vie()), PvActuel: fe.Ressources[rg.Vie()].Actuel, Crit: fe.Crit, BonusCrit: fe.Valeurs[fiches.CleBonusCrit],
-		Valeurs: valeurs, Textes: textes, Ressources: ressources, Attaques: attaquesCombat(fe), Capacites: fe.Capacites,
+		Valeurs: valeurs, Textes: textes, Ressources: ressources, Attaques: attaquesCombat(fe), Resistances: fe.ResistancesEffectives, Capacites: fe.Capacites,
 		Voies: capacitesAcquises(fe.Voies), Actives: s.capacitesActives(fe), Effets: fe.EffetsActifs}
 }
 
@@ -918,7 +918,7 @@ func preparerEffet(a *combat.Action) error {
 		if b.ParRang || b.Niveau || b.Carac != "" {
 			return combat.ErrAction("Sur un PNJ ou un monstre, un bonus vaut une valeur fixe (ni rang, ni niveau, ni caractéristique).")
 		}
-		if b.Valeur != 0 {
+		if _, _, resiste := modele.CibleResistance(b.Cible); b.Valeur != 0 || resiste {
 			p.Bonus = append(p.Bonus, fiches.BonusActif{Cible: b.Cible, Valeur: b.Valeur})
 		}
 	}

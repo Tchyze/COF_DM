@@ -177,7 +177,7 @@ func idFiche(c *Client, a arguments) (int64, error) {
 
 // ciblesPack : ce qu'un bonus peut changer, par les clés du pack système (feuille_personnage les donne
 // dans « regles »).
-const ciblesPack = "carac.<clé>, v.<valeur dérivée>, comp.<compétence>, champ.<clé>, groupe.<clé>, ressource.<clé>.max"
+const ciblesPack = "carac.<clé>, v.<valeur dérivée>, comp.<compétence>, champ.<clé>, groupe.<clé>, ressource.<clé>.max, resiste.<type de dégâts>.<mode> (la valeur est celle de la résistance, 0 si le mode ne la lit pas)"
 
 // formeEffet : la forme d'un effet (objet, ligne d'inventaire, capacité, effet posé), pour les
 // descriptions des outils qui en écrivent.
@@ -297,7 +297,7 @@ func outils() []outil {
 		},
 		{
 			Nom: "feuille_personnage", Fonction: "feuilles", Titre: "Feuille de personnage", Lecture: true,
-			Description: "La feuille de personnage d'un PJ. Tout y va par les clés du pack système (« regles » les décrit) : « carac » (valeurs saisies), « ressources » ({clé: {actuel, max}}, actuel null : au maximum), « champs », « competences », « divers » ; « valeurs » : tout ce qui est calculé (carac.x, mod.x, v.x, ressource.x.max). Aussi attaques, voies, inventaire, bourse, effets actifs, notes du MJ. « chiffree » faux : sans pack, les chiffres rangés ne se calculent ni ne se changent.",
+			Description: "La feuille de personnage d'un PJ. Tout y va par les clés du pack système (« regles » les décrit) : « carac » (valeurs saisies), « ressources » ({clé: {actuel, max}}, actuel null : au maximum), « champs », « competences », « divers » ; « valeurs » : tout ce qui est calculé (carac.x, mod.x, v.x, ressource.x.max). Aussi attaques (avec « type_degats » et « parts » [{dm, type_degats}] : les dégâts en plus), voies, inventaire, bourse, effets actifs, notes du MJ ; « resistances » [{type, mode, valeur}] : les résistances saisies, et « resistances_effectives » (calculées : objets, effets et capacités compris). « chiffree » faux : sans pack, les chiffres rangés ne se calculent ni ne se changent.",
 			Proprietes:  proprieteFiche,
 			Faire: func(c *Client, a arguments) (any, error) {
 				id, err := idFiche(c, a)
@@ -319,7 +319,7 @@ func outils() []outil {
 		},
 		{
 			Nom: "monstre", Titre: "Lire un monstre", Lecture: true,
-			Description: "Un monstre du bestiaire en entier : PV, « valeurs » (sous leurs noms dans le pack système : v.…, champ.…, mod.…), attaques, capacités, description.",
+			Description: "Un monstre du bestiaire en entier : PV, « valeurs » (sous leurs noms dans le pack système : v.…, champ.…, mod.…), attaques (« type_degats » et « parts » [{dm, type_degats}]), « resistances » [{type, mode, valeur}] (types et modes du pack), capacités, description.",
 			Proprietes:  map[string]any{"id": entier("Identifiant du monstre")},
 			Requis:      []string{"id"},
 			Faire: func(c *Client, a arguments) (any, error) {
@@ -359,7 +359,7 @@ func outils() []outil {
 				"Élément : type (clé d'un type de parcours, qui ne change pas), nom, etiquette (officielle ou maison), ref, description, liens ([\"type:nom\"]), infos ([{nom, texte}]), " +
 				"champs (valeurs proposées pour des champs de la feuille), modificateurs ({clé de caractéristique: nombre}), " +
 				"rangs : [{nom, texte, limitee, sort, bonus: [{cible (carac.<clé>, v.<valeur dérivée>, champ.<clé>, ressource.<clé>.max), valeur (formule en texte, ex. \"1 * rang\")}], " +
-				"action: {genre (sort, attaque, soin, etat, autre), cout ({clé de ressource: nombre}), attaque (clé d'une attaque), bonus, degats, soin, etat (clé d'un état du pack)}, utilisations: {fois, par (combat, jour, repos:<clé>, main)}, " +
+				"action: {genre (sort, attaque, soin, etat, autre), cout ({clé de ressource: nombre}), attaque (clé d'une attaque), bonus, degats, type_degats (clé de combat.types_degats, ou aucun), parts ([{dm, type_degats}] : dégâts en plus, 10 au plus), soin, etat (clé d'un état du pack)}, utilisations: {fois, par (combat, jour, repos:<clé>, main)}, " +
 				"effet: {immediat: [{cible (clé de ressource), formule, perte}], bonus: [{cible, valeur}], recurrent, duree: {genre (rounds, combat, repos, jour, main), rounds, repos}}}]. " +
 				"Renommer une voie la renomme aussi sur les feuilles et dans les liens. N'utiliser que ce que le MJ fournit : aucun texte des livres.",
 			Proprietes: map[string]any{
@@ -868,7 +868,7 @@ func outils() []outil {
 		},
 		{
 			Nom: "modifier_feuille", Fonction: "feuilles", Titre: "Modifier une feuille de personnage",
-			Description: "Modifie la feuille de personnage d'un PJ : seuls les champs donnés changent (ressources, carac, champs, inventaire, bourse, attaques, voies…). Dans carac, ressources, champs, competences et divers, seules les clés données changent, ex. {\"ressources\": {\"pv\": {\"actuel\": 5}}} ; une liste (attaques, voies, inventaire) se donne en entier. Inventaire : [{id, fiche, nom, quantite, porte, emplacement, bonus: [{cible, valeur}], arme: {type, dm, mod, bonus_dm, portee}, notes}] ; garder l'id d'un objet existant ; « fiche » : une fiche Objet du monde, dont la ligne prend le nom et les chiffres (champ « equipement » de la fiche) et dont le PJ devient le détenteur (changer le détenteur de la fiche Objet la met dans l'inventaire de ce PJ, ou l'en retire) ; un objet porté a un emplacement (« emplacements » de la feuille), un seul par emplacement ; une ligne sans fiche peut porter son " + formeUtilisation + " (une ligne liée à une fiche Objet prend l'utilisation de la fiche) ; ses bonus (cibles : " + ciblesPack + ") et son arme (ligne d'attaque) ne comptent que porté. Le niveau se change sur la fiche du PJ, pas ici. Attaque ou arme : type, la clé d'un type d'attaque (regles.attaques) ; dm, les dés seuls (1d8) ; mod, le bonus d'attaque ; bonus_dm, le bonus de DM ; la caractéristique que le pack ajoute aux DM s'ajoute d'elle-même (dm_total, dm_detail). Les valeurs dérivées sont recalculées ; « inconnues » dit ce que la feuille porte et que le pack n'a pas. Pour un repos : « reposer ».",
+			Description: "Modifie la feuille de personnage d'un PJ : seuls les champs donnés changent (ressources, carac, champs, inventaire, bourse, attaques, voies…). Dans carac, ressources, champs, competences et divers, seules les clés données changent, ex. {\"ressources\": {\"pv\": {\"actuel\": 5}}} ; une liste (attaques, voies, inventaire) se donne en entier. Inventaire : [{id, fiche, nom, quantite, porte, emplacement, bonus: [{cible, valeur}], arme: {type, dm, mod, bonus_dm, portee, type_degats, parts}, notes}] ; garder l'id d'un objet existant ; « fiche » : une fiche Objet du monde, dont la ligne prend le nom et les chiffres (champ « equipement » de la fiche) et dont le PJ devient le détenteur (changer le détenteur de la fiche Objet la met dans l'inventaire de ce PJ, ou l'en retire) ; un objet porté a un emplacement (« emplacements » de la feuille), un seul par emplacement ; une ligne sans fiche peut porter son " + formeUtilisation + " (une ligne liée à une fiche Objet prend l'utilisation de la fiche) ; ses bonus (cibles : " + ciblesPack + ") et son arme (ligne d'attaque) ne comptent que porté. Le niveau se change sur la fiche du PJ, pas ici. Attaque ou arme : type, la clé d'un type d'attaque (regles.attaques) ; dm, les dés seuls (1d8) ; mod, le bonus d'attaque ; bonus_dm, le bonus de DM ; type_degats, le type des DM (clé de combat.types_degats ; vide : celui du type d'attaque ; aucun : sans type) ; parts, les DM en plus [{dm, type_degats}] ; « resistances » de la feuille : [{type, mode, valeur}], la liste se donne en entier ; la caractéristique que le pack ajoute aux DM s'ajoute d'elle-même (dm_total, dm_detail). Les valeurs dérivées sont recalculées ; « inconnues » dit ce que la feuille porte et que le pack n'a pas. Pour un repos : « reposer ».",
 			Proprietes: map[string]any{
 				"id":     entier("Identifiant du PJ"),
 				"champs": objet("Champs de la feuille à changer"),

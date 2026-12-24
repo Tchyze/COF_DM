@@ -161,16 +161,25 @@ func TestFeuilleChampMJSansFuite(t *testing.T) {
 	  "defenses":[{"cle":"parade","nom":"SECRET-PARADE","valeur":"cible.v.defense + 8765"}]}],
 	 "groupes":[{"cle":"melange","nom":"Mélange","cibles":["v.secrete","v.defense"]}],
 	 "repos":[{"cle":"halte","nom":"Halte","cout":{"pr":"1"},"rend":{"pv":"de_lance + champ.ombre"},"de":"champ.dv"},{"cle":"cher","nom":"Cher","cout":{"pr":"champ.ombre"}}],
-	 "progression":{"niveau_max":9,"gains":[{"cible":"ressource.pv.max","formule":"1 + champ.ombre"}]}}`)
+	 "progression":{"niveau_max":9,"gains":[{"cible":"ressource.pv.max","formule":"1 + champ.ombre"}]},
+	 "combat":{"types_degats":[{"cle":"sel","nom":"Sel"},{"cle":"gel","nom":"Gel"}],"modes_degats":[{"cle":"amorti","nom":"Amorti","formule":"degats - valeur - 6543"}]}}`)
 	b, reg := bancServeur(t)
 	mj := b.connecter("meneur")
 	if c, v, _ := b.proxy("POST", "/api/pack/import", json.RawMessage(regles), mj); c != 200 {
 		t.Fatalf("pack : %d %v", c, v)
 	}
+	// types et résistances : un bonus qui lit le champ réservé, un mode dont la formule ne sort pas
+	if c, v, _ := b.proxy("POST", "/api/pack/parcours", map[string]any{"type": "voie", "nom": "Voie du givre", "rangs": []any{map[string]any{"nom": "Écorce",
+		"bonus":  []any{map[string]any{"cible": "resiste.sel.amorti", "valeur": "champ.ombre + 2"}, map[string]any{"cible": "resiste.gel.amorti", "valeur": "4"}},
+		"action": map[string]any{"genre": "attaque", "degats": "1d6", "type_degats": "sel", "parts": []any{map[string]any{"dm": "1d4", "type_degats": "gel"}}}}}}, mj); c != 201 {
+		t.Fatalf("voie : %d %v", c, v)
+	}
 	pj := pjPartage(t, b, mj, "Aldric")
 	u := fmt.Sprintf("/api/entites/%v/feuille", pj)
 	bonus := func(n int) []any { return []any{map[string]any{"cible": "champ.ombre", "valeur": n}} }
 	if c, v, _ := b.proxy("PUT", u, map[string]any{"champs": map[string]any{"ombre": 37}, "ressources": map[string]any{"pv": jauge(30, 1), "pr": jauge(4, 4)},
+		"voies":       []any{map[string]any{"nom": "Voie du givre", "rang": 1}},
+		"resistances": []any{map[string]any{"type": "gel", "mode": "amorti", "valeur": 1}},
 		"inventaire": []any{map[string]any{"nom": "Bague", "porte": true, "emplacement": "anneau", "bonus": bonus(2),
 			"utilisation": map[string]any{"conso": "illimite", "effet": map[string]any{"bonus": bonus(1), "duree": map[string]any{"genre": "main"}}}}}}, mj); c != 200 {
 		t.Fatalf("feuille : %d %v", c, v)
@@ -186,7 +195,7 @@ func TestFeuilleChampMJSansFuite(t *testing.T) {
 	}
 	joueuse := joueurDe(t, b, reg, pj)
 	b.proxy("PUT", "/api/joueurs/edition", map[string]any{"active": true}, mj)
-	fuite := regexp.MustCompile(`SECRET-|\bombre\b|\bsecrete\b|\bflair\b|"reserve"|"defenses"|"degats_jet"|4321|8765`)
+	fuite := regexp.MustCompile(`SECRET-|\bombre\b|\bsecrete\b|\bflair\b|"reserve"|"defenses"|"degats_jet"|4321|8765|6543`)
 	lire := func(quoi, methode, url string, corps any) map[string]any {
 		t.Helper()
 		c, v, _ := b.proxy(methode, url, corps, joueuse)
@@ -199,6 +208,13 @@ func TestFeuilleChampMJSansFuite(t *testing.T) {
 		return v
 	}
 	v := lire("feuille lue", "GET", u, nil)
+	// seul le total : ni le montant du champ réservé, ni sa source
+	if x := toJSON(v["resistances_effectives"]); x != `[{"mode":"amorti","type":"sel","valeur":42},{"mode":"amorti","type":"gel","valeur":4}]` {
+		t.Fatalf("résistances du joueur : %s", x)
+	}
+	if x := toJSON(v); strings.Contains(x, "+42") || strings.Contains(x, `"montant":42`) {
+		t.Fatalf("détail d'une résistance réservée : %s", x)
+	}
 	lire("pack", "GET", "/api/pack", nil)
 	lire("parcours", "GET", fmt.Sprintf("/api/pack/parcours?pj=%v", pj), nil)
 	ligne := v["inventaire"].([]any)[0].(map[string]any)["id"]

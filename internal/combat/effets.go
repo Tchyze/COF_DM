@@ -237,6 +237,12 @@ func (st *Etat) poserEffet(p Action) error {
 			return ErrAction("Effet récurrent : formule « " + r.Formule + " » illisible.")
 		}
 	}
+	e.Bonus = slices.Clone(e.Bonus)
+	for i, b := range e.Bonus {
+		if _, _, ok := modele.CibleResistance(b.Cible); ok && b.Nom == "" {
+			e.Bonus[i].Nom = st.rg.Pack.NomCible(b.Cible)
+		}
+	}
 	id := 1
 	for i := 0; i < len(c.Effets); i++ {
 		x := c.Effets[i]
@@ -446,6 +452,7 @@ func (st *Etat) RafraichirPJ(pj int64, avant, apres FicheCombat, avecPv bool) bo
 			}
 		}
 		c.Textes = maps.Clone(apres.Textes)
+		c.Resistances = slices.Clone(apres.Resistances)
 		ressources := map[string]Compteur{}
 		for k, x := range c.Ressources {
 			x.Max = max(0, x.Max+apres.Ressources[k].Max-avant.Ressources[k].Max)
@@ -460,14 +467,19 @@ func (st *Etat) RafraichirPJ(pj int64, avant, apres FicheCombat, avecPv bool) bo
 			}
 		}
 		c.Ressources = ressources
-		for _, ap := range apres.Attaques {
-			k := slices.IndexFunc(avant.Attaques, func(x fiches.Attaque) bool { return x.Nom == ap.Nom })
-			m := slices.IndexFunc(c.Attaques, func(x fiches.Attaque) bool { return x.Nom == ap.Nom })
+		for i, ap := range apres.Attaques {
+			k, m := memeAttaque(avant.Attaques, apres.Attaques, i), memeAttaque(c.Attaques, apres.Attaques, i)
 			if k < 0 || m < 0 {
 				continue
 			}
 			av, a := avant.Attaques[k], &c.Attaques[m]
 			a.Bonus += ap.Bonus - av.Bonus
+			if ap.TypeDegats != av.TypeDegats && a.TypeDegats == av.TypeDegats {
+				a.TypeDegats = ap.TypeDegats
+			}
+			if !slices.Equal(ap.Parts, av.Parts) && slices.Equal(a.Parts, av.Parts) {
+				a.Parts = ap.Parts
+			}
 			if ap.Dm != av.Dm && a.Dm == av.Dm {
 				a.Dm = ap.Dm // réécrite par le MJ en combat : gardée
 			}
@@ -546,3 +558,24 @@ func effetsDeFeuille(l []fiches.EffetActif) []EffetCombat {
 
 // Entier : la valeur de l'action, en nombre entier (l'identifiant d'un effet à arrêter).
 func (p Action) Entier() int { return p.valeurInt() }
+
+// memeAttaque : la place dans l de l'attaque n°i de source : le même nom et le même objet, au même rang
+// parmi ses homonymes ; à défaut, le premier de ce nom. -1 : aucune.
+func memeAttaque(l, source []fiches.Attaque, i int) int {
+	a, rang := source[i], 0
+	meme := func(x fiches.Attaque) bool { return x.Nom == a.Nom && x.Objet == a.Objet }
+	for _, x := range source[:i] {
+		if meme(x) {
+			rang++
+		}
+	}
+	for j, x := range l {
+		if meme(x) {
+			if rang == 0 {
+				return j
+			}
+			rang--
+		}
+	}
+	return slices.IndexFunc(l, func(x fiches.Attaque) bool { return x.Nom == a.Nom })
+}
