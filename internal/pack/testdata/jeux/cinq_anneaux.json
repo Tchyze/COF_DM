@@ -1,0 +1,28 @@
+{
+  "format": "cof-dm-pack", "version": 1, "cle": "essai_des_gardes", "titre": "Dés gardés (essai inventé)",
+  "symboles": [{"cle": "reussite", "nom": "Réussite", "icone": "etoile"}, {"cle": "envol", "nom": "Envol", "icone": "flamme"}, {"cle": "ouverture", "nom": "Ouverture", "icone": "feuille"}, {"cle": "trouble", "nom": "Trouble", "icone": "goutte"}],
+  "des": [
+    {"cle": "souffle", "nom": "Dé de souffle", "faces": [{}, {"symboles": {"reussite": 1}}, {"symboles": {"reussite": 1, "trouble": 1}}, {"symboles": {"envol": 1, "trouble": 1}}, {"symboles": {"ouverture": 1}, "fois": 2}]},
+    {"cle": "talent", "nom": "Dé de talent", "faces": [{"fois": 2}, {"symboles": {"reussite": 1}, "fois": 2}, {"symboles": {"reussite": 1, "ouverture": 1}}, {"symboles": {"envol": 1}}, {"symboles": {"ouverture": 1}, "fois": 2}]}],
+  "caracteristiques": [{"cle": "eau", "nom": "Eau", "defaut": 2}, {"cle": "feu", "nom": "Feu", "defaut": 2}],
+  "ressources": [{"cle": "vie", "nom": "Endurance", "role": "vie", "max": "3 * (carac.eau + carac.feu)", "depart": "max"}, {"cle": "trouble", "nom": "Trouble", "max": "2 * (carac.eau + carac.feu)"}, {"cle": "vide", "nom": "Vide", "max": "2", "depart": "max"}],
+  "competences": [{"cle": "sabre", "nom": "Sabre", "saisie": "points"}, {"cle": "cour", "nom": "Cour", "saisie": "points"}],
+  "champs": [{"cle": "armure", "nom": "Armure", "genre": "nombre", "min": 0, "max": 9}],
+  "attaques": [{"cle": "sabre", "nom": "Sabre", "jet": "coup", "bonus": "comp.sabre", "degats_jet": "marge"}, {"cle": "griffe", "nom": "Griffe", "jet": "coup", "bonus": "comp.sabre", "degats_jet": "marge"}],
+  "jets": [
+    {"cle": "coup", "nom": "Coup",
+     "des": [{"nombre": "carac.feu", "de": "souffle", "explose": {"si": "symb.envol > 0", "mode": "ajoute", "quand": "garde"}}, {"nombre": "valeur", "de": "talent", "explose": {"si": "symb.envol > 0", "mode": "ajoute", "quand": "garde"}}],
+     "garder": {"quoi": "choix", "nombre": "carac.feu"}, "resultats": [{"cle": "ouvertures", "nom": "Ouvertures", "formule": "symb.ouverture"}, {"cle": "troubles", "nom": "Troubles", "formule": "symb.trouble"}],
+     "compte": "symb.reussite + symb.envol", "modificateur": "divers", "seuil": "2",
+     "paliers": [{"cle": "touche", "nom": "Touche", "si": "reussi", "reussite": true, "rang": 1, "effets": [{"ressource": "trouble", "valeur": "res.troubles", "si": "res.troubles > 0"}]}, {"cle": "rate", "nom": "Raté", "si": "true", "reussite": false, "rang": 0, "effets": [{"ressource": "trouble", "valeur": "res.troubles", "si": "res.troubles > 0"}]}],
+     "variantes": [{"cle": "eau", "nom": "Par l'eau", "des": [{"nombre": "carac.eau", "de": "souffle", "explose": {"si": "symb.envol > 0", "mode": "ajoute", "quand": "garde"}}, {"nombre": "valeur", "de": "talent", "explose": {"si": "symb.envol > 0", "mode": "ajoute", "quand": "garde"}}], "garder": {"quoi": "choix", "nombre": "carac.eau"}}]},
+    {"cle": "epreuve", "nom": "Épreuve",
+     "des": [{"nombre": "carac", "de": "souffle", "explose": {"si": "symb.envol > 0", "mode": "ajoute", "quand": "garde"}}, {"nombre": "valeur", "de": "talent", "explose": {"si": "symb.envol > 0", "mode": "ajoute", "quand": "garde"}}],
+     "garder": {"quoi": "choix", "nombre": "carac"}, "resultats": [{"cle": "ouvertures", "nom": "Ouvertures", "formule": "symb.ouverture"}, {"cle": "troubles", "nom": "Troubles", "formule": "symb.trouble"}],
+     "compte": "symb.reussite + symb.envol", "modificateur": "divers", "seuil": "difficulte",
+     "paliers": [{"cle": "reussite", "nom": "Réussite", "si": "reussi", "reussite": true, "rang": 1, "effets": [{"ressource": "trouble", "valeur": "res.troubles", "si": "res.troubles > 0"}]}, {"cle": "echec", "nom": "Échec", "si": "true", "reussite": false, "rang": 0}]}],
+  "tests": [{"cle": "competence", "nom": "Compétence", "jet": "epreuve", "sur": "competences", "avec": "choix"}],
+  "tables": [{"cle": "plaies", "nom": "Plaies", "des": "1d10", "lignes": [{"a": 6, "texte": "Une éraflure."}, {"de": 7, "texte": "Le flanc s'ouvre.", "etat": "saigne"}]}],
+  "repos": [{"cle": "nuit", "nom": "Une nuit", "cout": {"trouble": "min(carac.eau, ressource.trouble.actuel)"}, "rend": {"vie": "carac.eau * 2"}, "nouveau_jour": true}],
+  "combat": {"initiative": "carac.feu", "ressources": ["trouble", "vide"], "reduction": "max(0, degats - cible.champ.armure)", "etats": [{"cle": "saigne", "nom": "Saigne"}]}
+}

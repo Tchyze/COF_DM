@@ -1,0 +1,31 @@
+{
+  "format": "cof-dm-pack", "version": 1, "cle": "essai_degres", "titre": "Degrés opposés (essai inventé)",
+  "caracteristiques": [{"cle": "arme", "nom": "Arme", "defaut": 30}, {"cle": "carrure", "nom": "Carrure", "defaut": 30, "mod": "div(valeur, 10)"}, {"cle": "volonte", "nom": "Volonté", "defaut": 30}],
+  "ressources": [
+    {"cle": "vie", "nom": "Vie", "role": "vie", "max": "mod.carrure * 4", "depart": "max"},
+    {"cle": "elan", "nom": "Élan", "max": "9"}, {"cle": "sort", "nom": "Sort", "max_saisi": true, "defaut": 2, "depart": "max"}],
+  "competences": [{"cle": "melee", "nom": "Mêlée", "carac": "arme", "base": "carac.arme", "saisie": "points"}, {"cle": "calme", "nom": "Calme", "carac": "volonte", "base": "carac.volonte", "saisie": "points"}],
+  "champs": [{"cle": "protection", "nom": "Protection", "genre": "nombre", "min": 0, "max": 9}],
+  "valeurs_arme": [{"cle": "perce", "nom": "Perce", "genre": "nombre"}],
+  "attaques": [{"cle": "melee", "nom": "Mêlée", "jet": "oppose", "bonus": "comp.melee", "degats_plus": "mod.carrure", "degats_jet": "ecart",
+    "defenses": [{"cle": "melee", "nom": "Mêlée", "valeur": "cible.comp.melee"}]}],
+  "jets": [
+    {"cle": "oppose", "nom": "Opposé", "des": [{"nombre": "1", "faces": "100"}], "seuil": "valeur + divers + ressource.elan.actuel * 5", "sens": "au_plus", "marge": "div(seuil, 10) - div(total, 10)",
+     "paliers": [
+       {"cle": "critique", "nom": "Critique", "si": "reussi && dizaine == unite", "reussite": true, "rang": 2, "table": "plaies", "effets": [{"ressource": "elan", "valeur": "1"}]},
+       {"cle": "maladresse", "nom": "Maladresse", "si": "!reussi && dizaine == unite", "reussite": false, "rang": 0},
+       {"cle": "touche", "nom": "Touche", "si": "reussi", "reussite": true, "rang": 1, "effets": [{"ressource": "elan", "valeur": "1"}]},
+       {"cle": "court", "nom": "Trop court", "si": "true", "reussite": true, "rang": 0, "effets": [{"ressource": "elan", "valeur": "1"}]}],
+     "opposition": {"jet": "oppose", "compare": ["marge"], "egalite": "defenseur"},
+     "depenses": [{"cle": "sort", "nom": "Relancer", "ressource": "sort", "genre": "relancer", "si": "!reussi"}, {"cle": "degre", "nom": "Un degré", "ressource": "sort", "genre": "ajouter", "valeur": "-10"}],
+     "localisation": {"formule": "unite * 10 + dizaine", "zones": [{"de": 0, "a": 20, "nom": "Tête"}, {"de": 21, "a": 60, "nom": "Tronc"}, {"de": 61, "a": 100, "nom": "Jambes"}]}},
+    {"cle": "tenir", "nom": "Tenir", "des": [{"nombre": "1", "faces": "100"}], "seuil": "valeur + divers + difficulte", "sens": "au_plus", "marge": "div(seuil, 10) - div(total, 10)"}],
+  "tests": [{"cle": "competence", "nom": "Compétence", "jet": "tenir", "sur": "competences"}],
+  "tables": [{"cle": "plaies", "nom": "Plaies", "des": "1d100", "lignes": [{"a": 60, "texte": "Entaille profonde.", "degats": "1", "etat": "saigne"}, {"de": 61, "texte": "Os brisé.", "degats": "3"}]}],
+  "repos": [{"cle": "nuit", "nom": "Une nuit", "rend": {"vie": "mod.carrure", "sort": "ressource.sort.max"}, "nouveau_jour": true}],
+  "combat": {
+    "initiative": "carac.arme", "test": {"jet": "tenir"}, "ressources": ["elan", "sort"],
+    "reduction": "max(1, degats - cible.mod.carrure - max(0, cible.champ.protection - arme.perce))",
+    "sauvegardes": [{"cle": "calme", "nom": "Calme", "jet": "tenir", "bonus": "comp.calme"}],
+    "etats": [{"cle": "saigne", "nom": "Saigne"}]}
+}

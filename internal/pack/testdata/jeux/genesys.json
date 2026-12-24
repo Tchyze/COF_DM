@@ -1,0 +1,44 @@
+{
+  "format": "cof-dm-pack", "version": 1, "cle": "essai_symboles", "titre": "Dés à symboles (essai inventé)",
+  "symboles": [
+    {"cle": "gain", "nom": "Gain", "icone": "etoile"}, {"cle": "perte", "nom": "Perte", "icone": "croix"},
+    {"cle": "atout", "nom": "Atout", "icone": "feuille"}, {"cle": "ennui", "nom": "Ennui", "icone": "onde"}, {"cle": "prodige", "nom": "Prodige", "icone": "soleil"}],
+  "des": [
+    {"cle": "brut", "nom": "Dé brut", "couleur": "#3a7d44", "faces": [{"fois": 2}, {"symboles": {"gain": 1}, "fois": 2}, {"symboles": {"atout": 1}}, {"symboles": {"gain": 1, "atout": 1}}]},
+    {"cle": "fin", "nom": "Dé fin", "couleur": "#c9a227", "faces": [{}, {"symboles": {"gain": 1}, "fois": 2}, {"symboles": {"gain": 2}}, {"symboles": {"atout": 2}}, {"symboles": {"gain": 1, "prodige": 1}}]},
+    {"cle": "obstacle", "nom": "Dé d'obstacle", "couleur": "#5b3a8c", "faces": [{"fois": 2}, {"symboles": {"perte": 1}, "fois": 2}, {"symboles": {"ennui": 1}}, {"symboles": {"perte": 1, "ennui": 1}}]}],
+  "caracteristiques": [{"cle": "muscle", "nom": "Muscle", "defaut": 2}, {"cle": "doigte", "nom": "Doigté", "defaut": 2}],
+  "ressources": [
+    {"cle": "vie", "nom": "Blessures", "role": "vie", "max": "9 + carac.muscle", "depart": "max"}, {"cle": "stress", "nom": "Stress", "max": "8 + carac.doigte", "depart": "max"},
+    {"cle": "plaies", "nom": "Plaies graves", "max": "10"}],
+  "competences": [{"cle": "lame", "nom": "Lame", "carac": "muscle", "saisie": "points"}, {"cle": "serrure", "nom": "Serrure", "carac": "doigte", "saisie": "points"}],
+  "champs": [{"cle": "carapace", "nom": "Carapace", "genre": "nombre", "min": 0, "max": 9}],
+  "valeurs_arme": [{"cle": "perce", "nom": "Perce", "genre": "nombre"}, {"cle": "seuil_critique", "nom": "Atouts pour une plaie", "genre": "nombre", "defaut": 3}],
+  "attaques": [
+    {"cle": "lame", "nom": "Lame", "jet": "coup", "bonus": "comp.lame", "degats_jet": "total",
+     "effets": [{"qui": "cible", "ressource": "plaies", "valeur": "1", "si": "subis > 0 && rang_jet >= 2"}]},
+    {"cle": "etourdir", "nom": "Étourdir", "jet": "coup", "bonus": "comp.lame", "degats_jet": "total", "ressource": "stress"}],
+  "jets": [
+    {"cle": "coup", "nom": "Coup", "parametres": [{"cle": "obstacles", "nom": "Dés d'obstacle", "defaut": "2", "min": 0, "max": 6}],
+     "des": [{"nombre": "max(carac.muscle, valeur) - min(carac.muscle, valeur)", "de": "brut"}, {"nombre": "min(carac.muscle, valeur)", "de": "fin"}, {"nombre": "p.obstacles", "de": "obstacle"}],
+     "resultats": [{"cle": "gains", "nom": "Gains", "negatif": "Pertes", "formule": "symb.gain - symb.perte"}, {"cle": "atouts", "nom": "Atouts", "negatif": "Ennuis", "formule": "symb.atout - symb.ennui"}, {"cle": "prodiges", "nom": "Prodiges", "formule": "symb.prodige"}],
+     "compte": "res.gains",
+     "paliers": [
+       {"cle": "prodige", "nom": "Prodige", "si": "res.gains > 0 && res.prodiges > 0", "reussite": true, "rang": 2, "table": "plaies", "effets": [{"ressource": "stress", "valeur": "res.atouts", "si": "res.atouts > 0"}]},
+       {"cle": "reussite", "nom": "Réussite", "si": "res.gains > 0", "reussite": true, "rang": 1, "effets": [{"ressource": "stress", "valeur": "res.atouts", "si": "res.atouts > 0"}]},
+       {"cle": "echec", "nom": "Échec", "si": "true", "reussite": false, "rang": 0, "effets": [{"reserve": "ombre", "valeur": "1", "si": "res.atouts < 0"}]}]},
+    {"cle": "epreuve", "nom": "Épreuve", "parametres": [{"cle": "obstacles", "nom": "Dés d'obstacle", "defaut": "2", "min": 0, "max": 6}],
+     "des": [{"nombre": "max(carac, valeur) - min(carac, valeur)", "de": "brut"}, {"nombre": "min(carac, valeur)", "de": "fin"}, {"nombre": "p.obstacles", "de": "obstacle"}],
+     "resultats": [{"cle": "gains", "nom": "Gains", "negatif": "Pertes", "formule": "symb.gain - symb.perte"}, {"cle": "atouts", "nom": "Atouts", "negatif": "Ennuis", "formule": "symb.atout - symb.ennui"}],
+     "compte": "res.gains",
+     "paliers": [{"cle": "reussite", "nom": "Réussite", "si": "res.gains > 0", "reussite": true, "rang": 1}, {"cle": "echec", "nom": "Échec", "si": "true", "reussite": false, "rang": 0, "effets": [{"ressource": "stress", "valeur": "res.atouts", "si": "res.atouts < 0"}]}]},
+    {"cle": "eveil", "nom": "Initiative", "des": [{"nombre": "bonus", "de": "brut"}], "compte": "symb.gain * 10 + symb.atout"}],
+  "tests": [{"cle": "competence", "nom": "Compétence", "jet": "epreuve", "sur": "competences", "avec": "liee"}],
+  "tables": [{"cle": "plaies", "nom": "Plaies graves", "des": "1d100", "modificateur": "cible.ressource.plaies.actuel * 10", "lignes": [{"a": 50, "texte": "Il ralentit.", "etat": "gene", "duree": 1}, {"de": 51, "texte": "Il s'effondre.", "etat": "gene"}]}],
+  "repos": [{"cle": "nuit", "nom": "Une nuit", "rend": {"vie": "1", "stress": "ressource.stress.max"}, "nouveau_jour": true}],
+  "combat": {
+    "initiative": "carac.doigte", "initiative_jet": {"jet": "eveil"}, "ressources": ["stress", "plaies"],
+    "reserves": [{"cle": "lumiere", "nom": "Lumière", "max": 8, "visible": true}, {"cle": "ombre", "nom": "Ombre", "max": 8}],
+    "reduction": "max(0, degats - max(0, cible.champ.carapace + cible.carac.muscle - arme.perce))",
+    "etats": [{"cle": "gene", "nom": "Gêné"}]}
+}

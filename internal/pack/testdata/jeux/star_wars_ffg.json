@@ -1,0 +1,36 @@
+{
+  "format": "cof-dm-pack", "version": 1, "cle": "essai_deux_forces", "titre": "Symboles et deux forces (essai inventé)",
+  "symboles": [
+    {"cle": "gain", "nom": "Gain", "icone": "etoile"}, {"cle": "perte", "nom": "Perte", "icone": "croix"}, {"cle": "atout", "nom": "Atout", "icone": "feuille"}, {"cle": "ennui", "nom": "Ennui", "icone": "onde"},
+    {"cle": "malheur", "nom": "Malheur", "icone": "crane"}, {"cle": "clair", "nom": "Clair", "icone": "soleil"}, {"cle": "sombre", "nom": "Sombre", "icone": "lune"}],
+  "des": [
+    {"cle": "brut", "nom": "Dé brut", "faces": [{"fois": 2}, {"symboles": {"gain": 1}, "fois": 2}, {"symboles": {"atout": 1}}, {"symboles": {"gain": 1, "atout": 1}}]},
+    {"cle": "fin", "nom": "Dé fin", "faces": [{}, {"symboles": {"gain": 1}, "fois": 3}, {"symboles": {"gain": 2}}, {"symboles": {"atout": 2}}]},
+    {"cle": "obstacle", "nom": "Dé d'obstacle", "faces": [{"fois": 2}, {"symboles": {"perte": 1}, "fois": 2}, {"symboles": {"ennui": 1}, "fois": 2}]},
+    {"cle": "defi", "nom": "Dé de défi", "faces": [{}, {"symboles": {"perte": 1}, "fois": 3}, {"symboles": {"perte": 2}}, {"symboles": {"perte": 1, "malheur": 1}}]},
+    {"cle": "force", "nom": "Dé des forces", "faces": [{"symboles": {"clair": 1}, "fois": 2}, {"symboles": {"clair": 2}}, {"symboles": {"sombre": 1}, "fois": 3}]}],
+  "caracteristiques": [{"cle": "agilite", "nom": "Agilité", "defaut": 2}],
+  "ressources": [
+    {"cle": "vie", "nom": "Blessures", "role": "vie", "max": "11", "depart": "max"}, {"cle": "fatigue", "nom": "Fatigue", "max": "11", "depart": "max"},
+    {"cle": "forces", "nom": "Points des forces", "max": "4"}],
+  "competences": [{"cle": "tir", "nom": "Tir", "carac": "agilite", "saisie": "points"}, {"cle": "forces", "nom": "Forces", "saisie": "points"}],
+  "champs": [{"cle": "carapace", "nom": "Carapace", "genre": "nombre", "min": 0, "max": 9}],
+  "attaques": [{"cle": "tir", "nom": "Tir", "jet": "coup", "bonus": "comp.tir", "degats_jet": "total"}],
+  "jets": [
+    {"cle": "coup", "nom": "Coup", "parametres": [{"cle": "obstacles", "nom": "Dés d'obstacle", "defaut": "1", "min": 0, "max": 6}, {"cle": "defis", "nom": "Dés de défi", "min": 0, "max": 6}],
+     "des": [{"nombre": "max(carac.agilite, valeur) - min(carac.agilite, valeur)", "de": "brut"}, {"nombre": "min(carac.agilite, valeur)", "de": "fin"}, {"nombre": "p.obstacles", "de": "obstacle"}, {"nombre": "p.defis", "de": "defi"}],
+     "resultats": [{"cle": "gains", "nom": "Gains", "negatif": "Pertes", "formule": "symb.gain - symb.perte"}, {"cle": "atouts", "nom": "Atouts", "negatif": "Ennuis", "formule": "symb.atout - symb.ennui"}, {"cle": "malheurs", "nom": "Malheurs", "formule": "symb.malheur"}],
+     "compte": "res.gains",
+     "paliers": [{"cle": "touche", "nom": "Touche", "si": "res.gains > 0", "reussite": true, "rang": 1}, {"cle": "rate", "nom": "Raté", "si": "true", "reussite": false, "rang": 0, "effets": [{"ressource": "fatigue", "valeur": "-res.malheurs", "si": "res.malheurs > 0"}]}]},
+    {"cle": "forces", "nom": "Forces", "des": [{"nombre": "valeur", "de": "force"}],
+     "resultats": [{"cle": "clairs", "nom": "Clairs", "formule": "symb.clair"}, {"cle": "sombres", "nom": "Sombres", "formule": "symb.sombre"}], "compte": "res.clairs",
+     "paliers": [{"cle": "porte", "nom": "Porte", "si": "res.clairs > 0", "reussite": true, "rang": 1, "effets": [{"ressource": "forces", "valeur": "res.clairs"}]}, {"cle": "rien", "nom": "Rien", "si": "true", "reussite": false, "rang": 0}]},
+    {"cle": "eveil", "nom": "Initiative", "des": [{"nombre": "bonus", "de": "brut"}], "compte": "symb.gain * 10 + symb.atout"}],
+  "tests": [{"cle": "forces", "nom": "Forces", "jet": "forces", "sur": "competences"}],
+  "tables": [{"cle": "plaies", "nom": "Plaies", "des": "1d100", "lignes": [{"a": 70, "texte": "Sonné.", "etat": "gene", "duree": 1}, {"de": 71, "texte": "Jambe fauchée.", "etat": "gene"}]}],
+  "repos": [{"cle": "nuit", "nom": "Une nuit", "rend": {"vie": "1", "fatigue": "ressource.fatigue.max"}, "nouveau_jour": true}],
+  "combat": {
+    "initiative": "carac.agilite", "initiative_jet": {"jet": "eveil"}, "ressources": ["fatigue", "forces"],
+    "reserves": [{"cle": "destin_clair", "nom": "Destin clair", "max": 8, "visible": true}, {"cle": "destin_sombre", "nom": "Destin sombre", "max": 8, "visible": true}],
+    "reduction": "max(0, degats - cible.champ.carapace)", "etats": [{"cle": "gene", "nom": "Gêné"}]}
+}

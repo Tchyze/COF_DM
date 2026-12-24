@@ -1,0 +1,28 @@
+{
+  "format": "cof-dm-pack", "version": 1, "cle": "essai_gilet", "titre": "Dé qui grimpe et chute (essai inventé)",
+  "caracteristiques": [{"cle": "reflexes", "nom": "Réflexes", "defaut": 5}, {"cle": "corps", "nom": "Corps", "defaut": 5}],
+  "ressources": [
+    {"cle": "vie", "nom": "Vie", "role": "vie", "max": "12 + carac.corps * 4", "depart": "max"},
+    {"cle": "gilet", "nom": "Gilet", "max_saisi": true}, {"cle": "chance", "nom": "Chance", "max": "6", "depart": "max"}],
+  "competences": [{"cle": "tir", "nom": "Tir", "carac": "reflexes", "base": "carac.reflexes", "saisie": "points"}, {"cle": "esquive", "nom": "Esquive", "carac": "reflexes", "base": "carac.reflexes", "saisie": "points"}],
+  "valeurs_arme": [{"cle": "lame", "nom": "Lame (moitié du gilet)", "genre": "coche"}],
+  "attaques": [
+    {"cle": "tir", "nom": "Tir", "jet": "tir", "bonus": "comp.tir", "effets": [{"qui": "cible", "ressource": "gilet", "valeur": "-1", "si": "subis > 0"}]},
+    {"cle": "melee", "nom": "Mêlée", "jet": "melee", "bonus": "comp.tir", "defenses": [{"cle": "esquive", "nom": "Esquive", "valeur": "cible.comp.esquive"}], "effets": [{"qui": "cible", "ressource": "gilet", "valeur": "-1", "si": "subis > 0"}]}],
+  "jets": [
+    {"cle": "tir", "nom": "Tir", "parametres": [{"cle": "distance", "nom": "Selon la distance", "defaut": "14", "min": 8, "max": 30}],
+     "des": [{"nombre": "1", "faces": "10", "relance": {"si": "de == 1", "mode": "retranche", "max": 1}, "explose": {"si": "de == 10", "max": 1}}], "modificateur": "bonus + divers", "seuil": "p.distance",
+     "depenses": [{"cle": "chance", "nom": "Chance", "ressource": "chance", "genre": "ajouter", "montant": {"max": "ressource.chance.actuel"}, "cout": "montant", "valeur": "montant"}]},
+    {"cle": "melee", "nom": "Mêlée", "des": [{"nombre": "1", "faces": "10", "relance": {"si": "de == 1", "mode": "retranche", "max": 1}, "explose": {"si": "de == 10", "max": 1}}], "modificateur": "bonus + divers",
+     "paliers": [{"cle": "porte", "nom": "Porte", "si": "true", "reussite": true, "rang": 1}],
+     "opposition": {"jet": "melee", "compare": ["total"], "egalite": "defenseur"}},
+    {"cle": "epreuve", "nom": "Épreuve", "des": [{"nombre": "1", "faces": "10", "relance": {"si": "de == 1", "mode": "retranche", "max": 1}, "explose": {"si": "de == 10", "max": 1}}], "modificateur": "bonus + divers", "seuil": "difficulte"},
+    {"cle": "eveil", "nom": "Initiative", "des": [{"nombre": "1", "faces": "10"}], "modificateur": "bonus"}],
+  "tests": [{"cle": "competence", "nom": "Compétence", "jet": "epreuve", "sur": "competences"}],
+  "tables": [{"cle": "plaies", "nom": "Plaies", "des": "2d6", "lignes": [{"a": 7, "texte": "Côte fêlée.", "degats": "4", "etat": "amoindri"}, {"de": 8, "texte": "Main broyée.", "degats": "4", "etat": "amoindri"}]}],
+  "repos": [{"cle": "jour", "nom": "Un jour", "rend": {"vie": "carac.corps"}, "nouveau_jour": true}],
+  "combat": {
+    "initiative": "carac.reflexes", "initiative_jet": {"jet": "eveil"}, "ressources": ["gilet", "chance"],
+    "reduction": "max(0, degats - (arme.lame ? ceil(cible.ressource.gilet.actuel / 2) : cible.ressource.gilet.actuel))",
+    "etats": [{"cle": "amoindri", "nom": "Amoindri", "jets": {"tir": {"modificateur": "-2"}}}]}
+}

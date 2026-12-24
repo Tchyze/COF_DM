@@ -1,0 +1,40 @@
+{
+  "format": "cof-dm-pack", "version": 1, "cle": "essai_parade", "titre": "Attaque et parade (essai inventé)",
+  "caracteristiques": [{"cle": "force", "nom": "Force", "defaut": 10}, {"cle": "cran", "nom": "Cran", "defaut": 10}],
+  "ressources": [
+    {"cle": "vie", "nom": "Vie", "role": "vie", "max_saisi": true, "defaut": 25},
+    {"cle": "armure", "nom": "Armure", "max_saisi": true}],
+  "champs": [{"cle": "attaque", "nom": "Attaque", "genre": "nombre", "defaut": 9}, {"cle": "parade", "nom": "Parade", "genre": "nombre", "defaut": 11}],
+  "competences": [{"cle": "ruse", "nom": "Ruse", "carac": "cran", "saisie": "coche"}],
+  "attaques": [
+    {"cle": "tranche", "nom": "Tranchant", "jet": "attaque", "bonus": "champ.attaque", "degats_plus": "max(0, carac.force - 12)",
+     "defenses": [{"cle": "parade", "nom": "Parade", "valeur": "cible.champ.parade"}]},
+    {"cle": "assomme", "nom": "Contondant", "jet": "attaque", "bonus": "champ.attaque", "degats_plus": "max(0, carac.force - 12)",
+     "defenses": [{"cle": "parade", "nom": "Parade", "valeur": "cible.champ.parade"}], "tables": {"critique": "chocs"}}],
+  "jets": [
+    {"cle": "attaque", "nom": "Attaque", "des": [{"nombre": "1", "faces": "20"}], "seuil": "valeur + divers", "sens": "au_plus",
+     "paliers": [
+       {"cle": "critique", "nom": "Critique", "si": "nat <= 2", "reussite": true, "rang": 3, "table": "entailles", "effets": [{"qui": "cible", "ressource": "armure", "valeur": "-1"}]},
+       {"cle": "maladresse", "nom": "Maladresse", "si": "nat >= 19", "reussite": false, "rang": 0, "table": "bourdes"},
+       {"cle": "touche", "nom": "Touche", "si": "reussi", "reussite": true, "rang": 1},
+       {"cle": "rate", "nom": "Raté", "si": "true", "reussite": false, "rang": 0}],
+     "opposition": {"jet": "parade", "compare": ["rang"], "egalite": "defenseur"}},
+    {"cle": "parade", "nom": "Parade", "des": [{"nombre": "1", "faces": "20"}], "seuil": "valeur + divers", "sens": "au_plus",
+     "paliers": [
+       {"cle": "parfaite", "nom": "Parfaite", "si": "nat <= 2", "reussite": true, "rang": 3},
+       {"cle": "paree", "nom": "Parée", "si": "reussi && nat < 19", "reussite": true, "rang": 1},
+       {"cle": "ratee", "nom": "Ratée", "si": "true", "reussite": false, "rang": 0}]},
+    {"cle": "epreuve", "nom": "Épreuve", "des": [{"nombre": "1", "faces": "20"}], "seuil": "carac + divers", "sens": "au_plus",
+     "paliers": [{"cle": "reussite", "nom": "Réussite", "si": "reussi", "reussite": true, "rang": 1}, {"cle": "echec", "nom": "Échec", "si": "true", "reussite": false, "rang": 0}]}],
+  "tests": [{"cle": "talent", "nom": "Talent", "jet": "epreuve", "sur": "competences", "avec": "liee"}, {"cle": "carac", "nom": "Caractéristique", "jet": "epreuve", "sur": "caracteristiques"}],
+  "tables": [
+    {"cle": "entailles", "nom": "Entailles", "des": "1d6", "lignes": [{"a": 3, "texte": "Une estafilade.", "degats": "1d4"}, {"de": 4, "texte": "Le bras pend.", "etat": "gene", "duree": 2}]},
+    {"cle": "chocs", "nom": "Chocs", "des": "1d6", "lignes": [{"a": 5, "texte": "Il voit des étoiles.", "etat": "gene", "duree": 1}, {"de": 6, "texte": "Le casque sonne.", "effets": [{"qui": "cible", "ressource": "armure", "valeur": "-2"}]}]},
+    {"cle": "bourdes", "nom": "Bourdes", "des": "1d6", "lignes": [{"a": 6, "texte": "L'arme tombe."}]}],
+  "progression": {"niveau_max": 9, "gains": [{"cible": "ressource.vie.max", "formule": "de_saisi", "de": "1d6"}]},
+  "repos": [{"cle": "nuit", "nom": "Une nuit", "rend": {"vie": "2"}, "nouveau_jour": true}],
+  "combat": {
+    "initiative": "carac.cran", "ressources": ["armure"],
+    "reduction": "rang_jet >= 3 ? degats : max(0, degats - cible.ressource.armure.actuel)",
+    "etats": [{"cle": "gene", "nom": "Gêné", "jets": {"attaque": {"modificateur": "-2"}}}]}
+}

@@ -1,0 +1,46 @@
+{
+  "format": "cof-dm-pack", "version": 1, "cle": "essai_cent", "titre": "Sous cent (essai inventé)",
+  "caracteristiques": [{"cle": "corps", "nom": "Corps", "defaut": 45, "max": 95}, {"cle": "nerf", "nom": "Nerf", "defaut": 45, "max": 95}],
+  "ressources": [
+    {"cle": "vie", "nom": "Vie", "role": "vie", "max": "div(carac.corps, 4)", "depart": "max"},
+    {"cle": "raison", "nom": "Raison", "max": "carac.nerf", "depart": "max"},
+    {"cle": "veine", "nom": "Veine", "max_saisi": true, "defaut": 40}],
+  "competences": [
+    {"cle": "guet", "nom": "Guet", "carac": "nerf", "base": "15", "saisie": "points"},
+    {"cle": "lutte", "nom": "Lutte", "carac": "corps", "base": "20", "saisie": "points"},
+    {"cle": "derobade", "nom": "Dérobade", "base": "div(carac.corps, 3)", "saisie": "points"}],
+  "competences_libres": true,
+  "attaques": [
+    {"cle": "pointe", "nom": "Pointe", "jet": "perce", "bonus": "comp.lutte",
+     "defenses": [{"cle": "derobade", "nom": "Dérobade", "valeur": "cible.comp.derobade"}, {"cle": "riposte", "nom": "Riposte", "valeur": "cible.comp.lutte"}],
+     "encaissement": {"nom": "Choc", "jet": "centieme", "valeur": "cible.carac.corps", "si": "degats * 2 >= cible.ressource.vie.max", "degats": "degats", "echec": {"etat": "inconscient"}}}],
+  "jets": [
+    {"cle": "centieme", "nom": "Sous cent", "parametres": [{"cle": "bonus", "nom": "Dizaines en plus", "min": 0, "max": 3}],
+     "des": [{"nombre": "1", "faces": "100", "dizaines": {"plus": "p.bonus", "garder": "bas"}}], "seuil": "valeur + divers", "sens": "au_plus",
+     "paliers": [
+       {"cle": "desastre", "nom": "Désastre", "si": "nat >= 98", "reussite": false, "rang": 0, "table": "revers"},
+       {"cle": "rare", "nom": "Rare", "si": "total <= div(seuil, 6)", "reussite": true, "rang": 3},
+       {"cle": "nette", "nom": "Nette", "si": "total <= div(seuil, 3)", "reussite": true, "rang": 2},
+       {"cle": "reussite", "nom": "Réussite", "si": "reussi", "reussite": true, "rang": 1},
+       {"cle": "echec", "nom": "Échec", "si": "true", "reussite": false, "rang": 0}],
+     "variantes": [{"cle": "malus", "nom": "Dizaines contre lui", "des": [{"nombre": "1", "faces": "100", "dizaines": {"plus": "p.bonus", "garder": "haut"}}]}],
+     "depenses": [{"cle": "veine", "nom": "Brûler de la veine", "ressource": "veine", "genre": "ajouter", "montant": {"max": "min(-marge, ressource.veine.actuel)"}, "cout": "montant", "valeur": "-montant", "si": "!reussi && nat < 98"}]},
+    {"cle": "perce", "nom": "Attaque de pointe", "parametres": [{"cle": "bonus", "nom": "Dizaines en plus", "min": 0, "max": 3}],
+     "des": [{"nombre": "1", "faces": "100", "dizaines": {"plus": "p.bonus", "garder": "bas"}}], "seuil": "valeur + divers", "sens": "au_plus",
+     "paliers": [
+       {"cle": "desastre", "nom": "Désastre", "si": "nat >= 98", "reussite": false, "rang": 0, "table": "revers"},
+       {"cle": "rare", "nom": "Rare", "si": "total <= div(seuil, 6)", "reussite": true, "rang": 3, "degats": {"facteur": 1, "sur": "max", "plus": "1d6"}},
+       {"cle": "nette", "nom": "Nette", "si": "total <= div(seuil, 3)", "reussite": true, "rang": 2},
+       {"cle": "reussite", "nom": "Réussite", "si": "reussi", "reussite": true, "rang": 1},
+       {"cle": "echec", "nom": "Échec", "si": "true", "reussite": false, "rang": 0}],
+     "opposition": {"jet": "centieme", "compare": ["rang"], "egalite": "defenseur"}}],
+  "tests": [
+    {"cle": "competence", "nom": "Compétence", "jet": "centieme", "sur": "competences"},
+    {"cle": "carac", "nom": "Caractéristique", "jet": "centieme", "sur": "caracteristiques"}],
+  "tables": [{"cle": "revers", "nom": "Revers", "des": "1d6", "lignes": [{"a": 4, "texte": "Il lâche ce qu'il tient."}, {"de": 5, "texte": "Il se blesse.", "degats": "1d4"}]}],
+  "repos": [{"cle": "semaine", "nom": "Une semaine au calme", "de": "1d4", "rend": {"vie": "de_lance"}, "nouveau_jour": true}],
+  "combat": {
+    "initiative": "carac.corps", "test": {"jet": "centieme"}, "ressources": ["veine", "raison"],
+    "pertes": [{"cle": "effroi", "nom": "Effroi", "ressource": "raison", "jet": "centieme", "valeur": "ressource.raison.actuel"}],
+    "etats": [{"cle": "inconscient", "nom": "Inconscient", "bloque": true}]}
+}

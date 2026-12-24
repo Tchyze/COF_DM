@@ -33,7 +33,7 @@ func (s *Serveur) perdre(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := combat.DepuisFiche(s.ficheDePJ(e, f), "pj", "", "pj")
-	st := combat.Nouveau(e.Nom, []*combat.Combattant{c}, s.reglesCombat())
+	st := combat.NouveauDe(e.Nom, []*combat.Combattant{c}, s.reglesCombat(), true)
 	a := combat.Action{Type: "perte", Cle: in.Cle, Cibles: []string{c.ID}, Montants: in.Montants, Variantes: in.Variantes, Divers: in.Divers}
 	if in.Des != nil {
 		a.Saisies = map[string][]int{c.ID: in.Des}

@@ -2,7 +2,7 @@
 
 Fichier de passation : où en est le projet, comment on y travaille, les décisions prises et ce qu'il reste à faire. À lire avant de reprendre le travail, et à tenir à jour à la fin de chaque lot. Ce fichier est public : rien sur l'installation du MJ (machine, chemins, fichiers, sauvegardes), qui va dans `LOCAL.md`, hors dépôt.
 
-Dernière mise à jour : 24 décembre 2026 (bêta 3 : lot 1A codé, PR ouverte ; bêtas 2 et 3 à essayer).
+Dernière mise à jour : 24 décembre 2026 (bêta 3 : lots 1A et 1B codés ; bêtas 2 et 3 à essayer).
 
 ## Où on en est
 
@@ -162,13 +162,13 @@ Consigne du MJ (24 décembre 2026) : lot 5 validé sur le code, enchaîner les t
 | Projet 20 | `feat/effets-zone` | 101 | codé (moteur, écrans, parcours `zone`), moteur relu et corrigé, modèle 22 ; à essayer sur la bêta 2 |
 | Monnaies | `feat/monnaies-pack` | 102 | codé (moteur, écrans, parcours `monnaies`), moteur relu et corrigé, modèle 23 ; à essayer sur la bêta 2 |
 
-**Décision du MJ (24 décembre 2026)** : la bêta 2 ne se publie pas maintenant ; le travail continue et tout se publiera à la fin, à sa demande. Commande, le moment venu, depuis la dernière branche de la pile (aujourd'hui `feat/combat-du-pack`) : `gh workflow run release.yml --ref feat/combat-du-pack -f canal=test -f base=1.8.0`, approuvée par lui ; puis ses essais ci-dessous. Fusion ensuite, dans l'ordre 99, 100, 101, 102, chaque PR du dessus reportée sur `main` avant celle du dessous. **Prochaine étape** : la bêta 3, voir ci-dessous.
+**Décision du MJ (24 décembre 2026)** : la bêta 2 ne se publie pas maintenant ; le travail continue et tout se publiera à la fin, à sa demande. Commande, le moment venu, depuis la dernière branche de la pile (aujourd'hui `feat/combat-du-pack`) : `gh workflow run release.yml --ref feat/combat-du-pack -f canal=test -f base=1.8.0`, approuvée par lui ; puis ses essais ci-dessous. Fusion ensuite, dans l'ordre 99, 100, 101, 102, 103, puis la PR du lot 1B, chaque PR du dessus reportée sur `main` avant celle du dessous. **Prochaine étape** : la bêta 3, voir ci-dessous.
 
 `outils/essais/comparer_univers.py` suit le nouveau format (« critique sur » 0 = maximum du dé ; bourses, butins et pots communs comparés ; un type, une résistance ou une zone apparus à la conversion est un défaut). Essayé sur un univers inventé seulement : les univers du MJ restent à comparer par lui.
 
 #### Essais du MJ pour toute la bêta 2
 
-Sur des **copies** de ses univers, bureau et serveur mis à jour ensemble (modèle 23).
+Sur des **copies** de ses univers, bureau et serveur mis à jour ensemble (modèle 25 si la version essayée part de `feat/combat-du-pack`).
 
 1. **Ouverture** d'un univers de la bêta 1 : il s'ouvre seul, une copie `reprise` est dans ses sauvegardes, les chiffres des feuilles sont les mêmes. `comparer_univers.py` sur ses univers 1.7.x : aucun défaut.
 2. **Combat COF ordinaire**, vrais dés puis dés virtuels : attaque, critique, chance, capacité, « Annuler » : rien ne doit avoir changé.
@@ -204,7 +204,7 @@ Connu, non corrigé :
 | Lot | Branche (empilée) | Contenu | Modèle | État |
 |---|---|---|---|---|
 | 1A | `feat/des-du-pack`, sur `feat/monnaies-pack` | dés et symboles du pack, tests, tables (étapes A à C) | 24 | codé, PR ouverte vers `feat/monnaies-pack`, à essayer |
-| 1B | `feat/combat-du-pack` | dégâts, encaissement, initiative, seize packs d'essai (étapes D et E) | 25 | à faire |
+| 1B | `feat/combat-du-pack` | dégâts, encaissement, initiative, seize packs d'essai (étapes D et E) | 25 | codé, à essayer |
 | 2 | `feat/pack-par-ia` | guide pour une IA, toutes les erreurs d'un coup, plusieurs fichiers | 25 | à faire |
 | 3 | `feat/creation-pj` | assistant de création de PJ (27) | 26 | à faire |
 
@@ -252,9 +252,25 @@ Connu, non corrigé :
 
 PR 103. Relecture faite : huit points trouvés, tous corrigés (dont une fuite : un résultat du jet pouvait recopier un champ réservé au MJ). Non essayé : une vraie coupure réseau en pleine requête, les univers COF réels du MJ.
 
-**Lot 1B en cours** (`feat/combat-du-pack`, partie de `feat/des-du-pack`). Étape D : **faite**, moteur (`internal/pack/coups.go`, `internal/combat/coups.go`, modèle 25) et écrans (parcours `coups`), références COF inchangées, les 28 parcours d'avant et du lot verts. Prochaine étape : l'étape E, les seize packs d'essai (`internal/pack/testdata/jeux/`) et leur parcours commun (`internal/serveur/jeux_test.go`).
+**Lot 1B, ce qui existe** (`feat/combat-du-pack`, sur `feat/des-du-pack` ; modèle 25, références COF inchangées) :
 
-**Pour reprendre** : la suite du lot 1B. Consignes de la bêta 3 : arrêt au premier chiffre COF qui bouge ; aucune clé d'un jeu dans le code ; écrans utilisables par quelqu'un qui ne connaît rien à l'informatique ; à chaque lot, tests, parcours d'écran, docs, relecteur, CI verte, et la liste des essais du MJ à jour.
+- D : moteur (`internal/pack/coups.go`, `internal/combat/coups.go`) et écrans (parcours `coups`) : réduction qui lit le palier, dés en plus d'un palier, dés de dégâts qui explosent, jauge visée, valeurs d'arme, encaissement, armure qui s'use, issues d'une zone par palier, initiative lancée, repos et montée de niveau à plusieurs dés.
+- E : seize packs d'essai inventés (`internal/pack/testdata/jeux/`), joués par un seul parcours (`TestJeux`, `internal/serveur/jeux_test.go` ; les parties, dés choisis, dans `jeux_parties_test.go`). `JEUX=1 go test -tags "sqlite_fts5 nogui" -v -run TestJeux ./internal/serveur` montre chaque étape.
+- **Ce qu'ils montrent** : plus aucun jeu impossible ; six couverts, dix avec un contournement. Cinq que l'on croyait couverts ne le sont pas tout à fait : D&D 5e, Cthulhu, Vampire, Daggerheart et FATE. Six manques nouveaux (28 à 33 du tableau de l'ADR), **notés, pas codés**.
+- Défaut trouvé par ces essais et corrigé : avec une initiative lancée, un test ou une perte hors combat tirait un dé d'initiative pour rien.
+
+**À trancher par le MJ** : faut-il prendre dans le format les manques 28 (critique qui relance les dés de l'arme) et 29 (jauges d'un monstre au bestiaire) ? Ce sont les deux qui touchent le plus de jeux.
+
+**À essayer par le MJ (1B)** :
+
+- Un combat COF ordinaire : mêmes clics, mêmes écrans, mêmes chiffres.
+- Avec un pack qui s'en sert (ceux de `internal/pack/testdata/jeux/` s'importent dans un univers neuf) : une attaque à encaisser, le faire puis le passer ; une attaque sur une autre jauge ; une armure qui s'use ; « Annuler » après chacune.
+- Saisir les valeurs d'une arme sur la feuille, sur un objet et sur l'attaque d'un monstre.
+- Une zone dont la sauvegarde a plus de deux issues ; un combat à l'initiative lancée, aux dés virtuels puis aux vrais dés ; un repos et une montée de niveau à plusieurs dés.
+- Tablette d'un joueur et afficheur pendant ces combats : rien de l'encaissement ni des valeurs d'arme d'un adversaire.
+- Bureau relié au serveur : les mêmes gestes, le combat tournant sur le serveur.
+
+**Pour reprendre** : le lot 2 (`feat/pack-par-ia`, sur `feat/combat-du-pack`), à la demande du MJ. Consignes de la bêta 3 : arrêt au premier chiffre COF qui bouge ; aucune clé d'un jeu dans le code ; écrans utilisables par quelqu'un qui ne connaît rien à l'informatique ; à chaque lot, tests, parcours d'écran, docs, relecteur, CI verte, et la liste des essais du MJ à jour.
 
 ### Lot 5 : état et reprise (24 décembre 2026)
 

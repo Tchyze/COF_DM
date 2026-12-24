@@ -1,0 +1,31 @@
+{
+  "format": "cof-dm-pack", "version": 1, "cle": "essai_de_de_sort", "titre": "Dé de sort et dés de talent (essai inventé)",
+  "symboles": [{"cle": "rune", "nom": "Rune", "icone": "etoile", "vaut": 0}, {"cle": "oeil", "nom": "Œil", "icone": "oeil", "vaut": 0}, {"cle": "eclat", "nom": "Éclat", "icone": "soleil", "vaut": 0}],
+  "des": [
+    {"cle": "sort", "nom": "Dé de sort", "faces": [{"valeur": 1}, {"valeur": 2}, {"valeur": 3}, {"valeur": 4}, {"valeur": 5}, {"valeur": 6}, {"valeur": 7}, {"valeur": 0, "symboles": {"oeil": 1}}, {"valeur": 9, "symboles": {"rune": 1}}]},
+    {"cle": "talent", "nom": "Dé de talent", "faces": [{"valeur": 1}, {"valeur": 2}, {"valeur": 3}, {"valeur": 4}, {"valeur": 5}, {"valeur": 6, "symboles": {"eclat": 1}}]}],
+  "caracteristiques": [{"cle": "corps", "nom": "Corps", "defaut": 4}, {"cle": "coeur", "nom": "Cœur", "defaut": 4}],
+  "ressources": [{"cle": "vie", "nom": "Endurance", "role": "vie", "max": "18 + carac.corps", "depart": "max"}, {"cle": "espoir", "nom": "Espoir", "max": "7 + carac.coeur", "depart": "max"}],
+  "competences": [{"cle": "lances", "nom": "Lances", "carac": "corps", "saisie": "points"}, {"cle": "chant", "nom": "Chant", "carac": "coeur", "saisie": "points"}],
+  "champs": [{"cle": "parade", "nom": "Parade", "genre": "nombre", "defaut": 0}, {"cle": "protection", "nom": "Protection", "genre": "nombre", "min": 0, "max": 6}],
+  "valeurs_arme": [{"cle": "entaille", "nom": "Entaille", "genre": "nombre", "defaut": 13}],
+  "attaques": [{"cle": "lances", "nom": "Lances", "jet": "coup", "bonus": "comp.lances", "contre": "cible.champ.parade",
+    "encaissement": {"nom": "Protection", "jet": "protection", "valeur": "arme.entaille", "si": "rang_jet >= 2", "degats": "degats", "echec": {"etat": "blesse"}}}],
+  "jets": [
+    {"cle": "coup", "nom": "Coup", "des": [{"nombre": "1", "de": "sort"}, {"nombre": "max(0, valeur)", "de": "talent"}], "modificateur": "divers", "seuil": "15 - carac.corps + defense",
+     "resultats": [{"cle": "eclats", "nom": "Éclats", "formule": "symb.eclat"}],
+     "paliers": [
+       {"cle": "percant", "nom": "Coup perçant", "si": "(reussi || symb.rune > 0) && des.sort.total >= 7", "reussite": true, "rang": 2},
+       {"cle": "touche", "nom": "Touche", "si": "reussi", "reussite": true, "rang": 1}, {"cle": "rate", "nom": "Raté", "si": "true", "reussite": false, "rang": 0, "effets": [{"reserve": "oeil", "valeur": "1", "si": "symb.oeil > 0"}]}],
+     "variantes": [{"cle": "faveur", "nom": "Faveur", "des": [{"nombre": "2", "de": "sort", "garder": {"quoi": "haut", "nombre": "1"}}, {"nombre": "max(0, valeur)", "de": "talent"}]}]},
+    {"cle": "epreuve", "nom": "Épreuve", "parametres": [{"cle": "espoir", "nom": "Dés d'espoir", "min": 0, "max": 2}], "des": [{"nombre": "1", "de": "sort"}, {"nombre": "valeur + p.espoir", "de": "talent"}], "modificateur": "divers", "seuil": "15 - carac",
+     "resultats": [{"cle": "eclats", "nom": "Éclats", "formule": "symb.eclat"}],
+     "paliers": [
+       {"cle": "grande", "nom": "Grande réussite", "si": "(reussi || symb.rune > 0) && symb.eclat > 0", "reussite": true, "rang": 2, "effets": [{"ressource": "espoir", "valeur": "-p.espoir", "si": "p.espoir > 0"}]},
+       {"cle": "reussite", "nom": "Réussite", "si": "reussi || symb.rune > 0", "reussite": true, "rang": 1, "effets": [{"ressource": "espoir", "valeur": "-p.espoir", "si": "p.espoir > 0"}]},
+       {"cle": "echec", "nom": "Échec", "si": "true", "reussite": false, "rang": 0, "effets": [{"ressource": "espoir", "valeur": "-p.espoir", "si": "p.espoir > 0"}, {"reserve": "oeil", "valeur": "1", "si": "symb.oeil > 0"}]}]},
+    {"cle": "protection", "nom": "Protection", "des": [{"nombre": "1", "de": "sort"}, {"nombre": "champ.protection", "de": "talent"}], "modificateur": "divers", "seuil": "valeur"}],
+  "tests": [{"cle": "competence", "nom": "Compétence", "jet": "epreuve", "sur": "competences", "avec": "liee"}],
+  "repos": [{"cle": "court", "nom": "Une halte", "rend": {"vie": "carac.corps"}}, {"cle": "long", "nom": "Une nuit", "rend": {"vie": "carac.corps * 2", "espoir": "1"}, "nouveau_jour": true}],
+  "combat": {"ressources": ["espoir"], "reserves": [{"cle": "oeil", "nom": "L'œil", "max": 12}], "etats": [{"cle": "blesse", "nom": "Blessé"}]}
+}
