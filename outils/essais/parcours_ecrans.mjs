@@ -792,6 +792,7 @@ async function zone(ctx) {
   const zoneDe = async () => { const z = (await app.api("GET", `/api/bestiaire/${mid}`)).attaques[0].zone; return JSON.stringify(z && Object.fromEntries(Object.entries(z).sort())); };
   ctx.verifier(await zoneDe() === voulu, "zone du monstre mal enregistrée : " + await zoneDe());
   await p.eval("location.reload()");
+  await pause(700); // la page d'avant ne doit pas répondre à sa place
   await p.attendreSel("#b-form [data-z=max]");
   ctx.verifier(await p.eval(`["max","sauvegarde","difficulte","si","jet","degats"].map(k=>document.querySelector("#b-form [data-z="+k+"]").value).join("|")`) === "3|souffle|12|tenace||", "la zone relue est fausse");
   await p.eval(`document.querySelector("#b-form button[type=submit]").click()`);
@@ -815,6 +816,7 @@ async function zone(ctx) {
   await pause(800);
   ctx.verifier(sansDefaut(await brasier()) === avant, `la zone du Brasier a changé : ${avant} -> ${sansDefaut(await brasier())}`);
   await p.eval("location.reload()");
+  await pause(700); // la page d'avant ne doit pas répondre à sa place
   await p.cliquerTexte("#v-liste [data-id]", "Parler aux flammes");
   await p.attendre(`document.querySelector(".v-rang[data-r='3'] [data-z=max]")?.value==="4"&&document.querySelector(".v-rang[data-r='3'] [data-z=oui]").checked`, 8000, "la zone du Brasier relue");
 
@@ -995,7 +997,209 @@ async function zone(ctx) {
   await p.attendre(`document.querySelectorAll("#result .zone-ligne").length===20`, 8000, "vingt lignes");
   await ctx.etape("vingt-lignes");
   ctx.verifier(await p.eval(`(()=>{const b=document.querySelector("#result [data-a=zAppliquer]")?.getBoundingClientRect();return !b||(b.height>0&&b.bottom<=innerHeight+1&&b.right<=innerWidth+1)})()`), "« Appliquer à tous » sort de l'écran");
+  await depensesDeZone(ctx);
   await p.eval(`localStorage.removeItem("cof-des")`);
+}
+
+/** Les dépenses, un refus qui nomme une cible, une zone sans formule de dégâts et des clés disparues,
+ * sur une variante du pack d'exemple faite ici. */
+async function depensesDeZone(ctx) {
+  const { app } = ctx, p = ctx.page;
+  const pack = structuredClone(PACK);
+  const eclat = pack.ressources.find(r => r.cle === "eclat");
+  Object.assign(eclat, { max: "5", depart: "max" });
+  const jet = cle => pack.jets.find(j => j.cle === cle);
+  const ajout = (cle, nom) => ({ cle, nom, ressource: "eclat", cout: "1", genre: "ajouter", valeur: "100", si: "!reussi" });
+  jet("attaque").depenses.push(ajout("coup", "un coup de reins"));
+  jet("epreuve").depenses = [ajout("sursaut", "un sursaut")];
+  const voie = pack.parcours.elements.find(e => e.nom === "Parler aux flammes");
+  const salve = (nom, mode) => ({ nom, texte: "Une gerbe de flammes.", action: { genre: "sort", attaque: "melee", degats: "2d6", zone: { cibles_max: 4, jet: mode, sauvegarde: "souffle", difficulte: "12", si_reussie: "tenace" } } });
+  voie.rangs[0] = salve("Gerbe", "chaque");
+  voie.rangs[1] = salve("Nappe", "commun");
+  await app.api("POST", "/api/univers/nouveau", { nom: "Dépenses " + ctx.largeur, pack });
+  const mage = await app.api("POST", "/api/entites", { type: "pj", nom: "Ombeline", data: { statut: "actif", niveau: 6 } }, 201);
+  const f = await app.api("GET", `/api/entites/${mage.id}/feuille`);
+  f.champs = { ...f.champs, huile: "pleine" };
+  f.ressources = { ...f.ressources, vie: { actuel: 60, max: 60 }, eclat: { actuel: 5, max: 0 } };
+  f.attaques = [{ nom: "Lame", type: "melee", dm: "1d4" }];
+  f.voies = [{ nom: "Parler aux flammes", ref: "lanternes-flamme", rang: 4 }];
+  await app.api("PUT", `/api/entites/${mage.id}/feuille`, f);
+  const bete = await app.api("POST", "/api/bestiaire", { nom: "Cendreux", pv: 80, valeurs: { "v.defense": 25 }, attaques: [{ nom: "Souffle noir", type: "melee", bonus: 40, dm: "2d6", zone: { sauvegarde: "souffle", difficulte: "40", si_reussie: "tenace" } }] }, 201);
+
+  let url, moi, betes;
+  const etat = async () => (await app.api("GET", url)).etat;
+  const ouvrir = async nom => {
+    const c = await app.api("POST", "/api/combats", { nom, pj: [mage.id] }, 201);
+    url = `/api/combats/${c.combat.id}`;
+    await app.api("POST", url + "/actions", { type: "ajouter", kind: "monstre", ref_id: bete.id, qte: 2, camp: "ennemi" });
+    const l = Object.values((await etat()).cbts);
+    moi = l.find(x => x.camp === "pj"); betes = l.filter(x => x.camp !== "pj");
+    await ctx.aller(`/#/combat/${c.combat.id}`);
+    await p.attendre(`document.querySelector("#aAtt option")`, 10000, "le combat");
+    await p.eval(`document.querySelector("[data-pane=action]").click()`);
+  };
+  const des = async v => { await p.eval(`localStorage.setItem("cof-des",${JSON.stringify(v)});location.reload()`); await pause(700); await p.attendre(`document.querySelector("#aAtt option")`, 10000); await p.eval(`document.querySelector("[data-pane=action]").click()`); };
+  const fiche = () => p.eval(`document.querySelector("[data-ouvre=fTous]").click();document.querySelector('#orderTous [data-a=fiche][data-id="${moi.id}"]').click()`);
+  const capacite = async (nom, boite = "#aZone") => { await fiche(); await p.cliquerTexte("#ficheCbt [data-a=capa]", nom); await p.attendreSel(`${boite} [data-zc]`); };
+  const cocher = (id, boite = "#aZone") => p.eval(`(()=>{const c=document.querySelector('${boite} [data-zc="${id}"]');if(!c.checked)c.click()})()`);
+  const dansLigne = (id, sel) => `#result .zone-ligne[data-zl="${id}"] ${sel}`;
+  const lancer = async () => { await p.eval(`document.querySelector("#bAtk").click()`); await p.attendreSel("#result .zone-res"); };
+  const ligne = (e, id) => e.zone.cibles.find(x => x.cible === id);
+  const reste = e => e.cbts[moi.id].ressources.eclat.actuel;
+
+  // 1. une dépense sur une seule cible (un jet par cible), dés virtuels
+  await ouvrir("Gerbe");
+  await des("tous");
+  await capacite("Gerbe");
+  for (const b of betes) await cocher(b.id);
+  // un 20 toucherait malgré la défense : on relance jusqu'à deux ratés
+  let e;
+  for (let k = 0; k < 10; k++) {
+    await lancer();
+    e = await etat();
+    if (e.zone.cibles.every(x => x.verdict === "miss" && x.nat > 1)) break; // sur un 1, seule la relance est permise
+    await app.api("POST", url + "/actions", { type: "annuler" });
+    await p.attendre(`!document.querySelector("#result .zone-res")`, 5000);
+    await capacite("Gerbe"); // lancée, la capacité n'est plus préparée
+    for (const b of betes) await cocher(b.id);
+  }
+  let avant = reste(e);
+  const autre = ligne(e, betes[1].id).calc;
+  await ctx.etape("depense-par-cible");
+  await p.cliquer(dansLigne(betes[0].id, "[data-cle=coup]"));
+  await p.attendre(`!document.querySelector('${dansLigne(betes[0].id, "[data-cle=coup]")}')`, 5000, "la dépense sur la première cible");
+  e = await etat();
+  ctx.verifier(ligne(e, betes[0].id).touche && ligne(e, betes[0].id).sauvegarde && !ligne(e, betes[1].id).touche && ligne(e, betes[1].id).calc === autre && reste(e) === avant - 1, "dépense sur une cible : " + JSON.stringify([e.zone.cibles.map(x => [x.verdict, x.depenses]), avant, reste(e)]));
+  await ctx.etape("depense-par-cible-faite");
+  await p.eval(`document.querySelector("#result [data-a=skipDm]").click()`);
+  await p.attendre(`!document.querySelector("#atkForm").hidden`, 5000);
+
+  // puis sur le jet commun (autre combat : l'action d'attaque du tour est prise)
+  await ouvrir("Nappe");
+  await capacite("Nappe");
+  for (const b of betes) await cocher(b.id);
+  for (let k = 0; k < 10; k++) {
+    await lancer();
+    e = await etat();
+    if (e.zone.cibles.every(x => x.verdict === "miss" && x.nat > 1)) break; // sur un 1, seule la relance est permise
+    await app.api("POST", url + "/actions", { type: "annuler" });
+    await p.attendre(`!document.querySelector("#result .zone-res")`, 5000);
+    await capacite("Nappe"); // lancée, la capacité n'est plus préparée
+    for (const b of betes) await cocher(b.id);
+  }
+  avant = reste(e);
+  await ctx.etape("depense-commune");
+  await p.cliquer("#result [data-a=zDep][data-cle=coup]");
+  await p.attendre(`!document.querySelector("#result [data-a=zDep]")`, 5000, "la dépense sur le jet commun");
+  e = await etat();
+  ctx.verifier(e.zone.cibles.every(x => x.touche && x.sauvegarde) && e.zone.depenses?.length === 1 && reste(e) === avant - 1, "dépense commune : " + JSON.stringify([e.zone.cibles.map(x => x.verdict), e.zone.depenses, avant, reste(e)]));
+  await ctx.etape("depense-commune-faite");
+
+  // 2. un PJ paie sur sa propre sauvegarde : ses dégâts se recalculent
+  await ouvrir("Souffle noir");
+  await p.saisir("#aAtt", betes[0].id);
+  await p.attendreSel("#aZone [data-zc]");
+  // un 1 à l'attaque rate, un 20 peut réussir la sauvegarde : on relance alors
+  for (let k = 0; k < 10; k++) {
+    await cocher(moi.id);
+    await lancer();
+    e = await etat();
+    if (ligne(e, moi.id).touche && !ligne(e, moi.id).sauvegarde.reussi) break;
+    await app.api("POST", url + "/actions", { type: "annuler" });
+    await p.attendre(`!document.querySelector("#result .zone-res")`, 5000);
+  }
+  const plein = ligne(e, moi.id).final;
+  avant = reste(e);
+  ctx.verifier(ligne(e, moi.id).touche && !ligne(e, moi.id).sauvegarde.reussi, "la sauvegarde devait échouer");
+  await ctx.etape("depense-sauvegarde");
+  await p.cliquer(dansLigne(moi.id, "[data-a=zDepSauv][data-cle=sursaut]"));
+  await p.attendre(`!document.querySelector("#result [data-a=zDepSauv]")`, 5000, "la dépense sur la sauvegarde");
+  e = await etat();
+  const l = ligne(e, moi.id);
+  ctx.verifier(l.sauvegarde.reussi && l.final === Math.floor(plein / 2) && reste(e) === avant - 1, `sauvegarde payée : ${plein} puis ${l.final}, ${avant} puis ${reste(e)}`);
+  ctx.verifier(await p.eval(`document.querySelector("#result [data-zm]").value`) === String(l.final), "le montant à appliquer n'est pas recalculé");
+  await ctx.etape("depense-sauvegarde-faite");
+
+  // 3. vrais dés : la sauvegarde se saisit avant la dépense qui fait toucher
+  await ouvrir("Gerbe aux dés");
+  await des("reels");
+  await capacite("Gerbe");
+  for (const b of betes) await cocher(b.id);
+  for (const b of betes) await p.saisir(`#aZone [data-zn="${b.id}"]`, "2");
+  await lancer();
+  await p.attendreSel(dansLigne(betes[0].id, "[data-zd]"));
+  avant = reste(await etat());
+  ctx.attend(/\/actions$/, 422);
+  await p.cliquer(dansLigne(betes[0].id, "[data-cle=coup]"));
+  await pause(700);
+  e = await etat();
+  ctx.verifier(!ligne(e, betes[0].id).touche && reste(e) === avant, "une dépense sans la sauvegarde est passée");
+  await p.saisir(dansLigne(betes[0].id, "[data-zd]"), "7");
+  await ctx.etape("sauvegarde-avant-depense");
+  await p.cliquer(dansLigne(betes[0].id, "[data-cle=coup]"));
+  await p.attendre(`!document.querySelector('${dansLigne(betes[0].id, "[data-zd]")}')`, 5000, "la dépense aux vrais dés");
+  e = await etat();
+  ctx.verifier(ligne(e, betes[0].id).touche && ligne(e, betes[0].id).sauvegarde?.nat === 7 && !ligne(e, betes[1].id).touche && reste(e) === avant - 1, "vrais dés, sauvegarde avant dépense : " + JSON.stringify([ligne(e, betes[0].id).sauvegarde?.nat, reste(e)]));
+  await ctx.etape("sauvegarde-avant-depense-faite");
+
+  // 4. le serveur refuse en nommant une cible : sa case s'ouvre, le reste de la saisie demeure. L'écran
+  // demande de lui-même ce que le serveur exige : on lui ôte ici le total commun pour provoquer le refus.
+  await ouvrir("Refus");
+  await capacite("Brasier", "#cpZone");
+  for (const b of betes) await cocher(b.id, "#cpZone");
+  for (const b of betes) await p.saisir(`#cpZone [data-zs="${b.id}"]`, "2");
+  await p.eval(`document.querySelector("#cpOk").click()`);
+  await p.attendreSel("#result .zone-communs [data-zv]");
+  await p.eval(`document.querySelectorAll("#result .zone-communs [data-zv]").forEach((i,k)=>{i.value=String(9-k*4)})`);
+  await p.eval(`(()=>{const f=window.fetch;window.fetch=(u,o)=>{const c=JSON.parse(o?.body||"{}");if(c.type==="appliquer_dm"){window.fetch=f;delete c.valeurs;o={...o,body:JSON.stringify(c)}}return f(u,o)}})()`);
+  await p.eval(`document.querySelector("#result [data-a=zAppliquer]").click()`);
+  await p.attendre(`document.querySelectorAll("#result .zone-ligne [data-zv]").length===2`, 5000, "la case de la cible nommée");
+  ctx.verifier(await p.eval(`[...document.querySelectorAll("#result .zone-communs [data-zv]")].map(i=>i.value).join()`) === "9,5", "la saisie commune s'est perdue après le refus");
+  const nommee = await p.eval(`document.querySelector("#result .zone-ligne [data-zv]").closest("[data-zl]").dataset.zl`);
+  await p.eval(`document.querySelectorAll("#result .zone-ligne [data-zv]").forEach((i,k)=>{i.value=String(2+k)})`);
+  await p.eval(`document.querySelector("#result .zone-ligne [data-zv]").scrollIntoView({block:"center"})`);
+  await ctx.etape("refus-case-ouverte");
+  await p.eval(`document.querySelector("#result [data-a=zAppliquer]").click()`);
+  await p.attendre(`document.querySelector("#result [data-a=zFermer]")`, 5000, "la zone appliquée après le refus");
+  e = await etat();
+  ctx.verifier(ligne(e, nommee).brut < ligne(e, betes.find(b => b.id !== nommee).id).brut, "les totaux propres à la cible n'ont pas servi : " + JSON.stringify(e.zone.cibles.map(x => x.brut)));
+
+  // 5. une zone sans formule de dégâts : un montant sur une seule cible
+  await ouvrir("Sans formule");
+  await des("tous");
+  await capacite("Brasier", "#cpZone");
+  for (const b of betes) await cocher(b.id, "#cpZone");
+  await p.saisir("#cpDm", "");
+  await p.eval(`document.querySelector("#cpOk").click()`);
+  await p.attendreSel("#result [data-zm]");
+  ctx.verifier(await p.eval(`[...document.querySelectorAll("#result [data-zm]")].map(i=>i.value).join("|")`) === "|", "deux montants vides attendus");
+  const pv = (await etat()).cbts;
+  await p.saisir(dansLigne(betes[0].id, "[data-zm]"), "6");
+  await ctx.etape("sans-formule");
+  await p.eval(`document.querySelector("#result [data-a=zAppliquer]").click()`);
+  await p.attendre(`document.querySelector("#result [data-a=zFermer]")`, 5000, "le montant appliqué");
+  e = await etat();
+  ctx.verifier(e.cbts[betes[0].id].pv === pv[betes[0].id].pv - 6 && e.cbts[betes[1].id].pv === pv[betes[1].id].pv, "le montant à la main n'est pas allé à la seule cible saisie");
+  await ctx.etape("sans-formule-appliquee");
+
+  // 6. le pack n'a plus la sauvegarde ni le mode : « (inconnu) », gardés à l'enregistrement
+  const sans = structuredClone(pack);
+  sans.combat.sauvegardes = sans.combat.sauvegardes.filter(s => s.cle !== "souffle");
+  sans.combat.modes_degats = sans.combat.modes_degats.filter(m => m.cle !== "tenace");
+  for (const el of sans.parcours.elements) for (const r of el.rangs || []) delete r.action?.zone;
+  const texte = JSON.stringify(sans, (k, v) => (v === "tenace" ? "amorti" : v));
+  await app.api("POST", "/api/pack/import", JSON.parse(texte));
+  await ctx.aller(`/#/bestiaire/${bete.id}`);
+  await p.eval("location.reload()");
+  await pause(700); // la page d'avant ne doit pas répondre à sa place
+  await p.attendreSel("#b-form [data-z=sauvegarde]");
+  ctx.verifier(await p.eval(`["sauvegarde","si"].map(k=>document.querySelector("#b-form [data-z="+k+"]").selectedOptions[0].textContent).join("|")`) === "souffle (inconnu)|tenace (inconnu)", "les clés disparues ne sont pas dites");
+  await p.eval(`document.querySelector("#b-form [data-zone]").scrollIntoView({block:"center"})`);
+  await ctx.etape("cles-inconnues");
+  await p.eval(`document.querySelector("#b-form button[type=submit]").click()`);
+  await pause(800);
+  const z = (await app.api("GET", `/api/bestiaire/${bete.id}`)).attaques[0].zone;
+  ctx.verifier(z?.sauvegarde === "souffle" && z.si_reussie === "tenace" && z.difficulte === "40", "les clés disparues sont perdues : " + JSON.stringify(z));
 }
 
 // ---------------------------------------------------------------- 8. Mes univers

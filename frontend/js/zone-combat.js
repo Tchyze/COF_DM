@@ -108,7 +108,7 @@ export function zoneCombat(E) {
   // ce que la table doit faire de ses dés pour un critique : "" rien de particulier
   const critique = (z, l) => {
     const d = z.type && l.jet?.verdict?.degats;
-    return !d ? "" : d.sur === "max" ? "dés au maximum" : d.sur === "des" ? `dés × ${d.facteur}` : "";
+    return !d ? "" : d.sur === "max" ? "dés au maximum" : d.sur === "des" && d.facteur !== 1 ? `dés × ${d.facteur}` : "";
   };
   // les cibles dont le serveur a réclamé les dégâts à part, pour l'effet affiché
   let reclamees = { sig: "", ids: new Set() };
