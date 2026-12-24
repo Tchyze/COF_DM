@@ -203,7 +203,7 @@ func (s *Serveur) packLire(w http.ResponseWriter, r *http.Request) {
 		manque = []manqueDuPack{}
 	}
 	out := map[string]any{"pack": p, "combat": lu.Combat.Vue(), "listes": listes(lu.Pack),
-		"manque": manque, "total": totalElements(lu.Pack)}
+		"manque": manque, "total": totalElements(lu.Pack), "monnaies": lu.Pack.LesMonnaies()}
 	if lu.Err != nil {
 		out["erreur"] = lu.Err.Error()
 	}
@@ -213,7 +213,7 @@ func (s *Serveur) packLire(w http.ResponseWriter, r *http.Request) {
 // packJoueur : GET /api/pack pour un joueur (compte joueur, ou page des joueurs à la maison).
 func (s *Serveur) packJoueur(w http.ResponseWriter, r *http.Request) {
 	lu := s.store.Pack()
-	repondre(w, 200, map[string]any{"pack": s.filtre(lu.Pack).vue, "etats": s.etatsDesPJ(r)})
+	repondre(w, 200, map[string]any{"pack": s.filtre(lu.Pack).vue, "etats": s.etatsDesPJ(r), "monnaies": lu.Pack.LesMonnaies()})
 }
 
 // fichierPack : le pack entier en un fichier, sans les identifiants de l'univers ; nil sans pack.

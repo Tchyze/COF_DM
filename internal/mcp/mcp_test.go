@@ -399,6 +399,11 @@ func TestPotCommun(t *testing.T) {
 		t.Fatalf("verser_butin : %v", p)
 	}
 	b.outil("verser_butin", map[string]any{"id": renc}, true) // déjà versé
+	// une monnaie que l'univers n'a pas est refusée
+	b.outil("ajouter_au_pot", map[string]any{"campagne": camp, "pieces": map[string]any{"ambre": 1}}, true)
+	if x := b.json("pot_commun", map[string]any{"campagne": camp}); len(x["monnaies"].([]any)) != 3 {
+		t.Fatalf("monnaies : %v", x["monnaies"])
+	}
 	if p := b.json("ajouter_au_pot", map[string]any{"campagne": camp, "pieces": map[string]any{"pa": 4}, "libelle": "Prime"}); p["pieces"].(map[string]any)["pa"] != 4.0 {
 		t.Fatalf("ajouter_au_pot : %v", p)
 	}

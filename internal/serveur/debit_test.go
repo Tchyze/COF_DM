@@ -11,8 +11,8 @@ import (
 // Un PJ n'a qu'un nombre borné de propositions en attente ; celles des autres PJ n'y comptent pas, et
 // une proposition retirée libère sa place.
 func TestPotPropositionsPlafonnees(t *testing.T) {
-	p := &fiches.Pot{Pieces: fiches.Pieces{Po: 5}}
-	un := func(pj int64) fiches.Proposition { return fiches.Proposition{Pj: pj, Pieces: fiches.Pieces{Po: 1}} }
+	p := &fiches.Pot{Pieces: fiches.Pieces{"po": 5}}
+	un := func(pj int64) fiches.Proposition { return fiches.Proposition{Pj: pj, Pieces: fiches.Pieces{"po": 1}} }
 	for i := 0; i < fiches.PropositionsMaxParPJ; i++ {
 		if _, err := p.Proposer(un(1)); err != nil {
 			t.Fatalf("proposition %d : %v", i, err)

@@ -55,6 +55,7 @@ func (s *Serveur) feuilleDe(e store.Entite) (f *fiches.Feuille, modifie float64,
 	if f, err = fiches.RelireFeuille(raw, niveauDe(e), nil); err != nil {
 		return nil, 0, false, err
 	}
+	f.CompleterBourse(s.regles())
 	s.deriver(e, f)
 	return f, modifie, true, nil
 }
@@ -205,7 +206,8 @@ func (s *Serveur) vueFeuille(e store.Entite, f fiches.Feuille, modifie float64, 
 	if l := manquesFeuille(lu); len(l) > 0 {
 		m["regles_manquent"] = l
 	}
-	if l := f.Inconnues(lu.Regles); len(l) > 0 {
+	m["monnaies"] = lu.Pack.LesMonnaies()
+	if l := append(f.Inconnues(lu.Regles), monnaiesInconnues(pack.ClesMonnaies(lu.Pack.LesMonnaies()), f.Bourse)...); len(l) > 0 {
 		m["inconnues"] = l
 	}
 	if lu.Pack != nil {
@@ -311,7 +313,8 @@ func (s *Serveur) enregistrerFeuille(w http.ResponseWriter, r *http.Request, e s
 	}
 	// les bonus des capacités dépendent des voies de la feuille reçue
 	var recue struct {
-		Voies []fiches.Voie `json:"voies"`
+		Voies  []fiches.Voie `json:"voies"`
+		Bourse fiches.Pieces `json:"bourse"`
 	}
 	_ = json.Unmarshal(corps, &recue)
 	// un joueur ne touche pas à ce qu'il ne voit pas
@@ -346,6 +349,15 @@ func (s *Serveur) enregistrerFeuille(w http.ResponseWriter, r *http.Request, e s
 			erreur(w, 403, "Seul le MJ retire un objet du monde de l'inventaire : « "+strings.Join(l, " », « ")+" ».")
 			return
 		}
+	}
+	// la bourse : les monnaies que le pack ne déclare pas restent celles d'avant
+	var bourse fiches.Pieces
+	if ancienne != nil {
+		bourse = ancienne.Bourse
+	}
+	if f.Bourse, err = monnaiesSaisies(s.clesMonnaies(), recue.Bourse, bourse, garderNotes); err != nil {
+		erreurStore(w, err)
+		return
 	}
 	// un objet du monde a le nom et les chiffres de sa fiche ; la feuille se revalide avec eux
 	if err := s.lierInventaire(f); err != nil {

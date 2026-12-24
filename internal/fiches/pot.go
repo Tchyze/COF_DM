@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/Tchyze/cof_dm/internal/modele"
+	"github.com/Tchyze/cof_dm/internal/pack"
 )
 
 // Pot commun d'une campagne : ce que le groupe a gagné et pas encore partagé. Le MJ y verse le butin
@@ -70,11 +71,13 @@ type Pot struct {
 	Propositions []Proposition `json:"propositions"`
 	Historique   []Mouvement   `json:"historique"`
 	Suivant      int           `json:"suivant"` // dernier numéro donné (lignes, propositions, mouvements)
+	// Monnaies : celles en vigueur, pour les textes des refus ; pas rangées.
+	Monnaies []pack.Monnaie `json:"-"`
 }
 
 // NouveauPot : le pot vide d'une campagne.
 func NouveauPot(campagne int64) *Pot {
-	return &Pot{Campagne: campagne, Objets: []LignePot{}, Propositions: []Proposition{}, Historique: []Mouvement{}}
+	return &Pot{Campagne: campagne, Pieces: Pieces{}, Objets: []LignePot{}, Propositions: []Proposition{}, Historique: []Mouvement{}}
 }
 
 // NormaliserPot relit un pot (restauration, synchronisation) : les listes vides sont des listes, les
@@ -87,8 +90,20 @@ func NormaliserPot(raw []byte) (*Pot, error) {
 	if p.Campagne <= 0 {
 		return nil, invalide("campagne : identifiant de la fiche attendu.")
 	}
-	if p.Pieces.Po < 0 || p.Pieces.Pa < 0 || p.Pieces.Pc < 0 {
-		return nil, invalide("pièces : pas de nombre négatif.")
+	if p.Pieces == nil {
+		p.Pieces = Pieces{}
+	}
+	montants := []Pieces{p.Pieces}
+	for _, x := range p.Propositions {
+		montants = append(montants, x.Pieces)
+	}
+	for _, x := range p.Historique {
+		montants = append(montants, x.Pieces)
+	}
+	for _, x := range montants {
+		if err := x.Forme(); err != nil {
+			return nil, invalide("%v.", err)
+		}
 	}
 	if p.Objets == nil {
 		p.Objets = []LignePot{}
@@ -130,8 +145,8 @@ func (p *Pot) Vide() bool { return p.Pieces.Vide() && len(p.Objets) == 0 }
 // Ajouter met des pièces et des objets dans le pot et note l'entrée. Un objet courant rejoint la
 // ligne du même nom ; un objet du monde déjà dans le pot est refusé.
 func (p *Pot) Ajouter(m Mouvement, objets []modele.LigneButin) (*Mouvement, error) {
-	if m.Pieces.Po < 0 || m.Pieces.Pa < 0 || m.Pieces.Pc < 0 {
-		return nil, invalide("pièces : pas de nombre négatif.")
+	if err := m.Pieces.Forme(); err != nil {
+		return nil, invalide("%v.", err)
 	}
 	m.Objets = nil
 	for _, o := range objets {
@@ -155,7 +170,11 @@ func (p *Pot) Ajouter(m Mouvement, objets []modele.LigneButin) (*Mouvement, erro
 			return nil, invalide("« %s » est déjà dans le pot.", l.Nom)
 		}
 	}
-	p.Pieces = plus(p.Pieces, m.Pieces)
+	somme, ok := p.Pieces.Plus(m.Pieces)
+	if !ok {
+		return nil, invalide(msgTropDePieces)
+	}
+	p.Pieces = somme
 	for _, l := range m.Objets {
 		p.remettre(l)
 	}
@@ -198,11 +217,11 @@ func (p *Pot) ligne(id int) *LignePot {
 
 // Verifier : le pot contient ces pièces et ces objets.
 func (p *Pot) Verifier(pieces Pieces, prises []Prise) error {
-	if pieces.Po < 0 || pieces.Pa < 0 || pieces.Pc < 0 {
-		return invalide("pièces : pas de nombre négatif.")
+	if err := pieces.Forme(); err != nil {
+		return invalide("%v.", err)
 	}
-	if pieces.Po > p.Pieces.Po || pieces.Pa > p.Pieces.Pa || pieces.Pc > p.Pieces.Pc {
-		return invalide("Le pot n'a que %s.", TextePieces(p.Pieces))
+	if !p.Pieces.Couvre(pieces) {
+		return invalide("Le pot n'a que %s.", TextePieces(p.Pieces, p.Monnaies))
 	}
 	voulu := map[int]int{}
 	for _, x := range prises {
@@ -228,7 +247,7 @@ func (p *Pot) Prendre(pieces Pieces, prises []Prise) ([]LignePot, error) {
 	if err := p.Verifier(pieces, prises); err != nil {
 		return nil, err
 	}
-	p.Pieces = moins(p.Pieces, pieces)
+	p.Pieces = p.Pieces.Moins(pieces)
 	var pris []LignePot
 	for _, x := range prises {
 		l := p.ligne(x.Ligne)
@@ -335,13 +354,19 @@ func (p *Pot) Annuler(id int) error {
 	if m.Annule {
 		return invalide("Ce partage est déjà annulé.")
 	}
+	somme, ok := p.Pieces.Plus(m.Pieces)
+	if !ok {
+		return invalide(msgTropDePieces)
+	}
 	m.Annule = true
-	p.Pieces = plus(p.Pieces, m.Pieces)
+	p.Pieces = somme
 	for _, l := range m.Objets {
 		p.remettre(l)
 	}
 	return nil
 }
+
+const msgTropDePieces = "Trop de pièces : le total dépasse ce que l'application sait compter."
 
 // ObjetEfface : la fiche « Objet » effacée reste dans le pot, en objet courant.
 func (p *Pot) ObjetEfface(fiche int64) bool {
@@ -358,10 +383,12 @@ func (p *Pot) ObjetEfface(fiche int64) bool {
 
 // Recevoir met dans la feuille ce qu'un partage donne : les pièces dans la bourse, les objets dans
 // l'inventaire (un objet courant rejoint la ligne libre du même nom).
-func (f *Feuille) Recevoir(pieces Pieces, objets []LignePot) {
-	f.Bourse.Po += pieces.Po
-	f.Bourse.Pa += pieces.Pa
-	f.Bourse.Pc += pieces.Pc
+func (f *Feuille) Recevoir(pieces Pieces, objets []LignePot) error {
+	somme, ok := f.Bourse.Plus(pieces)
+	if !ok {
+		return invalide(msgTropDePieces)
+	}
+	f.Bourse = somme
 	for _, o := range objets {
 		if o.Fiche != 0 {
 			if f.ligneDeFiche(o.Fiche) < 0 {
@@ -375,13 +402,14 @@ func (f *Feuille) Recevoir(pieces Pieces, objets []LignePot) {
 		}
 		f.Inventaire = append(f.Inventaire, Objet{Nom: o.Nom, Quantite: o.Quantite})
 	}
+	return nil
 }
 
 // Rendre retire de la feuille ce qu'un partage avait donné, si le PJ l'a encore ; sinon rien ne
 // change et l'erreur dit ce qui manque.
-func (f *Feuille) Rendre(pieces Pieces, objets []LignePot) error {
-	if f.Bourse.Po < pieces.Po || f.Bourse.Pa < pieces.Pa || f.Bourse.Pc < pieces.Pc {
-		return invalide("La bourse n'a plus %s.", TextePieces(pieces))
+func (f *Feuille) Rendre(pieces Pieces, objets []LignePot, monnaies []pack.Monnaie) error {
+	if !f.Bourse.Couvre(pieces) {
+		return invalide("La bourse n'a plus %s.", TextePieces(pieces, monnaies))
 	}
 	for _, o := range objets {
 		if o.Fiche != 0 {
@@ -394,9 +422,7 @@ func (f *Feuille) Rendre(pieces Pieces, objets []LignePot) error {
 			return invalide("L'inventaire n'a plus %d × « %s ».", o.Quantite, o.Nom)
 		}
 	}
-	f.Bourse.Po -= pieces.Po
-	f.Bourse.Pa -= pieces.Pa
-	f.Bourse.Pc -= pieces.Pc
+	f.Bourse = f.Bourse.Moins(pieces)
 	for _, o := range objets {
 		i := f.ligneDeFiche(o.Fiche)
 		if o.Fiche == 0 {
@@ -431,16 +457,21 @@ func (f *Feuille) ligneLibre(nom string) int {
 
 // ---------------------------------------------------------------- textes
 
-// TextePieces : « 12 po, 3 pa » (« rien » sans pièce).
-func TextePieces(p Pieces) string {
+// TextePieces : « 12 po, 3 pa » (« rien » sans pièce), dans l'ordre des monnaies, chacune par son
+// abrégé, sinon son nom ; une monnaie qui n'en est plus une suit, sous sa clé.
+func TextePieces(p Pieces, monnaies []pack.Monnaie) string {
 	var l []string
-	for _, x := range []struct {
-		n   int
-		nom string
-	}{{p.Po, "po"}, {p.Pa, "pa"}, {p.Pc, "pc"}} {
-		if x.n != 0 {
-			l = append(l, fmt.Sprintf("%d %s", x.n, x.nom))
+	for _, m := range monnaies {
+		nom := m.Abrege
+		if nom == "" {
+			nom = m.Nom
 		}
+		if n := p[m.Cle]; n != 0 {
+			l = append(l, fmt.Sprintf("%d %s", n, nom))
+		}
+	}
+	for _, k := range p.Hors(pack.ClesMonnaies(monnaies)) {
+		l = append(l, fmt.Sprintf("%d %s", p[k], k))
 	}
 	if len(l) == 0 {
 		return "rien"
@@ -449,10 +480,10 @@ func TextePieces(p Pieces) string {
 }
 
 // TexteButin : « 12 po, Épée longue, 3 × Torche » (« rien » sans pièce ni objet).
-func TexteButin(p Pieces, objets []LignePot) string {
+func TexteButin(p Pieces, objets []LignePot, monnaies []pack.Monnaie) string {
 	var l []string
 	if !p.Vide() {
-		l = append(l, TextePieces(p))
+		l = append(l, TextePieces(p, monnaies))
 	}
 	for _, o := range objets {
 		if o.Quantite > 1 {
@@ -466,9 +497,6 @@ func TexteButin(p Pieces, objets []LignePot) string {
 	}
 	return strings.Join(l, ", ")
 }
-
-func plus(a, b Pieces) Pieces  { return Pieces{Po: a.Po + b.Po, Pa: a.Pa + b.Pa, Pc: a.Pc + b.Pc} }
-func moins(a, b Pieces) Pieces { return Pieces{Po: a.Po - b.Po, Pa: a.Pa - b.Pa, Pc: a.Pc - b.Pc} }
 
 func memeNom(a, b string) bool {
 	return strings.EqualFold(strings.Join(strings.Fields(a), " "), strings.Join(strings.Fields(b), " "))

@@ -3,8 +3,10 @@ package modele
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -45,15 +47,141 @@ type Adversaire struct {
 	Camp    string `json:"camp"` // ennemi ou allie
 }
 
-// Pieces : des pièces d'or, d'argent et de cuivre.
-type Pieces struct {
-	Po int `json:"po"`
-	Pa int `json:"pa"`
-	Pc int `json:"pc"`
-}
+// Pieces : des montants par monnaie (clé → entier). Les monnaies viennent du pack système
+// (pack.LesMonnaies) : ce paquet ne vérifie que la forme.
+type Pieces map[string]int
+
+// Bornes des montants : MaxPieces pour ce qui se saisit dans un butin ; MaxTotal pour toute somme
+// (bourse, pot), loin du débordement et lisible par un écran.
+const (
+	MaxPieces = 1_000_000_000
+	MaxTotal  = 1_000_000_000_000_000
+	// MonnaiesMax : les monnaies d'une table, celles d'un pack et les anciennes gardées.
+	MonnaiesMax = 400
+)
 
 // Vide : aucune pièce.
-func (p Pieces) Vide() bool { return p.Po == 0 && p.Pa == 0 && p.Pc == 0 }
+func (p Pieces) Vide() bool {
+	for _, n := range p {
+		if n != 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// Forme : des clés valides, en nombre borné, et aucun montant négatif.
+func (p Pieces) Forme() error {
+	if len(p) > MonnaiesMax {
+		return fmt.Errorf("pièces : %d monnaies au plus", MonnaiesMax)
+	}
+	for k, n := range p {
+		if !CleValide(k) {
+			return fmt.Errorf("pièces : « %.40s » n'est pas une clé de monnaie (minuscules, chiffres et « _ »)", k)
+		}
+		if n < 0 {
+			return fmt.Errorf("pièces : pas de nombre négatif")
+		}
+	}
+	return nil
+}
+
+// Completer : la forme rangée. Chaque monnaie en vigueur y est, à zéro au besoin ; une autre n'y reste
+// que si elle compte des pièces.
+func (p Pieces) Completer(cles []string) Pieces {
+	out := Pieces{}
+	for k, n := range p {
+		if n != 0 {
+			out[k] = n
+		}
+	}
+	for _, k := range cles {
+		out[k] = p[k]
+	}
+	return out
+}
+
+// Seulement : les montants des monnaies données, les autres retirés.
+func (p Pieces) Seulement(cles []string) Pieces {
+	out := Pieces{}
+	for _, k := range cles {
+		if n, ok := p[k]; ok {
+			out[k] = n
+		}
+	}
+	return out
+}
+
+// Hors : les monnaies, triées, qui comptent des pièces sans être de celles données.
+func (p Pieces) Hors(cles []string) []string {
+	var l []string
+	for k, n := range p {
+		if n != 0 && !slices.Contains(cles, k) {
+			l = append(l, k)
+		}
+	}
+	slices.Sort(l)
+	return l
+}
+
+// Couvre : p a au moins chaque montant de q.
+func (p Pieces) Couvre(q Pieces) bool {
+	for k, n := range q {
+		if n > p[k] {
+			return false
+		}
+	}
+	return true
+}
+
+// Plus : p et q ensemble ; faux si une somme dépasse MaxTotal (ni p ni q ne changent).
+func (p Pieces) Plus(q Pieces) (Pieces, bool) {
+	out := maps.Clone(p)
+	if out == nil {
+		out = Pieces{}
+	}
+	for k, n := range q {
+		if n > 0 && out[k] > MaxTotal-n {
+			return nil, false
+		}
+		out[k] += n
+	}
+	return out, true
+}
+
+// Moins : p sans q, que p couvre.
+func (p Pieces) Moins(q Pieces) Pieces {
+	out := maps.Clone(p)
+	if out == nil {
+		out = Pieces{}
+	}
+	for k, n := range q {
+		out[k] -= n
+	}
+	return out
+}
+
+// PiecesSaisies lit les pièces d'un butin reçu : des nombres entiers, de 0 à MaxPieces.
+func PiecesSaisies(m map[string]any) (Pieces, error) {
+	out := Pieces{}
+	if len(m) > MonnaiesMax {
+		return nil, fmt.Errorf("pièces : %d monnaies au plus", MonnaiesMax)
+	}
+	for _, k := range slices.Sorted(maps.Keys(m)) {
+		if m[k] == nil {
+			continue
+		}
+		if !CleValide(k) {
+			return nil, fmt.Errorf("pièces : « %.40s » n'est pas une clé de monnaie (minuscules, chiffres et « _ »)", k)
+		}
+		n, err := nombre(m[k])
+		if err != nil || n < 0 || n != math.Trunc(n) || n > MaxPieces {
+			return nil, fmt.Errorf("pièces : %s, un nombre entier positif", k)
+		}
+		out[k] = int(n)
+	}
+	return out, nil
+}
 
 // LigneButin : un objet d'un butin, fiche « Objet » du monde (Fiche, une seule) ou objet courant.
 type LigneButin struct {
@@ -452,22 +580,13 @@ const MaxQuantite = 9999
 func butin(v any, f Fiches) (any, error) {
 	m, ok := v.(map[string]any)
 	if !ok {
-		return nil, fmt.Errorf(`butin attendu : {"pieces":{"po":10,"pa":0,"pc":0},"objets":[{"fiche":12},{"nom":"Torche","quantite":3}]}`)
+		return nil, fmt.Errorf(`butin attendu : {"pieces":{"<clé de monnaie>":10},"objets":[{"fiche":12},{"nom":"Torche","quantite":3}]}`)
 	}
-	var b ButinChiffre
+	b := ButinChiffre{Pieces: Pieces{}}
 	if p, ok := m["pieces"].(map[string]any); ok {
-		for _, x := range []struct {
-			cle string
-			val *int
-		}{{"po", &b.Pieces.Po}, {"pa", &b.Pieces.Pa}, {"pc", &b.Pieces.Pc}} {
-			if p[x.cle] == nil {
-				continue
-			}
-			n, err := nombre(p[x.cle])
-			if err != nil || n < 0 || n != math.Trunc(n) || n > 1e9 {
-				return nil, fmt.Errorf("pièces : %s, un nombre entier positif", x.cle)
-			}
-			*x.val = int(n)
+		var err error
+		if b.Pieces, err = PiecesSaisies(p); err != nil {
+			return nil, err
 		}
 	}
 	objets, _ := m["objets"].([]any)

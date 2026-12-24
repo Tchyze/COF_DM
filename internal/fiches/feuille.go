@@ -49,12 +49,6 @@ type Voie struct {
 	Ref       string   `json:"ref,omitempty"` // voie du fichier de profils et voies
 }
 
-type Bourse struct {
-	Po int `json:"po"`
-	Pa int `json:"pa"`
-	Pc int `json:"pc"`
-}
-
 type Feuille struct {
 	Sexe           string `json:"sexe"`
 	Age            string `json:"age"`
@@ -78,7 +72,7 @@ type Feuille struct {
 	Voies      []Voie    `json:"voies"`
 	Capacites  string    `json:"capacites"`
 	Inventaire []Objet   `json:"inventaire"` // inventaire.go
-	Bourse     Bourse    `json:"bourse"`
+	Bourse     Pieces    `json:"bourse"`
 	Notes      string    `json:"notes"` // notes du MJ : jamais montrées au joueur
 	// Utilisations : ce qui a été utilisé des capacités à utilisations comptées (par jour, par repos,
 	// à remettre à zéro à la main ; celles « par combat » se comptent dans le combat), par CleCapacite.
@@ -208,6 +202,7 @@ func dans(liste []string, v string) bool {
 func FeuilleNeuve(rg *Regles) *Feuille {
 	f := &Feuille{Crit: 0, Carac: Table{}, Ressources: map[string]Ressource{}, Champs: map[string]any{},
 		Attaques: []Attaque{}, Voies: []Voie{}, Inventaire: []Objet{}}
+	f.CompleterBourse(rg)
 	if rg == nil {
 		return f
 	}
@@ -238,6 +233,16 @@ func FeuilleNeuve(rg *Regles) *Feuille {
 	return f
 }
 
+// CompleterBourse : chaque monnaie en vigueur est dans la bourse, à zéro au besoin (rg nil : sans
+// pack).
+func (f *Feuille) CompleterBourse(rg *Regles) {
+	var p *pack.Pack
+	if rg != nil {
+		p = rg.Pack
+	}
+	f.Bourse = f.Bourse.Completer(pack.ClesMonnaies(p.LesMonnaies()))
+}
+
 // NormaliserFeuille valide une feuille et recalcule ses valeurs. niveau est celui de la fiche du PJ ;
 // rg, les règles de l'univers (nil : aucune borne, rien ne se calcule) ; a, ce que donnent les
 // éléments de parcours du PJ.
@@ -246,6 +251,7 @@ func NormaliserFeuille(raw []byte, niveau int, rg *Regles, a Apports) (*Feuille,
 	if err != nil {
 		return nil, err
 	}
+	f.CompleterBourse(rg)
 	f.PrendreApports(a)
 	if a.Garder != nil && rg.Chiffree() {
 		for _, x := range rg.Pack.Champs {
@@ -284,9 +290,12 @@ func RelireFeuille(raw []byte, niveau int, rg *Regles) (*Feuille, error) {
 
 func lireFeuille(raw []byte, rg *Regles) (*Feuille, error) {
 	f := FeuilleNeuve(rg)
-	f.Inventaire = nil
+	f.Inventaire, f.Bourse = nil, nil // la bourse rangée ne se mêle pas à une bourse neuve
 	if err := decoder(raw, f); err != nil {
 		return nil, err
+	}
+	if f.Bourse == nil {
+		f.Bourse = Pieces{}
 	}
 	if f.Carac == nil {
 		f.Carac = Table{}
@@ -426,8 +435,13 @@ func (f *Feuille) verifier(rg *Regles, emplacements []pack.Emplacement) error {
 	if f.Crit < 0 || f.Crit == 1 || f.Crit > haut {
 		return invalide("crit : 0 (le maximum du dé) ou de 2 à %d.", haut)
 	}
-	if f.Bourse.Po < 0 || f.Bourse.Pa < 0 || f.Bourse.Pc < 0 {
-		return invalide("la bourse ne peut pas être négative.")
+	for _, n := range f.Bourse {
+		if n < 0 {
+			return invalide("la bourse ne peut pas être négative.")
+		}
+	}
+	if err := f.Bourse.Forme(); err != nil {
+		return invalide("bourse : %v.", err)
 	}
 	if f.Attaques = sansAttaquesObjets(f.Attaques); f.Attaques == nil {
 		f.Attaques = []Attaque{}

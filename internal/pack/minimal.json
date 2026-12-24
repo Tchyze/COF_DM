@@ -8,6 +8,11 @@
     {"cle": "pm", "nom": "Points de magie", "abrege": "PM", "max_saisi": true},
     {"cle": "pc", "nom": "Points de chance", "abrege": "PC", "max_saisi": true}
   ],
+  "monnaies": [
+    {"cle": "po", "nom": "Pièce d'or", "abrege": "po", "vaut": 100},
+    {"cle": "pa", "nom": "Pièce d'argent", "abrege": "pa", "vaut": 10},
+    {"cle": "pc", "nom": "Pièce de cuivre", "abrege": "pc", "vaut": 1}
+  ],
   "champs": [{"cle": "rd", "nom": "Réduction", "genre": "nombre", "defaut": 0, "min": 0}],
   "derivees": [
     {"cle": "defense", "nom": "Défense", "abrege": "DEF", "formule": "0", "divers": true},

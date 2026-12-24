@@ -51,7 +51,15 @@ Ajoutez une section à la fois et réimportez : un import refusé ne change rien
 | `combat.types_degats`, `combat.modes_degats` | types de dégâts et ce qu'une résistance leur fait | quatre types ; amorti, tenace, fragile, insensible |
 | `emplacements`, `listes`, `creatures`, `rencontre` | où se portent les objets, choix proposés, créateur de monstre, difficulté | les deux premières |
 
-`monnaies` est accepté mais pas encore utilisé : la bourse compte des pièces d'or, d'argent et de cuivre.
+## Les monnaies
+
+`monnaies` dit en quoi comptent la bourse, le pot commun et le butin : `cle`, `nom`, `vaut` (sa valeur dans la plus petite, 1 au moins) et, si l'on veut, `abrege`, qui suit les montants dans les textes (sinon le nom). Sans la section, ce sont `po`, `pa` et `pc`.
+
+```jsonc
+"monnaies": [{"cle": "dollar", "nom": "Dollar", "abrege": "$", "vaut": 100}, {"cle": "cent", "nom": "Cent", "abrege": "c", "vaut": 1}]
+```
+
+Les montants sont entiers et il n'y a pas de change : un partage se fait monnaie par monnaie, `vaut` ne sert qu'à afficher un total. Changer de pack ne perd rien : un montant rangé sous une monnaie disparue est gardé, signalé au MJ, et jamais montré aux joueurs.
 
 ## Un jeu en d100, ou à défense opposée
 

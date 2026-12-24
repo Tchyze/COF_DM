@@ -65,9 +65,14 @@ func fautifs() map[string]func(p map[string]any) {
 		"zone, sauvegarde inconnue":  zoneFautive(map[string]any{"sauvegarde": "nulle", "difficulte": "10"}),
 		"zone, difficulté illisible": zoneFautive(map[string]any{"sauvegarde": "s", "difficulte": "10 + cible.v.defense"}),
 		"zone, mode inconnu":         zoneFautive(map[string]any{"sauvegarde": "s", "difficulte": "10", "si_reussie": "nul"}),
-		"trop lourd":                 func(p map[string]any) { p["titre"] = strings.Repeat("a", pack.TailleMax) },
-		"profondeur":                 func(p map[string]any) { p["textes"] = map[string]any{"a": profond(200)} },
-		"énumération":                func(p map[string]any) { p["ressources"] = grandeListe(5000) },
+		"monnaie sans valeur":        func(p map[string]any) { p["monnaies"] = []any{map[string]any{"cle": "bon", "nom": "Bon"}} },
+		"monnaie, clé fautive":       func(p map[string]any) { p["monnaies"] = []any{map[string]any{"cle": "Bon !", "nom": "Bon", "vaut": 1}} },
+		"monnaie, abrégé trop long": func(p map[string]any) {
+			p["monnaies"] = []any{map[string]any{"cle": "bon", "nom": "Bon", "abrege": strings.Repeat("a", 500), "vaut": 1}}
+		},
+		"trop lourd":  func(p map[string]any) { p["titre"] = strings.Repeat("a", pack.TailleMax) },
+		"profondeur":  func(p map[string]any) { p["textes"] = map[string]any{"a": profond(200)} },
+		"énumération": func(p map[string]any) { p["ressources"] = grandeListe(5000) },
 	}
 }
 

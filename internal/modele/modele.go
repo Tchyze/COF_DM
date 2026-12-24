@@ -20,7 +20,7 @@ const (
 	Adversaires = "adversaires" // [{monstre, nom, qte, camp}] : monstres du bestiaire de l'univers
 	Monstre     = "monstre"     // identifiant d'un monstre du bestiaire de l'univers
 	Equipement  = "equipement"  // chiffres d'un objet porté : {emplacement, bonus: [{cible, valeur}], arme: {type, dm, mod, bonus_dm, portee}, utilisation: {effet, conso, charges}}
-	Butin       = "butin"       // pièces et objets : {pieces: {po, pa, pc}, objets: [{fiche, nom, quantite}]}
+	Butin       = "butin"       // pièces et objets : {pieces: {clé de monnaie: nombre}, objets: [{fiche, nom, quantite}]}
 )
 
 // Champ d'un type de fiche.
@@ -153,7 +153,7 @@ var Types = []Type{
 			{Cle: "resume", Nom: "En une phrase", Genre: Texte},
 			{Cle: "categorie", Nom: "Catégorie", Genre: Choix, Options: []string{"arme", "armure", "bouclier", "potion", "parchemin", "anneau & bijou", "objet merveilleux", "document", "trésor", "autre"}},
 			{Cle: "rarete", Nom: "Rareté", Genre: Choix, Options: []string{"courant", "peu courant", "rare", "très rare", "légendaire", "unique"}},
-			{Cle: "prix", Nom: "Prix", Genre: Texte, Aide: "En pc, pa ou po"},
+			{Cle: "prix", Nom: "Prix", Genre: Texte, Aide: "Dans les monnaies de l'univers"},
 			{Cle: "magique", Nom: "Magique", Genre: Booleen},
 			{Cle: "identifie", Nom: "Identifié par les PJ", Genre: Booleen, Aide: "Les PJ connaissent ses pouvoirs"},
 			{Cle: "poids", Nom: "Poids", Genre: Texte},

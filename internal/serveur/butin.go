@@ -10,6 +10,7 @@ import (
 
 	"github.com/Tchyze/cof_dm/internal/fiches"
 	"github.com/Tchyze/cof_dm/internal/modele"
+	"github.com/Tchyze/cof_dm/internal/pack"
 	"github.com/Tchyze/cof_dm/internal/store"
 )
 
@@ -45,13 +46,17 @@ func (s *Serveur) potDe(campagne int64) (*fiches.Pot, int64, error) {
 	for _, d := range docs {
 		p, err := fiches.NormaliserPot(d.Data)
 		if err == nil && p.Campagne == campagne {
+			p.Monnaies = s.monnaies()
 			return p, d.ID, nil
 		}
 	}
-	return fiches.NouveauPot(campagne), 0, nil
+	p := fiches.NouveauPot(campagne)
+	p.Monnaies = s.monnaies()
+	return p, 0, nil
 }
 
 func (s *Serveur) enregistrerPot(p *fiches.Pot, doc int64, nom, auteur string) error {
+	p.Pieces = p.Pieces.Completer(s.clesMonnaies())
 	var err error
 	if doc == 0 {
 		_, err = s.store.CreerDoc("pots", p.JSON(), nom, auteur)
@@ -80,10 +85,19 @@ type potVu struct {
 	*fiches.Pot
 	Doc  int64            `json:"doc,omitempty"`
 	Noms map[int64]string `json:"noms"`
+	// Monnaies : celles en vigueur ; Inconnues : les montants d'une monnaie que le pack n'a pas.
+	Monnaies  []pack.Monnaie `json:"monnaies"`
+	Inconnues []string       `json:"inconnues,omitempty"`
 }
 
 func (s *Serveur) voirPot(p *fiches.Pot, doc int64) potVu {
-	v := potVu{Pot: p, Doc: doc, Noms: map[int64]string{}}
+	cles := s.clesMonnaies()
+	p.Pieces = p.Pieces.Completer(cles)
+	montants := []modele.Pieces{p.Pieces}
+	for _, x := range p.Propositions {
+		montants = append(montants, x.Pieces)
+	}
+	v := potVu{Pot: p, Doc: doc, Noms: map[int64]string{}, Monnaies: s.monnaies(), Inconnues: monnaiesInconnues(cles, montants...)}
 	nom := func(id int64) {
 		if id == 0 {
 			return
@@ -191,6 +205,15 @@ func (s *Serveur) ajouterAuPot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.changerPot(w, r, func(c store.Entite, p *fiches.Pot) (string, string, error) {
+		if err := refusMonnaie(s.clesMonnaies(), in.Pieces); err != nil {
+			return "", "", err
+		}
+		for _, n := range in.Pieces {
+			if n < 0 {
+				return "", "", store.ErrValidation{Msg: "pièces : pas de nombre négatif."}
+			}
+		}
+		in.Pieces = in.Pieces.Completer(s.clesMonnaies())
 		objets, err := s.objetsDuMonde(in.Objets)
 		if err != nil {
 			return "", "", err
@@ -199,7 +222,7 @@ func (s *Serveur) ajouterAuPot(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return "", "", err
 		}
-		return "pot commun : ajout", libelle(m.Libelle, fiches.TexteButin(m.Pieces, m.Objets)), nil
+		return "pot commun : ajout", libelle(m.Libelle, fiches.TexteButin(m.Pieces, m.Objets, p.Monnaies)), nil
 	})
 }
 
@@ -232,11 +255,11 @@ func (s *Serveur) retirerDuPot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.changerPot(w, r, func(c store.Entite, p *fiches.Pot) (string, string, error) {
-		m, err := p.Retirer(fiches.Mouvement{Le: maintenantPot(), Par: auteurDe(r), Libelle: strings.TrimSpace(in.Libelle), Pieces: in.Pieces}, in.Objets)
+		m, err := p.Retirer(fiches.Mouvement{Le: maintenantPot(), Par: auteurDe(r), Libelle: strings.TrimSpace(in.Libelle), Pieces: in.Pieces.Completer(s.clesMonnaies())}, in.Objets)
 		if err != nil {
 			return "", "", err
 		}
-		return "pot commun : retrait", libelle(m.Libelle, fiches.TexteButin(m.Pieces, m.Objets)), nil
+		return "pot commun : retrait", libelle(m.Libelle, fiches.TexteButin(m.Pieces, m.Objets, p.Monnaies)), nil
 	})
 }
 
@@ -277,7 +300,7 @@ func (s *Serveur) proposerPartage(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return "", "", err
 		}
-		x, err := p.Proposer(fiches.Proposition{Pj: pj.ID, Par: auteurDe(r), Le: maintenantPot(), Pieces: in.Pieces, Objets: in.Objets, Note: in.Note})
+		x, err := p.Proposer(fiches.Proposition{Pj: pj.ID, Par: auteurDe(r), Le: maintenantPot(), Pieces: in.Pieces.Completer(s.clesMonnaies()), Objets: in.Objets, Note: in.Note})
 		if err != nil {
 			return "", "", err
 		}
@@ -295,7 +318,7 @@ func texteProposition(p *fiches.Pot, x fiches.Proposition) string {
 			}
 		}
 	}
-	return fiches.TexteButin(x.Pieces, objets)
+	return fiches.TexteButin(x.Pieces, objets, p.Monnaies)
 }
 
 func (s *Serveur) refuserPartage(w http.ResponseWriter, r *http.Request) {
@@ -338,7 +361,7 @@ func (s *Serveur) partagerPot(w http.ResponseWriter, r *http.Request) {
 		if err := p.Verifier(in.Pieces, in.Objets); err != nil {
 			return "", "", err
 		}
-		return s.donner(r, p, fiches.Proposition{Pj: in.Pj, Pieces: in.Pieces, Objets: in.Objets, Note: strings.TrimSpace(in.Note)})
+		return s.donner(r, p, fiches.Proposition{Pj: in.Pj, Pieces: in.Pieces.Completer(s.clesMonnaies()), Objets: in.Objets, Note: strings.TrimSpace(in.Note)})
 	})
 }
 
@@ -357,12 +380,11 @@ func (s *Serveur) donner(r *http.Request, p *fiches.Pot, x fiches.Proposition) (
 		return "", "", err
 	}
 	if err := s.changerFeuille(pj, auteurDe(r), func(f *fiches.Feuille) error {
-		f.Recevoir(m.Pieces, m.Objets)
-		return nil
+		return f.Recevoir(m.Pieces, m.Objets)
 	}); err != nil {
 		return "", "", err
 	}
-	texte := fiches.TexteButin(m.Pieces, m.Objets)
+	texte := fiches.TexteButin(m.Pieces, m.Objets, p.Monnaies)
 	s.store.NoterFiche("butin reçu", pj.ID, pj.Nom, texte, auteurDe(r))
 	return "pot commun : partage", pj.Nom + " : " + texte, nil
 }
@@ -385,8 +407,12 @@ func (s *Serveur) annulerPartage(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return "", "", errConflitPot{"Le PJ de ce partage n'existe plus : rien ne peut revenir au pot."}
 		}
+		// le pot d'abord : s'il ne peut pas tout reprendre, la feuille ne change pas
+		if _, ok := p.Pieces.Plus(m.Pieces); !ok {
+			return "", "", errConflitPot{"Le pot ne peut pas reprendre autant de pièces."}
+		}
 		if err := s.changerFeuille(pj, auteurDe(r), func(f *fiches.Feuille) error {
-			if err := f.Rendre(m.Pieces, m.Objets); err != nil {
+			if err := f.Rendre(m.Pieces, m.Objets, p.Monnaies); err != nil {
 				return errConflitPot{pj.Nom + " : " + strings.TrimPrefix(err.Error(), "Fiche invalide. ")}
 			}
 			return nil
@@ -396,7 +422,7 @@ func (s *Serveur) annulerPartage(w http.ResponseWriter, r *http.Request) {
 		if err := p.Annuler(m.ID); err != nil {
 			return "", "", err
 		}
-		texte := fiches.TexteButin(m.Pieces, m.Objets)
+		texte := fiches.TexteButin(m.Pieces, m.Objets, p.Monnaies)
 		s.store.NoterFiche("butin rendu au pot", pj.ID, pj.Nom, texte, auteurDe(r))
 		return "pot commun : partage annulé", pj.Nom + " : " + texte, nil
 	})
@@ -487,7 +513,7 @@ func (s *Serveur) verserButin(w http.ResponseWriter, r *http.Request) {
 		erreurStore(w, err)
 		return
 	}
-	m, err := p.Ajouter(fiches.Mouvement{Genre: fiches.Entree, Le: maintenantPot(), Par: auteurDe(r), Libelle: renc.Nom, Rencontre: renc.ID, Pieces: b.Pieces}, objets)
+	m, err := p.Ajouter(fiches.Mouvement{Genre: fiches.Entree, Le: maintenantPot(), Par: auteurDe(r), Libelle: renc.Nom, Rencontre: renc.ID, Pieces: b.Pieces.Completer(s.clesMonnaies())}, objets)
 	if err != nil {
 		erreurPot(w, err)
 		return
@@ -501,7 +527,7 @@ func (s *Serveur) verserButin(w http.ResponseWriter, r *http.Request) {
 		erreurStore(w, err)
 		return
 	}
-	texte := fiches.TexteButin(m.Pieces, m.Objets)
+	texte := fiches.TexteButin(m.Pieces, m.Objets, p.Monnaies)
 	s.store.NoterFiche("pot commun : butin versé", camp.ID, camp.Nom, renc.Nom+" : "+texte, auteurDe(r))
 	if seance != 0 {
 		s.noterButinSeance(seance, "- "+renc.Nom+" : "+texte, auteurDe(r))
@@ -619,6 +645,7 @@ type mouvementJoueur struct {
 
 type potJoueur struct {
 	Campagne     string              `json:"campagne"`
+	Monnaies     []pack.Monnaie      `json:"monnaies"`
 	Pieces       fiches.Pieces       `json:"pieces"`
 	Objets       []objetJoueur       `json:"objets"`
 	Propositions []propositionJoueur `json:"propositions"`
@@ -627,14 +654,20 @@ type potJoueur struct {
 }
 
 func (s *Serveur) vuePotJoueur(pj, camp store.Entite, p *fiches.Pot) potJoueur {
-	v := potJoueur{Campagne: camp.Nom, Pieces: p.Pieces, Objets: []objetJoueur{}, Propositions: []propositionJoueur{},
+	// ce qui est d'une monnaie que le pack n'a pas ne part pas
+	cles := s.clesMonnaies()
+	v := potJoueur{Campagne: camp.Nom, Pieces: p.Pieces.Completer(cles).Seulement(cles), Monnaies: s.monnaies(), Objets: []objetJoueur{}, Propositions: []propositionJoueur{},
 		Historique: []mouvementJoueur{}, Partage: s.store.Active("feuilles")}
 	vu := s.voirPot(p, 0) // les objets du monde sous leur nom du moment
 	for _, o := range vu.Objets {
 		v.Objets = append(v.Objets, objetJoueur{Ligne: o.ID, Nom: o.Nom, Quantite: o.Quantite})
 	}
 	for _, x := range p.Propositions {
-		pr := propositionJoueur{ID: x.ID, Pj: x.Pj, PjNom: vu.Noms[x.Pj], Mienne: x.Pj == pj.ID, Le: x.Le, Pieces: x.Pieces,
+		pieces := x.Pieces.Seulement(cles)
+		if pieces.Vide() && len(x.Objets) == 0 {
+			continue
+		}
+		pr := propositionJoueur{ID: x.ID, Pj: x.Pj, PjNom: vu.Noms[x.Pj], Mienne: x.Pj == pj.ID, Le: x.Le, Pieces: pieces,
 			Objets: []objetJoueur{}, Note: x.Note, Valable: p.Verifier(x.Pieces, x.Objets) == nil}
 		for _, o := range x.Objets {
 			nom := "objet parti du pot"
@@ -649,12 +682,16 @@ func (s *Serveur) vuePotJoueur(pj, camp store.Entite, p *fiches.Pot) potJoueur {
 	}
 	for i := len(p.Historique) - 1; i >= 0 && len(v.Historique) < 30; i-- {
 		m := p.Historique[i]
+		pieces := m.Pieces.Seulement(cles)
+		if pieces.Vide() && len(m.Objets) == 0 {
+			continue
+		}
 		libelle := m.Libelle
 		if m.Rencontre != 0 {
 			libelle = "Butin d'un combat" // le nom d'une rencontre est celui que lui donne le MJ
 		}
 		v.Historique = append(v.Historique, mouvementJoueur{Genre: m.Genre, Le: m.Le, PjNom: vu.Noms[m.Pj],
-			Libelle: libelle, Texte: fiches.TexteButin(m.Pieces, m.Objets), Annule: m.Annule})
+			Libelle: libelle, Texte: fiches.TexteButin(pieces, m.Objets, p.Monnaies), Annule: m.Annule})
 	}
 	return v
 }
@@ -685,7 +722,18 @@ func (s *Serveur) proposerJoueur(w http.ResponseWriter, r *http.Request) {
 		if len([]rune(in.Note)) > 200 {
 			return "", "", store.ErrValidation{Msg: "note : 200 caractères au plus."}
 		}
-		x, err := p.Proposer(fiches.Proposition{Pj: pj.ID, Par: "joueur de " + pj.Nom, Le: maintenantPot(), Pieces: in.Pieces, Objets: in.Objets, Note: in.Note})
+		cles := s.clesMonnaies()
+		// avant le pot : son refus ne doit rien dire d'une monnaie que le joueur ne voit pas
+		if err := refusMonnaie(cles, in.Pieces); err != nil {
+			return "", "", err
+		}
+		pieces := in.Pieces.Completer(cles)
+		for k, n := range pieces {
+			if n > p.Pieces[k] {
+				return "", "", store.ErrValidation{Msg: "Le pot n'a que " + fiches.TextePieces(p.Pieces.Seulement(cles), p.Monnaies) + "."}
+			}
+		}
+		x, err := p.Proposer(fiches.Proposition{Pj: pj.ID, Par: "joueur de " + pj.Nom, Le: maintenantPot(), Pieces: pieces, Objets: in.Objets, Note: in.Note})
 		if err != nil {
 			return "", "", err
 		}

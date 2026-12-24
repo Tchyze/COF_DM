@@ -877,6 +877,8 @@ func (v *validation) equipement() {
 	for i := range p.Monnaies {
 		m, ou := &p.Monnaies[i], joindre("monnaies", i)
 		v.nom(ou+".nom", &m.Nom)
+		m.Abrege = strings.TrimSpace(m.Abrege)
+		v.court(ou+".abrege", m.Abrege)
 		if m.Vaut < 1 {
 			v.echec(ou+".vaut", "1 au moins")
 		}
