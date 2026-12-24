@@ -617,6 +617,18 @@ Déjà possible, contrairement à ce qu'on pouvait croire : le dé de caractéri
 
 ### Lot 1 : dés, tables, dégâts
 
+**Tel que codé (1A, étapes A à C, modèle 24).** Les dés, symboles, jets, tests, effets d'un palier, tables, réserves et montants libres ci-dessous. Écarts et précisions :
+
+- Aux vrais dés, on touche la face sortie de **chaque** dé du pack, jamais les symboles un par un : une seule saisie pour tous les jets.
+- `garder` haut ou bas est refusé sur un dé dont un symbole n'a pas de valeur : il faut `choix`. La `cle` d'un groupe ne peut pas être celle d'un dé. Un groupe soustrait n'est pas permis avec un `garder` d'ensemble.
+- Un effet vise `ressource` (une jauge) ou `reserve` (celles de la table), deux clés distinctes. `combat.reserves` : `{"cle", "nom", "max", "visible"}`, une valeur par univers.
+- Un jet dont on choisit les dés est refusé pour une défense, un test opposé, une sauvegarde, une perte ou une zone.
+- Les dégâts d'une ligne de table passent par `combat.reduction_sans_jet`.
+- Aux joueurs partent aussi, pour les jets des tests seulement, les dés, les noms des paramètres et des variantes, et leurs bornes, sans aucune formule (un défaut calculé s'écrit « ? »).
+- Test d'un joueur hors combat : ses effets s'appliquent quand il dit avoir fini de dépenser ; une réserve est toujours validée par le MJ. Une demande non publique est refusée si le jet est à choix et qu'un réglage s'y lirait.
+
+Restent pour 1B (étapes D et E) : la réduction qui lit le jet, `degats.plus`, la jauge visée, `zone.si_palier`, `valeurs_arme`, l'encaissement, `initiative_jet`, `attaques[].effets` et `subis`, la notation de dés dans les repos et la montée de niveau, les packs d'essai.
+
 **Symboles et dés** (`symboles`, `des`, à la racine du pack). Une face porte `valeur`, `symboles` (combien de chaque), les deux, ou rien ; `fois` répète une face. `icone` : un nom d'une liste fermée de dessins neutres fournis par l'application (jamais d'image ni de SVG du pack) ; un nom hors de la liste est refusé avec la liste.
 
 ```jsonc
@@ -687,7 +699,7 @@ Majuscules et accents sont ignorés. La clé d'un dé ou d'un symbole commence p
 
 **Pipeline**, toujours unique : lancer → relancer → exploser → garder (ou choisir) → valoir → sommer **ou `compte`** → modificateur → seuil → palier → **effets, table**. Un jet qui n'emploie aucune nouveauté suit exactement le chemin d'aujourd'hui.
 
-**Vrais dés.** On touche les symboles sortis, un appui en ajoute un, chacun avec son dessin **et** son nom ; si un dé porte aussi des nombres, relance, explose ou se choisit, on touche la face sortie de chaque dé. L'application refuse ce que les dés ne peuvent pas donner. Rien ne dépend de la couleur : le nom du dé est toujours écrit.
+**Vrais dés.** On touche la face sortie de chaque dé, avec le dessin **et** le nom de ses symboles. L'application refuse ce que les dés ne peuvent pas donner. Rien ne dépend de la couleur : le nom du dé est toujours écrit.
 
 **Tests** (`tests`, à la racine), en combat et hors combat. `sur` : ce qu'on teste ; `avec` : une caractéristique, choisie (`choix`) ou celle de la compétence (`liee`). Le jet lit `valeur` et `bonus` (la compétence, ou la caractéristique), `carac` et `mod` (la caractéristique associée), `divers`, `difficulte`. Il n'a pas besoin de seuil. `combat.test` reste lu ; sans `tests`, rien ne change. Un joueur en lance depuis la feuille de son PJ, en jet public, à la même fréquence limitée que les dés ; ce test **ne touche jamais un combat en cours**. Une difficulté ou un réglage fixé par le MJ ne lui est montré que si le MJ l'a rendu public. Ce que le verdict change à une jauge ne s'écrit que si sa feuille est déverrouillée ; sinon, c'est proposé au MJ.
 

@@ -78,8 +78,8 @@ Bêtas sur le canal Test (`canal=test`, base 1.8.0), chacune avec l'accord du MJ
   2. Projet 21 : types de dégâts déclarés par le pack, résistances et vulnérabilités.
   3. Projet 20 : effets de zone, plusieurs cibles, un jet commun ou un par cible selon le pack.
   4. Monnaies déclarées par le pack (projet 37 en partie) ; un univers COF garde po, pa et pc.
-- **Bêta 3** (programme du MJ, 24 décembre 2026) : jouer à la majorité des grands jeux. Pas d'éditeur de pack : une IA écrit le pack à partir d'un livre scanné. Une branche et une PR empilée par lot, à la suite de la bêta 2 ; format proposé dans l'ADR (« Format de la bêta 3 »), en attente du MJ, rien n'est codé :
-  1. `feat/des-du-pack` : épreuve de seize jeux (un pack d'essai inventé chacun), dés et symboles du pack, une seule notation, tables du pack, réduction qui lit le palier, dégâts qui explosent, dé soustrait, encaissement, dépense d'un montant libre.
+- **Bêta 3** (programme du MJ, 24 décembre 2026) : jouer à la majorité des grands jeux. Pas d'éditeur de pack : une IA écrit le pack à partir d'un livre scanné. Une branche et une PR empilée par lot, à la suite de la bêta 2 ; format proposé dans l'ADR (« Format de la bêta 3 »), accepté par le MJ le 24 décembre 2026 :
+  1. En deux PR empilées. **1A** `feat/des-du-pack` (codée, à essayer) : dés et symboles du pack, une seule notation, dé soustrait, dés gardés au choix, tests hors combat, effets d'un palier, tables, réserves de la table, dépense d'un montant libre. **1B** `feat/combat-du-pack` (à faire) : réduction qui lit le palier, dégâts qui explosent, valeurs d'arme, encaissement, initiative lancée, un pack d'essai inventé par jeu.
   2. `feat/pack-par-ia` : `exemples/GUIDE-IA.md`, toutes les erreurs d'import d'un coup, « Copier pour l'IA », import en plusieurs fichiers.
   3. `feat/creation-pj` : assistant de création de PJ (27), guidé par le pack.
 - **Version 1.9** : impression et PDF (13), tables aléatoires du MJ (16), PNJ express (17), notes rapides (18), groupes de sbires (19) (reportés de la bêta 3 par le MJ, 24 décembre 2026) ; annuler / rétablir (28), aller-retour Obsidian (31), joueurs actifs en combat (34, à rediscuter).

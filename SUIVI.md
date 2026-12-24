@@ -2,7 +2,7 @@
 
 Fichier de passation : où en est le projet, comment on y travaille, les décisions prises et ce qu'il reste à faire. À lire avant de reprendre le travail, et à tenir à jour à la fin de chaque lot. Ce fichier est public : rien sur l'installation du MJ (machine, chemins, fichiers, sauvegardes), qui va dans `LOCAL.md`, hors dépôt.
 
-Dernière mise à jour : 24 décembre 2026 (bêta 3 : lot 1A en cours ; bêta 2 codée, à essayer).
+Dernière mise à jour : 24 décembre 2026 (bêta 3 : lot 1A codé, PR ouverte ; bêtas 2 et 3 à essayer).
 
 ## Où on en est
 
@@ -203,7 +203,7 @@ Connu, non corrigé :
 
 | Lot | Branche (empilée) | Contenu | Modèle | État |
 |---|---|---|---|---|
-| 1A | `feat/des-du-pack`, sur `feat/monnaies-pack` | dés et symboles du pack, tests, tables (étapes A à C) | 24 | en cours, pas encore de PR |
+| 1A | `feat/des-du-pack`, sur `feat/monnaies-pack` | dés et symboles du pack, tests, tables (étapes A à C) | 24 | codé, PR ouverte vers `feat/monnaies-pack`, à essayer |
 | 1B | `feat/combat-du-pack` | dégâts, encaissement, initiative, seize packs d'essai (étapes D et E) | 25 | à faire |
 | 2 | `feat/pack-par-ia` | guide pour une IA, toutes les erreurs d'un coup, plusieurs fichiers | 25 | à faire |
 | 3 | `feat/creation-pj` | assistant de création de PJ (27) | 26 | à faire |
@@ -215,7 +215,6 @@ Connu, non corrigé :
 - **Résultat de l'épreuve** : douze jeux se jouent en corrigeant une partie à la main, quatre sont impossibles (Daggerheart, Genesys, Star Wars FFG, La Légende des Cinq Anneaux), aucun n'est couvert de bout en bout. Le manque le plus répandu n'était pas dans la demande : **aucun jet du pack ne se lance hors combat**, et un test ne porte que sur une caractéristique.
 - **Vérifié** : la forme des jets et les refus de l'import, par des essais jetables sur le moteur (non gardés). **Non vérifié** : les règles des jeux, citées de mémoire ; les packs d'essai du lot 1 trancheront.
 - **Départ sain** : Go 1.27.5, `gofmt`, `go vet` et `go test` sans erreur sur `feat/monnaies-pack` (ef25bc6), CI de la PR 102 verte.
-- **Trouvé en route, non corrigé** : un jet d'attaque qui lit `difficulte` est accepté à l'import, mais l'attaque ne la fournit pas : elle vaut 0 sans que rien le dise (`lus`, `internal/combat/attaque.go` ; lu dans le code, pas rejoué). `parametres` y répondrait ; sinon, le refuser à l'import.
 
 **Réponses du MJ (24 décembre 2026)** : d'accord sur tout, avec ces changements.
 
@@ -224,7 +223,7 @@ Connu, non corrigé :
 - **Lot 1 en deux PR empilées** : 1A « dés et tests » (étapes A à C), 1B « combat » (étapes D et E). Modèles 24 et 25, puis 26 pour le lot 3.
 - **Notation** : une clé de dé ou de symbole commence par une lettre ; toute écriture ambiguë est refusée, avec un exemple correct.
 - **Valeur jamais fournie** : une formule qui en lit une est refusée à l'import, jamais comptée 0. Si un pack accepté en bêta 2 devenait refusé, s'arrêter et expliquer.
-- **Règles** : vérifier Naheulbeuk (naheulbeuk.com) et D&D 5e (SRD) si le réseau le permet, sans rien en copier ; les autres jeux « à confirmer avec le livre ». Fait en partie le 24 décembre 2026 (accès ouvert par le MJ ; détail dans l'ADR). Un manque trouvé : la table d'un critique dépend du type d'arme dans Naheulbeuk, à trancher à l'étape C.
+- **Règles** : vérifier Naheulbeuk (naheulbeuk.com) et D&D 5e (SRD) si le réseau le permet, sans rien en copier ; les autres jeux « à confirmer avec le livre ». Fait en partie le 24 décembre 2026 (accès ouvert par le MJ ; détail dans l'ADR). La table d'un critique dépend du type d'arme dans Naheulbeuk : `attaques[].tables`, et `tables` sur une arme.
 - **Packs d'essai** : strict nécessaire, un seul parcours commun ; Cthulhu, Naheulbeuk, D&D 5e, Warhammer, Genesys, Vampire, puis les autres.
 - **Étape A** : l'analyseur unique donne exactement les mêmes résultats que les deux anciens, références COF comprises.
 - Consigne : enchaîner A à C, ouvrir la PR 1A, s'arrêter avec un bilan court. Aucune fusion ni publication.
@@ -234,7 +233,23 @@ Connu, non corrigé :
 - Packs inventés corrigés : `internal/pack/testdata/brumes.json`, le pack de `internal/pack/lot5_test.go`, et les deux exemples de dizaines de l'ADR (`bonus_des` devient le paramètre `p.des_bonus`).
 - Pour que la correction proposée existe, `jets[].parametres` est arrivé avec le refus, avant l'étape B.
 
-**Pour reprendre** : suite du lot 1A, étapes A à C, puis sa PR. Consignes de la bêta 3 : arrêt au premier chiffre COF qui bouge ; aucune clé d'un jeu dans le code ; écrans utilisables par quelqu'un qui ne connaît rien à l'informatique ; à chaque lot, tests, parcours d'écran, docs, relecteur, CI verte, et la liste des essais du MJ à jour.
+**Lot 1A, ce qui existe** (écarts avec le format : ADR, « Tel que codé (1A) ») :
+
+- A : `internal/des`, seul analyseur de la notation, dés et symboles du pack ; mêmes résultats que les deux anciens, références COF inchangées.
+- B : `internal/jets`, résultats, `compte`, paramètres, dés gardés au choix, dés soustraits.
+- C : tests, tables, effets, réserves et montants libres en combat (`internal/combat/suites.go`) et hors combat (`internal/serveur/essais.go`, `reserves.go`) ; écrans du combat, du lanceur du MJ, des joueurs et de l'afficheur ; parcours d'écran `des-pack`.
+
+**À essayer par le MJ (1A)**, avec un pack qui déclare des dés, des tests et des tables (`internal/pack/testdata/brumes.json` en est un, inventé) :
+
+- Un univers COF : feuille, combat, dés, tout comme avant.
+- Paramètres : importer un pack dont un jet d'attaque lit `difficulte` : refus clair, avec quoi écrire à la place. Un univers qui avait déjà un tel pack s'ouvre, avec un avertissement sur le tableau de bord, pour vous seul.
+- Bouton des dés : `2dbrume+1d6`, une écriture ambiguë (`2brume`), les dessins des faces.
+- Panneau des dés du MJ : lancer un test, le cacher, le demander à un joueur, avec et sans « public » ; tirer sur une table ; changer une réserve et tout remettre à zéro.
+- Page des joueurs : lancer un test pour son PJ pendant un combat (le combat ne bouge pas), aux vrais dés, garder ses dés, dépenser, « Je ne dépense rien » ; feuilles verrouillées, ce qui change est proposé au MJ.
+- Combat : attaque et test aux vrais dés en touchant les faces, dés à choisir, effets avec « Appliquer » puis « Annuler », table d'un palier, puis celle d'une arme (feuille, objet, monstre).
+- Afficheur : dés sortis et réserves visibles, rien d'un jet caché.
+
+**Pour reprendre** : essais du MJ, puis, sur son accord, le lot 1B (`feat/combat-du-pack`, étapes D et E). Consignes de la bêta 3 : arrêt au premier chiffre COF qui bouge ; aucune clé d'un jeu dans le code ; écrans utilisables par quelqu'un qui ne connaît rien à l'informatique ; à chaque lot, tests, parcours d'écran, docs, relecteur, CI verte, et la liste des essais du MJ à jour.
 
 ### Lot 5 : état et reprise (24 décembre 2026)
 
