@@ -204,6 +204,12 @@ type pas struct {
 // jouer déroule les pas et note, à chacun, ce qui a changé dans la projection.
 func jouer(t *testing.T, fichier string, rg *Regles, saisie bool, cbts []*Combattant, pasAPas []pas) {
 	t.Helper()
+	jouerAvec(t, fichier, rg, saisie, cbts, pasAPas, projeter)
+}
+
+// jouerAvec : le même déroulé, vu par une autre projection.
+func jouerAvec(t *testing.T, fichier string, rg *Regles, saisie bool, cbts []*Combattant, pasAPas []pas, projeter func(*Etat) table) {
+	t.Helper()
 	ancienC, ancienD := De, des.De
 	defer func() { De, des.De = ancienC, ancienD }()
 	var file []int
