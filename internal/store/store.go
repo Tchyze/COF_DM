@@ -176,7 +176,8 @@ func Ouvrir(chemin string, options ...OptionsOuverture) (*Store, error) {
 	if err := verifierAnciennete(chemin); err != nil {
 		return nil, err
 	}
-	if err := sauvegarderAvantReprise(chemin, opt); err != nil {
+	copie, err := sauvegarderAvantReprise(chemin, opt)
+	if err != nil {
 		return nil, err
 	}
 	if err := reserver(chemin); err != nil {
@@ -187,6 +188,10 @@ func Ouvrir(chemin string, options ...OptionsOuverture) (*Store, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
+	if err := exigerCopie(db, copie, opt); err != nil {
+		db.Close()
+		return nil, err
+	}
 	if err := reconnaitre(db); err != nil {
 		db.Close()
 		return nil, err

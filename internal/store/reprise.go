@@ -2,10 +2,13 @@ package store
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -28,52 +31,226 @@ func msgSauvegardeReprise(cause error) error {
 }
 
 // sauvegarderAvantReprise copie tout l'univers avant qu'Ouvrir y écrive quoi que ce soit, si sa forme
-// est plus ancienne que versionDonnees. Le fichier n'est lu qu'en lecture seule. Une erreur refuse
-// l'ouverture.
-func sauvegarderAvantReprise(chemin string, o OptionsOuverture) error {
+// est plus ancienne que versionDonnees. copie : une copie vérifiée est rangée ; Ouvrir ne reprend
+// rien sans elle (exigerCopie). Ce qui empêche de savoir ou de copier refuse l'ouverture. Le fichier n'est
+// lu qu'en lecture seule, sauf si une écriture y a été coupée : SQLite doit alors d'abord le ramener à
+// son dernier état complet.
+func sauvegarderAvantReprise(chemin string, o OptionsOuverture) (copie bool, err error) {
+	if o.SansSauvegarde {
+		return false, nil
+	}
 	info, err := os.Stat(chemin)
-	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
-		return nil // univers neuf : rien à protéger
+	if errors.Is(err, os.ErrNotExist) || (err == nil && info.Size() == 0 && info.Mode().IsRegular()) {
+		return false, nil // univers neuf : rien à protéger
+	}
+	if err != nil {
+		return false, msgSauvegardeReprise(err)
 	}
 	abs, err := filepath.Abs(chemin)
 	if err != nil {
-		return nil
+		return false, msgSauvegardeReprise(err)
 	}
-	db, err := sql.Open(pilote, "file:"+filepath.ToSlash(abs)+"?mode=ro&_busy_timeout=5000")
+	// sans _query_only, qui interdit aussi VACUUM INTO : mode=ro garde le fichier d'une écriture
+	adresse := strings.Replace(adresseLecture(abs), "_query_only=1&_busy_timeout=200", "_busy_timeout=5000", 1)
+	db, v, err := lireVersion(adresse)
+	if err != nil && !errors.Is(err, ErrPasUnivers) {
+		if j, e := os.Stat(abs + "-journal"); e == nil && j.Size() > 0 {
+			adresse = strings.Replace(adresse, "mode=ro", "mode=rw", 1)
+			db, v, err = lireVersion(adresse)
+		}
+	}
+	if errors.Is(err, ErrPasUnivers) {
+		return false, err
+	}
 	if err != nil {
-		return nil
+		return false, msgSauvegardeReprise(err)
 	}
 	defer db.Close()
-	db.SetMaxOpenConns(1)
-	var v, id string
-	if db.QueryRow(`SELECT valeur FROM meta WHERE cle='version_donnees'`).Scan(&v) != nil {
-		return nil // pas un univers rangé, ou sans version : Ouvrir le dira
+	if !aReprendre(v) {
+		return false, nil
 	}
-	if n, err := strconv.ParseInt(v, 10, 64); err != nil || n >= donneesCourantes() || n < donneesMin {
-		return nil
+	var id string
+	if err := db.QueryRow(`SELECT valeur FROM meta WHERE cle='univers_id'`).Scan(&id); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return false, msgSauvegardeReprise(err)
 	}
-	if o.SansSauvegarde {
-		return nil
-	}
-	_ = db.QueryRow(`SELECT valeur FROM meta WHERE cle='univers_id'`).Scan(&id)
 	if o.Sauvegardes == nil || id == "" {
-		return msgSauvegardeReprise(fmt.Errorf("aucun dossier de sauvegardes pour cet univers"))
+		return false, msgSauvegardeReprise(errors.New("aucun dossier de sauvegardes pour cet univers"))
 	}
-	dossier := o.Sauvegardes(id)
-	if err := os.MkdirAll(dossier, 0o700); err != nil {
-		return msgSauvegardeReprise(err)
+	if err := rangerCopie(db, o.Sauvegardes(id)); err != nil {
+		return false, msgSauvegardeReprise(err)
 	}
-	f := filepath.Join(dossier, time.Now().Format("2006-01-02_15-04-05")+"_"+MotifReprise+Extension)
-	if _, err := os.Stat(f); err == nil {
-		return nil // faite dans la même seconde
+	return true, nil
+}
+
+// lireVersion ouvre cette base et y lit la version des données. L'appelant ferme la base rendue.
+func lireVersion(adresse string) (*sql.DB, string, error) {
+	db, err := sql.Open(pilote, adresse)
+	if err != nil {
+		return nil, "", err
 	}
-	if _, err := db.Exec(`VACUUM INTO ?`, f); err != nil {
-		_ = os.Remove(f)
-		return msgSauvegardeReprise(err)
+	db.SetMaxOpenConns(1)
+	v, err := versionRangee(db)
+	if err != nil {
+		db.Close()
+		return nil, "", err
 	}
-	if err := os.Chmod(f, 0o600); err != nil {
-		_ = os.Remove(f)
+	return db, v, nil
+}
+
+// versionRangee : la version des données notée dans cette base ; vide si elle n'en a pas.
+func versionRangee(q execer) (v string, err error) {
+	var meta int
+	err = q.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='meta'`).Scan(&meta)
+	if err == nil && meta > 0 {
+		err = q.QueryRow(`SELECT valeur FROM meta WHERE cle='version_donnees'`).Scan(&v)
+	}
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return "", nil
+	case err != nil && strings.Contains(err.Error(), "not a database"):
+		return "", ErrPasUnivers
+	}
+	return v, err
+}
+
+// aReprendre : cette version se reprend. Plus ancienne que donneesMin, ou plus récente que
+// l'application, Ouvrir la refuse.
+func aReprendre(version string) bool {
+	n, err := strconv.ParseInt(version, 10, 64)
+	return err == nil && n >= donneesMin && n < donneesCourantes()
+}
+
+// exigerCopie est le dernier contrôle, sur la base même qu'Ouvrir va modifier : un univers à reprendre
+// sans copie vérifiée est refusé, quelle que soit la raison.
+func exigerCopie(db *sql.DB, copie bool, o OptionsOuverture) error {
+	if copie || o.SansSauvegarde {
+		return nil
+	}
+	v, err := versionRangee(db)
+	if errors.Is(err, ErrPasUnivers) {
+		return err
+	}
+	if err == nil && aReprendre(v) {
+		err = errors.New("aucune copie vérifiée")
+	}
+	if err != nil {
 		return msgSauvegardeReprise(err)
 	}
 	return nil
+}
+
+// copierBase copie toute la base dans un fichier neuf. Une variable pour que les tests la fassent mentir.
+var copierBase = func(db *sql.DB, f string) error {
+	_, err := db.Exec(`VACUUM INTO ?`, f)
+	return err
+}
+
+// rangerCopie copie la base dans ce dossier et ne donne son nom à la copie qu'une fois relue, comparée
+// et écrite sur le disque.
+func rangerCopie(db *sql.DB, dossier string) error {
+	if err := os.MkdirAll(dossier, 0o700); err != nil {
+		return err
+	}
+	var f string
+	for quand := time.Now(); ; quand = quand.Add(time.Second) {
+		f = filepath.Join(dossier, quand.Format("2006-01-02_15-04-05")+"_"+MotifReprise+Extension)
+		if _, err := os.Lstat(f); errors.Is(err, os.ErrNotExist) {
+			break
+		} else if err != nil {
+			return err
+		}
+	}
+	partiel := f + ".partiel"
+	defer os.Remove(partiel) // sans effet une fois la copie à sa place
+	if err := os.Remove(partiel); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err := copierBase(db, partiel); err != nil {
+		return err
+	}
+	if err := os.Chmod(partiel, 0o600); err != nil {
+		return err
+	}
+	if err := comparerCopie(db, partiel); err != nil {
+		return err
+	}
+	d, err := os.OpenFile(partiel, os.O_RDWR, 0)
+	if err != nil {
+		return err
+	}
+	if err := errors.Join(d.Sync(), d.Close()); err != nil {
+		return err
+	}
+	return os.Rename(partiel, f)
+}
+
+// comparerCopie relit la copie : saine, avec les mêmes tables et autant de lignes dans chacune, la même
+// version et le même identifiant.
+func comparerCopie(db *sql.DB, f string) error {
+	abs, err := filepath.Abs(f)
+	if err != nil {
+		return err
+	}
+	c, err := sql.Open(pilote, adresseLecture(abs))
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	c.SetMaxOpenConns(1)
+	var etat string
+	if err := c.QueryRow(`PRAGMA integrity_check`).Scan(&etat); err != nil {
+		return err
+	}
+	if etat != "ok" {
+		return fmt.Errorf("copie abîmée : %s", etat)
+	}
+	source, err := inventaireBase(db)
+	if err != nil {
+		return err
+	}
+	copie, err := inventaireBase(c)
+	if err != nil {
+		return err
+	}
+	if !maps.Equal(source, copie) {
+		return errors.New("la copie n'a pas tout ce que contient l'univers")
+	}
+	return nil
+}
+
+// inventaireBase : le nombre de lignes de chaque table, et ce qui identifie l'univers.
+func inventaireBase(db *sql.DB) (map[string]string, error) {
+	rows, err := db.Query(`SELECT name FROM sqlite_master WHERE type='table'`)
+	if err != nil {
+		return nil, err
+	}
+	var tables []string
+	for rows.Next() {
+		var t string
+		if err := rows.Scan(&t); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		tables = append(tables, t)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for _, t := range tables {
+		var n string
+		if err := db.QueryRow(`SELECT COUNT(*) FROM "` + strings.ReplaceAll(t, `"`, `""`) + `"`).Scan(&n); err != nil {
+			return nil, err
+		}
+		out["table "+t] = n
+	}
+	for _, k := range []string{"version_donnees", "univers_id"} {
+		var v string
+		if err := db.QueryRow(`SELECT valeur FROM meta WHERE cle=?`, k).Scan(&v); err != nil {
+			return nil, err
+		}
+		out[k] = v
+	}
+	return out, nil
 }

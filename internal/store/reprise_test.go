@@ -157,6 +157,173 @@ func TestRepriseSansSauvegardeRefusee(t *testing.T) {
 	}
 }
 
+// Tout ce qui empêche d'avoir une copie vérifiée refuse l'ouverture, sans toucher au fichier ni laisser
+// une copie douteuse parmi les sauvegardes.
+func TestRepriseCopieNonVerifiee(t *testing.T) {
+	bonne := copierBase
+	defer func() { copierBase = bonne }()
+	cas := map[string]func(t *testing.T, chemin, dossier string){
+		"copie impossible": func(*testing.T, string, string) {
+			copierBase = func(*sql.DB, string) error { return errors.New("disque plein") }
+		},
+		"copie absente": func(*testing.T, string, string) {
+			copierBase = func(*sql.DB, string) error { return nil }
+		},
+		"copie vide": func(*testing.T, string, string) {
+			copierBase = func(_ *sql.DB, f string) error { return os.WriteFile(f, nil, 0o600) }
+		},
+		"copie tronquée": func(*testing.T, string, string) {
+			copierBase = func(db *sql.DB, f string) error {
+				if err := bonne(db, f); err != nil {
+					return err
+				}
+				return os.Truncate(f, 8192)
+			}
+		},
+		"copie à qui il manque une feuille": func(*testing.T, string, string) {
+			copierBase = func(db *sql.DB, f string) error {
+				if err := bonne(db, f); err != nil {
+					return err
+				}
+				c, err := sql.Open(pilote, f)
+				if err != nil {
+					return err
+				}
+				defer c.Close()
+				_, err = c.Exec(`DELETE FROM feuilles WHERE entite=(SELECT MIN(entite) FROM feuilles)`)
+				return err
+			}
+		},
+		"univers sans identifiant": func(t *testing.T, chemin, _ string) {
+			modifierBrut(t, chemin, `DELETE FROM meta WHERE cle='univers_id'`)
+		},
+		"univers tenu par un autre programme": func(t *testing.T, chemin, _ string) {
+			db, err := sql.Open(pilote, chemin)
+			if err != nil {
+				t.Fatal(err)
+			}
+			db.SetMaxOpenConns(1)
+			t.Cleanup(func() { db.Close() })
+			if _, err := db.Exec(`BEGIN EXCLUSIVE`); err != nil {
+				t.Fatal(err)
+			}
+		},
+	}
+	for nom, preparer := range cas {
+		t.Run(nom, func(t *testing.T) {
+			copierBase = bonne
+			chemin, _, _ := universDix(t)
+			dossier := t.TempDir()
+			preparer(t, chemin, dossier)
+			avant := mustLire(t, chemin)
+			s, err := Ouvrir(chemin, OptionsOuverture{Sauvegardes: func(string) string { return dossier }})
+			if err == nil {
+				s.Fermer()
+				t.Fatal("l'univers s'est ouvert sans copie vérifiée")
+			}
+			if !strings.Contains(err.Error(), "sauvegarde préalable a échoué") {
+				t.Fatalf("message : %v", err)
+			}
+			if !bytes.Equal(avant, mustLire(t, chemin)) {
+				t.Fatal("le fichier a été modifié")
+			}
+			if l, _ := os.ReadDir(dossier); len(l) != 0 {
+				t.Fatalf("une copie douteuse est restée : %v", l)
+			}
+		})
+	}
+}
+
+// Un nom de fichier que SQLite lirait de travers dans une adresse n'échappe pas à la copie.
+func TestRepriseNomDeFichier(t *testing.T) {
+	for _, nom := range []string{"a%20b.cofdm", "a#b.cofdm", "été 100%.cofdm"} {
+		origine, vingt, _ := universDix(t)
+		chemin, dossier := filepath.Join(t.TempDir(), nom), t.TempDir()
+		if err := os.Rename(origine, chemin); err != nil {
+			t.Fatal(err)
+		}
+		s, err := Ouvrir(chemin, OptionsOuverture{Sauvegardes: func(string) string { return dossier }})
+		if err != nil {
+			t.Fatalf("%s : %v", nom, err)
+		}
+		if n := critDe(t, s, vingt); n != 0 {
+			t.Fatalf("%s : %d", nom, n)
+		}
+		s.Fermer()
+		if copies, _ := filepath.Glob(filepath.Join(dossier, "*"+Extension)); len(copies) != 1 {
+			t.Fatalf("%s : repris sans copie (%v)", nom, copies)
+		}
+	}
+}
+
+// Deux reprises dans la même seconde : deux copies, la première n'est ni prise pour l'autre ni écrasée.
+func TestRepriseMemeSeconde(t *testing.T) {
+	dossier := t.TempDir()
+	for range 3 {
+		chemin, _, _ := universDix(t)
+		s, err := Ouvrir(chemin, OptionsOuverture{Sauvegardes: func(string) string { return dossier }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.Fermer()
+	}
+	if copies, _ := filepath.Glob(filepath.Join(dossier, "*"+Extension)); len(copies) != 3 {
+		t.Fatalf("copies : %v", copies)
+	}
+}
+
+// Une écriture coupée net (journal à rejouer) n'empêche ni la copie ni la reprise, et un univers à jour
+// dans cet état s'ouvre toujours.
+func TestRepriseApresUneCoupure(t *testing.T) {
+	origine, vingt, _ := universDix(t)
+	db, err := sql.Open(pilote, origine+"?_journal_mode=DELETE")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	for _, r := range []string{`PRAGMA cache_size=1`, `BEGIN`, `UPDATE feuilles SET data='perdu'`, `CREATE TABLE coupe (x)`,
+		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<400) INSERT INTO coupe SELECT randomblob(2000) FROM n`} {
+		if _, err := db.Exec(r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	chemin, dossier := filepath.Join(t.TempDir(), "coupe.cofdm"), t.TempDir()
+	journal := mustLire(t, origine+"-journal")
+	if len(journal) == 0 {
+		t.Fatal("pas de journal à rejouer")
+	}
+	os.WriteFile(chemin, mustLire(t, origine), 0o600)
+	os.WriteFile(chemin+"-journal", journal, 0o600)
+	s, err := Ouvrir(chemin, OptionsOuverture{Sauvegardes: func(string) string { return dossier }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Fermer()
+	if n := critDe(t, s, vingt); n != 0 {
+		t.Fatalf("crit : %d", n)
+	}
+	copies, _ := filepath.Glob(filepath.Join(dossier, "*"+Extension))
+	if len(copies) != 1 {
+		t.Fatalf("copies : %v", copies)
+	}
+	if v, data := lireBrut(t, copies[0], vingt); v != "10" || !strings.Contains(data, `"crit":20`) {
+		t.Fatalf("copie : %q %s", v, data)
+	}
+}
+
+func modifierBrut(t *testing.T, chemin, requete string) {
+	t.Helper()
+	db, err := sql.Open(pilote, chemin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(requete); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // Un univers déjà à jour, ou neuf, ne se sauvegarde pas à l'ouverture.
 func TestRepriseSansObjetPasDeCopie(t *testing.T) {
 	dossier := t.TempDir()
