@@ -13,7 +13,7 @@ import { casesVariantes, champsMontants, direAnnulees, lireMontants, variantesCo
 import { touchee, ligneSomme } from "../valeurs-choix.js";
 import { lireParcours } from "../parcours.js";
 import { disposer } from "../blocs.js";
-import { poserRegles, propre, court, nomCible, cibles, deriveeAttaque, terme, niveauN, niveauEn, lirePack, reglesCombat, estResistance } from "../regles.js";
+import { poserRegles, propre, court, nomCible, cibles, deriveeAttaque, terme, niveauN, niveauEn, lirePack, reglesCombat, estResistance, montantBonus } from "../regles.js";
 import { texteDm, texteResistances, champsDegats, lireDegats, poserDegats, champsResistances, lireResistances, selectBonus } from "../degats.js";
 
 const signe = n => (n >= 0 ? "+" : "−") + Math.abs(n);
@@ -691,8 +691,8 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
   const emplacements = () => F.emplacements || [];
   const nomEmplacement = c => emplacements().find(e => e.cle === c)?.nom || c;
   const nomArme = t => R().attaques?.find(a => a.cle === t)?.nom || t;
-  const chiffres = o => [...(o.bonus || []).map(b => `${nomCible(b.cible, R())} ${signe(b.valeur)}`),
-    o.arme && `${nomArme(o.arme.type)}${o.arme.dm ? ` ${o.arme.dm}` : ""}${o.arme.mod ? ` ${signe(o.arme.mod)}` : ""}${o.arme.bonus_dm ? `, DM ${signe(o.arme.bonus_dm)}` : ""}${o.arme.portee ? ` · ${o.arme.portee}` : ""}`].filter(Boolean).join(", ");
+  const chiffres = o => [...(o.bonus || []).map(b => `${nomCible(b.cible, R())}${montantBonus(b.cible, b.valeur)}`),
+    o.arme && `${nomArme(o.arme.type)}${o.arme.dm || o.arme.parts?.length ? ` ${texteDm(o.arme.dm, o.arme, o.arme.type, R())}` : ""}${o.arme.mod ? ` ${signe(o.arme.mod)}` : ""}${o.arme.bonus_dm ? `, DM ${signe(o.arme.bonus_dm)}` : ""}${o.arme.portee ? ` · ${o.arme.portee}` : ""}`].filter(Boolean).join(", ");
   function inventaireHTML() {
     // ce qui est porté d'abord, dans l'ordre des emplacements ; puis le reste, dans l'ordre saisi
     const rang = o => (o.porte ? 0 : 1) * 1000 + Math.max(0, emplacements().findIndex(e => e.cle === o.emplacement));

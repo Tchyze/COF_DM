@@ -199,6 +199,12 @@ func (c caches) joueur(m map[string]any, p *pack.Pack) {
 	if t, _ := m["erreurs"].(map[string]any); t != nil {
 		maps.DeleteFunc(t, func(_ string, v any) bool { x, _ := v.(string); return c.nomme(x) || c.cite(x) })
 	}
+	if l, _ := m["resistances"].([]any); l != nil {
+		m["resistances"] = slices.DeleteFunc(l, func(x any) bool {
+			r, _ := x.(map[string]any)
+			return c.tue(fmt.Sprintf("resiste.%v.%v", r["type"], r["mode"]))
+		})
+	}
 	if l, ok := m["inconnues"].([]string); ok {
 		m["inconnues"] = slices.DeleteFunc(l, c.tue)
 	}
@@ -394,6 +400,13 @@ func (c caches) garderReserves(f, avant *fiches.Feuille) {
 	f.Champs = garder(c, "champ.", f.Champs, avant.Champs)
 	f.Divers = garder(c, "v.", f.Divers, avant.Divers)
 	f.Competences = garder(c, "comp.", f.Competences, avant.Competences)
+	tue := func(r modele.Resistance) bool { return c.tue("resiste." + r.Type + "." + r.Mode) }
+	f.Resistances = slices.DeleteFunc(slices.Clone(f.Resistances), tue)
+	for _, r := range avant.Resistances {
+		if tue(r) {
+			f.Resistances = append(f.Resistances, r)
+		}
+	}
 }
 
 // garder : la table reçue, où les clés non montrées ont leur valeur d'avant.

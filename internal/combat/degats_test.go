@@ -2,6 +2,7 @@ package combat
 
 import (
 	"encoding/json"
+	"math"
 	"strings"
 	"testing"
 
@@ -260,5 +261,52 @@ func TestEffetResistance(t *testing.T) {
 	voirDegats(t, "la plus grande", frapper(t, st, a, b, 10, nil), 5, 4, 5)
 	if l := b.Effets[0].Bonus[0].EnClair(); l != "Amorti (Sel)" {
 		t.Errorf("nom : %s", l)
+	}
+}
+
+// Deux attaques du même nom gardent chacune la sienne : au rafraîchissement d'un PJ comme à la saisie.
+func TestAttaquesHomonymes(t *testing.T) {
+	l := []fiches.Attaque{{Nom: "Lame", Type: "arme", Dm: "1d8", TypeDegats: "sel"}, {Nom: "Lame", Type: "arme", Dm: "1d8", TypeDegats: "gel", Objet: 3}, {Nom: "Lame", Type: "arme", Dm: "1d8", TypeDegats: "sel", Objet: 3}}
+	a := depuis(F{Nom: "A", Init: 2, Defense: 5, Pv: 90, Attaques: l}, "pj", "", "")
+	a.Ref = &Ref{Kind: "pj", ID: 7}
+	st := Nouveau("Essai", []*Combattant{a}, reglesDegats("total"))
+	f := FicheCombat{Nom: "A", Pv: 90, Attaques: l}
+	st.RafraichirPJ(7, f, f, false)
+	voir := func(quand string) {
+		t.Helper()
+		if x := a.Attaques; x[0].TypeDegats != "sel" || x[1].TypeDegats != "gel" || x[2].TypeDegats != "sel" {
+			t.Errorf("%s : %+v", quand, x)
+		}
+	}
+	voir("rafraîchi")
+	if err := st.Appliquer(Action{Type: "modifier", ID: a.ID, Champs: map[string]json.RawMessage{"attaques": json.RawMessage(`[{"nom":"Lame","type":"arme"},{"nom":"Lame","type":"arme"},{"nom":"Lame","type":"arme"}]`)}}); err != nil {
+		t.Fatal(err)
+	}
+	voir("modifié")
+}
+
+// Un nombre énorme ne déborde pas en soin ; un type que le pack n'a pas est refusé.
+func TestDegatsBornes(t *testing.T) {
+	enorme := "9223372036854775807"
+	st, a, b := duelDegats(t, "total", nil, fiches.Attaque{Dm: "1d8", TypeDegats: "gel", Parts: []part{{Dm: "1d6"}}})
+	nat, sel, faux := 15, "sel", "Pas un type <b>"
+	parts := []part{{Dm: enorme, TypeDegats: "sel"}}
+	for quoi, p := range map[string]Action{
+		"part d'une attaque":   {Type: "attaque", Att: a.ID, Cible: b.ID, Mode: "manuel", Nat: &nat, Act: "G", Parts: &parts},
+		"dégâts d'une attaque": {Type: "attaque", Att: a.ID, Cible: b.ID, Mode: "manuel", Nat: &nat, Act: "G", Dm: &enorme},
+		"capacité":             {Type: "capacite", ID: a.ID, Cible: b.ID, Dm: &enorme, TypeDegats: &sel, Parts: &parts},
+		"type illisible":       {Type: "attaque", Att: a.ID, Cible: b.ID, Mode: "manuel", Nat: &nat, Act: "G", TypeDegats: &faux},
+	} {
+		if err := st.Appliquer(p); err == nil || b.Pv != 90 {
+			t.Errorf("%s : accepté, %d PV", quoi, b.Pv)
+		}
+	}
+	inconnu := "poix"
+	if err := st.Appliquer(Action{Type: "attaque", Att: a.ID, Cible: b.ID, Mode: "manuel", Nat: &nat, Act: "G", TypeDegats: &inconnu}); err == nil {
+		t.Error("type que le pack n'a pas : accepté")
+	}
+	frapper(t, st, a, b, 15, func(p *Action) { p.Mode = "reel" })
+	if err := st.Appliquer(Action{Type: "appliquer_dm", Cle: "des", Valeurs: []int{math.MaxInt, math.MaxInt}}); err == nil || b.Pv != 90 {
+		t.Errorf("total énorme accepté : %d PV", b.Pv)
 	}
 }

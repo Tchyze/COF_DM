@@ -158,11 +158,11 @@ Consigne du MJ (24 décembre 2026) : lot 5 validé sur le code, enchaîner les t
 | Lot | Branche | PR | État |
 |---|---|---|---|
 | 5 | `feat/moteur-d100` | 99 | codé, relu, validé sur le code par le MJ ; à essayer sur la bêta 2 |
-| Projet 21 | `feat/types-degats` | — | à faire |
-| Projet 20 | `feat/effets-zone` | — | à faire |
+| Projet 21 | `feat/types-degats` | 100 | codé (moteur, écrans, parcours `degats`), relu et corrigé, modèle 21 ; à essayer sur la bêta 2 |
+| Projet 20 | `feat/effets-zone` | — | moteur en cours |
 | Monnaies | `feat/monnaies-pack` | — | à faire |
 
-**Prochaine étape** : projet 21, sur `feat/types-degats`.
+**Prochaine étape** : projet 20, sur `feat/effets-zone` (partie de `feat/types-degats`) : moteur, puis écrans, relecture, PR.
 
 ### Lot 5 : état et reprise (24 décembre 2026)
 

@@ -46,7 +46,7 @@ func typeEffectif(t string) string {
 
 // degatsDemandes : le type et les parts d'un coup : ceux de l'arme, ce qu'en dit la capacité employée,
 // puis ce que le MJ envoie. dm : les dégâts principaux retenus.
-func (c *Combattant) degatsDemandes(p Action, dm, typ string, parts []modele.PartDegats) (string, []modele.PartDegats, error) {
+func (st *Etat) degatsDemandes(c *Combattant, p Action, dm, typ string, parts []modele.PartDegats) (string, []modele.PartDegats, error) {
 	if x, ok := c.active(p.Capacite); p.Capacite != "" && ok && x.Action != nil {
 		a := x.Action
 		if strings.TrimSpace(a.Degats) != "" {
@@ -61,13 +61,26 @@ func (c *Combattant) degatsDemandes(p Action, dm, typ string, parts []modele.Par
 			parts = append(slices.Clone(parts), a.Parts...)
 		}
 	}
+	if p.TypeDegats == nil && p.Parts == nil {
+		return typ, parts, nil
+	}
+	// ce que l'arme ou la capacité avait déjà passe, même si le pack ne l'a plus
+	deja := []string{"", modele.SansType, typ}
+	for _, x := range parts {
+		deja = append(deja, x.TypeDegats)
+	}
 	if p.TypeDegats != nil {
 		typ = *p.TypeDegats
 	}
 	if p.Parts != nil {
 		parts = slices.Clone(*p.Parts)
-		if err := modele.VerifierParts(typ, parts); err != nil {
-			return "", nil, ErrAction("Dégâts. " + err.Error() + ".")
+	}
+	if err := modele.VerifierParts(typ, parts); err != nil {
+		return "", nil, ErrAction("Dégâts. " + err.Error() + ".")
+	}
+	for _, x := range append([]modele.PartDegats{{TypeDegats: typ}}, parts...) {
+		if _, ok := st.rg.Pack.TypeDegats(x.TypeDegats); !ok && !slices.Contains(deja, x.TypeDegats) {
+			return "", nil, ErrAction(fmt.Sprintf("Dégâts. Le pack système n'a pas le type « %s ».", x.TypeDegats))
 		}
 	}
 	return typ, parts, nil
@@ -128,6 +141,7 @@ func (st *Etat) resistances(c *Combattant) []modele.Resistance {
 
 // subir applique à une part de brut points les modes de son type, dans l'ordre du pack.
 func (st *Etat) subir(x *PartSubie, resistances []modele.Resistance, brut int) error {
+	brut = max(-formules.ResultatMax, min(brut, formules.ResultatMax)) // une somme de parts ne déborde pas
 	n := brut
 	x.Brut = &brut
 	if x.TypeDegats != "" && st.rg.Pack.Combat != nil {
@@ -227,9 +241,11 @@ func (st *Etat) saisirParts(l []PartSubie, cible *Combattant, valeurs []int, fac
 func garderDegats(recues []fiches.Attaque, brut []map[string]json.RawMessage, avant []fiches.Attaque) error {
 	for i := range recues {
 		a := &recues[i]
-		j := slices.IndexFunc(avant, func(x fiches.Attaque) bool { return x.Nom == a.Nom })
-		if j < 0 && len(avant) == len(recues) {
-			j = i
+		j := i // la même ligne d'abord : deux attaques peuvent porter le même nom
+		if i >= len(avant) || avant[i].Nom != a.Nom {
+			if j = memeAttaque(avant, recues, i); j < 0 && len(avant) == len(recues) {
+				j = i
+			}
 		}
 		if j >= 0 {
 			if _, ok := brut[i]["type_degats"]; !ok {

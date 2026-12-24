@@ -864,8 +864,17 @@ func (e *exporteur) chiffres(v any) string {
 		if a.Type != "" {
 			ligne += " (" + nom("attaque."+a.Type) + ")"
 		}
-		if a.Dm != "" {
-			ligne += " : DM " + a.Dm
+		var dm []string
+		for _, x := range append([]modele.PartDegats{{Dm: a.Dm, TypeDegats: a.TypeDegats}}, a.Parts...) {
+			if x.Dm != "" && x.TypeDegats != "" && x.TypeDegats != modele.SansType && !tue("type_degats."+x.TypeDegats) {
+				x.Dm += " " + nom("type_degats."+x.TypeDegats)
+			}
+			if x.Dm != "" {
+				dm = append(dm, x.Dm)
+			}
+		}
+		if len(dm) > 0 {
+			ligne += " : DM " + strings.Join(dm, " + ")
 		}
 		if a.Mod != 0 {
 			ligne += fmt.Sprintf(", %+d", a.Mod)

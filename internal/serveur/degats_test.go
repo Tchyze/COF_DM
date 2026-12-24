@@ -45,6 +45,18 @@ func TestCombatDegatsSansFuite(t *testing.T) {
 		t.Fatalf("inconnues : %s", x)
 	}
 	joueuse := joueurDe(t, b, reg, pj)
+	// ce que le pack ne déclare pas ne part pas chez elle, et ce qu'elle enregistre ne le perd pas
+	ok(200, "PUT", "/api/joueurs/edition", map[string]any{"active": true})
+	c, vue, _ := b.proxy("GET", url, nil, joueuse)
+	if x := toJSON(vue); c != 200 || strings.Contains(x, "poix") || !strings.Contains(x, `"resistances_effectives":[{"mode":"amorti","type":"choc","valeur":3}]`) {
+		t.Fatalf("feuille de la joueuse : %d %s", c, x)
+	}
+	if c, v, _ := b.proxy("PUT", url, vue, joueuse); c != 200 {
+		t.Fatalf("feuille écrite par la joueuse : %d %v", c, v)
+	}
+	if x := toJSON(ok(200, "GET", url, nil)["resistances"]); !strings.Contains(x, `{"mode":"amorti","type":"poix","valeur":9}`) || !strings.Contains(x, `"choc"`) {
+		t.Fatalf("résistances gardées : %s", x)
+	}
 
 	chose := map[string]any{"nom": "Chose du phare", "pv": 40, "valeurs": map[string]any{"v.defense": 5},
 		"attaques": []any{map[string]any{"nom": "Étreinte", "type": "melee", "bonus": 4, "dm": "1d6", "type_degats": "choc",

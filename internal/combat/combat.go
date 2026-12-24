@@ -1309,7 +1309,7 @@ func (st *Etat) capacite(p Action) error {
 		dm = strings.TrimSpace(*p.Dm)
 	}
 	etat := strings.TrimSpace(p.Etat)
-	typeDegats, parts, err := c.degatsDemandes(p, dm, "", nil)
+	typeDegats, parts, err := st.degatsDemandes(c, p, dm, "", nil)
 	if err != nil {
 		return err
 	}
@@ -1391,6 +1391,9 @@ func (st *Etat) capacite(p Action) error {
 // lancerOuNombre : une formule de dés, ou un simple nombre (« 5 » : 5 PV rendus).
 func lancerOuNombre(f string) (des.Resultat, error) {
 	if n, err := strconv.Atoi(strings.TrimSpace(f)); err == nil && n >= 0 {
+		if n > formules.ResultatMax {
+			return des.Resultat{}, ErrAction("ce nombre est trop grand.")
+		}
 		return des.Resultat{Formule: f, Total: n, Detail: strconv.Itoa(n)}, nil
 	}
 	return des.Lancer(f)

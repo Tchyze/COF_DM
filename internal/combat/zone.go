@@ -738,6 +738,9 @@ func (st *Etat) saisirZone(p Action, z *ResultatZone) error {
 		if valeurs == nil {
 			return ErrAction("Saisissez les dégâts de " + l.Nom + ".")
 		}
+		if slices.ContainsFunc(valeurs, func(v int) bool { return v > formules.ResultatMax }) {
+			return ErrAction("Le total de dégâts de " + l.Nom + " est trop grand.")
+		}
 		if len(valeurs) != len(l.DegatsParts) || slices.ContainsFunc(valeurs, func(v int) bool { return v < 0 }) {
 			return ErrAction(fmt.Sprintf("Saisissez le total de chacune des %d parts de dégâts de %s.", len(l.DegatsParts), l.Nom))
 		}
@@ -804,6 +807,8 @@ func (st *Etat) terminerZone(p Action, z *ResultatZone) error {
 		switch {
 		case m != nil && *m < 0:
 			return ErrAction("Les dégâts de " + l.Nom + " ne peuvent pas être négatifs.")
+		case m != nil && *m > formules.ResultatMax:
+			return ErrAction("Les dégâts de " + l.Nom + " sont trop grands.")
 		case m != nil:
 			montants[i] = *m
 		case l.Final != nil:
@@ -908,7 +913,7 @@ func (st *Etat) capaciteZone(p Action, c *Combattant, zone *modele.Zone) error {
 	if p.Dm != nil {
 		dm = strings.TrimSpace(*p.Dm)
 	}
-	typeDegats, parts, err := c.degatsDemandes(p, dm, "", nil)
+	typeDegats, parts, err := st.degatsDemandes(c, p, dm, "", nil)
 	if err != nil {
 		return err
 	}

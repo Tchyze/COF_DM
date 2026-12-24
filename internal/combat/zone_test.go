@@ -2,6 +2,7 @@ package combat
 
 import (
 	"encoding/json"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -297,6 +298,13 @@ func TestZoneVraisDes(t *testing.T) {
 	}
 	if err := st.Appliquer(Action{Type: "appliquer_dm", Cle: "des"}); err == nil || a.Pv != 50 || b.Pv != 50 {
 		t.Fatal("dés manquants :", err)
+	}
+	enorme := math.MaxInt
+	for _, p := range []Action{{Type: "appliquer_dm", Cle: "des", Valeurs: []int{enorme}},
+		{Type: "appliquer_dm", Cle: "des", Valeurs: []int{9}, ParCible: map[string]SaisieCible{b.ID: {Montant: &enorme}}}} {
+		if err := st.Appliquer(p); err == nil || a.Pv != 50 || b.Pv != 50 {
+			t.Fatal("nombre énorme accepté :", a.Pv, b.Pv)
+		}
 	}
 	faire(t, st, Action{Type: "appliquer_dm", Cle: "des", Valeurs: []int{9}})
 	if a.Pv != 50-3 || b.Pv != 50-8 || !st.Zone.Applique {

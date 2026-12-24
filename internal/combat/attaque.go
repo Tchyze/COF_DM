@@ -221,7 +221,7 @@ func (st *Etat) degatsDuCoup(a *Combattant, p Action, k *coup) error {
 		k.exprDm = *p.Dm
 	}
 	var err error
-	k.typeDegats, k.parts, err = a.degatsDemandes(p, k.exprDm, k.atk.TypeDegats, k.atk.Parts)
+	k.typeDegats, k.parts, err = st.degatsDemandes(a, p, k.exprDm, k.atk.TypeDegats, k.atk.Parts)
 	if err != nil {
 		return err
 	}
@@ -836,6 +836,9 @@ func (st *Etat) appliquerDes(valeurs []int) error {
 			return ErrAction(fmt.Sprintf("Saisissez le total de chacune des %d parts de dégâts.", attendues))
 		}
 		return ErrAction("Saisissez le total des dés de dégâts.")
+	}
+	if slices.ContainsFunc(valeurs, func(v int) bool { return v > formules.ResultatMax }) {
+		return ErrAction("Ce total de dégâts est trop grand.")
 	}
 	if slices.ContainsFunc(valeurs, func(v int) bool { return v < 0 }) {
 		return ErrAction("Saisissez le total des dés de dégâts.")

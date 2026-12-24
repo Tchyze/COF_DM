@@ -467,9 +467,8 @@ func (st *Etat) RafraichirPJ(pj int64, avant, apres FicheCombat, avecPv bool) bo
 			}
 		}
 		c.Ressources = ressources
-		for _, ap := range apres.Attaques {
-			k := slices.IndexFunc(avant.Attaques, func(x fiches.Attaque) bool { return x.Nom == ap.Nom })
-			m := slices.IndexFunc(c.Attaques, func(x fiches.Attaque) bool { return x.Nom == ap.Nom })
+		for i, ap := range apres.Attaques {
+			k, m := memeAttaque(avant.Attaques, apres.Attaques, i), memeAttaque(c.Attaques, apres.Attaques, i)
 			if k < 0 || m < 0 {
 				continue
 			}
@@ -559,3 +558,24 @@ func effetsDeFeuille(l []fiches.EffetActif) []EffetCombat {
 
 // Entier : la valeur de l'action, en nombre entier (l'identifiant d'un effet à arrêter).
 func (p Action) Entier() int { return p.valeurInt() }
+
+// memeAttaque : la place dans l de l'attaque n°i de source : le même nom et le même objet, au même rang
+// parmi ses homonymes ; à défaut, le premier de ce nom. -1 : aucune.
+func memeAttaque(l, source []fiches.Attaque, i int) int {
+	a, rang := source[i], 0
+	meme := func(x fiches.Attaque) bool { return x.Nom == a.Nom && x.Objet == a.Objet }
+	for _, x := range source[:i] {
+		if meme(x) {
+			rang++
+		}
+	}
+	for j, x := range l {
+		if meme(x) {
+			if rang == 0 {
+				return j
+			}
+			rang--
+		}
+	}
+	return slices.IndexFunc(l, func(x fiches.Attaque) bool { return x.Nom == a.Nom })
+}
