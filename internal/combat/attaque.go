@@ -26,7 +26,7 @@ func refusDuJet(err error) error { return ErrAction(strings.TrimSuffix(err.Error
 
 // entrees : ce qu'un jet peut lire en plus des valeurs des combattants ; 0 quand le combat ne les donne
 // pas.
-var entrees = []string{"bonus", "defense", "crit", "difficulte", "valeur", "carac", "comp", "bonus_des", "divers"}
+var entrees = []string{"bonus", "defense", "crit", "difficulte", "valeur", "carac", "mod", "comp", "bonus_des", "divers"}
 
 // lus : les valeurs que lisent les formules d'un jet de a, face à t (nil : personne).
 func (st *Etat) lus(a, t *Combattant, plus map[string]any) map[string]any {
@@ -127,15 +127,23 @@ func saisis(nat *int, des []int) []int {
 }
 
 // montrerDes : ce que montrent les dés gardés : le dé quand il est seul, sinon tous, avec ce qu'ils valent.
-func montrerDes(r jets.Resultat) string {
+func (rg *Regles) montrerDes(r jets.Resultat) string {
+	if r.Attend() {
+		return "dés à choisir"
+	}
 	var l []string
+	avant := ""
 	for _, d := range r.Des {
 		if d.Garde {
-			l = append(l, strconv.Itoa(d.Valeur))
+			nom := rg.nomDe(d)
+			if d.De != "" && d.De == avant { // la sorte ne se redit pas
+				_, nom, _ = strings.Cut(nom, " : ")
+			}
+			l, avant = append(l, nom), d.De
 		}
 	}
 	switch {
-	case len(l) == 1 && r.Brut == r.Nat:
+	case len(l) == 1 && r.Brut == r.Nat && !duPack(r):
 		return strconv.Itoa(r.Nat)
 	case len(l) == 0:
 		return strconv.Itoa(r.Brut)
@@ -275,7 +283,7 @@ func (st *Etat) demandeAttaque(a, t *Combattant, k coup, p Action) (d jets.Deman
 
 // resultatAttaque : ce que montre l'écran du jet « lance » de a contre t, avant de le juger.
 func (st *Etat) resultatAttaque(a, t *Combattant, k coup, p Action, d jets.Demande, annulees []string, faces int, lance jets.Resultat) *Resultat {
-	morceaux := []string{montrerDes(lance)}
+	morceaux := []string{st.rg.montrerDes(lance)}
 	if lance.Faces != faces {
 		morceaux[0] += fmt.Sprintf(" (d%d)", lance.Faces)
 	}
@@ -300,7 +308,8 @@ func (st *Etat) resultatAttaque(a, t *Combattant, k coup, p Action, d jets.Deman
 		TypeDegats: typeEffectif(k.typeDegats), Parts: k.parts,
 		De: lance.Faces, SeuilNom: st.rg.nomContre(k.def), DmExpr: k.exprDm, AutoCrit: autoCrit, Type: k.def.Cle, DmReel: p.Mode == "reel",
 		Variantes: nomsVariantes(k.jet, lance.Variantes), Annulees: nomsVariantes(k.jet, annulees),
-		Jet: &JetEnCours{Resultat: lance, Lus: d.Valeurs, FacesMax: d.FacesMax, Plus: d.Plus}}
+		Tables: tablesDuCoup(k.def, k.atk.Tables),
+		Jet:    &JetEnCours{Resultat: lance, Lus: d.Valeurs, FacesMax: d.FacesMax, Plus: d.Plus}}
 	r.Mention = mention(r.Variantes, p.Variantes)
 	return r
 }
@@ -464,14 +473,14 @@ func (st *Etat) lireLance(l *Lance) {
 		l.Palier = map[bool]string{true: "Réussi", false: "Raté"}[l.Reussi]
 	}
 	l.Depenses = st.nomsDepenses(l.Jet)
-	calc := montrerDes(r)
+	calc := st.rg.montrerDes(r)
 	if r.Modificateur != 0 || !st.rg.sansModificateur(r.Jet) {
 		calc += " " + signe(r.Modificateur)
 	}
 	if r.Ajout != 0 {
 		calc += " " + signe(r.Ajout) + " (" + strings.Join(l.Depenses, ", ") + ")"
 	}
-	l.Calc = calc + " " + contreSeuil(r, "seuil") + l.Mention
+	l.Calc = calc + " " + contreSeuil(r, "seuil") + suiteResultats(r) + l.Mention
 }
 
 // nomContre : le nom court de ce que vise une attaque (« DEF »).
@@ -597,6 +606,15 @@ func (st *Etat) juger(r *Resultat) (v jets.Verdict, touche bool, err error) {
 
 // resoudre fixe le verdict d'une attaque et lance les dégâts.
 func (st *Etat) resoudre(r *Resultat) error {
+	if r.Jet.Attend() { // rien n'est jugé tant qu'il n'a pas choisi ses dés
+		r.CalcAffiche = r.Calc + r.Mention
+		nom := "?"
+		if a, ok := st.Cbts[r.Att]; ok {
+			nom = a.Nom
+		}
+		st.log(fmt.Sprintf("%s attaque (%s) : dés à choisir.", gras(nom), r.Attaque), "atk")
+		return nil
+	}
 	v, touche, err := st.juger(r)
 	if err != nil {
 		return err
@@ -647,7 +665,7 @@ func (st *Etat) resoudre(r *Resultat) error {
 		st.log(fmt.Sprintf("%s attaque %s (%s, %s) : %s → %s", gras(nomA), gras(nomT), r.Attaque, st.nomType(r.Type), r.CalcAffiche, libelle), "atk")
 	}
 	r.Depenses, r.Permises = st.nomsDepenses(r.Jet), st.permises(st.Cbts[r.Att], r.Jet)
-	return nil
+	return st.suites(r)
 }
 
 // nomType : le nom d'un type d'attaque, pour le journal.
@@ -664,7 +682,7 @@ func (st *Etat) libelle(r *Resultat, v jets.Verdict) string {
 	if r.Jet.Ajout != 0 {
 		ajout = " " + signe(r.Jet.Ajout) + " (" + strings.Join(st.nomsDepenses(r.Jet), ", ") + ")"
 	}
-	r.CalcAffiche = r.Calc + ajout + " " + contreSeuil(r.Jet.Resultat, r.SeuilNom) + r.Mention
+	r.CalcAffiche = r.Calc + ajout + " " + contreSeuil(r.Jet.Resultat, r.SeuilNom) + suiteResultats(r.Jet.Resultat) + r.Mention
 	libelle := map[string]string{"hit": "touché", "crit": "critique", "miss": "raté"}[r.Verdict]
 	if r.echecDuDe() {
 		libelle = "échec critique"
@@ -720,15 +738,19 @@ func (st *Etat) permises(c *Combattant, j *JetEnCours) []DepensePermise {
 	var out []DepensePermise
 	for _, x := range jet.Depenses() {
 		if _, cout, err := jet.Possible(x.Cle, j.demande(st.rg, c), j.Resultat); err == nil && st.solde(c, map[string]int{x.Ressource: cout}) == nil {
-			out = append(out, DepensePermise{Cle: x.Cle, Nom: nomDepense(x.Depense), Ressource: x.Ressource, Cout: cout})
+			y := DepensePermise{Cle: x.Cle, Nom: nomDepense(x.Depense), Ressource: x.Ressource, Cout: cout}
+			if bas, haut, libre := jet.Montants(x.Cle, j.demande(st.rg, c), j.Resultat); libre {
+				y.Min, y.Max = bas, haut
+			}
+			out = append(out, y)
 		}
 	}
 	return out
 }
 
 // depenser : un PJ paie, après avoir vu son jet, ce que le pack permet (un point de chance…).
-func (st *Etat) depenser(c *Combattant, j *JetEnCours, cle string) error {
-	r, ressource, cout, err := st.essaiDepense(c, j, cle)
+func (st *Etat) depenser(c *Combattant, j *JetEnCours, p Action) error {
+	r, ressource, cout, err := st.essaiDepense(c, j, p)
 	if err != nil {
 		return err
 	}
@@ -738,15 +760,17 @@ func (st *Etat) depenser(c *Combattant, j *JetEnCours, cle string) error {
 }
 
 // essaiDepense : ce que donnerait la dépense cle de c sur ce jet, sans rien payer ni changer.
-func (st *Etat) essaiDepense(c *Combattant, j *JetEnCours, cle string) (r jets.Resultat, ressource string, cout int, err error) {
+func (st *Etat) essaiDepense(c *Combattant, j *JetEnCours, p Action) (r jets.Resultat, ressource string, cout int, err error) {
 	jet := st.rg.jets[j.Jet]
 	if jet == nil || len(jet.Depenses()) == 0 {
 		return r, "", 0, ErrAction("Les règles de cet univers ne prévoient rien à dépenser sur ce jet.")
 	}
+	cle := p.Cle
 	if cle == "" {
 		cle = jet.Depenses()[0].Cle
 	}
 	d := j.demande(st.rg, c)
+	d.Montant = p.Montant
 	x, cout, err := jet.Possible(cle, d, j.Resultat)
 	if err != nil {
 		return r, "", 0, refusDuJet(err)
@@ -767,21 +791,18 @@ func (st *Etat) payerDepense(c *Combattant, ressource string, cout int) {
 }
 
 // depenseAttaque : une dépense sur l'attaque en cours.
-func (st *Etat) depenseAttaque(cle string) error {
+func (st *Etat) depenseAttaque(p Action) error {
 	r := st.Resultat
-	if r == nil || r.Applique != nil || r.Jet == nil {
+	if r == nil || r.Applique != nil || r.EffetsFaits || r.Jet == nil {
 		return ErrAction("Aucune attaque en cours.")
 	}
-	if err := st.depenser(st.Cbts[r.Att], r.Jet, cle); err != nil {
+	if err := st.depenser(st.Cbts[r.Att], r.Jet, p); err != nil {
 		return err
 	}
 	if err := st.resoudre(r); err != nil {
 		return err
 	}
-	if r.Evt > 0 && r.Evt <= len(st.Evts) {
-		e := &st.Evts[r.Evt-1]
-		e.V, e.Ec, e.Pc, e.Dep = r.Verdict, r.echecDuDe(), true, strings.Join(r.Depenses, ", ")
-	}
+	st.recalerEvt(r, strings.Join(r.Depenses, ", "))
 	return nil
 }
 
@@ -832,7 +853,7 @@ func (st *Etat) payer(c *Combattant, cout map[string]int) {
 // sur les dés est déjà compté dans ce que la table annonce.
 func (st *Etat) appliquerDes(valeurs []int) error {
 	r := st.Resultat
-	if r == nil || r.Applique != nil || r.Verdict == "miss" || !r.DmReel || r.Jet == nil {
+	if r == nil || r.Applique != nil || r.Verdict == "miss" || !r.DmReel || r.Jet == nil || r.Jet.Attend() {
 		return ErrAction("Aucun dégât à saisir.")
 	}
 	attendues := 1
@@ -887,6 +908,9 @@ func (st *Etat) appliquerDm(v int) error {
 	if r == nil || r.Applique != nil || r.Verdict == "miss" {
 		return ErrAction("Aucun dégât en attente.")
 	}
+	if r.Jet != nil && r.Jet.Attend() {
+		return ErrAction("Choisissez d'abord les dés gardés.")
+	}
 	t, err := st.get(r.Cible)
 	if err != nil {
 		return err
@@ -915,5 +939,9 @@ func (st *Etat) appliquerDm(v int) error {
 		st.Evts[r.Evt-1].Dm, st.Evts[r.Evt-1].Perte, st.Evts[r.Evt-1].PvC = v, avant-t.Pv, t.Pv
 	}
 	r.Applique, r.Permises = &v, nil
-	return nil
+	if r.EffetsFaits {
+		return nil
+	}
+	r.EffetsFaits = true
+	return st.appliquerEffets(r.Effets)
 }

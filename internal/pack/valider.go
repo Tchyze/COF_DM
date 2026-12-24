@@ -75,6 +75,7 @@ type validation struct {
 
 	caracs, ressources, competences, champs, derivees, attaques, jets, types, etats, repos, groupes map[string]int
 	typesDegats, modesDegats, sauvegardes                                                           map[string]int
+	tables, reserves                                                                                map[string]int
 	difficulte                                                                                      formules.Portee
 
 	fiche, rang, combat, jet, bonusStable, bonusLibre formules.Portee
@@ -106,6 +107,9 @@ func (p *Pack) Compiler() (*Programmes, error) {
 	v.feuille()
 	v.equipement()
 	v.combats()
+	v.tests()
+	v.lesTables()
+	v.jetsAuChoix()
 	v.creatures()
 	v.rencontre()
 	v.parcours()
@@ -252,6 +256,13 @@ func (v *validation) cles() {
 	v.groupes = v.section("groupes", len(p.Groupes), func(i int) string { return p.Groupes[i].Cle })
 	v.attaques = v.section("attaques", len(p.Attaques), func(i int) string { return p.Attaques[i].Cle })
 	v.jets = v.section("jets", len(p.Jets), func(i int) string { return p.Jets[i].Cle })
+	v.section("tests", len(p.Tests), func(i int) string { return p.Tests[i].Cle })
+	v.taille("tables", len(p.Tables), tablesMax)
+	v.tables = v.section("tables", len(p.Tables), func(i int) string { return p.Tables[i].Cle })
+	if p.Combat != nil {
+		v.taille("combat.reserves", len(p.Combat.Reserves), reservesMax)
+		v.reserves = v.section("combat.reserves", len(p.Combat.Reserves), func(i int) string { return p.Combat.Reserves[i].Cle })
+	}
 	v.repos = v.section("repos", len(p.Repos), func(i int) string { return p.Repos[i].Cle })
 	v.types, v.etats = map[string]int{}, map[string]int{}
 	if x := p.Parcours; x != nil {
@@ -275,7 +286,7 @@ var genresChamp = map[string]formules.Type{
 }
 
 // entrees : les paramètres qu'un jet reçoit du moteur, en plus du contexte commun.
-var entrees = []string{"bonus", "defense", "crit", "difficulte", "valeur", "carac", "comp", "bonus_des", "divers"}
+var entrees = []string{"bonus", "defense", "crit", "difficulte", "valeur", "carac", "mod", "comp", "bonus_des", "divers"}
 
 func (v *validation) portees() {
 	p := v.p
@@ -606,6 +617,16 @@ func (v *validation) attaquesEtJets() {
 		v.nombre(ou+".contre", a.Contre, v.combat)
 		v.attaqueNeuve(ou, a)
 		v.typeDegats(ou+".type_degats", a.TypeDegats)
+		if len(a.Tables) > 0 {
+			paliers := p.PaliersDe(a.Jet)
+			for _, k := range slices.Sorted(maps.Keys(a.Tables)) {
+				if !slices.Contains(paliers, k) {
+					v.echec(joindre(ou+".tables", k), "palier « %.40s » inconnu ; ceux du jet : %s", k, strings.Join(paliers, ", "))
+				}
+				v.obligatoire(joindre(ou+".tables", k), a.Tables[k])
+				v.table(joindre(ou+".tables", k), a.Tables[k])
+			}
+		}
 	}
 	for i := range p.Jets {
 		v.unJet(joindre("jets", i), &p.Jets[i])
@@ -979,6 +1000,7 @@ func (v *validation) combats() {
 	reduction["degats"] = formules.Nombre
 	v.nombre("combat.reduction", c.Reduction, reduction)
 	v.nombre("combat.reduction_sans_jet", c.ReductionSansJet, reduction)
+	v.lesReserves(c)
 	v.sauvegardesEtPertes(c)
 	v.degats(c)
 	for i := range c.Etats {

@@ -133,9 +133,23 @@ func compiler(p *pack.Pack) (*Regles, error) {
 			}
 		}
 	}
-	rg.lus = deFiche(prog.Noms("attaques.", "jets.", "combat."))
+	for _, l := range [][]pack.EffetJet{p.EffetsDesJets(), p.EffetsDesTables()} {
+		for _, x := range l { // une jauge qu'un jet ou une table change est suivie
+			if x.Ressource != "" && x.Ressource != rg.vie && !slices.Contains(rg.suivi, x.Ressource) {
+				rg.suivi = append(slices.Clone(rg.suivi), x.Ressource)
+			}
+		}
+	}
+	rg.lus = deFiche(prog.Noms("attaques.", "jets.", "combat.", "tables."))
+	if slices.ContainsFunc(p.Tests, func(t pack.Test) bool { return t.Sur == "competences" }) {
+		for _, x := range p.Competences {
+			if n := "comp." + x.Cle; !slices.Contains(rg.lus, n) {
+				rg.lus = append(rg.lus, n)
+			}
+		}
+	}
 	for _, l := range [][]string{prog.Noms("combat.initiative"), rg.contres(), prog.Noms("combat.reduction"), prog.Noms("jets."),
-		rg.lusParDegatsJet(), prog.Noms("combat.sauvegardes."), prog.Noms("combat.pertes.")} {
+		rg.lusParDegatsJet(), prog.Noms("combat.sauvegardes."), prog.Noms("combat.pertes."), prog.Noms("tables.")} {
 		for _, n := range deFiche(l) {
 			if !strings.HasPrefix(n, "ressource.") && n != "niveau" && !slices.Contains(rg.valeurs, n) && rg.entiere(n) {
 				rg.valeurs = append(rg.valeurs, n)

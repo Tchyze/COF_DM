@@ -499,6 +499,8 @@ type ArmeObjet struct {
 	// TypeDegats : le type de la part principale (Dm) ; Parts : les dégâts en plus.
 	TypeDegats string       `json:"type_degats,omitempty"`
 	Parts      []PartDegats `json:"parts,omitempty"`
+	// Tables : palier du jet → table du pack, à la place de celle du type d'attaque.
+	Tables map[string]string `json:"tables,omitempty"`
 }
 
 // NormaliserEquipement : les chiffres d'une fiche « Objet » (son champ « equipement »), vérifiés.
@@ -560,6 +562,18 @@ func equipement(v any) (any, error) {
 		}
 		if len(x.Parts) == 0 {
 			x.Parts = nil
+		}
+		if t, present := a["tables"]; present && t != nil {
+			b, err := json.Marshal(t)
+			if err != nil || json.Unmarshal(b, &x.Tables) != nil {
+				return nil, fmt.Errorf(`arme : tables, un objet {"palier": "table"}`)
+			}
+		}
+		if err := VerifierTables(x.Tables); err != nil {
+			return nil, fmt.Errorf("arme : %v", err)
+		}
+		if len(x.Tables) == 0 {
+			x.Tables = nil
 		}
 		c.Arme = &x
 	}

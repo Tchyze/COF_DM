@@ -56,15 +56,19 @@ type Pack struct {
 	Groupes           []GroupeCibles    `json:"groupes,omitempty"`
 	Attaques          []Attaque         `json:"attaques,omitempty"`
 	Jets              []Jet             `json:"jets,omitempty"`
-	Parcours          *Parcours         `json:"parcours,omitempty"`
-	Progression       *Progression      `json:"progression,omitempty"`
-	Repos             []Repos           `json:"repos,omitempty"`
-	Feuille           *Feuille          `json:"feuille,omitempty"`
-	Emplacements      []Emplacement     `json:"emplacements,omitempty"`
-	Monnaies          []Monnaie         `json:"monnaies,omitempty"`
-	Combat            *Combat           `json:"combat,omitempty"`
-	Creatures         *Creatures        `json:"creatures,omitempty"`
-	Rencontre         *Rencontres       `json:"rencontre,omitempty"`
+	// Tests : ce qu'on lance d'une caractéristique ou d'une compétence, en combat ou non.
+	Tests []Test `json:"tests,omitempty"`
+	// Tables : des lignes tirées au sort, que le MJ lit et valide.
+	Tables       []TableTirage `json:"tables,omitempty"`
+	Parcours     *Parcours     `json:"parcours,omitempty"`
+	Progression  *Progression  `json:"progression,omitempty"`
+	Repos        []Repos       `json:"repos,omitempty"`
+	Feuille      *Feuille      `json:"feuille,omitempty"`
+	Emplacements []Emplacement `json:"emplacements,omitempty"`
+	Monnaies     []Monnaie     `json:"monnaies,omitempty"`
+	Combat       *Combat       `json:"combat,omitempty"`
+	Creatures    *Creatures    `json:"creatures,omitempty"`
+	Rencontre    *Rencontres   `json:"rencontre,omitempty"`
 	// Textes : les textes d'aide de la feuille.
 	Textes map[string]string `json:"textes,omitempty"`
 	// Listes : des choix proposés en plus sur les fiches (peuples_pnj, profils_pnj).
@@ -169,6 +173,59 @@ type Attaque struct {
 	Defenses []Defense `json:"defenses,omitempty"`
 	// TypeDegats : le type par défaut de la part principale des attaques de ce genre.
 	TypeDegats string `json:"type_degats,omitempty"`
+	// Tables : palier du jet → table, à la place de celle du palier. Celles d'une arme passent avant.
+	Tables map[string]string `json:"tables,omitempty"`
+}
+
+// Test : un jet sur une caractéristique ou une compétence. Avec (compétence seulement) : la
+// caractéristique associée, choisie en lançant, ou celle de la compétence.
+type Test struct {
+	Cle  string `json:"cle"`
+	Nom  string `json:"nom"`
+	Jet  string `json:"jet"`
+	Sur  string `json:"sur"`            // competences ou caracteristiques
+	Avec string `json:"avec,omitempty"` // choix ou liee ; vide : aucune
+}
+
+// EffetJet : ce qu'un verdict ou une ligne de table change à une jauge, ou à une réserve de la table.
+// Valeur : une formule, négative pour retirer.
+type EffetJet struct {
+	Qui       string `json:"qui,omitempty"` // soi (défaut) ou cible
+	Ressource string `json:"ressource,omitempty"`
+	Reserve   string `json:"reserve,omitempty"`
+	Valeur    string `json:"valeur"`
+	Si        string `json:"si,omitempty"`
+}
+
+// TableTirage : des lignes par plage, sans trou ni chevauchement. Des : une notation. Joueurs : ils la voient.
+type TableTirage struct {
+	Cle          string       `json:"cle"`
+	Nom          string       `json:"nom"`
+	Des          string       `json:"des"`
+	Modificateur string       `json:"modificateur,omitempty"`
+	Joueurs      bool         `json:"joueurs,omitempty"`
+	Lignes       []LigneTable `json:"lignes"`
+}
+
+// LigneTable : de De à A (inclus) ; la première et la dernière s'ouvrent si l'on omet le bout. Rien ne
+// s'applique seul. Table : une autre table à lancer.
+type LigneTable struct {
+	De     *int       `json:"de,omitempty"`
+	A      *int       `json:"a,omitempty"`
+	Texte  string     `json:"texte"`
+	Etat   string     `json:"etat,omitempty"`
+	Duree  int        `json:"duree,omitempty"` // rounds ; 0 : sans fin
+	Degats string     `json:"degats,omitempty"`
+	Effets []EffetJet `json:"effets,omitempty"`
+	Table  string     `json:"table,omitempty"`
+}
+
+// Reserve : un compteur commun à toute la table, un par univers. Visible : les joueurs le voient.
+type Reserve struct {
+	Cle     string `json:"cle"`
+	Nom     string `json:"nom"`
+	Max     int    `json:"max"`
+	Visible bool   `json:"visible,omitempty"`
 }
 
 // Defense : un jet opposé à une attaque. Valeur est évaluée sur la cible (« cible.… »).
@@ -282,6 +339,9 @@ type Palier struct {
 	Reussite bool    `json:"reussite"`
 	Rang     int     `json:"rang"`
 	Degats   *Degats `json:"degats,omitempty"`
+	// Effets : ce que ce verdict change aux jauges ; Table : celle qu'il propose de lancer.
+	Effets []EffetJet `json:"effets,omitempty"`
+	Table  string     `json:"table,omitempty"`
 }
 
 // Degats : ce qu'un palier fait aux dégâts.
@@ -432,6 +492,8 @@ type Combat struct {
 	// aucune. Afficheur : celles que la télé de la table montre pour les PJ ; absent : la vie seule.
 	Ressources []string `json:"ressources,omitzero"`
 	Afficheur  []string `json:"afficheur,omitempty"`
+	// Reserves : les compteurs communs de la table.
+	Reserves []Reserve `json:"reserves,omitempty"`
 }
 
 // TypeDegats : un type de dégâts.

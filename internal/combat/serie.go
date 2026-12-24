@@ -107,7 +107,8 @@ func (st *Etat) sauvegarde(p Action) error {
 
 // depenseSerie : un PJ paie sur sa sauvegarde. Une perte, elle, est déjà retirée : on l'annule et on la
 // redemande.
-func (st *Etat) depenseSerie(id, cle string) error {
+func (st *Etat) depenseSerie(p Action) error {
+	id := p.ID
 	if st.Serie == nil || st.Serie.Genre != genreSauvegarde {
 		return ErrAction("Aucune sauvegarde en cours.")
 	}
@@ -117,7 +118,7 @@ func (st *Etat) depenseSerie(id, cle string) error {
 			continue
 		}
 		c := st.Cbts[id]
-		if err := st.depenser(c, l.Jet, cle); err != nil {
+		if err := st.depenser(c, l.Jet, p); err != nil {
 			return err
 		}
 		st.lireLance(&l.Lance)

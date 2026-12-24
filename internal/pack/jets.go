@@ -375,6 +375,8 @@ func (v *validation) corpsJet(ou string, s porteesJet, seuil bool, des []De, gar
 			}
 		}
 		v.compiler(o+".si", p.Si, s.classement, formules.Booleen, true)
+		v.effets(o+".effets", p.Effets, s.classement, true)
+		v.table(o+".table", p.Table)
 		if d := p.Degats; d != nil {
 			if d.Facteur < 0 || d.Facteur > 100 {
 				v.echec(o+".degats.facteur", "de 0 à 100")

@@ -453,6 +453,9 @@ func (st *Etat) attaquerZone(p Action, a *Combattant, atk fiches.Attaque, zone *
 		if err != nil {
 			return refusDuJet(err)
 		}
+		if lance.Attend() {
+			return ErrAction("Ce jet laisse choisir ses dés : il ne sert pas à un effet de zone.")
+		}
 		res := st.resultatAttaque(a, t, k, pt, d, annulees, faces, lance)
 		res.Attaque = r.Attaque
 		if !res.AutoCrit {
@@ -513,6 +516,7 @@ func (st *Etat) journalLigne(z *ResultatZone, l *LigneZone) {
 
 // noterPermises : ce qui peut encore se payer, sur le jet et sur les sauvegardes.
 func (st *Etat) noterPermises(z *ResultatZone) {
+	z.suites(st)
 	a := st.Cbts[z.Att]
 	z.Permises, z.Depenses = nil, nil
 	if z.JetCommun != nil {
@@ -539,6 +543,34 @@ func (st *Etat) noterPermises(z *ResultatZone) {
 			x.Permises = st.permises(st.Cbts[l.Cible], s.Jet)
 			l.Sauvegarde = &x
 		}
+	}
+}
+
+// suites : ce que chaque verdict change aux jauges. Un jet commun ne le fait qu'une fois à l'attaquant et
+// aux réserves de la table. Sans jet lisible, rien.
+func (z *ResultatZone) suites(st *Etat) {
+	if z.Type == "" {
+		return
+	}
+	faits := map[string]bool{}
+	for i := range z.Cibles {
+		l := &z.Cibles[i]
+		if err := st.suites(&l.Resultat); err != nil {
+			st.log("Effets du jet : "+err.Error(), "")
+			continue
+		}
+		if z.JetCommun == nil {
+			continue
+		}
+		l.Effets = slices.DeleteFunc(l.Effets, func(e EffetPret) bool {
+			if e.ID == l.Cible {
+				return false
+			}
+			k := fmt.Sprintf("%s %s %v %s %d", l.Jet.Verdict.Cle, e.ID, e.Reserve, e.Cle, e.Valeur)
+			deja := faits[k]
+			faits[k] = true
+			return deja
+		})
 	}
 }
 
@@ -818,6 +850,7 @@ func (st *Etat) terminerZone(p Action, z *ResultatZone) error {
 	for i := range z.Cibles {
 		l := &z.Cibles[i]
 		m := p.ParCible[l.Cible].Montant
+		agit = agit || len(l.Effets) > 0
 		if !z.agit(l) && m == nil {
 			continue
 		}
@@ -856,6 +889,12 @@ func (st *Etat) terminerZone(p Action, z *ResultatZone) error {
 		}
 		// une zone sans formule de dégâts : le montant que le MJ donne à la main
 		saisi := p.ParCible[l.Cible].Montant != nil
+		if len(l.Effets) > 0 {
+			if err := st.appliquerEffets(l.Effets); err != nil {
+				return err
+			}
+			l.EffetsFaits = true
+		}
 		if !z.agit(l) && !saisi {
 			continue
 		}
@@ -1028,7 +1067,7 @@ func (st *Etat) depenseZone(p Action) error {
 			if x.Resultat, err = jet.Rejuger(x.demande(st.rg, a), z.JetCommun.Resultat); err != nil {
 				return refusDuJet(err)
 			}
-			r, res, n, err := st.essaiDepense(a, &x, p.Cle)
+			r, res, n, err := st.essaiDepense(a, &x, p)
 			if err != nil {
 				if premier {
 					refus, premier = err, false
@@ -1062,7 +1101,7 @@ func (st *Etat) depenseZone(p Action) error {
 			return ErrAction("Choisissez la cible dont vous reprenez le jet.")
 		}
 		x := *z.Cibles[i].Jet
-		if x.Resultat, ressource, cout, err = st.essaiDepense(a, &x, p.Cle); err != nil {
+		if x.Resultat, ressource, cout, err = st.essaiDepense(a, &x, p); err != nil {
 			return err
 		}
 		z.Cibles[i].Jet = &x
@@ -1118,7 +1157,7 @@ func (st *Etat) depenseSauvegardeZone(p Action) error {
 		return err
 	}
 	j := *l.Sauvegarde.Jet
-	r, ressource, cout, err := st.essaiDepense(c, &j, p.Cle)
+	r, ressource, cout, err := st.essaiDepense(c, &j, p)
 	if err != nil {
 		return err
 	}

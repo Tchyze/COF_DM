@@ -3,6 +3,7 @@ package serveur
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -68,7 +69,42 @@ func (s *Serveur) verifierDegats(m, ancien *fiches.Monstre) error {
 			return store.ErrValidation{Msg: fmt.Sprintf("Dégâts. Le pack système n'a pas %s « %s ».", quoi, k)}
 		}
 	}
+	var avant []fiches.Attaque
+	if ancien != nil {
+		avant = ancien.Attaques
+	}
+	if err := tablesConnues(s.store.Pack().Pack, m.Attaques, avant); err != nil {
+		return store.ErrValidation{Msg: err.Error()}
+	}
 	return s.verifierDes(m, ancien)
+}
+
+// tablesConnues : les paliers et les tables que désignent ces armes sont ceux du pack. Ce que la fiche
+// avait déjà (avant) passe tel quel : le pack a pu changer depuis.
+func tablesConnues(p *pack.Pack, armes, avant []fiches.Attaque) error {
+	for _, a := range armes {
+		if slices.ContainsFunc(avant, func(x fiches.Attaque) bool { return x.Type == a.Type && maps.Equal(x.Tables, a.Tables) }) {
+			continue
+		}
+		if k := p.TableInconnue(a.Type, a.Tables); k != "" {
+			return fmt.Errorf("« %s » : le pack système n'a pas de table ou de palier « %s » pour ce type d'attaque.", a.Nom, k)
+		}
+	}
+	return nil
+}
+
+// armesDe : les lignes d'attaque d'une feuille et les armes de son inventaire, portées ou non.
+func armesDe(f *fiches.Feuille) []fiches.Attaque {
+	if f == nil {
+		return nil
+	}
+	l := slices.Clone(f.Attaques)
+	for _, o := range f.Inventaire {
+		if o.Arme != nil {
+			l = append(l, fiches.Attaque{Nom: o.Nom, Type: o.Arme.Type, Tables: o.Arme.Tables})
+		}
+	}
+	return l
 }
 
 // verifierDes refuse des dégâts qui ne se liraient pas en combat : une formule illisible, ou un dé que le

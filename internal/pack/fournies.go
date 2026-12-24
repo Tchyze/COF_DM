@@ -21,7 +21,7 @@ type place struct {
 func (p *Pack) places() []place {
 	attaque := []string{"bonus", "valeur", "divers", "crit", "defense"} // « defense » sans « contre » : refusé ailleurs
 	defense := []string{"bonus", "valeur", "divers"}
-	test := []string{"bonus", "valeur", "carac", "divers", "difficulte"}
+	test := []string{"bonus", "valeur", "carac", "mod", "divers", "difficulte"}
 	demande := []string{"bonus", "valeur", "divers", "difficulte"}
 	oppose := func(cle string) string {
 		if i := p.placeJet(cle); i >= 0 && p.Jets[i].Opposition != nil {
@@ -37,6 +37,12 @@ func (p *Pack) places() []place {
 		l = append(l, place{joindre("attaques", i), "une attaque", a.Jet, attaque})
 		if x := oppose(a.Jet); x != "" && len(a.Defenses) > 0 {
 			l = append(l, place{joindre("attaques", i) + ".defenses", "la défense opposée à une attaque", x, defense})
+		}
+	}
+	for i, t := range p.Tests {
+		l = append(l, place{joindre("tests", i), "un test", t.Jet, test})
+		if x := oppose(t.Jet); x != "" {
+			l = append(l, place{joindre("tests", i), "un test opposé", x, test})
 		}
 	}
 	if p.Combat == nil { // les attaques se jouent quand même, avec le combat du pack minimal
@@ -72,6 +78,8 @@ func (x place) remplacer(nom string) string {
 		return "dites ce que vise l'attaque (« contre ») et lisez « defense »"
 	case nom == "carac" || nom == "comp":
 		return "lisez « valeur »"
+	case nom == "mod":
+		return "lisez « bonus »"
 	case nom == "crit":
 		return "écrivez le nombre lui-même"
 	}

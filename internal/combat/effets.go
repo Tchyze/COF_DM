@@ -488,6 +488,9 @@ func (st *Etat) RafraichirPJ(pj int64, avant, apres FicheCombat, avecPv bool) bo
 			if !slices.Equal(ap.Parts, av.Parts) && slices.Equal(a.Parts, av.Parts) {
 				a.Parts = ap.Parts
 			}
+			if !maps.Equal(ap.Tables, av.Tables) && maps.Equal(a.Tables, av.Tables) {
+				a.Tables = ap.Tables
+			}
 			if ap.Dm != av.Dm && a.Dm == av.Dm {
 				a.Dm = ap.Dm // réécrite par le MJ en combat : gardée
 			}

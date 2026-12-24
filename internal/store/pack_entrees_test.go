@@ -48,6 +48,47 @@ func fautifs() map[string]func(p map[string]any) {
 			p["combat"].(map[string]any)["pertes"] = []any{map[string]any{"cle": "e", "nom": "E", "ressource": "nulle", "jet": "attaque", "valeur": "1"}}
 		},
 		"réduction sans jet": func(p map[string]any) { p["combat"].(map[string]any)["reduction_sans_jet"] = "degats - nul" },
+		// bêta 3 : tests, tables, effets d'un palier, réserves
+		"test sur un jet inconnu": func(p map[string]any) {
+			p["tests"] = []any{map[string]any{"cle": "t", "nom": "T", "jet": "nul", "sur": "caracteristiques"}}
+		},
+		"table en trou": func(p map[string]any) {
+			p["tables"] = []any{table("t", ligne(nil, 2), ligne(4, nil))}
+		},
+		"table qui se chevauche": func(p map[string]any) {
+			p["tables"] = []any{table("t", ligne(nil, 3), ligne(3, nil))}
+		},
+		"tables en rond": func(p map[string]any) {
+			a, b := table("a", ligne(nil, nil)), table("b", ligne(nil, nil))
+			a["lignes"].([]any)[0].(map[string]any)["table"], b["lignes"].([]any)[0].(map[string]any)["table"] = "b", "a"
+			p["tables"] = []any{a, b}
+		},
+		"table de trop de renvois": func(p map[string]any) {
+			l := []any{}
+			for i := range 7 {
+				x := table(fmt.Sprintf("t%d", i), ligne(nil, nil))
+				if i < 6 {
+					x["lignes"].([]any)[0].(map[string]any)["table"] = fmt.Sprintf("t%d", i+1)
+				}
+				l = append(l, x)
+			}
+			p["tables"] = l
+		},
+		"table inconnue d'une attaque": func(p map[string]any) {
+			p["attaques"].([]any)[0].(map[string]any)["tables"] = map[string]any{palier(p)["cle"].(string): "nulle"}
+		},
+		"palier inconnu d'une attaque": func(p map[string]any) {
+			p["tables"] = []any{table("t", ligne(nil, nil))}
+			p["attaques"].([]any)[0].(map[string]any)["tables"] = map[string]any{"nul": "t"}
+		},
+		"effet sur une réserve inconnue": func(p map[string]any) {
+			palier(p)["effets"] = []any{map[string]any{"reserve": "nulle", "valeur": "1"}}
+		},
+		"effet sans jauge":           func(p map[string]any) { palier(p)["effets"] = []any{map[string]any{"valeur": "1"}} },
+		"table inconnue d'un palier": func(p map[string]any) { palier(p)["table"] = "nulle" },
+		"réserve sans maximum": func(p map[string]any) {
+			p["combat"].(map[string]any)["reserves"] = []any{map[string]any{"cle": "r", "nom": "R"}}
+		},
 		// bêta 3 : dés et symboles du pack
 		"dé à une face": func(p map[string]any) {
 			p["des"] = []any{map[string]any{"cle": "veille", "nom": "V", "faces": []any{map[string]any{}}}}
@@ -102,6 +143,23 @@ func fautifs() map[string]func(p map[string]any) {
 		"profondeur":  func(p map[string]any) { p["textes"] = map[string]any{"a": profond(200)} },
 		"énumération": func(p map[string]any) { p["ressources"] = grandeListe(5000) },
 	}
+}
+
+func palier(p map[string]any) map[string]any { return jet(p)["paliers"].([]any)[0].(map[string]any) }
+
+func table(cle string, lignes ...any) map[string]any {
+	return map[string]any{"cle": cle, "nom": cle, "des": "1d6", "lignes": lignes}
+}
+
+func ligne(de, a any) any {
+	x := map[string]any{"texte": "x"}
+	if de != nil {
+		x["de"] = de
+	}
+	if a != nil {
+		x["a"] = a
+	}
+	return x
 }
 
 func jet(p map[string]any) map[string]any { return p["jets"].([]any)[0].(map[string]any) }

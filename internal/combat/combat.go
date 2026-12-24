@@ -163,6 +163,12 @@ type Resultat struct {
 	Mention      string      `json:"mention,omitempty"` // les variantes que le MJ a choisies, pour le journal
 	DmReel       bool        `json:"dm_reel"`           // dés réels : les dégâts sont lancés à la table, puis saisis
 	Jet          *JetEnCours `json:"jet,omitempty"`
+	// Tables : palier → table, celles de l'arme et du type d'attaque ; Table : celle que propose le verdict
+	Tables map[string]string `json:"tables,omitempty"`
+	Table  *Nomme            `json:"table,omitempty"`
+	// Effets : ce que le verdict change aux jauges ; il part avec les dégâts, ou seul
+	Effets      []EffetPret `json:"effets,omitempty"`
+	EffetsFaits bool        `json:"effets_faits,omitempty"`
 }
 
 // JetEnCours : un jet du pack, et ce que lisaient ses formules quand il a été lancé : une dépense, ou
@@ -216,6 +222,9 @@ type DepensePermise struct {
 	Nom       string `json:"nom"`
 	Ressource string `json:"ressource"`
 	Cout      int    `json:"cout"`
+	// Max : le plus grand montant d'une dépense libre (0 : elle ne se choisit pas) ; Min : le plus petit
+	Min int `json:"min,omitempty"`
+	Max int `json:"max,omitempty"`
 }
 
 type Etat struct {
@@ -243,6 +252,8 @@ type Etat struct {
 	Jets        []JetAttendu           `json:"jets,omitempty"`   // jets des effets récurrents à saisir (dés virtuels coupés)
 	JetsN       int                    `json:"jets_n,omitempty"` // dernier numéro de jet donné (jamais repris)
 	Vie         string                 `json:"vie,omitempty"`    // la ressource dont Pv est le compte, au lancement (le pack peut changer en plein combat)
+	Tirage      *TirageTable           `json:"tirage,omitempty"` // la dernière ligne de table tirée
+	reserves    map[string]int         // ce que l'action demande de changer aux réserves de la table
 	source      string                 // auteur des dégâts en cours d'application
 	rg          *Regles                // règles de l'univers
 	saisie      bool                   // les jets des effets récurrents se saisissent (voir SaisirDes)
@@ -832,10 +843,19 @@ type Action struct {
 	Parametres    map[string]int `json:"parametres"`
 	ParametresOpp map[string]int `json:"parametres_opp"`
 	Des           []int          `json:"des"`
-	DesOpp        []int          `json:"des_opp"`
-	DiversOpp     int            `json:"divers_opp"`
-	OppAuto       bool           `json:"opp_auto"` // l'application lance les dés de la cible, même en dés réels
-	Defense       *string        `json:"defense"`  // attaque : la défense de la cible (absent : la première ; vide : aucune)
+	Garde         []int          `json:"garde"`   // choisir : les rangs des dés gardés, à partir de 0
+	Montant       int            `json:"montant"` // depense : le montant d'une dépense libre (0 : le plus petit)
+	// test : le test du pack (vide : celui de combat.test), et la compétence qu'il vise
+	Test       string `json:"test"`
+	Competence string `json:"competence"`
+	// test opposé : la compétence de l'opposant (absente : la même), et sa valeur à la main
+	CompetenceOpp string          `json:"competence_opp"`
+	ValeurOpp     json.RawMessage `json:"valeur_opp"`
+	jet           string          // le jet à lancer à la place de celui du test
+	DesOpp        []int           `json:"des_opp"`
+	DiversOpp     int             `json:"divers_opp"`
+	OppAuto       bool            `json:"opp_auto"` // l'application lance les dés de la cible, même en dés réels
+	Defense       *string         `json:"defense"`  // attaque : la défense de la cible (absent : la première ; vide : aucune)
 	// sauvegarde, perte : ceux qui lancent, leurs vrais dés par combattant ; Montants : ce que coûte une
 	// perte, par palier du jet, ou « reussite » et « echec »
 	Cibles   []string           `json:"cibles"`
@@ -866,6 +886,7 @@ func (p Action) valeurBool() bool {
 // Appliquer exécute une action sur l'état. En cas d'erreur, l'état peut être partiellement
 // modifié : l'appelant doit restaurer sa copie.
 func (st *Etat) Appliquer(p Action) error {
+	st.reserves = nil
 	if st.Termine && p.Type != "rouvrir" && p.Type != "vider_journal" {
 		return ErrAction("Ce combat est terminé. Rouvrez-le pour le modifier.")
 	}
@@ -951,6 +972,9 @@ func (st *Etat) appliquer(p Action) error {
 		st.Ordre = append(st.Ordre[:i], st.Ordre[i+1:]...)
 		delete(st.Cbts, c.ID)
 		st.retirerDeZone(c.ID)
+		if t := st.Tirage; t != nil && t.ID == c.ID {
+			st.Tirage = nil
+		}
 		// ses jets d'effets récurrents attendus partent avec lui
 		if st.Jets = slices.DeleteFunc(st.Jets, func(j JetAttendu) bool { return j.Cbt == c.ID }); len(st.Jets) == 0 {
 			st.Jets = nil
@@ -1011,17 +1035,27 @@ func (st *Etat) appliquer(p Action) error {
 			if st.Zone != nil {
 				return st.depenseSauvegardeZone(p)
 			}
-			return st.depenseSerie(p.ID, p.Cle)
+			return st.depenseSerie(p)
 		}
 		if p.Sur == "test" {
-			return st.depenseTest(p.Cle)
+			return st.depenseTest(p)
 		}
 		if st.Zone != nil {
 			return st.depenseZone(p)
 		}
-		return st.depenseAttaque(p.Cle)
+		return st.depenseAttaque(p)
 	case "test":
 		return st.test(p)
+	case "choisir":
+		return st.choisir(p)
+	case "effets":
+		return st.effets(p)
+	case "table":
+		return st.lancerTable(p)
+	case "table_appliquer":
+		return st.appliquerTable(p)
+	case "table_fermer":
+		st.Tirage = nil
 	case "fermer_test":
 		st.Test, st.Serie = nil, nil
 	case "appliquer_dm":

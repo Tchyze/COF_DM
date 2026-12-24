@@ -117,7 +117,13 @@ type garde struct {
 
 type palier struct {
 	pack.Palier
-	si *formules.Formule
+	si     *formules.Formule
+	effets []effet
+}
+
+type effet struct {
+	pack.EffetJet
+	valeur, si *formules.Formule
 }
 
 // Depense : ce qu'on peut payer après le jet.
@@ -231,7 +237,13 @@ func lireCorps(prog *pack.Programmes, ou string, l []pack.De, g *pack.Garder, pa
 			relance: relancer(o+".relance", d.Relance, "remplace"), explose: relancer(o+".explose", d.Explose, "cumule"), garder: garder(o, d.Garder)})
 	}
 	for i, p := range paliers {
-		c.paliers = append(c.paliers, palier{Palier: p, si: prog.Formule(ou + ".paliers." + strconv.Itoa(i) + ".si")})
+		o := ou + ".paliers." + strconv.Itoa(i)
+		x := palier{Palier: p, si: prog.Formule(o + ".si")}
+		for k, e := range p.Effets {
+			q := o + ".effets." + strconv.Itoa(k)
+			x.effets = append(x.effets, effet{e, prog.Formule(q + ".valeur"), prog.Formule(q + ".si")})
+		}
+		c.paliers = append(c.paliers, x)
 	}
 	return c
 }
@@ -364,6 +376,8 @@ type Verdict struct {
 	Degats   *pack.Degats `json:"degats,omitempty"`
 	// DuDe : le verdict ne tient qu'aux dés ; ajouter au total ne le changera pas.
 	DuDe bool `json:"du_de,omitempty"`
+	// Table : celle que ce palier propose de lancer.
+	Table string `json:"table,omitempty"`
 }
 
 // Resultat : un jet lancé et classé.
@@ -1016,7 +1030,52 @@ func (c *corps) classer(d Demande, r *Resultat) error {
 }
 
 func (p *palier) verdict() Verdict {
-	return Verdict{Cle: p.Cle, Nom: p.Nom, Reussite: p.Reussite, Rang: p.Rang, Degats: p.Degats}
+	return Verdict{Cle: p.Cle, Nom: p.Nom, Reussite: p.Reussite, Rang: p.Rang, Degats: p.Degats, Table: p.Table}
+}
+
+// Effet : ce que le verdict change, chiffré.
+type Effet struct {
+	Cible     bool // chez la cible ; sinon chez celui qui a lancé
+	Ressource string
+	Reserve   string
+	Valeur    int
+}
+
+// Effets : ce que change le verdict de r ; ceux dont la condition est fausse, ou qui valent 0, n'y sont
+// pas.
+func (j *Jet) Effets(d Demande, r Resultat) (out []Effet, err error) {
+	if r.Attend() || r.Verdict.Cle == "" {
+		return nil, nil
+	}
+	c, err := j.avec(r.Variantes)
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(c.paliers, func(p palier) bool { return p.Cle == r.Verdict.Cle })
+	if i < 0 || len(c.paliers[i].effets) == 0 {
+		return nil, nil
+	}
+	d.zeros = j.zeros
+	r.Des = slices.Clone(r.Des)
+	c.situer(&r)
+	ctx := r.complet(d)
+	for _, x := range c.paliers[i].effets {
+		if x.si != nil {
+			if ok, err := x.si.Booleen(ctx); err != nil {
+				return nil, err
+			} else if !ok {
+				continue
+			}
+		}
+		n, err := x.valeur.Entier(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if n != 0 {
+			out = append(out, Effet{Cible: x.Qui == "cible", Ressource: x.Ressource, Reserve: x.Reserve, Valeur: n})
+		}
+	}
+	return out, nil
 }
 
 // Meilleur : la plus belle réussite du jet (un état la donne d'office).
