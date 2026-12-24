@@ -162,7 +162,7 @@ Consigne du MJ (24 décembre 2026) : lot 5 validé sur le code, enchaîner les t
 | Projet 20 | `feat/effets-zone` | 101 | codé (moteur, écrans, parcours `zone`), moteur relu et corrigé, modèle 22 ; à essayer sur la bêta 2 |
 | Monnaies | `feat/monnaies-pack` | 102 | codé (moteur, écrans, parcours `monnaies`), moteur relu et corrigé, modèle 23 ; à essayer sur la bêta 2 |
 
-**Décision du MJ (24 décembre 2026)** : la bêta 2 ne se publie pas maintenant ; le travail continue et tout se publiera à la fin, à sa demande. Commande, le moment venu, depuis la dernière branche de la pile (aujourd'hui `feat/combat-du-pack`) : `gh workflow run release.yml --ref feat/combat-du-pack -f canal=test -f base=1.8.0`, approuvée par lui ; puis ses essais ci-dessous. Fusion ensuite, dans l'ordre 99, 100, 101, 102, 103, puis la PR du lot 1B, chaque PR du dessus reportée sur `main` avant celle du dessous. **Prochaine étape** : la bêta 3, voir ci-dessous.
+**Décision du MJ (24 décembre 2026)** : la bêta 2 ne se publie pas maintenant ; le travail continue et tout se publiera à la fin, à sa demande. Commande, le moment venu, depuis la dernière branche de la pile (aujourd'hui `feat/combat-du-pack`) : `gh workflow run release.yml --ref feat/combat-du-pack -f canal=test -f base=1.8.0`, approuvée par lui ; puis ses essais ci-dessous. Fusion ensuite, dans l'ordre 99, 100, 101, 102, 103, 104, chaque PR du dessus reportée sur `main` avant celle du dessous. **Prochaine étape** : la bêta 3, voir ci-dessous.
 
 `outils/essais/comparer_univers.py` suit le nouveau format (« critique sur » 0 = maximum du dé ; bourses, butins et pots communs comparés ; un type, une résistance ou une zone apparus à la conversion est un défaut). Essayé sur un univers inventé seulement : les univers du MJ restent à comparer par lui.
 
@@ -204,7 +204,7 @@ Connu, non corrigé :
 | Lot | Branche (empilée) | Contenu | Modèle | État |
 |---|---|---|---|---|
 | 1A | `feat/des-du-pack`, sur `feat/monnaies-pack` | dés et symboles du pack, tests, tables (étapes A à C) | 24 | codé, PR ouverte vers `feat/monnaies-pack`, à essayer |
-| 1B | `feat/combat-du-pack` | dégâts, encaissement, initiative, seize packs d'essai (étapes D et E) | 25 | codé, à essayer |
+| 1B | `feat/combat-du-pack` | dégâts, encaissement, initiative, seize packs d'essai (étapes D et E) | 25 | codé, PR 104 vers `feat/des-du-pack`, à essayer |
 | 2 | `feat/pack-par-ia` | guide pour une IA, toutes les erreurs d'un coup, plusieurs fichiers | 25 | à faire |
 | 3 | `feat/creation-pj` | assistant de création de PJ (27) | 26 | à faire |
 
