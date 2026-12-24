@@ -224,7 +224,7 @@ Connu, non corrigé :
 - **Lot 1 en deux PR empilées** : 1A « dés et tests » (étapes A à C), 1B « combat » (étapes D et E). Modèles 24 et 25, puis 26 pour le lot 3.
 - **Notation** : une clé de dé ou de symbole commence par une lettre ; toute écriture ambiguë est refusée, avec un exemple correct.
 - **Valeur jamais fournie** : une formule qui en lit une est refusée à l'import, jamais comptée 0. Si un pack accepté en bêta 2 devenait refusé, s'arrêter et expliquer.
-- **Règles** : vérifier Naheulbeuk (naheulbeuk.com) et D&D 5e (SRD) si le réseau le permet, sans rien en copier ; les autres jeux « à confirmer avec le livre ». Le réseau de la session bloque ces sites : rien n'est vérifié.
+- **Règles** : vérifier Naheulbeuk (naheulbeuk.com) et D&D 5e (SRD) si le réseau le permet, sans rien en copier ; les autres jeux « à confirmer avec le livre ». Fait en partie le 24 décembre 2026 (accès ouvert par le MJ ; détail dans l'ADR). Un manque trouvé : la table d'un critique dépend du type d'arme dans Naheulbeuk, à trancher à l'étape C.
 - **Packs d'essai** : strict nécessaire, un seul parcours commun ; Cthulhu, Naheulbeuk, D&D 5e, Warhammer, Genesys, Vampire, puis les autres.
 - **Étape A** : l'analyseur unique donne exactement les mêmes résultats que les deux anciens, références COF comprises.
 - Consigne : enchaîner A à C, ouvrir la PR 1A, s'arrêter avec un bilan court. Aucune fusion ni publication.
