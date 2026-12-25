@@ -94,9 +94,10 @@ func TestCombatDegatsSansFuite(t *testing.T) {
 	}
 
 	fuite := regexp.MustCompile(`777|"resistances"|degats_parts|[Tt]enace|"modes"|"apres"`)
+	heures := regexp.MustCompile(`"(le|quand|modifie)":[0-9.e+]+`) // une heure peut contenir ces chiffres par hasard
 	for _, route := range []string{"/api/joueur/etat", "/api/joueur/fins", "/api/joueur/notifications"} {
 		c, v, _ := b.proxy("GET", route, nil, joueuse)
-		if x := toJSON(v); c != 200 || fuite.MatchString(x) {
+		if x := heures.ReplaceAllString(toJSON(v), ""); c != 200 || fuite.MatchString(x) {
 			t.Errorf("GET %s : %d, fuite « %s » : %.400s", route, c, fuite.FindString(x), x)
 		}
 	}
@@ -117,7 +118,7 @@ func TestCombatDegatsSansFuite(t *testing.T) {
 	}
 	// sa feuille : ses résistances, pas celles de l'adversaire
 	_, f, _ = b.proxy("GET", url, nil, joueuse)
-	if x := toJSON(f); strings.Contains(x, "777") || !strings.Contains(x, "resistances_effectives") {
+	if x := heures.ReplaceAllString(toJSON(f), ""); strings.Contains(x, "777") || !strings.Contains(x, "resistances_effectives") {
 		t.Errorf("feuille de la joueuse : %s", x)
 	}
 	afficheurSansFuite(t, e, fuite)
