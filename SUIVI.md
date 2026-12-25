@@ -314,14 +314,15 @@ Choix faits en codant, à confirmer par le MJ :
 | 1 | le plus capable | 0 : accepté au premier import | pièges tous signalés ; un combat joué avec ce pack tombe juste. 23 remarques sur le guide, la plupart suivies |
 | 2 | plus modeste | 1 (2 erreurs) | la première correction **retirait une règle** au lieu de la récrire : consigne ajoutée au guide |
 | 3 | plus modeste | 0 | pièges signalés, règle gardée ; trois règles laissées en texte alors que le format sait les écrire : guide précisé |
+| 4, trois sortes de fichiers | le plus capable | 0 | un livre et un supplément inventés (règle nouvelle, créatures, type de dégâts qui traverse l'armure) : règles, bestiaire et extra acceptés ensemble, chaque chose dans son fichier, 19 exemples sur 19 justes, 5 règles à la main. 21 remarques ; les utiles sont dans le guide, dont une erreur de l'exemple (« deux mains » ne prenait qu'une main) |
 
-Les trois dernières précisions n'ont pas été rejouées par un agent. À retenir : un pack accepté n'est pas forcément complet ; le compte rendu de l'IA se lit.
+Les précisions des tours 3 et 4 n'ont pas été rejouées par un agent. À retenir : un pack accepté n'est pas forcément complet ; le compte rendu de l'IA se lit.
 
-Les 30 parcours d'écran passent (1300 et 390 px). Relecteur passé. Corrigés, avec un test : une clé géante dans un fichier pouvait saturer la mémoire d'un serveur (`TestPackCleGeante`) ; une section à `null` était refusée par l'import seul ; quelques erreurs en cachaient d'autres sans rapport (`TestExaminerErreursIndependantes`, `TestPackCreaturesReglesFautives`) ; un fichier coupé juste après une virgule n'était pas dit coupé (`TestExaminerCoupe`) ; limites des listes fausses dans le guide.
+Les 36 parcours d'écran passent (18 parcours, deux largeurs) (1300 et 390 px). Relecteur passé. Corrigés, avec un test : une clé géante dans un fichier pouvait saturer la mémoire d'un serveur (`TestPackCleGeante`) ; une section à `null` était refusée par l'import seul ; quelques erreurs en cachaient d'autres sans rapport (`TestExaminerErreursIndependantes`, `TestPackCreaturesReglesFautives`) ; un fichier coupé juste après une virgule n'était pas dit coupé (`TestExaminerCoupe`) ; limites des listes fausses dans le guide.
 
 Non essayé : un vrai livre scanné, et une IA autre que Claude.
 
-Connu, non corrigé : le format ne sait pas dire qu'un type de dégâts ignore l'armure pour une **capacité** (une arme le peut, par une valeur d'arme). Le guide demande de le signaler. À rediscuter si un vrai livre en a besoin.
+Levé : un type de dégâts qui ignore l'armure s'écrit en faisant de l'armure une résistance aux autres types (trouvé par l'agent du tour 4, désormais dans le guide).
 
 **À essayer par le MJ (lot 2)** :
 

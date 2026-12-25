@@ -53,7 +53,7 @@ Chacun commence par le même en-tête :
 
 - ses classes, peuples, sorts, objets : dans un **extra** à lui ;
 - ses **créatures** : dans le **bestiaire** du jeu, jamais dans un extra. Rends un fichier `bestiaire` avec les seules créatures nouvelles : l'import les ajoute aux autres ;
-- une **règle nouvelle** (une caractéristique, un jet, un type d'attaque ou de dégâts, un état, un type d'élément, une monnaie…) : dans le fichier de **règles**. Demande-le à la personne s'il te manque, complète-le, et rends-le en entier avec l'extra qui s'en sert. Un extra qui cite une clé absente des règles est refusé.
+- une **règle nouvelle** (une caractéristique, un jet, un type d'attaque ou de dégâts, un état, un type d'élément, une monnaie…) : dans le fichier de **règles**. Demande-le à la personne s'il te manque, complète-le, et rends-le en entier avec l'extra qui s'en sert. Un extra qui cite une clé absente des règles est refusé. Dis à la personne que cette règle vaudra pour tout le jeu (une jauge nouvelle apparaît sur toutes les feuilles). Ce que le supplément laisse à la table va dans l'`a_la_main` de l'extra.
 
 La personne choisit ses fichiers **ensemble** dans l'application, dans n'importe quel ordre : tout est vérifié d'un coup, et tout entre ou rien. Un bestiaire ou un extra peut aussi venir seul, une fois les règles installées. Réimporter met à jour ce qui a la même `ref`, ajoute le reste, et **n'efface rien**.
 
@@ -224,7 +224,7 @@ Ce jeu est inventé : pars de cette forme, pas de ses règles. Voici ses trois f
   },
   "progression": {"niveau_max": 10, "points": 1, "cout_rang": "rang", "rang_permis": "rang * 3 - 2 <= niveau", "aide": "Un point de geste par rang."},
   "repos": [{"cle": "nuit", "nom": "Nuit de repos", "rend": {"sante": "5 + carac.poigne", "braise": "carac.flamme"}, "nouveau_jour": true}],
-  "emplacements": [{"cle": "main", "nom": "Main", "nombre": 2}, {"cle": "deux_mains", "nom": "Deux mains", "occupe": ["main"]}, {"cle": "corps", "nom": "Corps"}],
+  "emplacements": [{"cle": "main", "nom": "Main", "nombre": 2}, {"cle": "deux_mains", "nom": "Deux mains", "occupe": ["main", "main"]}, {"cle": "corps", "nom": "Corps"}],
   "monnaies": [{"cle": "perle", "nom": "Perle", "abrege": "pl", "vaut": 10}, {"cle": "grain", "nom": "Grain", "abrege": "gr", "vaut": 1}],
   "equipement": [
     {"ref": "eq-couteau", "nom": "Couteau de verrier", "categorie": "Armes", "prix": {"grain": 4}, "livre": "Livre inventé", "page": 30, "emplacement": "main", "arme": {"type": "lame", "dm": "1d6"}},
@@ -320,9 +320,9 @@ Seules les clés marquées * sont obligatoires.
 
 **`termes`** : le nom, dans ce jeu, de trois champs de la fiche : `origine` (peuple), `metier` (profil, classe), `niveau`. `""` masque un champ que le jeu n'a pas.
 
-**`caracteristiques[]`** : `cle`*, `nom`*, `abrege`, `min`, `max`, `defaut` (nombres), `mod` (formule de `valeur`, si le jeu a des modificateurs : `"div(valeur - 10, 2)"`). Pour une table de modificateurs, une formule à étages.
+**`caracteristiques[]`** : `cle`*, `nom`*, `abrege`, `min`, `max`, `defaut` (nombres ; sans `defaut`, une feuille neuve part de `min`, sinon de 0), `mod` (formule de `valeur`, si le jeu a des modificateurs : `"div(valeur - 10, 2)"`). Pour une table de modificateurs, une formule à étages.
 
-**`ressources[]`**, les jauges qui montent et descendent : `cle`*, `nom`*, `abrege` ; `role` : `"vie"` pour celle qui tombe quand on est blessé (une seule, et il en faut une pour le combat) ; **soit** `max` (formule), **soit** `"max_saisi": true` avec `defaut` (le maximum d'une feuille neuve ; sans lui, 0, ou 1 pour la vie), quand le maximum se lance ou se note ; `"depart": "max"` pour partir plein. Le combat compte de haut en bas : si le jeu compte des blessures qui montent, déclare le nombre de blessures supportées comme maximum, et signale-le.
+**`ressources[]`**, les jauges qui montent et descendent : `cle`*, `nom`*, `abrege` ; `role` : `"vie"` pour celle qui tombe quand on est blessé (une seule, et il en faut une pour le combat) ; **soit** `max` (formule), **soit** `"max_saisi": true` avec `defaut` (le maximum d'une feuille neuve ; sans lui, 0, ou 1 pour la vie), quand le maximum se lance ou se note ; `"depart": "max"` pour partir plein (sinon, à 0). Le combat compte de haut en bas : si le jeu compte des blessures qui montent, déclare le nombre de blessures supportées comme maximum, et signale-le. Une jauge qui part de 0 et monte (fatigue, corruption) : un `max`, pas de `depart` ; ce qui l'efface est un repos dont le `cout` est `"ressource.x.actuel"`.
 
 **`competences[]`** : `cle`*, `nom`*, `carac` (celle qui lui est liée), `base` (formule du départ), `saisie` : `points` (défaut : ce que le joueur ajoute à la base), `coche` (une case ; `base` lit `saisie`) ou `aucune`. `comp.x` vaut le total. `"competences_libres": true`, à la racine, laisse chacun en ajouter.
 
@@ -357,7 +357,7 @@ Seules les clés marquées * sont obligatoires.
 
 Ce que tu ne places pas s'affiche à la fin ; `masques` (une liste de blocs) le cache. Trois colonnes par page suffisent.
 
-**`emplacements[]`** : où se porte un objet : `cle`*, `nom`*, `nombre` (combien à la fois, 1 par défaut), `occupe` (les emplacements pris à la place).
+**`emplacements[]`** : où se porte un objet : `cle`*, `nom`*, `nombre` (combien à la fois, 1 par défaut), `occupe` (les emplacements pris à la place ; une clé répétée en prend deux : `["main", "main"]` si `main` a `nombre` 2). Un objet qui a un bonus « quand on le porte » sans que le livre dise où : ajoute un emplacement « Sur soi » assez grand, et dis-le dans le compte rendu.
 **`monnaies[]`** : `cle`*, `nom`*, `abrege`, `vaut`* (sa valeur dans la plus petite, entier).
 **`textes`** : une table clé → texte, gardée avec le pack mais que l'application ne montre pas encore : n'y mets rien d'utile au jeu. **`listes`** : `peuples_pnj` et `profils_pnj`, des noms proposés sur les fiches des personnages du MJ.
 
@@ -540,7 +540,7 @@ Les armes, elles, vont dans `equipement` (fin de cette partie). `degats_plus` s'
 
 « Double les dés » : `"facteur": 2, "sur": "des"` multiplie leur résultat par deux ; `relance` avec `"fois": 1` lance deux fois plus de dés. Suis les mots du livre ; s'il n'est pas clair, prends le premier et signale-le.
 
-**Une armure qui ne compte pas contre un type de dégâts** : `reduction` ne lit pas le type. Une arme ou une attaque de créature peut porter une case `valeurs_arme` que la formule lit (`arme.x ? degats : max(0, degats - …)`) ; une capacité ne le peut pas : dis-le dans son `texte` et signale-le.
+**Une armure qui ne compte pas contre un type de dégâts** : `reduction` ne lit pas le type. Écris alors l'armure comme une **résistance** (partie 10), sans `reduction` : un mode `"armure"` de formule `max(0, degats - valeur)`, un type pour les dégâts ordinaires, et l'armure de chacun en résistance à ce type, jamais à celui qui la traverse (une créature : `resistances` ; un objet ou une capacité : un bonus sur `resiste.<type>.armure`). Si un coup porte deux types (`parts`), chaque part se réduit à part. Si c'est l'arme, et non le type, qui traverse : une case `valeurs_arme` que `reduction` lit (`arme.x ? degats : max(0, degats - …)`).
 
 **`effets`**, sur un palier, une attaque ou une ligne de table : ce qui change une jauge. `ressource` **ou** `reserve` (compteur commun de la table), `valeur`* (formule ; négative pour retirer), `qui` : `soi` (défaut) ou `cible`, `si`. Sur une attaque, `valeur` et `si` lisent aussi `subis`, les dégâts vraiment reçus.
 
@@ -548,7 +548,7 @@ Les armes, elles, vont dans `equipement` (fin de cette partie). `degats_plus` s'
 
 **`valeurs_arme[]`** : ce qu'une arme porte en plus de ses dés et que lisent les formules d'une attaque, sous `arme.x` : `cle`*, `nom`*, `genre`* (`nombre` ou `coche`), `defaut` (un nombre ; pour une case, 1 ou 0). `arme.x` d'une case est vrai ou faux.
 
-**`tables[]`**, des lignes tirées au sort (critiques, incidents, rencontres) : `cle`*, `nom`*, `des`* (une notation), `modificateur` (formule), `"joueurs": true` (ils la voient), `lignes`* : `de` et `a` (bornes incluses ; `de` s'omet sur la première, `a` sur la dernière ; ni trou ni chevauchement), `texte`*, `etat` et `duree` (rounds), `degats` (dés), `effets`, `table` (une autre à lancer).
+**`tables[]`**, des lignes tirées au sort (critiques, incidents, rencontres) : `cle`*, `nom`*, `des`* (une notation), `modificateur` (formule), `"joueurs": true` (ils la voient), `lignes`* : `de` et `a` (bornes incluses ; `de` s'omet sur la première, `a` sur la dernière ; ni trou ni chevauchement), `texte`*, `etat` et `duree` (rounds), `degats` (dés), `effets`, `table` (une autre à lancer). Une table que rien ne cite se lance aussi, du panneau de dés.
 
 ```json
 {
@@ -676,20 +676,20 @@ L'`effet` d'un objet a la forme de celui d'un rang (partie 11), sauf ses `bonus`
 | `type`*, `nom`* | la clé d'un type ; le nom du livre |
 | `ref` | une référence stable et unique, à toi (`"jeu-voie-du-four"`) : c'est elle qui met à jour au lieu de doubler. Donne-la toujours |
 | `description`, `livre`, `page` | courte et reformulée ; d'où cela vient |
-| `liens` | d'autres éléments, sous la forme `"type:ref"` |
+| `liens` | d'autres éléments, sous la forme `"type:ref"` : proposés avec celui-ci, sans rien interdire |
 | `infos` | des mentions libres : `nom`*, `texte`* |
 | `champs` | des valeurs posées sur des `champs` de la feuille (dé de vie, armure…) |
-| `modificateurs` | caractéristique → nombre, montré à la création |
+| `modificateurs` | caractéristique → nombre, **montré** à la création, jamais ajouté d'office à la feuille : la personne le reporte |
 | `rangs` | les capacités, dans l'ordre des rangs |
 | `etiquette` | `officielle` (défaut avec une `ref`) ou `maison` |
 
-**Un rang** : `nom`, `texte`, `"limitee": true` (prend tout le tour), `"sort": true`, `bonus`, `action`, `utilisations`, `effet`. Ne chiffre que ce que l'application peut compter ; le reste se lit dans `texte`.
+**Un rang** : `nom`, `texte`, `"limitee": true` (prend tout le tour), `"sort": true` (signalé comme un sort, rien de plus), `bonus`, `action`, `utilisations`, `effet`. Ne chiffre que ce que l'application peut compter ; le reste se lit dans `texte`.
 
 - **`bonus`** : permanent, compté dès que le rang est pris. `cible`* : `carac.x`, `comp.x`, `v.x`, `champ.x` (genre `nombre`), `groupe.x`, `ressource.x.max`, `degats` (tous), `crit`, `resiste.<type>.<mode>` ; `valeur`* : une formule (rappel : `niveau`, `rang`, `carac`, `mod`, `champ`, **jamais `v.x`**). `rang` est le rang atteint dans cet élément : « +1 par rang » s'écrit `"valeur": "rang"`, une seule fois. Un bonus qui ne vaut que dans certains cas (« contre les morts-vivants ») n'est pas un bonus : laisse-le dans `texte`. Pour `resiste.…` dont le mode ne lit pas `valeur`, écris `"1"`.
 - **`action`**, ce qu'on fait en combat : `genre`* : `sort`, `attaque`, `soin`, `etat`, `autre` ; `cout` (ressource → nombre) ; `attaque` (la clé d'un type d'attaque, s'il y a un jet) ; `bonus` (nombre) ; `degats`, `soin` (dés). Avec `attaque`, `degats` **remplace** les dés de l'arme et ce que `degats_plus` y ajoutait : si le livre veut qu'on l'ajoute quand même, dis-le dans `texte` ; sans `degats`, l'arme garde les siens ; `etat` (clé, posé sur la cible) ; `type_degats` ; `parts` (`dm`*, `type_degats` : des dégâts d'un autre type en plus) ; `zone`.
 - **`zone`**, si l'action vise plusieurs cibles : `cibles_max` (1 à 20), `jet` : `chaque` (défaut : un jet d'attaque par cible) ou `commun`, `degats` : `commun` (défaut : lancés une fois) ou `chaque`, `sauvegarde` avec `difficulte` (l'une ne va pas sans l'autre), `si_reussie` (un mode de dégâts, ou `aucun` : pas de dégâts), `si_palier` (palier de la sauvegarde → mode).
 - **`utilisations`** : `fois`*, `par`* : `combat`, `jour`, `repos` (n'importe lequel), `repos:<clé>`, `main`.
-- **`effet`**, ce que reçoit celui qui l'utilise (pour soigner un autre : `action` avec `soin`) : `immediat` (`cible`* : la clé d'une ressource, `formule`* : des dés, `"perte": true` pour retirer), `bonus` (comme ci-dessus ; et `degats.x` pour un type d'attaque, `arme.attaque`, `arme.degats` pour l'arme choisie), `recurrent` (comme un `immediat`, à chaque tour), `duree` (obligatoire avec `bonus` ou `recurrent`) : `genre`* `rounds` (avec `rounds`), `combat`, `repos` (avec `repos`, la clé, ou rien pour tous), `jour`, `main`.
+- **`effet`**, ce que reçoit celui qui l'utilise (pour soigner un autre : `action` avec `soin`) : `immediat` (`cible`* : la clé d'une ressource, `formule`* : des dés et un nombre fixe, jamais `rang` ni une caractéristique (« 1d10 + rang » : mets `1d10`, et la part à ajouter dans `texte`), `"perte": true` pour retirer), `bonus` (comme ci-dessus ; et `degats.x` pour un type d'attaque, `arme.attaque`, `arme.degats` pour l'arme choisie), `recurrent` (comme un `immediat`, à chaque tour), `duree` (obligatoire avec `bonus` ou `recurrent`) : `genre`* `rounds` (avec `rounds`), `combat`, `repos` (avec `repos`, la clé, ou rien pour tous), `jour`, `main`.
 
 ```json
 {
@@ -728,7 +728,7 @@ Un gros livre : les éléments peuvent se suivre dans des morceaux à part, réu
 }
 ```
 
-**`progression`** : `niveau_max` (100 au plus), `points` (points de capacité reçus à chaque niveau **gagné** ; ceux du départ se notent à la main), `cout_rang` (formule de `rang` et `origine`), `rang_permis` (condition), `"report": true` (les points se gardent), `aide`, `gains` et `etapes`.
+**`progression`** : `niveau_max` (100 au plus), `points` (points de capacité reçus à chaque niveau **gagné** ; ceux du départ se notent à la main), `cout_rang` (formule de `rang` et `origine`), `rang_permis` (condition), `"report": true` (les points non dépensés se gardent ; sinon ils sont perdus), `aide`, `gains` et `etapes`.
 
 - `gains[]`, ce qu'un niveau ajoute à un maximum **saisi** : `cible`* (`ressource.x.max`, d'une ressource à `max_saisi`), `formule`*, `de` (`champ.x` de genre `de`, ou des dés `"1d6"` ; la formule lit alors `de_saisi`), `min` (le gain le plus petit possible). Un maximum calculé n'a pas de gain : sa formule lit `niveau`. Un maximum qui se calcule au départ puis se lance ensuite reste **saisi** : ajoute une dérivée qui donne le nombre à noter (`"si": "niveau == 1"`), et signale-le.
 - `etapes[]`, un rappel à certains niveaux : `cle`*, `nom`*, `aide`, `niveaux`* (liste).
@@ -835,7 +835,7 @@ Des cas dont on connaît le résultat, dans **chaque** fichier. À l'import, l'a
 - **Bestiaire** : au moins un : une créature du fichier, une de ses attaques, et ce qu'elle oppose quand on l'attaque.
 - **Extra** : au moins un : un personnage qui a un élément de l'extra, et les dégâts d'un sort ou d'une arme de l'extra.
 
-**D'où vient le résultat, `origine`** : `livre` si le résultat est **écrit dans le livre** (un personnage tout prêt, un combat raconté, un exemple de jet) ; `calcule` si tu l'as déduit des règles. Cherche d'abord ceux du livre : un exemple calculé peut répéter ta propre erreur de lecture. Ne marque jamais `livre` un résultat que tu as calculé. Si un exemple du livre ne tombe pas juste, cherche ton erreur ; ne change pas l'attendu pour qu'il passe.
+**D'où vient le résultat, `origine`** : `livre` si le résultat est **écrit dans le livre** (un personnage tout prêt, un combat raconté, un exemple de jet) ; `calcule` si tu l'as déduit des règles. Cherche d'abord ceux du livre : un exemple calculé peut répéter ta propre erreur de lecture. Ne marque jamais `livre` un résultat que tu as calculé. Le livre donne un total sans les dés (« elle grimpe à +5 ») : vérifie cette valeur par un exemple `pj`, sans inventer de dé. Si un exemple du livre ne tombe pas juste, cherche ton erreur ; ne change pas l'attendu pour qu'il passe.
 
 | Clé | |
 |---|---|
@@ -843,7 +843,7 @@ Des cas dont on connaît le résultat, dans **chaque** fichier. À l'import, l'a
 | `livre`, `page` | où se lit l'exemple, ou la règle qu'il vérifie. Donne toujours la page |
 | `attendu`* | ce qu'on doit trouver : clé → nombre, texte ou `true` / `false` |
 | `pj` | un personnage (ci-dessous) ; ce qu'il ne dit pas est celui d'une feuille neuve |
-| `monstre` | à la place de `pj` pour un `jet` ou une `attaque` : la `ref` ou le nom d'une créature du bestiaire |
+| `monstre` | à la place de `pj` pour un `jet` ou une `attaque` : la `ref` ou le nom d'une créature du bestiaire. Dans les règles et les extras, préfère des chiffres (`cible.valeurs`) : sans le bestiaire, l'exemple ne se jouerait pas |
 | `des` | les dés du jet, dans l'ordre des groupes, **sans ceux qu'on ne garde pas** ; pour un repos ou un niveau, le dé qu'il lance |
 
 **`pj`** : `niveau` (1 par défaut) ; `carac`, `champs`, `divers` (clé → valeur) ; `competences` (clé → points, ou `true` pour une case) ; `ressources` (clé → `{"actuel": 5, "max": 20}`, `max` seulement si elle se saisit) ; `parcours` : ses éléments, `element`* (leur `ref` ou leur nom), `rang` atteint, `type` si deux portent le même nom ; `objets` : du catalogue, par leur `ref` ou leur nom, portés.
@@ -852,7 +852,7 @@ Selon le `genre` :
 
 - **`pj`** : rien d'autre. `attendu` lit `v.x`, `carac.x`, `mod.x`, `comp.x`, `champ.x`, `ressource.x` (ce qu'il en a), `ressource.x.max`, `attaque.x` (le bonus d'un type d'attaque ; ou d'un objet porté, son nom écrit comme une clé : `attaque.gaffe_de_passeur`).
 - **`jet`** : `test` (la clé d'un de tes `tests`) avec `competence` ou `carac` ; sans `test`, le `combat.test`, avec `carac`. Et `difficulte`, `divers`, `parametres`, `variantes`, ou `valeur` à la place de celle de la fiche. `attendu` lit `total`, `palier` (sa clé), `reussi`, `seuil`, `marge`, `localisation`, `res.x` (un des `resultats`).
-- **`attaque`** : l'attaquant (`pj` ou `monstre`), et `attaque` : le nom d'une attaque de la créature ou d'un objet du personnage, ou bien la clé d'un type d'attaque, avec `dm` (les dés de l'arme) ; ou `capacite`, le nom d'un rang qui a une `action`. `cible` : `{"valeurs": {"v.x": 12}, "resistances": [ … ], "pv": 20}`, `{"monstre": "…"}` ou `{"pj": { … }}`. `des_degats` : **chaque dé** de dégâts, dans l'ordre (une seule fois, même si le palier les double). Si la cible lance une défense : `defense` (sa clé) et `des_defense`. `attendu` lit ce que lit un jet, plus `defense` (ce qu'il fallait atteindre), `degats` (avant ce que la cible retire) et `subis` (après).
+- **`attaque`** : l'attaquant (`pj` ou `monstre`), et `attaque` : le nom d'une attaque de la créature ou d'un objet du personnage, ou bien la clé d'un type d'attaque, avec `dm` (les dés de l'arme) ; ou `capacite`, le nom d'un rang qui a une `action`. `cible` : `{"valeurs": {"v.x": 12}, "resistances": [ … ], "pv": 20}`, `{"monstre": "…"}` ou `{"pj": { … }}`. `des_degats` : **chaque dé** de dégâts, dans l'ordre, ceux de `parts` après les autres (une seule fois, même si le palier les double). Si la cible lance une défense : `defense` (sa clé) et `des_defense`. `attendu` lit ce que lit un jet, plus `defense` (ce qu'il fallait atteindre), `degats` (tout compris, avant ce que la cible retire) et `subis` (après).
 - **`repos`** : `repos` (sa clé). `attendu` lit la feuille après le repos.
 - **`niveau`** : le personnage passe au niveau suivant ; `rangs` : les rangs qu'il prend, comme `parcours` (l'élément y est déjà, au rang 0 s'il commence). `attendu` lit la feuille après.
 
@@ -886,7 +886,7 @@ Les règles que le format ne décrit pas (poursuites, folie, voyage, vieillissem
 ## 15. Ce que tu rends
 
 1. **Chaque fichier en entier**, avec son nom (`regles.json`, `bestiaire.json`, `extra-passeurs.json`), en pièce jointe si tu le peux, sinon chacun dans son bloc de code.
-2. Un **compte rendu**, en phrases simples, avec ces quatre listes. Une liste vide se dit : « rien à signaler ».
+2. Un **compte rendu**, en phrases simples, qui commence par les **questions à trancher** (ce qui empêche ou fausse le jeu, un prix ou un coût absent, une contradiction du livre), puis ces quatre listes. Une liste vide se dit : « rien à signaler ».
    - **Ce que le livre ne dit pas** : chaque manque, l'endroit où tu l'as cherché, et ce que cela change (« Le livre ne donne pas la défense du loup : il n'en a pas dans le bestiaire, à compléter »).
    - **Ce que j'ai dû interpréter** : chaque lecture incertaine d'une règle, et ton choix.
    - **Ce que l'application ne fera pas seule** : les titres de `a_la_main`, et les capacités ou états dont une partie ne se lit que dans le texte.
