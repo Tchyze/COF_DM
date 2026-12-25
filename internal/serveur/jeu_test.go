@@ -447,6 +447,9 @@ func TestJeuModifieApresExport(t *testing.T) {
 	if c != 200 || len(v["gardes"].([]any)) != 1 || b.monstreNomme("Loutre grise")["pv"] != 90.0 {
 		t.Fatalf("route du bestiaire : %d %s", c, toJSON(v))
 	}
+	if _, v := b.local("POST", "/api/bestiaire/import", `[{"nom":"Loup","pv":3,"valeurs":{}}]`); toJSON(v["rejets"]) != "[]" {
+		t.Fatalf("sans rejet : %s", toJSON(v))
+	}
 }
 
 // Un bestiaire de jeu sans « format » n'est pas une ancienne liste : le reste s'y perdrait sans un mot.
@@ -471,6 +474,18 @@ func TestJeuEntierEtBestiaire(t *testing.T) {
 	j := neuf.jeu()["bestiaire"].(brut)
 	if j["exemples"] != 2.0 || j["a_la_main"] != 2.0 {
 		t.Fatalf("jeu entier et bestiaire : %s", toJSON(j))
+	}
+	// un bestiaire en morceaux, dont seul le second reprend un nom
+	neuf = nouveau(t)
+	neuf.importer(200, "", fichiersTest("r.json", entier, "b1.json", bestiaireDigues, "b2.json", `{`+enTeteEssai+`,"partie":"bestiaire","a_la_main":[{"titre":"Un","texte":"Neuf."}]}`))
+	if j := neuf.jeu()["bestiaire"].(brut); j["exemples"] != 1.0 || j["a_la_main"] != 1.0 {
+		t.Fatalf("en morceaux : %s", toJSON(j))
+	}
+	// une faute garde son fichier et son rang
+	r := strings.Replace(reglesDigues, "{", `{"partie":"regles","bestiaire":{"a_la_main":[{"titre":"Un","texte":"x"},{"titre":"Deux","texte":""}]},`, 1)
+	v := neuf.importer(422, "", fichiersTest("r.json", r, "b.json", porte("Un")))
+	if _, m := erreursDe(v); m["r.json|bestiaire.a_la_main.1.texte"] == nil && m["|bestiaire.a_la_main.1.texte"] == nil {
+		t.Fatalf("faute mal située : %s", toJSON(v))
 	}
 	// le même des deux côtés : une seule fois
 	neuf = nouveau(t)

@@ -108,7 +108,7 @@ func jeuSansFormat(l []pack.Fichier) (*jeuRecu, error) {
 		// un bestiaire de jeu sans son « format » : le lire comme une ancienne liste en perdrait le reste en silence
 		var cles map[string]json.RawMessage
 		_ = json.Unmarshal(data, &cles)
-		if !biblio && slices.ContainsFunc([]string{"partie", "cle", "extra", "exemples", "a_la_main", "attendus"}, func(c string) bool { return cles[c] != nil }) {
+		if !biblio && slices.ContainsFunc([]string{"partie", "cle", "extra", "exemples", "a_la_main", "attendus", "equipement", "parcours"}, func(c string) bool { return cles[c] != nil }) {
 			continue
 		}
 		if !biblio && liste == nil && (x.Format != "" || x.Monstres == nil) {
@@ -414,7 +414,11 @@ func clesSaisies(f *fiches.Feuille) (l []string) {
 			l = append(l, "type."+x.TypeDegats)
 		}
 		l = append(l, prefixer("table.", slices.Collect(maps.Values(tables)))...)
-		l = append(l, prefixer("arme.", slices.Collect(maps.Keys(valeurs)))...)
+		for k, n := range valeurs {
+			if n != 0 {
+				l = append(l, "arme."+k)
+			}
+		}
 	}
 	cible := func(c string) {
 		if x, ok := strings.CutPrefix(c, "resiste."); ok {

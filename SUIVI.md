@@ -331,7 +331,9 @@ Levé : un type de dégâts qui ignore l'armure s'écrit en faisant de l'armure 
 - l'ancien import du Bestiaire écrasait en silence un monstre modifié : l'écran renvoie à « Importer… », la route garde la version du MJ ; exporter puis réimporter ne fait plus oublier qu'une fiche est modifiée (`TestJeuModifieApresExport`) ;
 - un bestiaire sans `format` perdait ses exemples sans un mot (`TestJeuSansFormat`) ; le jeu entier importé avec un bestiaire perdait les siens (`TestJeuEntierEtBestiaire`) ; un extra dont il ne reste que les éléments rendait l'export non réimportable (`TestJeuExtraOrphelin`).
 
-Connu, non corrigé : si un PJ prend un élément d'un extra à l'instant même où le MJ retire cet extra, le retrait passe (la feuille garde sa copie, sans lien) ; deux postes hors connexion qui importent chacun un extra se mettent en conflit à la synchronisation (le MJ choisit).
+Seconde relecture, limitée à ces corrections : rien de bloquant ; quatre détails corrigés, dont un bestiaire en morceaux importé avec le jeu entier, refusé à tort.
+
+Connu, non corrigé : une fiche modifiée par le MJ, exportée puis importée dans un **autre** univers, y passe pour la version du fichier ; si un PJ prend un élément d'un extra à l'instant même où le MJ retire cet extra, le retrait passe (la feuille garde sa copie, sans lien) ; deux postes hors connexion qui importent chacun un extra se mettent en conflit à la synchronisation (le MJ choisit).
 
 **À essayer par le MJ (lot 2)** :
 

@@ -21,15 +21,16 @@ type montage struct {
 // origine : un fichier, et le chemin qu'y a cet endroit.
 type origine struct{ fichier, ici string }
 
-// morceau d'une liste : ses lignes, de debut à au, dans un fichier.
+// morceau d'une liste : ses lignes, de debut à au, dans un fichier, où la première est à rang.
 type morceau struct {
 	origine
 	debut, au int
+	rang      int
 }
 
 func (m *montage) suivre(place string, l []any, o origine) {
 	n := len(m.listes[place])
-	m.suites[place] = append(m.suites[place], morceau{o, n, n + len(l)})
+	m.suites[place] = append(m.suites[place], morceau{origine: o, debut: n, au: n + len(l)})
 	m.listes[place] = append(m.listes[place], l...)
 	if m.listes[place] == nil {
 		m.listes[place] = []any{}
@@ -73,7 +74,7 @@ func (m *montage) situer(chemin string) (fichier, ici string) {
 			i, err := strconv.Atoi(rang)
 			for _, x := range suites {
 				if err == nil && i >= x.debut && i < x.au {
-					ici = joindre(x.ici, i-x.debut)
+					ici = joindre(x.ici, x.rang+i-x.debut)
 					if suite != "" {
 						ici += "." + suite
 					}
@@ -150,6 +151,7 @@ func (e *Ensemble) rassembler(lus []fichierLu, installe *Pack) (map[string]any, 
 			"il manque le fichier des règles : les autres se vérifient avec lui")
 		return nil, nil
 	}
+	repris := false
 	for _, f := range lus {
 		if enClair(f.racine["cle"]) != enClair(entete["cle"]) {
 			if e.SansRegles {
@@ -165,6 +167,10 @@ func (e *Ensemble) rassembler(lus []fichierLu, installe *Pack) (map[string]any, 
 		case PartieExtra:
 			e.recevoirExtra(m, f, noter)
 		case PartieBestiaire, PartieCreatures:
+			if !repris {
+				repris = true
+				m.reprendre(lus)
+			}
 			e.recevoirBestiaire(m, f, noter)
 		default:
 			e.recevoirRegles(m, f, noter)
@@ -288,19 +294,13 @@ func (m *montage) listeDe(place string, f fichierLu, k string, noter noterFn) in
 	return len(l)
 }
 
-// recevoirBestiaire : les monstres, vérifiés à part.
-func (e *Ensemble) recevoirBestiaire(m *montage, f fichierLu, noter noterFn) {
-	s := e.sorte(f.partie, "", "")
-	s.recevoirAttendus(f, noter)
+// reprendre : le jeu exporté en un fichier porte déjà des exemples et des règles à la main pour le bestiaire ;
+// ceux des fichiers de bestiaire passent devant, nom par nom, et le reste les précède.
+func (m *montage) reprendre(lus []fichierLu) {
 	b, _ := m.arbre["bestiaire"].(map[string]any)
-	if b == nil {
-		b = map[string]any{}
-		m.arbre["bestiaire"], m.source["bestiaire"] = b, origine{f.nom, ""}
-	}
-	// le jeu exporté en un fichier les porte déjà ; ce fichier-ci passe devant, nom par nom
 	for k, nom := range map[string]string{"exemples": "nom", "a_la_main": "titre"} {
 		la, _ := b[k].([]any)
-		if len(la) == 0 || len(m.suites["bestiaire."+k]) > 0 {
+		if len(la) == 0 {
 			continue
 		}
 		cle := func(x any) string {
@@ -309,13 +309,36 @@ func (e *Ensemble) recevoirBestiaire(m *montage, f fichierLu, noter noterFn) {
 			return Cle(s)
 		}
 		recus := map[string]bool{}
-		if l, ok := f.racine[k].([]any); ok {
-			for _, x := range l {
-				recus[cle(x)] = true
+		for _, f := range lus {
+			if f.partie == PartieBestiaire || f.partie == PartieCreatures {
+				l, _ := f.racine[k].([]any)
+				for _, x := range l {
+					recus[cle(x)] = true
+				}
 			}
 		}
-		la = slices.DeleteFunc(slices.Clone(la), func(x any) bool { return recus[cle(x)] })
-		m.suivre("bestiaire."+k, la, origine{m.source[""].fichier, "bestiaire." + k})
+		place := "bestiaire." + k
+		fichier, ici := m.situer(place)
+		for i, x := range la {
+			if !recus[cle(x)] {
+				m.suivre(place, []any{x}, origine{fichier, ici})
+				m.suites[place][len(m.suites[place])-1].rang = i
+			}
+		}
+		if m.listes[place] == nil {
+			delete(b, k) // tout vient des autres fichiers
+		}
+	}
+}
+
+// recevoirBestiaire : les monstres, vérifiés à part.
+func (e *Ensemble) recevoirBestiaire(m *montage, f fichierLu, noter noterFn) {
+	s := e.sorte(f.partie, "", "")
+	s.recevoirAttendus(f, noter)
+	b, _ := m.arbre["bestiaire"].(map[string]any)
+	if b == nil {
+		b = map[string]any{}
+		m.arbre["bestiaire"], m.source["bestiaire"] = b, origine{f.nom, ""}
 	}
 	if v := f.racine["revision"]; v != nil && b["revision"] == nil {
 		b["revision"], m.source["bestiaire.revision"] = v, origine{f.nom, "revision"}

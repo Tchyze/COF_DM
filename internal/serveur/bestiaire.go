@@ -382,7 +382,7 @@ func (s *Serveur) bestiaireImporter(w http.ResponseWriter, r *http.Request) {
 		erreurStore(w, err)
 		return
 	}
-	m, rejets := b.Monstres, slices.Concat([]rejetImport{}, j.rejets)
+	m, rejets := b.Monstres, append([]rejetImport{}, j.rejets...)
 	s.store.Noter("bestiaire", fmt.Sprintf("import : %d ajoutés, %d mis à jour, %d gardés tels que le MJ les a modifiés, %d rejetés", m.Creees, m.MisesAJour, len(m.Gardes), len(rejets)), auteurDe(r))
 	repondre(w, 200, map[string]any{"crees": m.Creees, "mis_a_jour": m.MisesAJour, "gardes": m.Gardes, "rejets": rejets})
 }
