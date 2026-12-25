@@ -157,7 +157,7 @@ func TestPackImportRefus(t *testing.T) {
 		"clé différente":        {fichiersTest("r.json", reglesDigues, "e.json", remplacer(t, elementsDigues, `"cle":"digues"`, `"cle":"digue"`)), "même « cle »", 1},
 		"section en double":     {fichiersTest("r.json", reglesDigues, "s.json", `{`+enTeteEssai+`,"combat":{}}`), "section déjà présente dans r.json", 1},
 		"élément en double":     {fichiersTest("r.json", reglesDigues, "e.json", elementsDigues, "f.json", elementsDigues), "en double", 1},
-		"règle hors des règles": {fichiersTest("r.json", reglesDigues, "e.json", remplacer(t, elementsDigues, `"partie":"elements"`, `"partie":"elements","champs":[]`)), "ne porte que « parcours.elements »", 1},
+		"règle hors des règles": {fichiersTest("r.json", reglesDigues, "e.json", remplacer(t, elementsDigues, `"partie":"elements"`, `"partie":"elements","champs":[]`)), "ne porte que des éléments", 1},
 		"partie inconnue":       {fichiersTest("r.json", remplacer(t, reglesDigues, `"partie":"regles"`, `"partie":"règles"`)), "partie inconnue", 1},
 		"créatures au mauvais endroit": {fichiersTest("r.json", remplacer(t, reglesDigues, `"partie":"regles"`, `"partie":"regles","monstres":[]`)),
 			"les créatures du bestiaire vont dans un fichier à part", 1},

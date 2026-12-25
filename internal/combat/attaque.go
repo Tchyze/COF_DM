@@ -650,7 +650,7 @@ func (st *Etat) resoudre(r *Resultat) error {
 			}
 			r.DegatsParts, brut, d = l, total, texteParts(l)
 		} else {
-			j, err := lancerDm(st.rg.jeu(), r.DmExpr, doser(v.Degats, true), De)
+			j, err := lancerDm(st.rg.jeu(), r.DmExpr, doser(v.Degats, true), st.de(De))
 			if err != nil {
 				return err
 			}

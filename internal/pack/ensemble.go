@@ -69,6 +69,10 @@ type Sorte struct {
 	Elements int    `json:"elements,omitempty"`
 	Monstres int    `json:"monstres,omitempty"`
 	Objets   int    `json:"equipement,omitempty"`
+	Exemples int    `json:"exemples,omitempty"`
+	// Attendus : ce que ses fichiers disent porter (nil : rien n'est dit) ; Types : ses éléments, par type.
+	Attendus *Attendus      `json:"-"`
+	Types    map[string]int `json:"-"`
 }
 
 // sorte : celle de cette partie, comptée une fois de plus.

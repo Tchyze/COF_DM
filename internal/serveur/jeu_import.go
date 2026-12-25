@@ -234,6 +234,9 @@ func (s *Serveur) importerJeu(j *jeuRecu, im store.Import) (map[string]any, erro
 		}
 		out["monstres"], out["rejets"] = b.Monstres, rejets
 	}
+	if b.Pack.Pack != nil && len(sortes) > 0 {
+		out["controle"] = controleRecu(b, sortes)
+	}
 	return out, nil
 }
 

@@ -144,13 +144,13 @@ func generique(data []byte, nettoyer bool) (any, []byte, error) {
 	return v, data, nil
 }
 
-var reValeurs = regexp.MustCompile(`^monstres\.\d+\.valeurs$`)
+var reValeurs = regexp.MustCompile(`^(monstres\.\d+\.valeurs|((bestiaire|extras\.\d+)\.)?exemples\.\d+\.(attendu|cible\.valeurs))$`)
 
-// valeurDeCreature : « v.x » : les valeurs d'une créature portent le nom qu'elles ont dans une formule. Un
-// pack rangé n'a pas de créatures.
-func valeurDeCreature(chemin, cle string) bool {
-	genre, x, ok := strings.Cut(cle, ".")
-	return ok && nomDeChamp(genre) && nomDeChamp(x) && reValeurs.MatchString(chemin)
+// valeurNommee : « v.x », « ressource.x.max » : les valeurs d'une créature ou d'un exemple portent le nom
+// qu'elles ont dans une formule.
+func valeurNommee(chemin, cle string) bool {
+	l := strings.Split(cle, ".")
+	return len(l) > 1 && len(l) <= 3 && !slices.ContainsFunc(l, func(s string) bool { return !nomDeChamp(s) }) && reValeurs.MatchString(chemin)
 }
 
 // arbreLu : generique, avec tout ce qui ne va pas dans r. valeurs compte celles déjà lues. L'erreur rendue
@@ -212,7 +212,7 @@ func arbreLu(data []byte, nettoyer bool, r *releve, valeurs *int) (any, []byte, 
 				return nil, illisible(data, d, err, chemin)
 			}
 			ou, garder := joindre(chemin, cle), true
-			if !nomDeChamp(cle) && !valeurDeCreature(chemin, cle) {
+			if !nomDeChamp(cle) && !valeurNommee(chemin, cle) {
 				r.noter(&Erreur{Chemin: chemin, Msg: fmt.Sprintf("champ %.40q : minuscules, chiffres et « _ » seulement (« constructor » et « prototype » sont réservés)", cle), Recu: couper(cle, recuMax)}, true)
 				cle = strings.ToLower(cle)
 				ou = joindre(chemin, couper(cle, 40)) // une clé géante ne se recopie pas dans chaque chemin

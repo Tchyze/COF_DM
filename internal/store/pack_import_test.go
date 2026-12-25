@@ -185,11 +185,15 @@ func TestImportExtras(t *testing.T) {
 func TestExtrasSynchro(t *testing.T) {
 	l := liaisonPack(t, essaiPack)
 	e := examiner(t, l.serveur.Pack().Pack, extraEssai("marais", `{"type":"voie","nom":"Voie du jonc"}`))
+	e.Pack.Extras[0].Exemples = []pack.Exemple{{Nom: "Un essai", Genre: pack.ExemplePJ, Origine: pack.OrigineLivre, PJ: &pack.PJExemple{}, Attendu: map[string]any{"ressource.vie.max": 9.0}}}
 	if _, err := l.copie.Importer(Import{Pack: e.Pack, SansRegles: true, Creatures: []*fiches.Monstre{fauxMonstre("Loutre", "", 3)}, Auteur: "mj"}); err != nil {
 		t.Fatal(err)
 	}
 	l.echanger()
 	l.memes()
+	if x := l.serveur.Pack().Pack.Extras[0].Exemples; len(x) != 1 || x[0].Attendu["ressource.vie.max"] != 9.0 {
+		t.Fatalf("exemples de l'extra : %+v", x)
+	}
 	if x := element(t, l.serveur, "Voie du jonc"); x.Extra != "marais" || x.Recu == "" || monstresRanges(t, l.serveur)["Loutre"].Recu == "" {
 		t.Fatalf("arrivé au serveur : %+v", x)
 	}

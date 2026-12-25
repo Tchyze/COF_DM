@@ -189,6 +189,7 @@ func rangPartie(f fichierLu) int {
 // recevoirRegles : un fichier de règles, ou la suite de ses éléments.
 func (e *Ensemble) recevoirRegles(m *montage, f fichierLu, noter noterFn) {
 	s := e.sorte(f.partie, "", "")
+	s.recevoirAttendus(f, noter)
 	e.Suite = e.Suite || f.partie == PartieElements && e.SansRegles
 	for _, k := range slices.Sorted(maps.Keys(f.racine)) {
 		v := f.racine[k]
@@ -199,8 +200,8 @@ func (e *Ensemble) recevoirRegles(m *montage, f fichierLu, noter noterFn) {
 			noter(f.nom, k, "un fichier à part, « partie » : « bestiaire »", "", "les créatures du bestiaire vont dans un fichier à part")
 		case k == "extra":
 			noter(f.nom, k, "« partie » : « extra », dans un fichier à part", "", "« extra » ne va qu'avec un fichier d'extra")
-		case k != "parcours" && k != "equipement" && f.partie == PartieElements:
-			noter(f.nom, k, "« parcours » : { « elements » : […] } et « equipement » seulement, avec l'en-tête", "", "une partie « elements » ne porte que « parcours.elements » et « equipement »")
+		case k != "parcours" && k != "equipement" && k != "exemples" && f.partie == PartieElements:
+			noter(f.nom, k, "« parcours » : { « elements » : […] } et « equipement », avec l'en-tête", "", "une partie « elements » ne porte que des éléments, de l'équipement et des exemples")
 		case v == nil: // comme absent
 			if k != "parcours" && m.source[k] == (origine{}) {
 				m.arbre[k], m.source[k] = nil, origine{f.nom, k}
@@ -225,6 +226,7 @@ func (e *Ensemble) recevoirRegles(m *montage, f fichierLu, noter noterFn) {
 					m.suivre(place, l, origine{f.nom, place})
 					if c == "elements" {
 						s.Elements += len(l)
+						s.parType(l)
 					}
 				case c == "elements":
 					noter(f.nom, place, "une liste [ … ]", enClair(parcours[c]), "liste attendue")
@@ -239,8 +241,11 @@ func (e *Ensemble) recevoirRegles(m *montage, f fichierLu, noter noterFn) {
 			}
 			delete(m.source, k)
 			m.suivre(k, liste, origine{f.nom, k})
-			if k == "equipement" {
+			switch k {
+			case "equipement":
 				s.Objets += len(liste)
+			case "exemples":
+				s.Exemples += len(liste)
 			}
 		default:
 			m.unique(k, v, f, noter)
@@ -268,9 +273,23 @@ func (m *montage) unique(place string, v any, f fichierLu, noter noterFn) {
 
 func valeurOu(arbre any, place string) any { v, _ := valeurA(arbre, place); return v }
 
+// listeDe pose à cette place la liste k d'un fichier, et la compte.
+func (m *montage) listeDe(place string, f fichierLu, k string, noter noterFn) int {
+	l, ok := f.racine[k].([]any)
+	if !ok && f.racine[k] != nil {
+		noter(f.nom, k, "une liste [ … ]", enClair(f.racine[k]), "liste attendue")
+		return 0
+	}
+	if len(l) > 0 {
+		m.suivre(place, l, origine{f.nom, k})
+	}
+	return len(l)
+}
+
 // recevoirBestiaire : les monstres, vérifiés à part.
 func (e *Ensemble) recevoirBestiaire(m *montage, f fichierLu, noter noterFn) {
 	s := e.sorte(f.partie, "", "")
+	s.recevoirAttendus(f, noter)
 	b, _ := m.arbre["bestiaire"].(map[string]any)
 	if b == nil {
 		b = map[string]any{}
@@ -286,8 +305,10 @@ func (e *Ensemble) recevoirBestiaire(m *montage, f fichierLu, noter noterFn) {
 			avant := len(e.creatures)
 			e.recevoirCreatures(f, f.racine[k], noter)
 			s.Monstres += len(e.creatures) - avant
+		case k == "exemples":
+			s.Exemples += m.listeDe("bestiaire."+k, f, k, noter)
 		default:
-			noter(f.nom, k, "« monstres » seulement, avec l'en-tête ; une règle va dans le fichier des règles, un élément de parcours ou un objet dans les règles ou un extra", "", "un bestiaire ne porte que « monstres »")
+			noter(f.nom, k, "« monstres » et « exemples » seulement, avec l'en-tête ; une règle va dans le fichier des règles, un élément de parcours ou un objet dans les règles ou un extra", "", "un bestiaire ne porte que des monstres et leurs exemples")
 		}
 	}
 }
@@ -329,18 +350,15 @@ func (e *Ensemble) recevoirExtra(m *montage, f fichierLu, noter noterFn) {
 		}
 	}
 	s := e.sorte(PartieExtra, cle, nom)
+	s.recevoirAttendus(f, noter)
 	for _, k := range slices.Sorted(maps.Keys(f.racine)) {
 		v := f.racine[k]
 		switch {
 		case slices.Contains(entetes, k) || k == "extra" || v == nil:
 		case k == "equipement":
-			l, ok := v.([]any)
-			if !ok {
-				noter(f.nom, k, "une liste [ … ]", enClair(v), "liste attendue")
-				continue
-			}
-			m.suivre(fmt.Sprintf("extras.%d.equipement", i), l, origine{f.nom, k})
-			s.Objets += len(l)
+			s.Objets += m.listeDe(fmt.Sprintf("extras.%d.%s", i, k), f, k, noter)
+		case k == "exemples":
+			s.Exemples += m.listeDe(fmt.Sprintf("extras.%d.%s", i, k), f, k, noter)
 		case k == "monstres":
 			noter(f.nom, k, "les monstres d'un supplément s'ajoutent au fichier du bestiaire du jeu", "", "un extra ne porte jamais de monstre")
 		case k == "parcours":
@@ -370,10 +388,11 @@ func (e *Ensemble) recevoirExtra(m *montage, f fichierLu, noter noterFn) {
 					}
 					m.suivre("parcours.elements", l, origine{f.nom, "parcours.elements"})
 					s.Elements += len(l)
+					s.parType(l)
 				}
 			}
 		default:
-			noter(f.nom, k, "« extra », « parcours.elements » et « equipement », avec l'en-tête ; une règle nouvelle s'ajoute au fichier des règles", "", "un extra ne porte jamais de règle nouvelle")
+			noter(f.nom, k, "« extra », « parcours.elements », « equipement » et « exemples », avec l'en-tête ; une règle nouvelle s'ajoute au fichier des règles", "", "un extra ne porte jamais de règle nouvelle")
 		}
 	}
 }

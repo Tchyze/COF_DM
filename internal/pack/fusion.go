@@ -172,14 +172,20 @@ func (p *Pack) FusionnerAvec(n *Pack, f Fusion) (Bilan, error) {
 // tout le fichier des règles.
 func (q *Pack) fusionnerContenu(p, n *Pack, entier bool, b *Bilan) {
 	q.Equipement = b.Equipement.fusionnerObjets(p.Equipement, n.Equipement, entier)
+	q.Exemples = ajouterNommes(p.Exemples, n.Exemples, nomExemple)
 	q.Bestiaire = p.Bestiaire
 	if n.Bestiaire != nil {
-		q.Bestiaire = n.Bestiaire
+		b := *n.Bestiaire
+		if p.Bestiaire != nil {
+			b.Exemples = ajouterNommes(p.Bestiaire.Exemples, b.Exemples, nomExemple)
+		}
+		q.Bestiaire = &b
 	}
 	q.Extras = slices.Clone(p.Extras)
 	for _, x := range n.Extras {
 		if la := q.Extra(x.Cle); la != nil {
 			x.Equipement = b.Equipement.fusionnerObjets(la.Equipement, x.Equipement, true)
+			x.Exemples = ajouterNommes(la.Exemples, x.Exemples, nomExemple)
 			*la = x
 		} else {
 			x.Equipement = b.Equipement.fusionnerObjets(nil, x.Equipement, true)

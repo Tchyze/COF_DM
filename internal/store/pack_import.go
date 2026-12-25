@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/Tchyze/cof_dm/internal/fiches"
 	"github.com/Tchyze/cof_dm/internal/pack"
@@ -55,6 +56,8 @@ type BilanImport struct {
 	// AConfirmer : à l'essai, ce que l'import réel demanderait de confirmer.
 	AConfirmer []string
 	Pack       PackLu
+	// Bestiaire : les monstres tels que l'import les laisse, si le pack a des exemples à rejouer.
+	Bestiaire []Document
 }
 
 // BilanCreatures : ce qu'un import a fait de ses créatures (voir pack.Bilan).
@@ -125,6 +128,11 @@ func (s *Store) Importer(im Import) (BilanImport, error) {
 		return b, err
 	}
 	b.Pack = preparerPack(apres, nil)
+	if apres != nil && apres.NombreExemples() > 0 {
+		if b.Bestiaire, err = lireDocs(tx, "monstres"); err != nil {
+			return b, err
+		}
+	}
 	if im.Controler != nil && !im.SansRegles && avant != nil && apres != nil && avant.Cle == apres.Cle {
 		etat := EtatImport{Avant: avant, Apres: apres}
 		if etat.Monstres, err = lireDocs(tx, "monstres"); err != nil {
@@ -462,9 +470,8 @@ func (s *Store) RetirerExtra(cle, auteur string) (int, error) {
 	return n, tx.Commit()
 }
 
-// RetirerObjet ôte un objet du catalogue des règles (extra vide) ou d'un extra ; les feuilles gardent leur
-// copie.
-func (s *Store) RetirerObjet(extra, ident, auteur string) error {
+// ChangerPack range le pack que rend f (nil : ce qu'il devait changer n'y est pas), et note texte au journal.
+func (s *Store) ChangerPack(f func(*pack.Pack) *pack.Pack, texte, auteur string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	defer s.oublierPack()
@@ -480,13 +487,21 @@ func (s *Store) RetirerObjet(extra, ident, auteur string) error {
 	if p == nil {
 		return ErrIntrouvable
 	}
-	q, nom := p.RetirerObjet(extra, ident)
-	if q == nil {
+	if p = f(p); p == nil {
 		return ErrIntrouvable
 	}
-	if err := ecrireMetaPack(tx, q); err != nil {
+	if err := ecrireMetaPack(tx, p); err != nil {
 		return err
 	}
-	noter(tx, "règles", 0, "", fmt.Sprintf("objet « %s » retiré du catalogue", nom), auteur)
+	noter(tx, "règles", 0, "", texte, auteur)
 	return tx.Commit()
+}
+
+// RetirerObjet ôte un objet du catalogue des règles (extra vide) ou d'un extra ; les feuilles gardent leur
+// copie.
+func (s *Store) RetirerObjet(extra, ident, auteur string) error {
+	return s.ChangerPack(func(p *pack.Pack) *pack.Pack {
+		q, _ := p.RetirerObjet(extra, ident)
+		return q
+	}, "objet « "+ident[strings.IndexByte(ident, ':')+1:]+" » retiré du catalogue", auteur)
 }

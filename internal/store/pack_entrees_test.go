@@ -42,6 +42,23 @@ func fautifs() map[string]func(p map[string]any) {
 			}
 			p["equipement"], p["extras"] = l, []any{map[string]any{"cle": "e", "nom": "E", "equipement": []any{map[string]any{"nom": "un de trop"}}}}
 		},
+		"exemple sans genre": func(p map[string]any) { p["exemples"] = []any{exemple("A", nil)} },
+		"exemple en double":  func(p map[string]any) { p["exemples"] = []any{exemple("A", "jet"), exemple("a", "jet")} },
+		"exemple sans PJ": func(p map[string]any) {
+			p["bestiaire"] = map[string]any{"exemples": []any{exemple("A", "pj")}}
+		},
+		"attendu mal nommé": func(p map[string]any) {
+			x := exemple("A", "jet")
+			x["attendu"] = map[string]any{"constructor": 1}
+			p["extras"] = []any{map[string]any{"cle": "e", "nom": "E", "exemples": []any{x}}}
+		},
+		"trop d'exemples": func(p map[string]any) {
+			l := []any{}
+			for i := range pack.ExemplesMax {
+				l = append(l, exemple(fmt.Sprint("x", i), "jet"))
+			}
+			p["exemples"], p["bestiaire"] = l, map[string]any{"exemples": []any{exemple("un de trop", "jet")}}
+		},
 		"clé d'extra":      func(p map[string]any) { p["extras"] = []any{map[string]any{"cle": "prototype", "nom": "E"}} },
 		"révision immense": func(p map[string]any) { p["bestiaire"] = map[string]any{"revision": strings.Repeat("a", 200)} },
 		// lot 5 : chaque nouveau chemin du format
@@ -444,4 +461,8 @@ func TestPacksFautifsRaison(t *testing.T) {
 			t.Errorf("%s : %v", nom, err)
 		}
 	}
+}
+
+func exemple(nom string, genre any) map[string]any {
+	return map[string]any{"nom": nom, "genre": genre, "origine": "livre", "attendu": map[string]any{"total": 1}}
 }

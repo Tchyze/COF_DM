@@ -26,7 +26,11 @@ var champFiche = map[string]string{"origine": "peuple", "metier": "profil"}
 // que désigne la fiche du PJ.
 func (s *Serveur) apportsDe(e store.Entite, voies []fiches.Voie) fiches.Apports {
 	lu := s.store.Pack()
-	tus := s.cachesDe(lu.Pack)
+	return apportsDans(lu, s.cachesDe(lu.Pack), voies, func(x pack.Element) bool { return designeParFiche(lu.Pack, x, e) })
+}
+
+// apportsDans : les mêmes, d'un pack lu ; porte dit quels éléments le PJ a en plus de ses voies.
+func apportsDans(lu store.PackLu, tus caches, voies []fiches.Voie, porte func(pack.Element) bool) fiches.Apports {
 	var a fiches.Apports
 	for _, v := range voies {
 		lib := voieLiee(lu.Voies, v)
@@ -43,7 +47,7 @@ func (s *Serveur) apportsDe(e store.Entite, voies []fiches.Voie) fiches.Apports 
 	}
 	if lu.Pack != nil {
 		for _, x := range lu.Pack.Elements() {
-			if len(x.Champs) > 0 && designeParFiche(lu.Pack, x, e) {
+			if len(x.Champs) > 0 && porte(x) {
 				if a.Champs == nil {
 					a.Champs = map[string]any{}
 				}

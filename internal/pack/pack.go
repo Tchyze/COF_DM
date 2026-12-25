@@ -82,7 +82,9 @@ type Pack struct {
 	// Bestiaire, Extras : ce que les autres fichiers du jeu apportent, hors des éléments et des monstres,
 	// rangés un par un dans l'univers.
 	Bestiaire *Bestiaire `json:"bestiaire,omitempty"`
-	Extras    []Extra    `json:"extras,omitempty"`
+	// Exemples : les cas de contrôle du fichier des règles ; pour le MJ seul.
+	Exemples []Exemple `json:"exemples,omitempty"`
+	Extras   []Extra   `json:"extras,omitempty"`
 }
 
 // Caracteristique : Mod est la formule de son modificateur (« valeur » : la sienne).

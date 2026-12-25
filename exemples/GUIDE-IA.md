@@ -1,52 +1,74 @@
-# Écrire un pack système pour COF DM : guide pour une IA
+# Écrire les fichiers d'un jeu pour COF DM : guide pour une IA
 
-Ce guide s'adresse à toi, l'IA. Une personne te le donne avec un livre de règles (ou des extraits). Ton travail : écrire en JSON le **pack système** de ce jeu, que l'application COF DM importera pour tenir les feuilles de personnage et mener les combats. Ce guide suffit : tu n'as pas besoin de voir l'application ni son code. Tout ce qu'il ne cite pas n'existe pas : n'invente aucune clé.
+Ce guide s'adresse à toi, l'IA. Une personne te le donne avec un livre de règles (ou des extraits). Ton travail : écrire en JSON les **fichiers de ce jeu**, que l'application COF DM importera pour tenir les feuilles de personnage et mener les combats : ses **règles**, son **bestiaire**, et au besoin des **extras** (partie 3). Ce guide suffit : tu n'as pas besoin de voir l'application ni son code. Tout ce qu'il ne cite pas n'existe pas : n'invente aucune clé.
 
-La personne n'est sans doute pas informaticienne. Parle-lui du jeu, pas du JSON. Écris le pack dans la langue du livre ; les clés du format, elles, sont en français et ne se traduisent pas.
+La personne n'est sans doute pas informaticienne. Parle-lui du jeu, pas du JSON. Écris les fichiers dans la langue du livre ; les clés du format, elles, sont en français et ne se traduisent pas.
 
 ## 1. Les règles à tenir
 
 1. **N'invente rien.** Chaque nombre, chaque formule, chaque nom vient du livre fourni. Ce qui n'y est pas, ce qui est illisible ou se contredit ne se devine pas, même si tu connais le jeu par ailleurs ou si une valeur te paraît évidente.
-2. **Signale ce que le livre ne dit pas.** Une question qui bloque (le jet de base, le calcul des points de vie…) : pose-la, puis attends ; si la personne ne peut pas répondre, continue sans ce qui en dépend et mets la question en tête de ton compte rendu. Le reste : laisse la valeur dehors, continue, et inscris-la dans la liste « Ce que le livre ne dit pas » de ton compte rendu (partie 14).
+2. **Signale ce que le livre ne dit pas.** Une question qui bloque (le jet de base, le calcul des points de vie…) : pose-la, puis attends ; si la personne ne peut pas répondre, continue sans ce qui en dépend et mets la question en tête de ton compte rendu. Le reste : laisse la valeur dehors, continue, et inscris-la dans la liste « Ce que le livre ne dit pas » de ton compte rendu (partie 15).
 3. **Ne remplis pas un trou en silence.** Un champ facultatif inconnu s'omet. Un champ obligatoire inconnu : n'écris pas l'élément qui le demande, et dis-le. **Le livre donne deux valeurs différentes** : garde celle de la description complète, écris l'autre dans les `notes` ou la `description` de l'élément, et mets-la en tête de ton compte rendu.
 4. **Dis ce que le format ne sait pas faire.** Une règle qui n'entre dans aucune clé de ce guide se résume dans un texte (description d'une capacité, d'un état) et se signale. Ne la tords pas pour la faire entrer.
-5. **Reformule.** Pour les capacités, états et créatures : une ou deux phrases à toi, qui gardent la règle et ses chiffres, pas le texte du livre. Le pack reste chez la personne, pour sa table.
-6. **Relis les chiffres.** Une fois fini, reprends chaque nombre et compare-le au livre, puis donne la liste de ceux qu'un humain doit relire (partie 14).
+5. **Reformule.** Pour les capacités, états et créatures : une ou deux phrases à toi, qui gardent la règle et ses chiffres, pas le texte du livre. Les fichiers restent chez la personne, pour sa table.
+6. **Relis les chiffres.** Une fois fini, reprends chaque nombre et compare-le au livre, puis donne la liste de ceux qu'un humain doit relire (partie 15).
 
 ## 2. La marche à suivre
 
 1. **Survole tout le livre.** Note où sont : les caractéristiques, le jet de base, les compétences, la santé, le combat, les états, les classes ou métiers, les capacités, la progression, le repos, l'équipement, les créatures.
 2. **Réponds pour toi à cinq questions** : quels dés lance-t-on ? réussit-on en montant ou en descendant ? contre quoi (nombre fixe, valeur de la cible, jet opposé, nombre de succès) ? combien de degrés de réussite ? comment baisse la santé ? Si l'une reste sans réponse, demande.
-3. **Écris les règles, dans cet ordre** : en-tête, `caracteristiques`, `ressources`, `champs`, `competences`, `derivees`, `jets`, `tests`, `attaques`, `combat`, `progression`, `repos`, `emplacements`, `monnaies`, `equipement`, `feuille`. Peu de sections justes valent mieux que toutes à moitié.
-4. **Puis les éléments** (classes, peuples, voies, capacités), chapitre par chapitre.
-5. **Puis les créatures**, dans un fichier à part.
-6. **Fais les contrôles de la partie 13**, puis rends les fichiers et le compte rendu de la partie 14.
-7. **Si l'import est refusé**, la personne te colle la liste des erreurs : voir la partie 15.
+3. **Écris d'abord le fichier de règles**, dans cet ordre : en-tête, `caracteristiques`, `ressources`, `champs`, `competences`, `derivees`, `jets`, `tests`, `attaques`, `combat`, `progression`, `repos`, `emplacements`, `monnaies`, `equipement` (**tout** celui du livre), `feuille`, puis `parcours` (classes, peuples, métiers, sorts, capacités, chapitre par chapitre), et ses `exemples` (partie 13). Peu de sections justes valent mieux que toutes à moitié.
+4. **Puis le bestiaire et les extras, le fichier de règles sous les yeux** : ils n'emploient que ses clés, copiées à la lettre. Si tu ne l'as plus, demande-le à la personne (dans l'application, « Exporter » à côté de « Règles ») : n'en devine aucune.
+5. **Donne à chaque fichier ses exemples de contrôle** (partie 13), et refais-en les calculs.
+6. **Fais les contrôles de la partie 14**, puis rends les fichiers et le compte rendu de la partie 15.
+7. **Si l'import est refusé, ou si un exemple ne tombe pas juste**, la personne te colle ce que dit l'application : voir la partie 16.
 
 ## 3. Les fichiers
 
-Un pack tient dans un ou plusieurs fichiers `.json`, en UTF-8. Chacun commence par le même en-tête :
+Un jeu tient dans trois sortes de fichiers `.json`, en UTF-8. Les deux premières suffisent pour jouer.
+
+| Sorte | `partie` | Combien | Ce qu'il porte |
+|---|---|---|---|
+| **Règles** | `regles` | une par jeu | les dés, les jets, le combat, les caractéristiques des personnages et des créatures ; les classes, peuples, métiers, sorts et capacités, et l'équipement **du livre de base** |
+| **Bestiaire** | `bestiaire` | un par jeu | les créatures, de tous les livres, écrites avec les clés du fichier de règles |
+| **Extra** | `extra` | autant qu'on veut, un par supplément | les classes, peuples, métiers, sorts, capacités et l'équipement **d'un supplément** |
+
+Chacun commence par le même en-tête :
 
 | Clé | |
 |---|---|
 | `format` | toujours `"cof-dm-pack"` |
 | `version` | toujours `1` |
-| `cle` | l'identité du jeu : la même dans tous les fichiers, et à chaque nouvelle version |
+| `cle` | l'identité du jeu : la même dans tous ses fichiers, et à chaque nouvelle version |
 | `titre` | le nom du jeu |
-| `revision` | facultatif, texte : ta version du pack |
-| `partie` | si le pack a plusieurs fichiers : `regles`, `elements` ou `creatures` |
+| `partie` | `regles`, `bestiaire` ou `extra` |
+| `revision` | facultatif, texte : ta version de ce fichier |
+| `extra` | dans un extra seulement : `{"cle": "passeurs", "nom": "Les Passeurs"}`, l'identité et le nom du supplément |
 
-- **`regles`** (ou sans `partie`) : toutes les sections. Obligatoire. Une section entière reste dans un seul fichier.
-- **`elements`** : l'en-tête et `"parcours": {"elements": [ … ]}`, et au besoin `equipement`, rien d'autre. Plusieurs fichiers possibles : ils s'ajoutent.
-- **`creatures`** : l'en-tête et `"monstres": [ … ]`, rien d'autre. Plusieurs fichiers possibles. C'est la seule façon de donner des créatures avec le pack.
+- **Règles** : toutes les sections de ce guide, sauf `monstres`.
+- **Bestiaire** : l'en-tête, `"monstres": [ … ]`, et ses `exemples`. Rien d'autre.
+- **Extra** : l'en-tête, `"parcours": {"elements": [ … ]}`, `equipement`, et ses `exemples`. Rien d'autre : les types d'éléments (`types`) sont ceux des règles.
 
-Un petit jeu : un fichier de règles avec ses éléments, et un de créatures. Un gros : un fichier par chapitre de capacités. La personne choisit tous les fichiers **ensemble** dans l'application : tout est vérifié d'un coup, et tout entre ou rien.
+**Un supplément apporte souvent de tout. Range chaque chose à sa place :**
+
+- ses classes, peuples, sorts, objets : dans un **extra** à lui ;
+- ses **créatures** : dans le **bestiaire** du jeu, jamais dans un extra. Rends un fichier `bestiaire` avec les seules créatures nouvelles : l'import les ajoute aux autres ;
+- une **règle nouvelle** (une caractéristique, un jet, un type d'attaque ou de dégâts, un état, un type d'élément, une monnaie…) : dans le fichier de **règles**. Demande-le à la personne s'il te manque, complète-le, et rends-le en entier avec l'extra qui s'en sert. Un extra qui cite une clé absente des règles est refusé.
+
+La personne choisit ses fichiers **ensemble** dans l'application, dans n'importe quel ordre : tout est vérifié d'un coup, et tout entre ou rien. Un bestiaire ou un extra peut aussi venir seul, une fois les règles installées. Réimporter met à jour ce qui a la même `ref`, ajoute le reste, et **n'efface rien**.
+
+**Ta réponse est trop courte pour un fichier ?** Rends-le en plusieurs morceaux, chacun un JSON complet avec le même en-tête (`extra` compris) : la personne les choisit ensemble, et l'application les réunit.
+
+- Règles : des sections entières dans chaque morceau (`"partie": "regles"`), une section jamais coupée en deux. Seuls les éléments, l'équipement et les exemples se partagent, dans des morceaux `"partie": "elements"`, qui ne portent rien d'autre.
+- Bestiaire, extra : les listes se suivent d'un morceau à l'autre.
+
+Dis ce que le fichier porte en tout avec **`attendus`**, dans un seul de ses morceaux : `{"monstres": 42}` pour un bestiaire, `{"equipement": 60, "elements": {"<type>": 12}}` pour des règles ou un extra. L'application compare, et dit ce qui manque. Compte dans le livre, pas dans ton fichier.
 
 **JSON strict** : guillemets droits `"`, pas de virgule finale, pas de commentaire, pas de `…` à la place d'un passage. Un nombre s'écrit sans guillemets, **mais une formule est toujours un texte**, même quand c'est un nombre : `"nombre": "1"` dans un jet. Retire les caractères invisibles et les traits d'union de coupure hérités d'un PDF. Un champ facultatif sans valeur s'omet ; pas de `null`.
 
 **Une clé** (`cle`, et tout ce qui la cite) : minuscules sans accent, chiffres et `_`, en commençant par une lettre, 40 caractères au plus (20 pour un dé, un symbole ou un groupe de dés) ; ni `constructor`, ni `prototype`. Elle est unique dans sa liste. Les noms affichés (`nom`), eux, gardent accents et majuscules : 100 caractères au plus.
 
-**Limites** : 20 fichiers et 8 Mo en tout ; 5 000 éléments, 5 000 créatures ; 2 000 formules, bonus et effets compris ; 4 Mo de textes, dont 512 Ko hors des éléments et de l'équipement ; 20 000 caractères par texte. Une liste a 200 entrées au plus, sauf :
+**Limites** : 20 fichiers et 8 Mo en tout ; 100 extras ; 5 000 éléments, 5 000 créatures, 500 exemples ; 2 000 formules, bonus et effets compris ; 4 Mo de textes, dont 512 Ko hors des éléments, de l'équipement et des exemples ; 20 000 caractères par texte. Une liste a 200 entrées au plus, sauf :
 
 | Liste | Au plus |
 |---|---|
@@ -112,13 +134,15 @@ Ailleurs que dans `jets`, des dés s'écrivent comme on les dit : `1d8+2`, `2d6-
 
 C'est la forme attendue par : `dm`, `degats`, `soin`, `parts[].dm`, `effet.immediat[].formule`, `effet.recurrent.formule`, `tables[].des`, `lignes[].degats`, `paliers[].degats.plus`, et les montants d'une perte.
 
-## 6. Un petit pack complet
+## 6. Un petit jeu complet
 
-Ce jeu est inventé. Il a tout ce qu'il faut pour jouer : pars de cette forme, pas de ses règles. Les extraits des parties suivantes s'ajoutent à lui.
+Ce jeu est inventé : pars de cette forme, pas de ses règles. Voici ses trois fichiers. Les extraits des parties suivantes s'ajoutent à eux.
+
+### `regles.json`
 
 ```json
 {
-  "format": "cof-dm-pack", "version": 1, "cle": "verriers", "titre": "Les Verriers de Sel (exemple inventé)", "revision": "1",
+  "format": "cof-dm-pack", "version": 1, "cle": "verriers", "titre": "Les Verriers de Sel (exemple inventé)", "partie": "regles", "revision": "1",
   "termes": {"origine": "Rive", "metier": "Atelier", "niveau": "Rang"},
   "caracteristiques": [
     {"cle": "poigne", "nom": "Poigne", "abrege": "POI", "min": 1, "max": 9, "defaut": 3},
@@ -202,26 +226,84 @@ Ce jeu est inventé. Il a tout ce qu'il faut pour jouer : pars de cette forme, p
   "repos": [{"cle": "nuit", "nom": "Nuit de repos", "rend": {"sante": "5 + carac.poigne", "braise": "carac.flamme"}, "nouveau_jour": true}],
   "emplacements": [{"cle": "main", "nom": "Main", "nombre": 2}, {"cle": "deux_mains", "nom": "Deux mains", "occupe": ["main"]}, {"cle": "corps", "nom": "Corps"}],
   "monnaies": [{"cle": "perle", "nom": "Perle", "abrege": "pl", "vaut": 10}, {"cle": "grain", "nom": "Grain", "abrege": "gr", "vaut": 1}],
+  "equipement": [
+    {"ref": "eq-couteau", "nom": "Couteau de verrier", "categorie": "Armes", "prix": {"grain": 4}, "livre": "Livre inventé", "page": 30, "emplacement": "main", "arme": {"type": "lame", "dm": "1d6"}},
+    {"ref": "eq-corde", "nom": "Corde de chanvre", "categorie": "Voyage", "prix": {"grain": 2}, "description": "Dix mètres.", "livre": "Livre inventé", "page": 32}
+  ],
   "feuille": {"pages": [
     {"titre": "Personnage", "colonnes": [
       [{"bloc": "caracteristiques"}, {"bloc": "ressources"}],
       [{"bloc": "derivees"}, {"bloc": "attaques"}, {"bloc": "competences"}]]},
     {"titre": "Gestes et sac", "colonnes": [
       [{"bloc": "parcours", "type": "geste"}, {"bloc": "capacites"}],
-      [{"bloc": "inventaire"}, {"bloc": "monnaies"}, {"bloc": "texte", "champ": "serment"}]]}]}
+      [{"bloc": "inventaire"}, {"bloc": "monnaies"}, {"bloc": "texte", "champ": "serment"}]]}]},
+  "attendus": {"equipement": 2, "elements": {"rive": 1, "atelier": 1, "geste": 1}},
+  "exemples": [
+    {"nom": "La souffleuse du chapitre 1", "genre": "pj", "origine": "livre", "livre": "Livre inventé", "page": 8,
+     "pj": {"niveau": 2, "carac": {"poigne": 4, "doigte": 3, "flamme": 3}, "parcours": [{"element": "atelier-souffleur"}, {"element": "geste-four", "rang": 1}]},
+     "attendu": {"ressource.sante.max": 22, "v.esquive": 11, "v.att_lame": 6, "champ.cuirasse": 2}},
+    {"nom": "Souffler une coupe", "genre": "jet", "origine": "livre", "livre": "Livre inventé", "page": 14,
+     "pj": {"carac": {"flamme": 3}, "competences": {"soufflage": 2}}, "test": "competence", "competence": "soufflage", "difficulte": 15, "des": [7, 6],
+     "attendu": {"total": 18, "palier": "reussite"}},
+    {"nom": "Un coup d'éclat", "genre": "attaque", "origine": "livre", "livre": "Livre inventé", "page": 21,
+     "pj": {"niveau": 2, "carac": {"poigne": 4}, "objets": ["eq-couteau"]}, "attaque": "Couteau de verrier", "des": [9, 8], "des_degats": [5],
+     "cible": {"valeurs": {"v.esquive": 12, "champ.cuirasse": 2}}, "attendu": {"total": 23, "palier": "eclat", "degats": 14, "subis": 12}},
+    {"nom": "Une nuit au sec", "genre": "repos", "origine": "calcule", "page": 26, "repos": "nuit",
+     "pj": {"niveau": 2, "carac": {"poigne": 4}, "ressources": {"sante": {"actuel": 5}}}, "attendu": {"ressource.sante": 14}},
+    {"nom": "Passer au rang 2", "genre": "niveau", "origine": "calcule", "page": 28, "rangs": [{"element": "geste-four", "rang": 1}],
+     "pj": {"carac": {"poigne": 4}, "parcours": [{"element": "geste-four"}]}, "attendu": {"ressource.sante.max": 22, "champ.cuirasse": 1}}
+  ]
 }
 ```
 
-Et ses créatures, dans un second fichier :
+### `bestiaire.json`
 
 ```json
 {
-  "format": "cof-dm-pack", "version": 1, "cle": "verriers", "titre": "Les Verriers de Sel (exemple inventé)", "partie": "creatures",
+  "format": "cof-dm-pack", "version": 1, "cle": "verriers", "titre": "Les Verriers de Sel (exemple inventé)", "partie": "bestiaire",
+  "attendus": {"monstres": 1},
   "monstres": [
     {"nom": "Crabe de sel", "ref": "verriers-crabe", "source": "officiel", "pv": 14, "nc": 1, "categorie": "Bête", "taille": "Petite",
      "valeurs": {"v.esquive": 10, "champ.cuirasse": 2, "carac.poigne": 4, "carac.doigte": 2, "carac.flamme": 1},
      "attaques": [{"nom": "Pince", "type": "lame", "bonus": 4, "dm": "1d6+4"}],
      "capacites": "Carapace : sa cuirasse est déjà comptée.", "description": "Un crabe gros comme un chien.", "livre": "Livre inventé", "page": 40}
+  ],
+  "exemples": [
+    {"nom": "Le crabe pince la souffleuse", "genre": "attaque", "origine": "livre", "livre": "Livre inventé", "page": 40,
+     "monstre": "verriers-crabe", "attaque": "Pince", "des": [6, 5], "des_degats": [3],
+     "cible": {"pj": {"carac": {"doigte": 3}, "champs": {"cuirasse": 2}}}, "attendu": {"total": 15, "defense": 11, "palier": "touche", "degats": 7, "subis": 5}},
+    {"nom": "Frapper le crabe", "genre": "attaque", "origine": "calcule", "page": 40,
+     "pj": {"carac": {"poigne": 4}}, "attaque": "lame", "dm": "1d6", "des": [2, 6], "des_degats": [5], "cible": {"monstre": "verriers-crabe"},
+     "attendu": {"total": 13, "defense": 10, "degats": 9, "subis": 7}}
+  ]
+}
+```
+
+### `extra-passeurs.json`
+
+Un supplément : un atelier, un geste et une arme de plus, avec les clés des règles.
+
+```json
+{
+  "format": "cof-dm-pack", "version": 1, "cle": "verriers", "titre": "Les Verriers de Sel (exemple inventé)", "partie": "extra",
+  "extra": {"cle": "passeurs", "nom": "Les Passeurs"},
+  "attendus": {"equipement": 1, "elements": {"atelier": 1, "geste": 1}},
+  "parcours": {"elements": [
+    {"type": "atelier", "ref": "passeurs-passeur", "nom": "Passeur", "description": "Il connaît les bancs de sable.", "liens": ["geste:passeurs-rame"], "livre": "Les Passeurs", "page": 3},
+    {"type": "geste", "ref": "passeurs-rame", "nom": "Geste de la rame", "livre": "Les Passeurs", "page": 5, "rangs": [
+      {"nom": "Bras solides", "texte": "+1 en escalade par rang.", "bonus": [{"cible": "comp.escalade", "valeur": "rang"}]},
+      {"nom": "Coup de rame", "texte": "Une attaque à la lame, 2d6 dégâts, pour 1 braise.", "action": {"genre": "attaque", "attaque": "lame", "degats": "2d6", "cout": {"braise": 1}}}]}
+  ]},
+  "equipement": [
+    {"ref": "passeurs-gaffe", "nom": "Gaffe de passeur", "categorie": "Armes", "prix": {"perle": 1}, "livre": "Les Passeurs", "page": 9, "emplacement": "deux_mains", "arme": {"type": "lame", "dm": "1d8", "mod": 1}}
+  ],
+  "exemples": [
+    {"nom": "Un passeur", "genre": "pj", "origine": "calcule", "livre": "Les Passeurs", "page": 5,
+     "pj": {"carac": {"poigne": 4}, "competences": {"escalade": 1}, "parcours": [{"element": "passeurs-passeur"}, {"element": "passeurs-rame", "rang": 2}], "objets": ["passeurs-gaffe"]},
+     "attendu": {"comp.escalade": 3, "attaque.gaffe_de_passeur": 6}},
+    {"nom": "Le coup de rame de Maëlle", "genre": "attaque", "origine": "livre", "livre": "Les Passeurs", "page": 6,
+     "pj": {"carac": {"poigne": 4}, "parcours": [{"element": "passeurs-rame", "rang": 2}]}, "capacite": "Coup de rame", "des": [5, 5], "des_degats": [4, 2],
+     "cible": {"valeurs": {"v.esquive": 12, "champ.cuirasse": 1}}, "attendu": {"palier": "touche", "degats": 6, "subis": 5}}
   ]
 }
 ```
@@ -628,7 +710,7 @@ L'`effet` d'un objet a la forme de celui d'un rang (partie 11), sauf ses `bonus`
 }
 ```
 
-Un gros livre : les éléments vont dans des fichiers à part, que les règles accompagnent à l'import.
+Un gros livre : les éléments peuvent se suivre dans des morceaux à part, réunis à l'import (partie 3).
 
 ```json
 {
@@ -659,12 +741,12 @@ Un gros livre : les éléments vont dans des fichiers à part, que les règles a
 
 ## 12. Les créatures
 
-### Le bestiaire : `monstres`, dans un fichier `"partie": "creatures"`
+### Le bestiaire : `monstres`, dans un fichier `"partie": "bestiaire"`
 
 | Clé | |
 |---|---|
 | `nom`* | |
-| `ref` | référence stable et unique. Donne-la toujours, avec `"source": "officiel"` si la créature vient du livre (`"maison"` sinon) : une nouvelle version du pack la mettra à jour, et remplacera ce que la personne y aurait changé |
+| `ref` | référence stable et unique. Donne-la toujours, avec `"source": "officiel"` si la créature vient du livre (`"maison"` sinon) : une nouvelle version du bestiaire la mettra à jour au lieu de la doubler |
 | `pv`* | ses points de vie (1 au moins) : la vie s'écrit ici, jamais dans `ressources` |
 | `valeurs` | ses chiffres, sous le nom qu'ils ont dans une formule : `"v.esquive": 12`, `"champ.cuirasse": 2`, `"carac.x"`, `"mod.x"`, `"comp.x"` |
 | `attaques` | `nom`*, `type`* (la clé d'une de tes `attaques`), `bonus` (**un nombre**, tout compris), `dm` (dés, tout compris : `"1d6+4"`), `notes`, `type_degats`, `parts`, `zone`, `tables`, `valeurs_arme` (clé → nombre) |
@@ -681,7 +763,7 @@ Un gros livre : les éléments vont dans des fichiers à part, que les règles a
 
 ```json
 {
-  "format": "cof-dm-pack", "version": 1, "cle": "verriers", "titre": "Les Verriers de Sel (exemple inventé)", "partie": "creatures",
+  "format": "cof-dm-pack", "version": 1, "cle": "verriers", "titre": "Les Verriers de Sel (exemple inventé)", "partie": "bestiaire",
   "monstres": [
     {"nom": "Veilleur de cendre", "ref": "verriers-veilleur", "source": "officiel", "pv": 30, "nc": 2.5, "crit": 19, "sbire": false,
      "valeurs": {"v.esquive": 12, "champ.cuirasse": 1, "carac.poigne": 5, "carac.doigte": 3, "carac.flamme": 6}, "superieures": ["flamme"],
@@ -737,7 +819,47 @@ Avec les types, modes et pertes de la partie 10, elle porterait aussi : `"resist
 }
 ```
 
-## 13. Les contrôles, avant de rendre
+## 13. Les exemples de contrôle : `exemples`
+
+Des cas dont on connaît le résultat, dans **chaque** fichier. À l'import, l'application les rejoue avec tes règles et montre « attendu / obtenu » : c'est ainsi qu'on voit une formule mal lue. Un écart n'empêche pas d'importer. Un exemple ne crée rien chez la personne.
+
+- **Règles** : au moins **cinq**, de genres différents : les valeurs calculées d'un personnage, le palier d'un jet, des dégâts après réduction, un repos, une montée de niveau.
+- **Bestiaire** : au moins un : une créature du fichier, une de ses attaques, et ce qu'elle oppose quand on l'attaque.
+- **Extra** : au moins un : un personnage qui a un élément de l'extra, et les dégâts d'un sort ou d'une arme de l'extra.
+
+**D'où vient le résultat, `origine`** : `livre` si le résultat est **écrit dans le livre** (un personnage tout prêt, un combat raconté, un exemple de jet) ; `calcule` si tu l'as déduit des règles. Cherche d'abord ceux du livre : un exemple calculé peut répéter ta propre erreur de lecture. Ne marque jamais `livre` un résultat que tu as calculé. Si un exemple du livre ne tombe pas juste, cherche ton erreur ; ne change pas l'attendu pour qu'il passe.
+
+| Clé | |
+|---|---|
+| `nom`*, `genre`*, `origine`* | un nom différent pour chacun ; `pj`, `jet`, `attaque`, `repos` ou `niveau` ; `livre` ou `calcule` |
+| `livre`, `page` | où se lit l'exemple, ou la règle qu'il vérifie. Donne toujours la page |
+| `attendu`* | ce qu'on doit trouver : clé → nombre, texte ou `true` / `false` |
+| `pj` | un personnage (ci-dessous) ; ce qu'il ne dit pas est celui d'une feuille neuve |
+| `monstre` | à la place de `pj` pour un `jet` ou une `attaque` : la `ref` ou le nom d'une créature du bestiaire |
+| `des` | les dés du jet, dans l'ordre des groupes, **sans ceux qu'on ne garde pas** ; pour un repos ou un niveau, le dé qu'il lance |
+
+**`pj`** : `niveau` (1 par défaut) ; `carac`, `champs`, `divers` (clé → valeur) ; `competences` (clé → points, ou `true` pour une case) ; `ressources` (clé → `{"actuel": 5, "max": 20}`, `max` seulement si elle se saisit) ; `parcours` : ses éléments, `element`* (leur `ref` ou leur nom), `rang` atteint, `type` si deux portent le même nom ; `objets` : du catalogue, par leur `ref` ou leur nom, portés.
+
+Selon le `genre` :
+
+- **`pj`** : rien d'autre. `attendu` lit `v.x`, `carac.x`, `mod.x`, `comp.x`, `champ.x`, `ressource.x` (ce qu'il en a), `ressource.x.max`, `attaque.x` (le bonus d'un type d'attaque ; ou d'un objet porté, son nom écrit comme une clé : `attaque.gaffe_de_passeur`).
+- **`jet`** : `test` (la clé d'un de tes `tests`) avec `competence` ou `carac` ; sans `test`, le `combat.test`, avec `carac`. Et `difficulte`, `divers`, `parametres`, `variantes`, ou `valeur` à la place de celle de la fiche. `attendu` lit `total`, `palier` (sa clé), `reussi`, `seuil`, `marge`, `localisation`, `res.x` (un des `resultats`).
+- **`attaque`** : l'attaquant (`pj` ou `monstre`), et `attaque` : le nom d'une attaque de la créature ou d'un objet du personnage, ou bien la clé d'un type d'attaque, avec `dm` (les dés de l'arme) ; ou `capacite`, le nom d'un rang qui a une `action`. `cible` : `{"valeurs": {"v.x": 12}, "resistances": [ … ], "pv": 20}`, `{"monstre": "…"}` ou `{"pj": { … }}`. `des_degats` : **chaque dé** de dégâts, dans l'ordre (une seule fois, même si le palier les double). Si la cible lance une défense : `defense` (sa clé) et `des_defense`. `attendu` lit ce que lit un jet, plus `defense` (ce qu'il fallait atteindre), `degats` (avant ce que la cible retire) et `subis` (après).
+- **`repos`** : `repos` (sa clé). `attendu` lit la feuille après le repos.
+- **`niveau`** : le personnage passe au niveau suivant ; `rangs` : les rangs qu'il prend, comme `parcours` (l'élément y est déjà, au rang 0 s'il commence). `attendu` lit la feuille après.
+
+```json
+{
+  "exemples": [
+    {"nom": "Grimper sous la pluie", "genre": "jet", "origine": "calcule", "page": 14, "test": "caracteristique", "carac": "poigne", "valeur": 4, "difficulte": 16, "divers": -2, "des": [8, 5],
+     "pj": {"champs": {"serment": "Ne jamais reculer"}}, "attendu": {"total": 15, "reussi": false, "marge": -1}},
+    {"nom": "Vif comme l'eau", "genre": "pj", "origine": "calcule", "page": 9, "pj": {"carac": {"doigte": 5}, "divers": {"esquive": 1}, "ressources": {"braise": {"actuel": 1}}},
+     "attendu": {"v.esquive": 14, "ressource.braise": 1, "attaque.jet": 6}}
+  ]
+}
+```
+
+## 14. Les contrôles, avant de rendre
 
 - Le JSON est complet et se lit : si tu peux exécuter du code, analyse chaque fichier avec un lecteur JSON.
 - **Toute clé citée existe** : reprends chaque `jet`, `ressource`, `etat`, `table`, `type`, `carac`, chaque `v.x`, `champ.x`, `comp.x` d'une formule, et retrouve sa déclaration. `mod.x` : la caractéristique a une formule `mod`.
@@ -745,24 +867,28 @@ Avec les types, modes et pertes de la partie 10, elle porterait aussi : `"resist
 - Aucun bonus ne lit `v.x`, `comp.x` ni `ressource.x`.
 - Les formules sont des textes ; les nombres (`defaut`, `rang`, `pv`, `bonus` d'une créature, `cout` d'une action…) n'ont pas de guillemets.
 - Chaque liste de `paliers` finit par `"si": "true"` ; les plages d'une table n'ont ni trou ni chevauchement ; les faces de chaque dé sont comptées.
-- **Refais à la main un exemple du livre** (un personnage tout prêt, un combat raconté) avec tes formules. S'il ne tombe pas juste, cherche pourquoi ; si c'est le livre qui se contredit, signale-le.
+- **Refais à la main le calcul de chaque exemple** avec tes formules. S'il ne tombe pas juste, cherche pourquoi ; si c'est le livre qui se contredit, signale-le.
+- Bestiaire et extras : chaque clé citée est dans le fichier de règles, écrite pareil. Aucune créature dans un extra, aucune règle hors des règles.
+- Reprends la table des matières et les tableaux du livre, un par un : tout l'équipement, tous les éléments, toutes les créatures y sont-ils ? `attendus` dit le nombre compté dans le livre.
 
-## 14. Ce que tu rends
+## 15. Ce que tu rends
 
-1. **Chaque fichier en entier**, avec son nom (`regles.json`, `elements-voies.json`, `creatures.json`), en pièce jointe si tu le peux, sinon chacun dans son bloc de code.
+1. **Chaque fichier en entier**, avec son nom (`regles.json`, `bestiaire.json`, `extra-passeurs.json`), en pièce jointe si tu le peux, sinon chacun dans son bloc de code.
 2. Un **compte rendu**, en phrases simples, avec ces quatre listes. Une liste vide se dit : « rien à signaler ».
    - **Ce que le livre ne dit pas** : chaque manque, l'endroit où tu l'as cherché, et ce que cela change (« Le livre ne donne pas la défense du loup : il n'en a pas dans le bestiaire, à compléter »).
    - **Ce que j'ai dû interpréter** : chaque lecture incertaine d'une règle, et ton choix.
    - **Ce que l'application ne fera pas seule** : les règles restées dans un texte.
    - **Les chiffres à relire par un humain** : un tableau `Quoi | Valeur dans le pack | Page du livre`. Au moins : le jet de base et ses paliers, les formules de vie, de défense, d'attaque et d'initiative, les faces des dés du jeu, le coût des rangs, les repos, et tout nombre lu dans un tableau ou sur une image. Pour les capacités et les créatures, une ligne par chiffre qui t'a fait hésiter, et dis combien il y en a en tout.
-3. La marche à suivre pour la personne : dans COF DM, « Paramètres → Bestiaire et règles → Importer un pack système », ou « Importer un pack » à la création d'un univers, en choisissant tous les fichiers ensemble. En cas de refus, le bouton « Copier pour l'IA » donne le texte à te coller.
+3. La marche à suivre pour la personne : dans COF DM, « Paramètres → Bestiaire et règles → Importer… », ou « Importer un pack » à la création d'un univers, en choisissant tous les fichiers ensemble. Un aperçu dit ce qui a été compris avant d'écrire. En cas de refus, le bouton « Copier pour l'IA » donne le texte à te coller.
 
-## 15. Quand l'import est refusé
+## 16. Quand l'import est refusé, ou qu'un exemple ne tombe pas juste
 
 La personne te colle une liste d'erreurs. Chacune dit le fichier, l'**endroit** (`jets.0.des.1.nombre` : dans le premier jet, le deuxième groupe de dés, sa clé `nombre` ; on compte à partir de 0), ce qui a été lu et ce qui est attendu.
 
 - Corrige **toutes** les erreurs, et cherche si la même faute se répète ailleurs. Toutes sont données d'un coup, jusqu'à 200 ; un JSON illisible les cache, corrige-le d'abord.
 - **Corriger une clé n'est pas retirer une règle.** « Champ inconnu » : la valeur va sans doute ailleurs (dans le jet, dans une formule) ; cherche où dans ce guide. N'enlève une règle du livre que si le format ne sait vraiment pas l'écrire, et dis-le.
 - Avant d'ajouter ce qui manque, demande-toi si le renvoi n'a pas simplement une faute de frappe. **Une erreur ne se corrige jamais en inventant une règle** : si le livre ne dit rien, retire l'élément et signale-le.
-- Refais les contrôles de la partie 13, puis rends en entier les fichiers changés, et ton compte rendu mis à jour.
+- Refais les contrôles de la partie 14, puis rends en entier les fichiers changés, et ton compte rendu mis à jour.
 - Ne change jamais `cle`, ni les `ref`.
+
+**Un exemple qui ne tombe pas juste** arrive sous la forme « attendu / obtenu », avec sa page. Relis d'abord la règle dans le livre, puis cherche dans cet ordre : ta formule, ton exemple (un dé oublié, une valeur de la fiche), la règle que le format ne sait pas dire. Un exemple d'origine `livre` a raison contre ta formule. Rends le fichier corrigé en entier, et dis ce que tu as changé.

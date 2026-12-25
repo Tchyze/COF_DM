@@ -47,7 +47,7 @@ func TestExaminerSortes(t *testing.T) {
 		"révision d'extra":      {installe, []string{strings.Replace(extraDe("ile", ""), `"revision":"3"`, `"revision":[3]`, 1)}, "a.json revision", "texte attendu"},
 		"nom qui change":        {installe, []string{extraDe("ile", ""), strings.Replace(extraDe("ile", ""), `"nom":"ile"`, `"nom":"cap"`, 1)}, "b.json extra.nom", "même nom"},
 		"en double entre deux":  {installe, []string{extraDe("ile", gens(`{"type":"guilde","nom":"A"}`)), extraDe("cap", gens(`{"type":"guilde","nom":"A"}`))}, "b.json parcours.elements.0", "en double"},
-		"règle au bestiaire":    {installe, []string{`{` + teteJeu + `,"partie":"bestiaire","champs":[]}`}, "a.json champs", "que « monstres »"},
+		"règle au bestiaire":    {installe, []string{`{` + teteJeu + `,"partie":"bestiaire","champs":[]}`}, "a.json champs", "que des monstres"},
 		"section suivie":        {nil, []string{reglesBerges, `{` + teteJeu + `,"caracteristiques":[{"cle":"fougue","nom":"Fougue"}],"parcours":{"types":[{"cle":"rive","nom":"Rive"}]}}`}, "", ""},
 		"suite fautive":         {nil, []string{reglesBerges, `{` + teteJeu + `,"caracteristiques":[{"cle":"aplomb","nom":"Aplomb"}]}`}, "b.json caracteristiques.0.cle", "en double"},
 		"élément d'un inconnu":  {nil, []string{strings.Replace(reglesBerges, `"nom":"Passeur"`, `"nom":"Passeur","extra":"ile"`, 1)}, "a.json parcours.elements.0.extra", "extra inconnu"},

@@ -188,6 +188,7 @@
   "textes": {"aide_feuille": "Rien de secret."},
   "listes": {"profils_pnj": ["Passeur", "Colporteur"]},
   "bestiaire": {"revision": "2"},
+  "exemples": [{"nom": "Un guetteur", "genre": "pj", "origine": "livre", "livre": "Brumes", "page": 4, "pj": {"carac": {"acuite": 15}}, "attendu": {"mod.acuite": 1}}],
   "equipement": [
     {"ref": "e-gaffe", "nom": "Gaffe ferrée", "categorie": "Armes", "prix": {"ecu": 12}, "description": "Une longue perche, un crochet au bout.", "livre": "Brumes", "page": 3,
      "emplacement": "deux_pattes", "bonus": [{"cible": "v.initiative", "valeur": -1}],

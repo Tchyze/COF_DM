@@ -157,7 +157,7 @@ func TestGuideIA(t *testing.T) {
 	for _, k := range []string{"pack.Element.id",
 		// posé par le serveur, ou écrit par l'export du jeu entier en un seul fichier
 		"pack.Element.recu", "fiches.Monstre.recu", "pack.Element.extra", "pack.Pack.extras", "pack.Extra.cle", "pack.Extra.nom", "pack.Extra.revision", "pack.Extra.equipement",
-		"pack.Pack.bestiaire", "pack.Bestiaire.revision",
+		"pack.Pack.bestiaire", "pack.Bestiaire.revision", "pack.Bestiaire.exemples", "pack.Extra.exemples",
 		"modele.BonusEffet.par_rang", "modele.BonusEffet.formule", // d'une capacité, refusés sur un objet
 		"fiches.Attaque.mod", "fiches.Attaque.portee", "fiches.Attaque.objet", "fiches.Attaque.bonus_dm",
 		"fiches.Attaque.dm_total", "fiches.Attaque.dm_detail", "fiches.Attaque.bonus_temp", "fiches.Attaque.dm_temp", "fiches.Attaque.temp", "fiches.Attaque.indisponible"} {
@@ -169,7 +169,9 @@ func TestGuideIA(t *testing.T) {
 	// montrées dans le texte, pas dans un extrait : elles dépendent d'un autre
 	texte := map[string]bool{"fiches.Monstre.resistances": true, "modele.Resistance.type": true, "modele.Resistance.mode": true, "modele.Resistance.valeur": true,
 		"fiches.Monstre.pertes": true, "fiches.Attaque.type_degats": true, "fiches.Attaque.tables": true, "fiches.Attaque.valeurs_arme": true,
-		"modele.ArmeObjet.type_degats": true, "modele.ArmeObjet.tables": true, "modele.ArmeObjet.valeurs_arme": true, "modele.BonusEffet.carac": true, "modele.DureeEffet.repos": true}
+		"modele.ArmeObjet.type_degats": true, "modele.ArmeObjet.tables": true, "modele.ArmeObjet.valeurs_arme": true, "modele.BonusEffet.carac": true, "modele.DureeEffet.repos": true,
+		"pack.CibleExemple.pv": true, "pack.CibleExemple.resistances": true, "pack.ElementExemple.type": true, "pack.Exemple.defense": true, "pack.Exemple.des_defense": true,
+		"pack.Exemple.parametres": true, "pack.Exemple.variantes": true, "pack.JaugeExemple.max": true}
 	hors := regexp.MustCompile("(?s)```json\n.*?\n```").ReplaceAllString(exemples.GuideIA, "")
 	for _, k := range slices.Sorted(maps.Keys(format)) {
 		nom := k[strings.LastIndex(k, ".")+1:]
@@ -179,5 +181,34 @@ func TestGuideIA(t *testing.T) {
 		if !regexp.MustCompile("[`\"{ ]" + nom + "[`\"]").MatchString(hors) {
 			t.Errorf("le guide ne nomme pas « %s » (%s)", nom, k)
 		}
+	}
+}
+
+// Les trois fichiers complets du guide s'importent ensemble, tombent juste, et comptent ce qu'ils annoncent.
+func TestGuideExemples(t *testing.T) {
+	b := nouveau(t)
+	var l []string
+	for _, x := range regexp.MustCompile("(?s)```json\n(.*?)\n```").FindAllStringSubmatch(exemples.GuideIA, -1) {
+		if strings.Contains(x[1], `"attendus"`) {
+			l = append(l, fmt.Sprintf("%d.json", len(l)), x[1])
+		}
+	}
+	if len(l) != 6 {
+		t.Fatalf("%d fichiers complets, 3 attendus", len(l)/2)
+	}
+	v := b.importer(200, "", fichiersTest(l...))
+	c := v["controle"].(brut)
+	if len(c["exemples"].([]any)) < 9 || len(c["sans_exemple"].([]any)) != 0 || strings.Contains(toJSON(c), `"ok":false`) || len(v["avertissements"].([]any)) != 0 {
+		t.Fatalf("%s", toJSON(c))
+	}
+	// les extraits de la partie 13, sur les mêmes règles
+	i := strings.Index(exemples.GuideIA, "\n## 13. ")
+	x := regexp.MustCompile("(?s)```json\n(.*?)\n```").FindStringSubmatch(exemples.GuideIA[i:])[1]
+	var base, plus any
+	_ = json.Unmarshal([]byte(l[1]), &base)
+	_ = json.Unmarshal([]byte(x), &plus)
+	data, _ := json.Marshal(ajouterExtrait(base, plus))
+	if c := b.importer(200, "", fichiersTest("r.json", string(data)))["controle"].(brut); strings.Contains(toJSON(c["exemples"]), `"ok":false`) {
+		t.Fatalf("partie 13 : %s", toJSON(c))
 	}
 }

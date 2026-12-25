@@ -1,6 +1,7 @@
 package serveur
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -41,6 +42,7 @@ type fichierInstalle struct {
 	Elements map[string]int `json:"elements"`
 	Monstres int            `json:"monstres"`
 	Objets   int            `json:"equipement"`
+	Exemples int            `json:"exemples"`
 	// Orphelin : des éléments disent venir de cet extra, que le pack ne connaît plus.
 	Orphelin bool `json:"orphelin,omitempty"`
 }
@@ -70,15 +72,15 @@ func (s *Serveur) jeuLire(w http.ResponseWriter, r *http.Request) {
 		return n
 	}
 	out["cle"], out["titre"] = p.Cle, p.Titre
-	out["regles"] = fichierInstalle{Revision: p.Revision, Elements: compter(""), Objets: len(p.Equipement)}
+	out["regles"] = fichierInstalle{Revision: p.Revision, Elements: compter(""), Objets: len(p.Equipement), Exemples: len(p.Exemples)}
 	b := fichierInstalle{Elements: map[string]int{}, Monstres: len(monstres)}
 	if p.Bestiaire != nil {
-		b.Revision = p.Bestiaire.Revision
+		b.Revision, b.Exemples = p.Bestiaire.Revision, len(p.Bestiaire.Exemples)
 	}
 	out["bestiaire"] = b
 	extras := []fichierInstalle{}
 	for _, x := range p.Extras {
-		extras = append(extras, fichierInstalle{Cle: x.Cle, Nom: x.Nom, Revision: x.Revision, Elements: compter(x.Cle), Objets: len(x.Equipement)})
+		extras = append(extras, fichierInstalle{Cle: x.Cle, Nom: x.Nom, Revision: x.Revision, Elements: compter(x.Cle), Objets: len(x.Equipement), Exemples: len(x.Exemples)})
 	}
 	for _, e := range p.Elements() {
 		if e.Extra != "" && !slices.ContainsFunc(extras, func(x fichierInstalle) bool { return x.Cle == e.Extra }) {
@@ -176,6 +178,8 @@ type fichierDe struct {
 	Parcours   *pack.Parcours        `json:"parcours,omitempty"`
 	Equipement []pack.ObjetCatalogue `json:"equipement,omitempty"`
 	Monstres   []any                 `json:"monstres,omitempty"`
+	Exemples   []pack.Exemple        `json:"exemples,omitempty"`
+	Attendus   *pack.Attendus        `json:"attendus,omitempty"`
 }
 
 type enTeteExtra struct {
@@ -189,9 +193,16 @@ func enTeteDe(p *pack.Pack, partie, revision string) fichierDe {
 
 // fichierRegles : les règles, avec leurs éléments et ceux du MJ.
 func fichierRegles(p *pack.Pack) ([]byte, error) {
-	q := p.AvecElements(sansMarques(p.ElementsDe("")))
+	elements := sansMarques(p.ElementsDe(""))
+	q := p.AvecElements(elements)
 	q.Bestiaire, q.Extras = nil, nil
-	return q.Exporter()
+	data, err := q.Exporter()
+	if err != nil || len(elements)+len(q.Equipement) == 0 {
+		return data, err
+	}
+	// ce que le fichier porte se dit à la fin, hors du pack
+	a, err := json.Marshal(attendusDe(0, len(q.Equipement), elements))
+	return slices.Concat(bytes.TrimRight(bytes.TrimSuffix(bytes.TrimSpace(data), []byte("}")), " \n"), []byte(",\n  \"attendus\": "), a, []byte("\n}\n")), err
 }
 
 func fichierExtra(p *pack.Pack, cle string) (fichierDe, bool) {
@@ -210,6 +221,8 @@ func fichierExtra(p *pack.Pack, cle string) (fichierDe, bool) {
 	if len(elements) > 0 {
 		f.Parcours = &pack.Parcours{Elements: elements}
 	}
+	f.Exemples = x.Exemples
+	f.Attendus = attendusDe(0, len(x.Equipement), elements)
 	return f, true
 }
 
@@ -220,6 +233,10 @@ func fichierBestiaire(p *pack.Pack, rg rgCombat, monstres []*fiches.Monstre) fic
 		revision = p.Bestiaire.Revision
 	}
 	f := enTeteDe(p, pack.PartieBestiaire, revision)
+	if p.Bestiaire != nil {
+		f.Exemples = p.Bestiaire.Exemples
+	}
+	f.Attendus = attendusDe(len(monstres), 0, nil)
 	f.Monstres = []any{}
 	for _, m := range monstres {
 		x := conforme(p, rg, m)
