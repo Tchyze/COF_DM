@@ -1611,7 +1611,7 @@ async function aSaisir(ctx) {
   await ctx.etape("combat-complet");
 }
 
-const PARCOURS = { libre, lanternes, "pack-faux": packFaux, joueurs, afficheur, "d100-enquete": d100("veilleurs"), "d100-mercenaires": d100("compagnie"), degats, zone, fichier, monnaies, "a-saisir": aSaisir, "des-pack": desPack, coups, "pack-ia": packIA, equipement };
+const PARCOURS = { libre, lanternes, "pack-faux": packFaux, joueurs, afficheur, "d100-enquete": d100("veilleurs"), "d100-mercenaires": d100("compagnie"), degats, zone, fichier, monnaies, "a-saisir": aSaisir, "des-pack": desPack, coups, "pack-ia": packIA, equipement, controle };
 
 // ---------------------------------------------------------------- 14. un pack en plusieurs fichiers, et « Copier pour l'IA »
 async function packIA(ctx) {
@@ -1667,7 +1667,7 @@ async function packIA(ctx) {
     // dans les Paramètres
     await ctx.aller("/#/parametres/biblio");
     await p.attendreSel("#bib-pack");
-    ctx.verifier(await p.eval(`fetch(document.querySelector("a[download='GUIDE-IA.md']").href).then(r=>r.text()).then(t=>t.startsWith("# Écrire un pack système"))`), "le guide ne se télécharge pas");
+    ctx.verifier(await p.eval(`fetch(document.querySelector("a[download='GUIDE-IA.md']").href).then(r=>r.text()).then(t=>t.startsWith("# Écrire les fichiers d'un jeu"))`), "le guide ne se télécharge pas");
     await p.joindre("#bib-pack-f", [ecrire("regles.json", faux), ecrire("creatures.json", creaturesFausses)]);
     await p.attendreSel("#bib-msg [data-ia]");
     await p.eval(`document.querySelector("#bib-msg").scrollIntoView({block:"center"})`);
@@ -2300,5 +2300,75 @@ async function equipement(ctx) {
     ctx.verifier(await p.eval(`!document.querySelector(".boite-catalogue [data-retirer]")`), "un auditeur peut retirer un objet");
     await ctx.etape("auditeur");
     await p.cliquer(".boite-catalogue [data-fermer]");
+  } finally { rmSync(dossier, { recursive: true, force: true }); }
+}
+
+// ---------------------------------------------------------------- 16. les exemples de contrôle d'un jeu
+async function controle(ctx) {
+  const { app } = ctx, p = ctx.page;
+  // les trois fichiers complets du guide, dont les exemples tombent justes ; on y glisse un écart
+  const [regles, bestiaire, extra] = [...readFileSync(join(RACINE, "exemples", "GUIDE-IA.md"), "utf8").matchAll(/```json\n([\s\S]*?)\n```/g)].slice(0, 3).map(m => JSON.parse(m[1]));
+  const rate = regles.exemples[0], total = regles.exemples.length + bestiaire.exemples.length;
+  rate.attendu["v.esquive"] = 17;
+  bestiaire.attendus.monstres = 3;
+  delete extra.exemples;
+  const dossier = mkdtempSync(join(tmpdir(), "cofdm-ctl-"));
+  const fichiers = [["regles.json", regles], ["bestiaire.json", bestiaire], ["extra-passeurs.json", extra]]
+    .map(([nom, x]) => { const f = join(dossier, nom); writeFileSync(f, JSON.stringify(x)); return f; });
+  const texte = sel => p.eval(`document.querySelector(${JSON.stringify(sel)}).textContent.replace(/\\s+/g, " ")`);
+  const voir = sel => p.eval(`document.querySelector(${JSON.stringify(sel)}).scrollIntoView({block:"start"})`);
+  const bilan = `${total - 1} exemples sur ${total} tombent juste`;
+  try {
+    await app.api("POST", "/api/univers/nouveau", { nom: "Contrôle " + ctx.largeur, libre: true });
+    await p.send("Page.addScriptToEvaluateOnNewDocument", { source: `Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async t=>{window.__copie=t}}})` });
+    await ctx.aller("/#/parametres/biblio");
+    await p.eval("location.reload()");
+    await p.attendreSel("#bib-pack");
+    await p.joindre("#bib-pack-f", fichiers);
+    await p.attendreSel(".boite-jeu .ctl");
+    const vu = await texte(".boite-jeu .ctl");
+    ctx.verifier([bilan, rate.nom, "ESQ", "17", "11", "Monstres (Bestiaire) : 3 attendus, 1 trouvé", "Rien ne contrôle le fichier de l'extra « Les Passeurs »", "n'empêche jamais d'importer"].every(x => vu.includes(x)), "aperçu des écarts : " + vu);
+    ctx.verifier(await p.eval(`!document.querySelector(".boite-jeu [data-ctl-retirer]")&&!document.querySelector(".boite-jeu .ctl details").open&&document.querySelector(".boite-jeu [data-oui]").textContent==="Importer"`), "l'aperçu propose de retirer, déplie les justes ou bloque l'import");
+    await voir(".boite-jeu .ctl");
+    await ctx.etape("apercu");
+    await p.cliquer(".boite-jeu [data-ia-controle]");
+    await p.attendre("window.__copie", 4000, "le texte copié");
+    const copie = await p.eval("window.__copie");
+    ctx.verifier([rate.nom, "fichier des règles", "origine : livre", "page 8", "v.esquive (ESQ) : attendu 17, obtenu 11", "Monstres : attendus 3, trouvés 1", "l'extra « Les Passeurs » (clé passeurs)", "Relis d'abord la règle"].every(x => copie.includes(x)), "texte pour l'IA : " + copie);
+    // un écart n'empêche pas d'importer
+    await p.cliquer(".boite-jeu [data-oui]");
+    await p.attendre(`/Import terminé/.test(document.querySelector("#bib-msg")?.textContent)`, 8000, "l'import terminé");
+    ctx.verifier((await texte("#bib-msg .ctl")).includes(bilan), "le résultat ne dit pas les écarts");
+    await voir("#bib-msg .ctl");
+    await ctx.etape("resultat");
+    const jeu = await texte(".jeu-fichiers");
+    ctx.verifier(jeu.includes(`${regles.exemples.length} exemples de contrôle`) && jeu.includes(`${bestiaire.exemples.length} exemples de contrôle`), "le jeu installé ne compte pas les exemples : " + jeu);
+
+    await p.cliquer("#bib-verifier");
+    await p.attendreSel("#bib-controle .ctl");
+    ctx.verifier((await texte("#bib-controle")).includes(bilan), "revérification");
+    await voir("#bib-controle");
+    await ctx.etape("reverifie");
+    await p.eval(`document.querySelector("#bib-controle details").open=true`);
+    await ctx.etape("justes-deplies");
+    // retirer, à deux clics
+    await p.cliquer("#bib-controle [data-ctl-retirer]");
+    ctx.verifier((await app.api("GET", "/api/pack/jeu")).regles.exemples === regles.exemples.length, "retiré sans confirmation");
+    await ctx.etape("retrait-a-confirmer");
+    await p.cliquer("#bib-controle [data-ctl-retirer]");
+    await p.attendre(`/Les ${total - 1} exemples tombent juste/.test(document.querySelector("#bib-controle")?.textContent)`, 8000, "l'exemple retiré");
+    ctx.verifier((await app.api("GET", "/api/pack/jeu")).regles.exemples === regles.exemples.length - 1, "l'exemple est toujours là");
+    await voir("#bib-controle");
+    await ctx.etape("apres-retrait");
+
+    // un auditeur revérifie, sans retirer
+    await p.eval(`window.cofAcces={...(window.cofAcces||{}),lecture_seule:true};location.hash="#/parametres"`);
+    await p.attendre(`!document.querySelector("#bib-pack")`, 4000, "l'écran quitté");
+    await p.eval(`location.hash="#/parametres/biblio"`);
+    await p.attendreSel("#bib-verifier");
+    await p.cliquer("#bib-verifier");
+    await p.attendreSel("#bib-controle .ctl");
+    ctx.verifier(await p.eval(`!document.querySelector("[data-ctl-retirer]")`), "un auditeur peut retirer un exemple");
+    await ctx.etape("auditeur");
   } finally { rmSync(dossier, { recursive: true, force: true }); }
 }

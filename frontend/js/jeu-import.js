@@ -2,6 +2,7 @@
 // choisit ce qu'il garde, puis l'import. Sert à « Paramètres → Bestiaire et règles ».
 import { $, $$, esc, api, lien, dialogue } from "./ui.js";
 import { boutonIA, brancherIA } from "./pack-recu.js";
+import { blocControle, brancherControle } from "./controle.js";
 
 const VUES = 20;     // lignes montrées dans une longue liste
 const CHOIX = 100;   // éléments modifiés proposés un par un
@@ -76,10 +77,11 @@ export function montrerResultat(box, d, types) {
   const total = Object.keys(d.total || {}).length ? `<p>Le jeu compte maintenant : ${compte(d.total, types)}.</p>` : "";
   box.hidden = false;
   box.innerHTML = `<p><b>Import terminé</b>${d.titre || d.cle ? ` : « ${esc(d.titre || d.cle)} » (système « ${esc(d.cle)} »)` : ""}.</p>
-    ${comptes(b, d.monstres)}${total}${objetsAbsents(d)}${soucis(d)}
+    ${comptes(b, d.monstres)}${total}${blocControle(d.controle)}${objetsAbsents(d)}${soucis(d)}
     ${reunis.length ? `<p>Vos morceaux ne font plus qu'un : enregistrez le fichier complet.</p><div class="ligne">${reunis.join("")}</div>` : ""}
     ${aVoir.length ? boutonIA() : ""}`;
   if (aVoir.length) brancherIA(box, aVoir, true);
+  brancherControle(box, d.controle);
 }
 
 /** Dialogue d'un changement qui demande confirmation ; true si le MJ confirme. */
@@ -130,7 +132,7 @@ function apercu(d, types, extras) {
     const { voile, fermer } = dialogue("Aperçu de l'import", `<p class="hint">Rien n'est encore écrit.${d.titre || d.cle ? ` Jeu : « ${esc(d.titre || d.cle)} » (système « ${esc(d.cle)} »).` : ""}</p>
       <ul class="jeu-sortes">${sortesLues(d.sortes)}</ul>
       ${danger ? `<div class="alerte jeu-casse" role="alert"><b>À lire avant d'importer</b>${liste(d.a_confirmer.map(esc))}${d.casse?.length ? `<b>Ce qui resterait sans effet :</b>${liste(d.casse.map(esc))}` : ""}</div>` : ""}
-      ${comptes(b, m)}${choix}
+      ${comptes(b, m)}${blocControle(d.controle)}${choix}
       ${repli(`Absents du fichier, gardés dans votre univers (${absents.length})`, absents)}${objetsAbsents(d)}
       ${repli(`Déjà là d'ailleurs, laissés tels quels (${ailleurs.length})`, ailleurs)}
       ${soucis(d)}
@@ -138,6 +140,7 @@ function apercu(d, types, extras) {
       <div class="ligne jeu-pied"><button type="button" class="${danger ? "danger" : "primary"}" data-oui>${danger ? "Importer quand même" : "Importer"}</button><button type="button" data-non>Annuler</button></div>`,
     { piege: true, bloque: true, classe: "boite-jeu" });
     if (aVoir.length) brancherIA(voile, aVoir, true);
+    brancherControle(voile, d.controle);
     const pris = new Set();
     const cases = $$(".jeu-unparun input", voile), tout = $$("[name=jeu-tout]", voile);
     const dire = () => {

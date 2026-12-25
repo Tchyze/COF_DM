@@ -32,6 +32,33 @@ export function texteErreurs(erreurs, accepte = false) {
   return l.join("\n") + "\n";
 }
 
+/** « fichier des règles » : comment nommer le fichier d'un jeu ; sansMot : pour « Rien ne contrôle le … ». */
+export function fichierDit(f, sansMot = false) {
+  const de = f?.sorte === "regles" ? "des règles" : f?.sorte === "bestiaire" ? "du bestiaire" : `de l'extra « ${f?.nom || f?.extra || ""} »`;
+  return sansMot ? `fichier ${de}` : f?.sorte === "regles" ? "Règles" : f?.sorte === "bestiaire" ? "Bestiaire" : `Extra « ${f?.nom || f?.extra || ""} »`;
+}
+
+const brut = v => (v === null || v === undefined ? "rien (les règles ne donnent pas cette valeur)" : JSON.stringify(v));
+
+/** Le texte à coller quand des exemples de contrôle ne tombent pas juste, ou que des fichiers n'en ont pas. */
+export function texteControle(c) {
+  const rates = (c.exemples || []).filter(x => !x.ok), faux = (c.comptes || []).filter(x => !x.ok), sans = c.sans_exemple || [];
+  const nom = f => `${fichierDit(f, true)}${f?.sorte === "extra" ? ` (clé ${f.extra})` : ""}`;
+  const l = [
+    "J'ai rejoué dans COF DM les exemples de contrôle des fichiers que tu as écrits. Voici ce qui ne tombe pas juste.",
+    "",
+    "Relis d'abord la règle dans le livre avant de changer quoi que ce soit, puis suis la partie 16 du guide (GUIDE-IA.md). Ne change pas un résultat attendu pour qu'il passe. Rends en entier chaque fichier que tu changes.",
+  ];
+  for (const x of rates) {
+    l.push("", `Exemple « ${x.nom} », ${nom(x.fichier)}, origine : ${x.origine}${x.livre ? `, ${x.livre}` : ""}${x.page ? `, page ${x.page}` : ""}`);
+    if (x.erreur) l.push(`   N'a pas pu se jouer : ${x.erreur}`);
+    for (const e of x.ecarts || []) l.push(`   ${e.cle}${e.nom && e.nom !== e.cle ? ` (${e.nom})` : ""} : attendu ${brut(e.attendu)}, obtenu ${brut(e.obtenu)}`);
+  }
+  if (faux.length) l.push("", "Comptes (« attendus ») :", ...faux.map(x => `- ${nom(x.fichier)}, ${x.quoi} : attendus ${x.attendu}, trouvés ${x.obtenu}`));
+  if (sans.length) l.push("", "Fichiers sans aucun exemple de contrôle (à ajouter, partie 13 du guide) :", ...sans.map(f => `- ${nom(f)}`));
+  return l.join("\n") + "\n";
+}
+
 /** Lit les fichiers choisis, tels quels : le serveur vérifie le JSON et dit où il ne se lit pas. */
 export async function lireFichiers(liste) {
   const l = [...liste];

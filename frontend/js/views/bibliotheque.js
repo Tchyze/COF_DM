@@ -6,6 +6,7 @@ import { $, $$, esc, api, toast, armer, lien } from "../ui.js";
 import { lireFichiers } from "../pour-ia.js";
 import { montrerRefus } from "../pack-recu.js";
 import { ouvrirCatalogue } from "../catalogue.js";
+import { blocControle, brancherControle } from "../controle.js";
 import { importerJeu, montrerResultat, avecConfirmation, compte, pluriel } from "../jeu-import.js";
 
 const manques = l => l?.length ? `<div class="alerte fp-regles-manquent"><b>Feuille de personnage incomplète</b> : les feuilles de PJ le signalent.<ul>${l.map(m => `<li>${esc(m.texte)}</li>`).join("")}</ul></div>` : "";
@@ -26,25 +27,42 @@ const ligneFichier = ({ titre, contenu = "", notes = "", actions = "", attrs = "
 
 const revision = r => r ? `révision ${esc(r)}` : "";
 const joindre = (...l) => l.filter(Boolean).join(", ");
+const controles = n => n ? pluriel(n, "exemple de contrôle", "exemples de contrôle") : "";
 const objets = n => n ? pluriel(n, "objet d'équipement", "objets d'équipement") : "";
 
 function lignesDuJeu(jeu, types, lecture) {
   const vide = (n, eq) => compte(n, types) || (eq ? "" : "aucun élément");
   const lignes = [];
-  if (jeu.regles) lignes.push(ligneFichier({ titre: "Règles", contenu: joindre(vide(jeu.regles.elements, jeu.regles.equipement), objets(jeu.regles.equipement), revision(jeu.regles.revision)),
+  if (jeu.regles) lignes.push(ligneFichier({ titre: "Règles", contenu: joindre(vide(jeu.regles.elements, jeu.regles.equipement), objets(jeu.regles.equipement), controles(jeu.regles.exemples), revision(jeu.regles.revision)),
     actions: exporter("/api/pack/export/regles", "⬇ Exporter", "Exporter les règles") }));
   const hors = jeu.hors_regles || [];
   lignes.push(ligneFichier({ titre: "Bestiaire",
-    contenu: joindre(`<a href="#/bestiaire">${pluriel(jeu.bestiaire.monstres, "monstre")}</a>`, revision(jeu.bestiaire.revision)),
+    contenu: joindre(`<a href="#/bestiaire">${pluriel(jeu.bestiaire.monstres, "monstre")}</a>`, controles(jeu.bestiaire.exemples), revision(jeu.bestiaire.revision)),
     actions: jeu.regles ? exporter("/api/pack/export/bestiaire", "⬇ Exporter", "Exporter le bestiaire") : "",
     notes: jeu.regles && hors.length ? `<div class="alerte">Avant d'exporter : ${pluriel(hors.length, "monstre cite", "monstres citent")} des valeurs que les règles n'ont plus. L'export laisse ces valeurs de côté.
       <details><summary>Voir ${hors.length > 1 ? "les monstres" : "le monstre"}</summary><ul>${hors.slice(0, 50).map(n => `<li>${esc(n)}</li>`).join("")}</ul>${hors.length > 50 ? `<p class="hint">… et ${hors.length - 50} de plus.</p>` : ""}</details></div>` : "" }));
-  for (const x of jeu.extras) lignes.push(ligneFichier({ titre: `Extra « ${esc(x.nom || x.cle)} »`, contenu: joindre(vide(x.elements, x.equipement), objets(x.equipement), revision(x.revision)),
+  for (const x of jeu.extras) lignes.push(ligneFichier({ titre: `Extra « ${esc(x.nom || x.cle)} »`, contenu: joindre(vide(x.elements, x.equipement), objets(x.equipement), controles(x.exemples), revision(x.revision)),
     attrs: `data-extra="${esc(x.cle)}"`,
     actions: exporter(`/api/pack/export/extras/${encodeURIComponent(x.cle)}`, "⬇ Exporter", `Exporter l'extra ${x.nom || x.cle}`) +
       (lecture ? "" : `<button type="button" class="danger" data-retirer aria-label="Retirer l'extra ${esc(x.nom || x.cle)}">Retirer</button>`),
     notes: (x.orphelin ? `<div class="alerte">Les règles de cet extra sont incomplètes : elles ne le décrivent plus. Réimportez son fichier, ou retirez-le.</div>` : "") + `<div class="alerte" data-refus role="alert" hidden></div>` }));
   return `<ul class="jeu-fichiers">${lignes.join("")}</ul>`;
+}
+
+/** Le résultat de « Revérifier les exemples » ; après un retrait, le panneau se repeint et revérifie. */
+function montrerControle(box, c, lecture, maj) {
+  const zone = $("#bib-controle", box);
+  zone.hidden = false;
+  zone.innerHTML = blocControle(c, { retirer: !lecture });
+  brancherControle(zone, c, { retirer: lecture ? null : async x => {
+    try {
+      await api("DELETE", `/api/pack/exemples?${new URLSearchParams({ sorte: x.fichier.sorte, extra: x.fichier.extra || "", nom: x.nom })}`);
+      toast(`Exemple « ${x.nom} » retiré.`);
+      await maj();
+      montrerControle(box, await api("GET", "/api/pack/controle"), lecture, maj);
+    } catch (e) { toast(e.message, true); }
+  } });
+  $(".ctl-bilan", zone).focus();
 }
 
 export async function panneauBibliotheque(box, { peutReprendre }) {
@@ -89,7 +107,9 @@ export async function panneauBibliotheque(box, { peutReprendre }) {
     ${manques(P.manque)}
     ${avertissementsPack(P.avertissements)}
     ${lignesDuJeu(jeu, types, lecture)}
-    ${nbObjets ? `<div class="ligne"><button type="button" id="bib-equipement">Voir l'équipement</button></div>` : ""}
+    ${jeu.regles ? `<div class="ligne">${nbObjets ? `<button type="button" id="bib-equipement">Voir l'équipement</button>` : ""}
+      <button type="button" id="bib-verifier">Revérifier les exemples</button></div>
+    <div id="bib-controle" hidden></div>` : ""}
     ${pack ? `<details><summary>Ce que les règles activent</summary>${parties}</details>` : ""}
     <p class="hint">Un jeu ne crée aucune fiche : la liste <a href="#/t/regle">Règles</a> du menu contient des fiches d'aide-mémoire, qui s'importent par « Importer des fiches », sur cette page.</p>
     <div class="ligne"><a href="#/voies"><button type="button">✎ ${lecture ? "Consulter" : "Modifier"} les voies, profils et peuples</button></a>
@@ -105,6 +125,13 @@ export async function panneauBibliotheque(box, { peutReprendre }) {
   const maj = async () => { oublierPack(); await chargerSchema().catch(() => {}); return panneauBibliotheque(box, { peutReprendre }); };
   const voir = $("#bib-equipement", box);
   if (voir) voir.onclick = () => ouvrirCatalogue({ retirer: !lecture, ferme: change => { if (change) maj(); } }).catch(e => toast(e.message, true));
+  const verifier = $("#bib-verifier", box);
+  if (verifier) verifier.onclick = async () => {
+    verifier.disabled = true;
+    try { montrerControle(box, await api("GET", "/api/pack/controle"), lecture, maj); }
+    catch (e) { toast(e.message, true); }
+    finally { verifier.disabled = false; }
+  };
   if (lecture) return;
   // les noms des types viennent du pack reçu : l'univers n'en avait peut-être pas avant
   const resultat = async (id, d) => {

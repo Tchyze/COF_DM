@@ -36,16 +36,21 @@ export const boutonIA = () => `<div class="ligne"><button type="button" data-ia>
 /** Branche « Copier pour l'IA » ; sans presse-papiers, le texte s'affiche, prêt à sélectionner. */
 export function brancherIA(box, erreurs, accepte = false) {
   const b = $("[data-ia]", box);
-  if (b) b.onclick = async () => {
-    const texte = texteErreurs(erreurs, accepte);
-    if (await copier(texte)) { toast("Copié : collez-le dans la conversation avec l'IA."); return; }
+  if (b) brancherCopie(b, box, () => texteErreurs(erreurs, accepte));
+}
+
+/** Le bouton b copie texte() ; dans box, le texte à copier à la main si le navigateur refuse. */
+export function brancherCopie(b, box, texte) {
+  b.onclick = async () => {
+    const t = texte();
+    if (await copier(t)) { toast("Copié : collez-le dans la conversation avec l'IA."); return; }
     let z = $("textarea.pack-copie", box);
     if (!z) {
       z = document.createElement("textarea");
       z.className = "pack-copie"; z.readOnly = true; z.rows = 8; z.setAttribute("aria-label", "Texte pour l'IA");
       b.closest(".ligne").after(z);
     }
-    z.value = texte; z.focus(); z.select();
+    z.value = t; z.focus(); z.select();
     toast("Copie impossible ici : copiez le texte affiché.", true);
   };
 }
