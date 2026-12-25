@@ -7,6 +7,7 @@ import { lireFichiers } from "../pour-ia.js";
 import { montrerRefus } from "../pack-recu.js";
 import { ouvrirCatalogue } from "../catalogue.js";
 import { blocControle, brancherControle } from "../controle.js";
+import { listeALaMain } from "../a-la-main.js";
 import { importerJeu, montrerResultat, avecConfirmation, compte, pluriel } from "../jeu-import.js";
 
 const manques = l => l?.length ? `<div class="alerte fp-regles-manquent"><b>Feuille de personnage incomplète</b> : les feuilles de PJ le signalent.<ul>${l.map(m => `<li>${esc(m.texte)}</li>`).join("")}</ul></div>` : "";
@@ -27,21 +28,22 @@ const ligneFichier = ({ titre, contenu = "", notes = "", actions = "", attrs = "
 
 const revision = r => r ? `révision ${esc(r)}` : "";
 const joindre = (...l) => l.filter(Boolean).join(", ");
+const aLaMain = n => n ? pluriel(n, "règle à jouer à la main", "règles à jouer à la main") : "";
 const controles = n => n ? pluriel(n, "exemple de contrôle", "exemples de contrôle") : "";
 const objets = n => n ? pluriel(n, "objet d'équipement", "objets d'équipement") : "";
 
 function lignesDuJeu(jeu, types, lecture) {
   const vide = (n, eq) => compte(n, types) || (eq ? "" : "aucun élément");
   const lignes = [];
-  if (jeu.regles) lignes.push(ligneFichier({ titre: "Règles", contenu: joindre(vide(jeu.regles.elements, jeu.regles.equipement), objets(jeu.regles.equipement), controles(jeu.regles.exemples), revision(jeu.regles.revision)),
+  if (jeu.regles) lignes.push(ligneFichier({ titre: "Règles", contenu: joindre(vide(jeu.regles.elements, jeu.regles.equipement), objets(jeu.regles.equipement), controles(jeu.regles.exemples), aLaMain(jeu.regles.a_la_main), revision(jeu.regles.revision)),
     actions: exporter("/api/pack/export/regles", "⬇ Exporter", "Exporter les règles") }));
   const hors = jeu.hors_regles || [];
   lignes.push(ligneFichier({ titre: "Bestiaire",
-    contenu: joindre(`<a href="#/bestiaire">${pluriel(jeu.bestiaire.monstres, "monstre")}</a>`, controles(jeu.bestiaire.exemples), revision(jeu.bestiaire.revision)),
+    contenu: joindre(`<a href="#/bestiaire">${pluriel(jeu.bestiaire.monstres, "monstre")}</a>`, controles(jeu.bestiaire.exemples), aLaMain(jeu.bestiaire.a_la_main), revision(jeu.bestiaire.revision)),
     actions: jeu.regles ? exporter("/api/pack/export/bestiaire", "⬇ Exporter", "Exporter le bestiaire") : "",
     notes: jeu.regles && hors.length ? `<div class="alerte">Avant d'exporter : ${pluriel(hors.length, "monstre cite", "monstres citent")} des valeurs que les règles n'ont plus. L'export laisse ces valeurs de côté.
       <details><summary>Voir ${hors.length > 1 ? "les monstres" : "le monstre"}</summary><ul>${hors.slice(0, 50).map(n => `<li>${esc(n)}</li>`).join("")}</ul>${hors.length > 50 ? `<p class="hint">… et ${hors.length - 50} de plus.</p>` : ""}</details></div>` : "" }));
-  for (const x of jeu.extras) lignes.push(ligneFichier({ titre: `Extra « ${esc(x.nom || x.cle)} »`, contenu: joindre(vide(x.elements, x.equipement), objets(x.equipement), controles(x.exemples), revision(x.revision)),
+  for (const x of jeu.extras) lignes.push(ligneFichier({ titre: `Extra « ${esc(x.nom || x.cle)} »`, contenu: joindre(vide(x.elements, x.equipement), objets(x.equipement), controles(x.exemples), aLaMain(x.a_la_main), revision(x.revision)),
     attrs: `data-extra="${esc(x.cle)}"`,
     actions: exporter(`/api/pack/export/extras/${encodeURIComponent(x.cle)}`, "⬇ Exporter", `Exporter l'extra ${x.nom || x.cle}`) +
       (lecture ? "" : `<button type="button" class="danger" data-retirer aria-label="Retirer l'extra ${esc(x.nom || x.cle)}">Retirer</button>`),
@@ -70,6 +72,8 @@ export async function panneauBibliotheque(box, { peutReprendre }) {
   const [P, jeu] = await Promise.all([api("GET", "/api/pack"), api("GET", "/api/pack/jeu")]);
   const pack = P.pack, listes = P.listes || {}, types = pack?.parcours?.types || [];
   const nbObjets = (jeu.regles?.equipement || 0) + jeu.extras.reduce((n, x) => n + (x.equipement || 0), 0);
+  const nbMain = (jeu.regles?.a_la_main || 0) + (jeu.bestiaire.a_la_main || 0) + jeu.extras.reduce((n, x) => n + (x.a_la_main || 0), 0);
+  const main = nbMain ? (await api("GET", "/api/pack/a-la-main")).regles : [];
   const nbListes = Object.values(listes).reduce((n, l) => n + (l?.length || 0), 0);
   // ce que le pack apporte, partie par partie : il ne crée aucune fiche, on ne le voit qu'ici
   const partie = (presente, nom) => `<li>${presente ? "✔" : "✗"} ${nom}</li>`;
@@ -110,6 +114,8 @@ export async function panneauBibliotheque(box, { peutReprendre }) {
     ${jeu.regles ? `<div class="ligne">${nbObjets ? `<button type="button" id="bib-equipement">Voir l'équipement</button>` : ""}
       <button type="button" id="bib-verifier">Revérifier les exemples</button></div>
     <div id="bib-controle" hidden></div>` : ""}
+    ${main.length ? `<details id="bib-alm"><summary>À jouer à la main (${main.length})</summary>
+      <p class="hint">L'application n'applique pas ces règles : c'est à la table de le faire.</p><div data-alm></div></details>` : ""}
     ${pack ? `<details><summary>Ce que les règles activent</summary>${parties}</details>` : ""}
     <p class="hint">Un jeu ne crée aucune fiche : la liste <a href="#/t/regle">Règles</a> du menu contient des fiches d'aide-mémoire, qui s'importent par « Importer des fiches », sur cette page.</p>
     <div class="ligne"><a href="#/voies"><button type="button">✎ ${lecture ? "Consulter" : "Modifier"} les voies, profils et peuples</button></a>
@@ -125,6 +131,16 @@ export async function panneauBibliotheque(box, { peutReprendre }) {
   const maj = async () => { oublierPack(); await chargerSchema().catch(() => {}); return panneauBibliotheque(box, { peutReprendre }); };
   const voir = $("#bib-equipement", box);
   if (voir) voir.onclick = () => ouvrirCatalogue({ retirer: !lecture, ferme: change => { if (change) maj(); } }).catch(e => toast(e.message, true));
+  const alm = $("#bib-alm", box);
+  if (alm) listeALaMain($("[data-alm]", alm), main, { retirer: lecture ? null : async r => {
+    try {
+      await api("DELETE", `/api/pack/a-la-main?${new URLSearchParams({ sorte: r.fichier.sorte, extra: r.fichier.extra || "", titre: r.titre })}`);
+      toast(`Règle « ${r.titre} » retirée.`);
+      await maj();
+      const d = $("#bib-alm", box); // le panneau repeint reste ouvert
+      if (d) { d.open = true; $("summary", d).focus(); }
+    } catch (e) { toast(e.message, true); }
+  } });
   const verifier = $("#bib-verifier", box);
   if (verifier) verifier.onclick = async () => {
     verifier.disabled = true;

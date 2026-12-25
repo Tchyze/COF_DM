@@ -822,6 +822,33 @@ Aucune clé nouvelle dans le pack, seulement son import.
 - **Enveloppe** `{"fichiers": [{"nom", "texte"}]}` : les textes voyagent tels quels, pour nommer le fichier illisible et relever une clé en double.
 - **Le guide** est servi par l'application (`GET /guide-ia.md`), celui de sa version. `TestGuideIA` importe chaque extrait et vérifie, par réflexion sur le format, que toute clé est montrée et nommée.
 
+**Les fichiers d'un jeu (suite du lot 2, modèle 26, décisions du MJ du 24 décembre 2026).**
+
+| Fichier | `partie` | Combien | Contenu |
+|---|---|---|---|
+| Règles | `regles` | un par jeu | toutes les règles, les éléments et l'équipement du livre de base |
+| Bestiaire | `bestiaire` | un par jeu | les monstres de tous les livres, écrits avec les clés des règles |
+| Extra | `extra` | libre | éléments et équipement d'un supplément ; jamais un monstre (bestiaire), jamais une règle nouvelle (règles) |
+
+```jsonc
+{"format": "cof-dm-pack", "version": 1, "cle": "jeu", "titre": "Jeu", "partie": "extra", "extra": {"cle": "suppl", "nom": "Supplément"},
+ "parcours": {"elements": []},
+ "equipement": [{"ref": "…", "nom": "Gaffe", "categorie": "Armes", "prix": {"<monnaie>": 4}, "description": "…", "livre": "…", "page": 9,
+                 "emplacement": "…", "bonus": [], "arme": {"type": "<attaque>", "dm": "1d8"}}],
+ "exemples": [{"nom": "…", "genre": "pj|jet|attaque|repos|niveau", "origine": "livre|calcule", "page": 12, "pj": {}, "attendu": {"v.x": 12}}],
+ "a_la_main": [{"titre": "…", "texte": "…", "page": 13}],
+ "attendus": {"equipement": 1}}
+```
+
+- **Rangement** : tout reste dans le pack de l'univers (`bestiaire`, `extras`, `equipement`, `exemples`, `a_la_main` dans le réglage `pack` ; éléments et monstres un par un, avec leur extra et l'empreinte reçue). La synchronisation, les limites et le validateur unique les comprennent donc d'office. `partie` ne se lit qu'à l'import ; les anciennes parties `elements` et `creatures` sont toujours acceptées.
+- **Réimport** : ajoute, met à jour par `ref` sinon par nom, ne retire rien. L'empreinte du contenu reçu dit ce que le MJ a changé depuis : gardé, sauf s'il choisit de remplacer. Sans empreinte (importé avant le modèle 26), « peut-être modifié », gardé aussi.
+- **Règles remplacées** : bestiaire, extras et PJ restent. Une clé dont un monstre ou une feuille se sert et qui disparaît : liste, puis confirmation. Un élément ou un objet gardé que les nouvelles règles n'acceptent plus : refus, avec la liste.
+- **Extra retiré** seulement si aucun PJ ne s'en sert. L'équipement d'une feuille est une copie : il ne retient rien.
+- **Exemples** (`internal/serveur/controle.go`) : rejoués par la vraie feuille, le vrai jet et le vrai combat sur des états jetables, aux dés donnés (`combat.Etat.Tireur`) ; un dé en trop ou manquant se dit. Seules leur forme et leurs limites peuvent faire refuser un fichier ; une clé inconnue ou un écart, jamais.
+- **Exemples et `a_la_main`** : au MJ (et à l'auditeur, en lecture) seulement, absents du pack envoyé aux joueurs et de `GET /api/pack`.
+- **Limites** : 100 extras, 3 000 objets, 500 exemples, 500 règles à la main. Les exemples ne jouent ni les dés qu'on choisit, ni un encaissement obligatoire ; une zone, sur une cible à la fois.
+- **Conflit connu** : deux postes hors connexion qui importent chacun un extra se heurtent sur le réglage « pack » ; le MJ choisit l'un des deux, puis réimporte l'autre.
+
 ### Lot 3 : création d'un personnage
 
 `creation.etapes`, dans l'ordre voulu. Sans la section, l'assistant en déduit de quoi remplir la feuille : parcours, caractéristiques, champs, compétences, récapitulatif.
@@ -852,8 +879,8 @@ Le serveur calcule et vérifie chaque étape ; l'écran n'évalue rien. Rien ne 
 |---|---|---|---|
 | 1A « dés et tests » (étapes A à C) | `feat/des-du-pack` | 24 (pack, réserve commune) | 11 |
 | 1B « combat » (étapes D et E) | `feat/combat-du-pack` | 25 (`valeurs_arme` des attaques et des objets) | 11 |
-| 2 | `feat/pack-par-ia` | 25 (l'import seul change) | 11 |
-| 3 | `feat/creation-pj` | 26 (section `creation`) | 11 |
+| 2 | `feat/pack-par-ia` | 26 (extras, équipement, exemples, à la main) | 11 |
+| 3 | `feat/creation-pj` | 27 (section `creation`) | 11 |
 
 `versionDonnees` ne monte pas : tout est ajout, une clé absente garde le comportement d'avant, aucune donnée rangée ne change de sens. Pas de reprise, donc pas de copie avant reprise pour la bêta 3 elle-même ; un univers de la bêta 1 garde la sienne (10 → 11). Le `version` du pack reste 1. Si un ajout obligeait à changer une donnée rangée, ce serait un arrêt et une question. Un pack de la bêta 3 est refusé par un poste en bêta 2 (modèle plus récent), des deux côtés, sans rien changer.
 

@@ -26,8 +26,10 @@ const repli = (titre, lignes, ouvert = false) => lignes.length ? `<details${ouve
 
 /** Ce que les fichiers choisis portent : une ligne par sorte reconnue. */
 const sortesLues = sortes => sortes.map(s => {
-  const contenu = s.sorte === "bestiaire" ? pluriel(s.monstres || 0, "monstre")
-    : [s.elements ? pluriel(s.elements, "élément") : "", s.equipement ? pluriel(s.equipement, "objet") : ""].filter(Boolean).join(", ");
+  const contenu = [s.sorte === "bestiaire" ? pluriel(s.monstres || 0, "monstre") : "",
+    s.elements ? pluriel(s.elements, "élément") : "", s.equipement ? pluriel(s.equipement, "objet") : "",
+    s.exemples ? pluriel(s.exemples, "exemple de contrôle", "exemples de contrôle") : "",
+    s.a_la_main ? pluriel(s.a_la_main, "règle à jouer à la main", "règles à jouer à la main") : ""].filter(Boolean).join(", ");
   const nom = s.sorte === "regles" ? "Règles" : s.sorte === "bestiaire" ? "Bestiaire" : `Extra « ${esc(s.nom || s.extra)} »`;
   return `<li><b>${nom}</b>${contenu ? ` : ${contenu}` : ""}${s.fichiers > 1 ? ` <span class="hint">(en ${s.fichiers} morceaux)</span>` : ""}</li>`;
 }).join("");

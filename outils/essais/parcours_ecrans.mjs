@@ -1611,7 +1611,7 @@ async function aSaisir(ctx) {
   await ctx.etape("combat-complet");
 }
 
-const PARCOURS = { libre, lanternes, "pack-faux": packFaux, joueurs, afficheur, "d100-enquete": d100("veilleurs"), "d100-mercenaires": d100("compagnie"), degats, zone, fichier, monnaies, "a-saisir": aSaisir, "des-pack": desPack, coups, "pack-ia": packIA, equipement, controle };
+const PARCOURS = { libre, lanternes, "pack-faux": packFaux, joueurs, afficheur, "d100-enquete": d100("veilleurs"), "d100-mercenaires": d100("compagnie"), degats, zone, fichier, monnaies, "a-saisir": aSaisir, "des-pack": desPack, coups, "pack-ia": packIA, equipement, controle, "a-la-main": aLaMain };
 
 // ---------------------------------------------------------------- 14. un pack en plusieurs fichiers, et « Copier pour l'IA »
 async function packIA(ctx) {
@@ -2370,5 +2370,86 @@ async function controle(ctx) {
     await p.attendreSel("#bib-controle .ctl");
     ctx.verifier(await p.eval(`!document.querySelector("[data-ctl-retirer]")`), "un auditeur peut retirer un exemple");
     await ctx.etape("auditeur");
+  } finally { rmSync(dossier, { recursive: true, force: true }); }
+}
+
+// ---------------------------------------------------------------- 17. les règles à jouer à la main
+async function aLaMain(ctx) {
+  const { app } = ctx, p = ctx.page;
+  const fichiers = [...readFileSync(join(RACINE, "exemples", "GUIDE-IA.md"), "utf8").matchAll(/```json\n([\s\S]*?)\n```/g)].slice(0, 3).map(m => JSON.parse(m[1]));
+  const [regles] = fichiers;
+  // assez de règles pour que la recherche apparaisse, dont une sur deux lignes au titre interminable
+  regles.a_la_main.push({ titre: "Une règle au titre interminable sur la conduite des barques de sel par gros temps", texte: "Première ligne.\nSeconde ligne.", page: 50 },
+    ...Array.from({ length: 6 }, (_, i) => ({ titre: "Coutume " + (i + 1), texte: "La table en décide.", page: 60 + i })));
+  const total = fichiers.reduce((n, f) => n + f.a_la_main.length, 0);
+  const dossier = mkdtempSync(join(tmpdir(), "cofdm-alm-"));
+  const chemins = fichiers.map((x, i) => { const f = join(dossier, i + ".json"); writeFileSync(f, JSON.stringify(x)); return f; });
+  const texte = sel => p.eval(`document.querySelector(${JSON.stringify(sel)}).textContent.replace(/\\s+/g, " ")`);
+  const voir = sel => p.eval(`document.querySelector(${JSON.stringify(sel)}).scrollIntoView({block:"start"})`);
+  const visibles = sel => p.eval(`[...document.querySelectorAll(${JSON.stringify(sel + " .alm li")})].filter(x=>x.getClientRects().length).length`);
+  try {
+    await app.api("POST", "/api/univers/nouveau", { nom: "À la main " + ctx.largeur, libre: true });
+    await app.api("PUT", "/api/fonctionnalites", { feuilles: true, combat: true });
+    // un combat sans pack : rien à ajouter
+    const vide = (await app.api("POST", "/api/combats", { nom: "Sans jeu" }, 201)).combat.id;
+    await ctx.aller(`/#/combat/${vide}`);
+    await p.eval("location.reload()");
+    await p.attendreSel("#bNext");
+    await pause(500);
+    ctx.verifier(await p.eval(`!document.querySelector(".alm-combat")`), "panneau présent sans jeu");
+
+    await ctx.aller("/#/parametres/biblio");
+    await p.attendreSel("#bib-pack");
+    await p.joindre("#bib-pack-f", chemins);
+    await p.attendreSel(".boite-jeu [data-oui]");
+    const apercu = await texte(".jeu-sortes");
+    ctx.verifier(apercu.includes("9 règles à jouer à la main") && apercu.includes("1 règle à jouer à la main") && /exemples de contrôle/.test(apercu), "l'aperçu ne compte pas : " + apercu);
+    await ctx.etape("apercu");
+    await p.cliquer(".boite-jeu [data-oui]");
+    await p.attendreSel("#bib-alm");
+    ctx.verifier((await texte("#bib-alm summary")).includes(`(${total})`), "le nombre de règles");
+    await p.cliquer("#bib-alm > summary");
+    const dit = await texte("#bib-alm");
+    ctx.verifier(["c'est à la table de le faire", "Poursuites", "Extra « Les Passeurs »", "Bestiaire", "Livre inventé p. 23"].every(x => dit.includes(x)), "liste incomplète : " + dit);
+    ctx.verifier(await p.eval(`[...document.querySelectorAll("#bib-alm .alm-texte")].some(x=>getComputedStyle(x).whiteSpace==="pre-wrap"&&x.textContent.includes("\\n"))`), "les sauts de ligne sont perdus");
+    await voir("#bib-alm");
+    await ctx.etape("regles");
+    await p.saisir("#bib-alm [data-alm-cherche]", "BARQUES premiere");
+    ctx.verifier(await visibles("#bib-alm") === 1, "la recherche");
+    await p.cliquer("#bib-alm li:not([hidden]) [data-alm-retirer]");
+    await ctx.etape("retrait-a-confirmer");
+    await p.cliquer("#bib-alm li:not([hidden]) [data-alm-retirer]");
+    await p.attendre(`document.querySelector("#bib-alm summary")?.textContent.includes("(${total - 1})")`, 8000, "la règle retirée");
+    ctx.verifier(await p.eval(`document.querySelector("#bib-alm").open`), "la section s'est refermée");
+
+    // en combat : replié, puis ouvert, et une action ne le referme pas
+    const pj = await app.api("POST", "/api/entites", { type: "pj", nom: "Maëlle", data: { statut: "actif", niveau: 1 } }, 201);
+    await app.api("PUT", `/api/entites/${pj.id}/feuille`, { carac: { poigne: 4, doigte: 3, flamme: 3 } });
+    const cid = (await app.api("POST", "/api/combats", { nom: "Sur la plage", pj: [pj.id] }, 201)).combat.id;
+    const monstre = (await app.api("GET", "/api/bestiaire"))[0];
+    await app.api("POST", `/api/combats/${cid}/actions`, { type: "ajouter", kind: "monstre", ref_id: monstre.id, qte: 1, camp: "ennemi" });
+    await ctx.aller(`/#/combat/${cid}`);
+    await p.attendreSel(".alm-combat");
+    ctx.verifier(await p.eval(`!document.querySelector(".alm-combat").open`), "le panneau n'est pas replié");
+    ctx.verifier((await texte(".alm-combat summary")).includes(`(${total - 1})`), "le nombre en combat");
+    await ctx.etape("combat-replie");
+    await p.cliquer(".alm-combat > summary");
+    ctx.verifier(await p.eval(`!document.querySelector(".alm-combat [data-alm-retirer]")`), "on retire depuis le combat");
+    await p.saisir(".alm-combat [data-alm-cherche]", "coutume");
+    await ctx.etape("combat-ouvert");
+    const tour = () => app.api("GET", `/api/combats/${cid}`).then(r => `${r.etat.round}:${r.etat.tour}`);
+    const avant = await tour();
+    await p.cliquer("#bNext");
+    for (let i = 0; i < 50 && await tour() === avant; i++) await pause(100);
+    await pause(400);
+    ctx.verifier(await tour() !== avant, "le tour n'a pas avancé");
+    ctx.verifier(await p.eval(`document.querySelector(".alm-combat").open&&document.querySelector(".alm-combat [data-alm-cherche]").value==="coutume"`) && await visibles(".alm-combat") === 6, "l'action a refermé le panneau ou perdu la recherche");
+    ctx.verifier(await p.eval(`document.documentElement.scrollHeight<=innerHeight+1`), "l'écran de combat défile");
+    await ctx.etape("combat-apres-action");
+
+    // rien chez les joueurs ni sur l'afficheur
+    await ctx.aller("/afficheur.html");
+    await pause(800);
+    ctx.verifier(await p.eval(`!/jouer à la main/i.test(document.body.textContent)`), "l'afficheur les montre");
   } finally { rmSync(dossier, { recursive: true, force: true }); }
 }

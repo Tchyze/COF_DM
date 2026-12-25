@@ -15,6 +15,7 @@ import { casesVariantes, champsMontants, direAnnulees, lireMontants, variantesCo
 import { recapHTML, recapMarkdown } from "../recap.js";
 import { actif as fonctionActive } from "../schema.js";
 import { texteButin } from "../composants.js";
+import { listeALaMain } from "../a-la-main.js";
 
 const md = s => esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
 const CAMP = { pj: "PJ", allie: "Allié", ennemi: "Ennemi" };
@@ -1790,6 +1791,15 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
 
   try { [monstres, pjs, pnjs] = await Promise.all([api("GET", "/api/bestiaire"), api("GET", "/api/entites?type=pj"), api("GET", "/api/entites?type=pnj")]); }
   catch (e) { toast(e.message, true); }
+  // les règles que la table applique elle-même : lues une fois, hors du rendu du combat ; sans elles, rien
+  if (PACK.pack) api("GET", "/api/pack/a-la-main").then(({ regles }) => {
+    if (ferme || !regles?.length) return;
+    const d = document.createElement("details");
+    d.className = "alm-combat";
+    d.innerHTML = `<summary>À jouer à la main (${regles.length})</summary><div class="alm-corps"></div>`;
+    listeALaMain($(".alm-corps", d), regles);
+    $e("#grid").after(d);
+  }, () => { /* le combat se passe de cette liste */ });
   if (V.reserves?.length) api("GET", "/api/reserves").then(r => rendreReserves(r.reserves), () => { /* hors ligne */ });
   connecter();
 
