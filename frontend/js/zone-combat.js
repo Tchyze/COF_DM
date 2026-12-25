@@ -4,6 +4,7 @@ import { $, $$, esc, toast } from "./ui.js";
 import { propre, nomType } from "./regles.js";
 import { maxZone, texteZone } from "./zone.js";
 import { texteEffets } from "./des-pack.js";
+import { texteRelance } from "./degats.js";
 
 const signe = n => (n >= 0 ? "+" : "−") + Math.abs(n);
 const empreinte = s => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
@@ -119,7 +120,7 @@ export function zoneCombat(E) {
   // ce que la table doit faire de ses dés pour un critique : "" rien de particulier
   const critique = (z, l) => {
     const d = z.type && l.jet?.verdict?.degats;
-    return [!d ? "" : d.sur === "max" ? "dés au maximum" : d.sur === "des" && d.facteur !== 1 ? `dés × ${d.facteur}` : "", l.dm_plus && issue(z, l) !== "aucun" ? `${l.dm_plus} en plus` : ""].filter(Boolean).join(", ");
+    return [!d ? "" : d.sur === "max" ? "dés au maximum" : d.sur === "des" && d.facteur !== 1 ? `dés × ${d.facteur}` : "", d ? texteRelance(d) : "", l.dm_plus && issue(z, l) !== "aucun" ? `${l.dm_plus} en plus` : ""].filter(Boolean).join(", ");
   };
   // sans formule de dégâts, un montant peut se saisir sur toute cible atteinte
   const agira = z => z.cibles.some(l => agit(z, l) || attend(l) || l.effets?.length || (l.touche && !aDesDegats(z)));
@@ -153,7 +154,7 @@ export function zoneCombat(E) {
   };
   // les parts à saisir : celles du coup, et les dés en plus du palier
   const partsDe = l => [...l.degats_parts, ...(l.dm_plus ? [{ nom: "En plus", dm: l.dm_plus }] : [])];
-  const champsParts = (id, parts) => parts.map((x, i) => `<label class="s">${esc(nomPart(x))} <small>${esc(x.dm || "sans formule")}</small><input type="number" min="0" id="${id}-${i}" data-zv="${i}" inputmode="numeric"></label>`).join("");
+  const champsParts = (id, parts) => parts.map((x, i) => `<label class="s">${esc(nomPart(x))} <small>${esc(x.a_lancer || x.dm || "sans formule")}</small><input type="number" min="0" id="${id}-${i}" data-zv="${i}" inputmode="numeric"></label>`).join("");
   const suite = (l, sep) => (l?.length ? sep + esc(l.join(", ")) : "");
 
   function detail(z, l) {

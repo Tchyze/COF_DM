@@ -666,7 +666,7 @@ func (st *Etat) totaliser(z *ResultatZone, l *LigneZone, parts []PartSubie) erro
 }
 
 // lancerPart : les dés d'une part (rang 0 : la principale), lancés une fois puis relus.
-func lancerPart(jeu *des.Jeu, z *ResultatZone, tirages *[]Tirage, rang int, dm string, facteur int, sur string) (brut int, detail string, err error) {
+func lancerPart(jeu *des.Jeu, z *ResultatZone, tirages *[]Tirage, rang int, dm string, x dosage) (brut int, detail string, err error) {
 	for len(*tirages) <= rang {
 		*tirages = append(*tirages, Tirage{})
 	}
@@ -677,7 +677,7 @@ func lancerPart(jeu *des.Jeu, z *ResultatZone, tirages *[]Tirage, rang int, dm s
 	case z.Type != "": // une attaque : le facteur du palier s'applique aux mêmes dés
 		lus := 0
 		t.Des = slices.Clone(t.Des)
-		j, err := lancerDm(jeu, dm, facteur, sur, func(faces int) int {
+		j, err := lancerDm(jeu, dm, x, func(faces int) int {
 			if lus == len(t.Des) {
 				t.Des = append(t.Des, De(faces))
 			}
@@ -731,13 +731,14 @@ func (st *Etat) calculerZone(z *ResultatZone) error {
 		if z.DmReel && !aucun {
 			l.DegatsParts = parts
 			if z.Type != "" {
+				st.direDes(parts, l.Jet.Verdict.Degats)
 				l.Retire = st.retire(&l.Resultat)
 			}
 			continue
 		}
-		facteur, sur := 1, ""
-		if z.Type != "" && l.Jet.Verdict.Degats != nil {
-			facteur, sur = l.Jet.Verdict.Degats.Facteur, l.Jet.Verdict.Degats.Sur
+		var palier *pack.Degats
+		if z.Type != "" {
+			palier = l.Jet.Verdict.Degats
 		}
 		tirages := &z.Tirages
 		if z.Degats == modele.ZoneChaque {
@@ -755,12 +756,12 @@ func (st *Etat) calculerZone(z *ResultatZone) error {
 			brut, detail := 0, "0"
 			if !aucun {
 				var err error
-				if brut, detail, err = lancerPart(st.rg.jeu(), z, tirages, rang, x.Dm, facteur, sur); err != nil {
+				if brut, detail, err = lancerPart(st.rg.jeu(), z, tirages, rang, x.Dm, doser(palier, x.Principale)); err != nil {
 					return err
 				}
 				if x.Principale {
 					if l.DmPlus != "" {
-						n, d, err := lancerPart(st.rg.jeu(), z, tirages, tiragePlus(tirages, len(z.Parts), l.DmPlus), l.DmPlus, 1, "")
+						n, d, err := lancerPart(st.rg.jeu(), z, tirages, tiragePlus(tirages, len(z.Parts), l.DmPlus), l.DmPlus, dosage{facteur: 1})
 						if err != nil {
 							return err
 						}
@@ -795,6 +796,9 @@ func facteurTable(z *ResultatZone, l *LigneZone) (total int, des string) {
 			des = fmt.Sprintf("%s × %d", d.Sur, d.Facteur)
 		case d.Sur != "des" && d.Facteur > 1:
 			total = d.Facteur
+		}
+		if d.Relance != nil { // la table lance plus de dés pour cette cible
+			des = strings.TrimSpace(fmt.Sprintf("%s relance %v", des, *d.Relance))
 		}
 		if l.DmPlus != "" { // à annoncer en plus : cette cible ne partage pas le total des autres
 			des = strings.TrimSpace(des + " + " + l.DmPlus)

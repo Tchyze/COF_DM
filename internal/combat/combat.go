@@ -164,6 +164,8 @@ type Resultat struct {
 	DmPlus       string `json:"dm_plus,omitempty"`
 	DmPlusTotal  int    `json:"dm_plus_total,omitempty"`
 	DmPlusDetail string `json:"dm_plus_detail,omitempty"`
+	// DmALancer : ce que la table lance, quand le palier relance les dés de l'arme
+	DmALancer string `json:"dm_a_lancer,omitempty"`
 	// Ressource : la jauge visée au lieu de la vie, et son nom
 	Ressource string `json:"ressource,omitempty"`
 	Jauge     string `json:"jauge,omitempty"`

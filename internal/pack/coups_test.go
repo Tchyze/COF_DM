@@ -30,6 +30,9 @@ func TestCoupsImport(t *testing.T) {
 		return func(p m) { p["attaques"].([]any)[0].(m)[cle] = v }
 	}
 	combat := func(cle string, v any) func(m) { return func(p m) { p["combat"].(m)[cle] = v } }
+	palier := func(degats m) func(m) {
+		return func(p m) { p["jets"].([]any)[0].(m)["paliers"].([]any)[0].(m)["degats"] = degats }
+	}
 	repos := func(v any) func(m) { return func(p m) { p["repos"].([]any)[0].(m)["de"] = v } }
 	tenir := func(plus m) m {
 		x := m{"nom": "Tenir bon", "jet": "sous20", "valeur": "cible.carac.vigueur", "si": "degats > 0", "degats": "encaisse.reussi ? 0 : degats"}
@@ -42,6 +45,10 @@ func TestCoupsImport(t *testing.T) {
 		change func(m)
 		dit    string // vide : accepté
 	}{
+		"relance":              {palier(m{"facteur": 1, "sur": "max", "relance": m{"fois": 2, "bonus": true, "parts": true}}), ""},
+		"relance, fois":        {palier(m{"facteur": 1, "sur": "max", "relance": m{"bonus": true}}), "degats.relance.fois"},
+		"relance, trop":        {palier(m{"facteur": 1, "sur": "max", "relance": m{"fois": 11}}), "degats.relance.fois"},
+		"relance d'un total":   {palier(m{"facteur": 2, "sur": "total", "relance": m{"fois": 1}}), "total multiplié"},
 		"réduction par rang":   {combat("reduction", "rang_jet >= 2 ? degats : max(0, degats - arme.percement)"), ""},
 		"réduction, coche":     {combat("reduction", "arme.legere ? 0 : degats"), ""},
 		"réduction sans jet":   {combat("reduction_sans_jet", "max(0, degats - rang_jet)"), "rang_jet"},

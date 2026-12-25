@@ -5,7 +5,7 @@
 import { $, $$, esc, api, toast, armer, lien, dialogue } from "../ui.js";
 import { editeurEffet, texteActif, texteDuree } from "../effets.js";
 import { poserRegles, propre, caracsMonstre, profilMonstre, nomAttaque, typesDegats, nomType, lireMonnaies } from "../regles.js";
-import { texteDm, texteResistances, texteValeurs } from "../degats.js";
+import { texteDm, texteRelance, texteResistances, texteValeurs } from "../degats.js";
 import { maxZone, texteZone } from "../zone.js";
 import { zoneCombat, signature } from "../zone-combat.js";
 import { formulaireTest, champMontant, lireMontant, corpsReserve } from "../essais.js";
@@ -222,9 +222,10 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
       if (opp.length) l.push(["Défense", `La cible peut opposer : ${opp.join(", ")}. Le MJ choisit ; le pack dit qui l'emporte.`]);
       for (const p of j.paliers || []) {
         const n = /^\s*nat\s*==\s*(\d+)\s*$/.exec(p.si)?.[1];
-        const dm = !p.degats ? "" : p.degats.sur === "max" ? "dégâts au maximum" : p.degats.sur === "des" ? `dés de dégâts × ${p.degats.facteur}` : `dégâts × ${p.degats.facteur}, bonus inclus`;
+        const dm = !p.degats ? "" : p.degats.sur === "max" ? "dégâts au maximum" : p.degats.sur === "des" ? `dés de dégâts × ${p.degats.facteur}` : p.degats.relance ? "" : `dégâts × ${p.degats.facteur}, bonus inclus`;
+        const effet = [dm, texteRelance(p.degats)].filter(Boolean).join(", ");
         if (n && !p.reussite) l.push([`${n} naturel`, `${p.nom || "Échec critique"} : l'action échoue même si le total suffit.`]);
-        else if (dm) l.push([p.nom || "Critique", `${attaques.some(a => a.critique) ? "Le maximum du dé (ou dès « critique sur ») : touche, " : "Touche, "}${dm}.`]);
+        else if (effet) l.push([p.nom || "Critique", `${attaques.some(a => a.critique) ? "Le maximum du dé (ou dès « critique sur ») : touche, " : "Touche, "}${effet}.`]);
       }
       for (const d of j.depenses || []) l.push([d.nom || nomRessource(d.ressource), `${d.genre === "ajouter" ? `+${d.valeur} au total` : "Change le résultat"}, à dépenser après avoir vu le jet.`]);
     }
@@ -1098,8 +1099,8 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     const t = st.cbts[r.cible], a = st.cbts[r.att];
     const titre = { hit: "Touché", crit: "Coup critique !", miss: st.evts?.[r.evt - 1]?.ec ? "Échec critique" : "Raté" }[r.verdict];
     // les dégâts du palier : × 2 sur le total, sur les dés, ou au maximum
-    const degats = r.jet?.verdict?.degats, mult = degats?.sur === "total" ? degats.facteur : 1, reduction = V.reduction || "réduction";
-    const consigne = !degats || (degats.sur !== "max" && degats.facteur === 1) ? "" : degats.sur === "max" ? "dés au maximum" : `${degats.sur === "des" ? "dés" : "total"} × ${degats.facteur}`;
+    const degats = r.jet?.verdict?.degats, mult = degats?.sur === "total" ? Math.max(1, degats.facteur) : 1, reduction = V.reduction || "réduction";
+    const consigne = [!degats || (degats.sur !== "max" && degats.facteur <= 1) ? "" : degats.sur === "max" ? "dés au maximum" : `${degats.sur === "des" ? "dés" : "total"} × ${degats.facteur}`, texteRelance(degats)].filter(Boolean).join(", ");
     if (r.jet?.a_choisir) { // rien n'est jugé tant que les dés gardés ne sont pas choisis
       if (box.dataset.choix === String(r.evt)) return;
       box.dataset.choix = r.evt;
@@ -1118,17 +1119,17 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     const parts = r.degats_parts || [], nomPart = x => x.nom || (x.type_degats ? nomType(x.type_degats) : "Sans type");
     // à saisir : les parts du coup, et les dés en plus du palier, jamais multipliés
     const plus = r.dm_plus ? [{ nom: "En plus", dm: r.dm_plus }] : [];
-    const aSaisir = parts.length ? [...parts, ...plus] : plus.length ? [{ nom: "Dégâts", dm: r.dm_expr }, ...plus] : [];
+    const aSaisir = parts.length ? [...parts, ...plus] : plus.length ? [{ nom: "Dégâts", dm: r.dm_a_lancer || r.dm_expr }, ...plus] : [];
     // ce qui reste après la réduction, avant que la cible encaisse
     const net = r.encaissement?.avant ?? r.final, ou = r.jauge ? ` (${r.jauge})` : "";
     if (r.verdict !== "miss" && t) {
       if (r.dm_reel && attente && aSaisir.length && r.final == null) {
         h += `<div class="calc">Dégâts à lancer, part par part${consigne ? ` · critique : ${consigne}` : ""}${r.dm_jet ? ` · le jet ajoute ${signe(r.dm_jet)} à la part principale` : ""}${r.retire ? ` · ${esc(reduction)} ${r.retire}` : ""}</div>
-          <div class="dmrow des parts">${aSaisir.map((x, i) => `<label class="s">${esc(nomPart(x))} <small>${esc(x.dm || "sans formule")}</small><input type="number" min="0" class="rPart" id="rPart-${r.evt}-${i}" data-nom="${esc(nomPart(x))}" inputmode="numeric"></label>`).join("")}
+          <div class="dmrow des parts">${aSaisir.map((x, i) => `<label class="s">${esc(nomPart(x))} <small>${esc(x.a_lancer || x.dm || "sans formule")}</small><input type="number" min="0" class="rPart" id="rPart-${r.evt}-${i}" data-nom="${esc(nomPart(x))}" inputmode="numeric"></label>`).join("")}
             <button class="primary big" data-a="applyDes" title="Appliquer à ${esc(t.nom)}">Appliquer</button><button class="ghost" data-a="skipDm">Ignorer</button>
             <span class="num calcul-dm" id="rApercu"></span></div>`;
       } else if (r.dm_reel && attente && r.final == null) {
-        h += `<div class="calc">Dégâts à lancer : ${esc(r.dm_expr || "pas de formule")}${consigne ? ` · critique : ${consigne}` : ""}${r.dm_jet ? ` · le jet ajoute ${signe(r.dm_jet)}` : ""}${r.retire ? ` · ${esc(reduction)} ${r.retire}` : ""}</div>
+        h += `<div class="calc">Dégâts à lancer : ${esc(r.dm_a_lancer || r.dm_expr || "pas de formule")}${consigne ? ` · critique : ${consigne}` : ""}${r.dm_jet ? ` · le jet ajoute ${signe(r.dm_jet)}` : ""}${r.retire ? ` · ${esc(reduction)} ${r.retire}` : ""}</div>
           <div class="dmrow des"><label class="s">Total des dés<input type="number" min="0" id="rDes" data-keep="no" inputmode="numeric" aria-label="Total des dés de dégâts, bonus compris"></label>
             <button class="primary big" data-a="applyDes" title="Appliquer à ${esc(t.nom)}">Appliquer</button><button class="ghost" data-a="skipDm">Ignorer</button>
             <span class="num calcul-dm" id="rApercu"></span></div>`;

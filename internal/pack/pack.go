@@ -393,7 +393,20 @@ type Degats struct {
 	Sur     string `json:"sur"` // total, des ou max
 	// Plus : des dés ajoutés à la part principale après le facteur, jamais multipliés.
 	Plus string `json:"plus,omitempty"`
+	// Relance : les dés du coup se relancent, après le facteur.
+	Relance *RelanceDegats `json:"relance,omitempty"`
 }
+
+// RelanceDegats : les dés de l'arme lancés Fois fois de plus, jamais multipliés. Bonus : ses nombres fixes
+// comptent à chaque fois ; Parts : les dés des dégâts en plus (feu…) se relancent aussi.
+type RelanceDegats struct {
+	Fois  int  `json:"fois"`
+	Bonus bool `json:"bonus,omitempty"`
+	Parts bool `json:"parts,omitempty"`
+}
+
+// relancesMax : fois qu'un palier relance les dés d'un coup.
+const relancesMax = 10
 
 // Opposition : un second jet ; Compare donne l'ordre des comparaisons.
 type Opposition struct {

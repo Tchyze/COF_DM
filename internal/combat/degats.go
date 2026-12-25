@@ -10,6 +10,7 @@ import (
 	"github.com/Tchyze/cof_dm/internal/fiches"
 	"github.com/Tchyze/cof_dm/internal/formules"
 	"github.com/Tchyze/cof_dm/internal/modele"
+	"github.com/Tchyze/cof_dm/internal/pack"
 )
 
 // Types de dégâts, résistances et vulnérabilités (projet 21). Une attaque a sa part principale et des
@@ -22,7 +23,8 @@ type PartSubie struct {
 	Nom        string         `json:"nom,omitempty"` // le nom du type
 	Dm         string         `json:"dm,omitempty"`
 	Principale bool           `json:"principale,omitempty"`
-	Des        string         `json:"des,omitempty"` // le détail des dés, ou le total saisi
+	ALancer    string         `json:"a_lancer,omitempty"` // vrais dés que le palier relance : ce que la table lance
+	Des        string         `json:"des,omitempty"`      // le détail des dés, ou le total saisi
 	Brut       *int           `json:"brut,omitempty"`
 	Modes      []ModeApplique `json:"modes,omitempty"`
 	Apres      *int           `json:"apres,omitempty"`
@@ -191,13 +193,13 @@ func texteParts(l []PartSubie) string {
 
 // lancerParts : chaque part est lancée, multipliée comme le dit le verdict, augmentée (principale : de ce
 // que donne le jet), puis subit les modes de son type ; total : leur somme.
-func (st *Etat) lancerParts(l []PartSubie, cible *Combattant, facteur int, sur string, plus, des int, detailDes string) (total int, err error) {
+func (st *Etat) lancerParts(l []PartSubie, cible *Combattant, d *pack.Degats, plus, des int, detailDes string) (total int, err error) {
 	res := st.resistances(cible)
 	for i := range l {
 		x := &l[i]
 		brut, detail := 0, "0"
 		if strings.TrimSpace(x.Dm) != "" {
-			j, err := lancerDm(st.rg.jeu(), x.Dm, facteur, sur, De)
+			j, err := lancerDm(st.rg.jeu(), x.Dm, doser(d, x.Principale), De)
 			if err != nil {
 				return 0, err
 			}

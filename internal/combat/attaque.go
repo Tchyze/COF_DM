@@ -627,6 +627,9 @@ func (st *Etat) resoudre(r *Resultat) error {
 	}
 	if touche && r.typee() && r.DmReel {
 		r.DegatsParts = st.partsDuCoup(r.TypeDegats, r.DmExpr, r.DmJet, r.Parts)
+		st.direDes(r.DegatsParts, v.Degats)
+	} else if touche && r.DmReel {
+		r.DmALancer = st.aLancer(v.Degats, true, r.DmExpr)
 	}
 	plus := ""
 	if touche && !r.DmReel {
@@ -636,21 +639,17 @@ func (st *Etat) resoudre(r *Resultat) error {
 		plus = r.DmPlusDetail
 	}
 	if touche && !r.DmReel && (strings.TrimSpace(r.DmExpr) != "" || len(r.Parts) > 0) {
-		facteur, sur := 1, ""
-		if v.Degats != nil {
-			facteur, sur = v.Degats.Facteur, v.Degats.Sur
-		}
 		var brut int
 		var d string
 		if r.typee() {
 			l := st.partsDuCoup(r.TypeDegats, r.DmExpr, r.DmJet, r.Parts)
-			total, err := st.lancerParts(l, st.Cbts[r.Cible], facteur, sur, r.DmJet, r.DmPlusTotal, plus)
+			total, err := st.lancerParts(l, st.Cbts[r.Cible], v.Degats, r.DmJet, r.DmPlusTotal, plus)
 			if err != nil {
 				return err
 			}
 			r.DegatsParts, brut, d = l, total, texteParts(l)
 		} else {
-			j, err := lancerDm(st.rg.jeu(), r.DmExpr, facteur, sur, De)
+			j, err := lancerDm(st.rg.jeu(), r.DmExpr, doser(v.Degats, true), De)
 			if err != nil {
 				return err
 			}

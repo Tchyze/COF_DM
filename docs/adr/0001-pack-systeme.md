@@ -746,6 +746,7 @@ Majuscules et accents sont ignorés. La clé d'un dé ou d'un symbole commence p
 
 - `combat.reduction` lit aussi `rang_jet`, `marge`, `ecart`, `total` et `arme.…`, avec les mêmes règles que `degats_jet`. `reduction_sans_jet` ne les lit pas.
 - `paliers[].degats.plus` : une notation de dés ajoutée après le facteur, jamais multipliée. Avec `"sur": "max"`, un dé qui explose vaut son maximum, sans exploser.
+- `paliers[].degats.relance` : les dés de l'arme se lancent `fois` fois de plus (1 à 10), après le facteur et jamais multipliés. `bonus` : ses nombres fixes comptent à chaque fois (absent : une seule). `parts` : les dés des dégâts en plus (feu…) se relancent aussi. `facteur` garde son sens : `{"facteur": 1, "sur": "total", "relance": {"fois": 1}}` double les dés sans doubler le bonus, `{"facteur": 1, "sur": "max", "relance": {"fois": 1}}` ajoute au maximum un nouveau lancer. Refusé avec un total multiplié. Aux vrais dés, l'écran dit quoi lancer.
 - `attaques[].ressource` : la jauge visée au lieu de la vie ; `attaques[].ressource_si` la choisit par une condition (`{"ressource": "souffle", "si": "degats < cible.v.garde"}`). L'attaque d'un combattant sans cette jauge est refusée en le disant.
 - `zone.si_palier` : un mode par palier de la sauvegarde (`{"parfaite": "aucun", "ratee_net": "fragile"}`) ; `si_reussie` vaut pour les paliers réussis qu'il ne cite pas.
 

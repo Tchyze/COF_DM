@@ -80,6 +80,9 @@ function champsValeurs(x, p) {
 export const texteValeurs = (x, p = packLu()) => (p?.valeurs_arme || reglesCombat()?.valeurs_arme || []).map(v => [v, x?.valeurs_arme?.[v.cle] ?? v.defaut ?? 0]).filter(([, n]) => n)
   .map(([v, n]) => (v.genre === "coche" ? v.nom : `${v.nom} ${n}`)).join(", ");
 
+/** Ce qu'un palier relance des dés d'un coup, en mots ; "" : rien. */
+export const texteRelance = d => (d?.relance ? `dés de l'arme${d.relance.parts ? " et des dégâts en plus" : ""} relancés${d.relance.fois > 1 ? ` ${d.relance.fois} fois` : ""}${d.relance.bonus ? ", bonus compris" : ""}` : "");
+
 /** {type_degats, parts, tables, valeurs_arme} saisis sous « racine » ; null : rien à saisir ici (garder ce qui est rangé). */
 export function lireDegats(racine) {
   const z = racine && $("[data-dg]", racine), y = racine && $("[data-dg-tables]", racine);

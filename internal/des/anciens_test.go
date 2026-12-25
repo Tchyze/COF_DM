@@ -273,7 +273,7 @@ func TestMemesResultatsQueLesAnciens(t *testing.T) {
 				de1, a := tirage(uint64(i))
 				vieux, ok := ancienDegats(f, facteur, sur, de1)
 				de2, b := tirage(uint64(i))
-				total, detail, err := (*Jeu)(nil).LancerDegats(f, facteur, sur, de2)
+				total, detail, err := (*Jeu)(nil).LancerDegats(f, facteur, sur, Encore{}, de2)
 				if !ok && strings.ContainsAny(f, "kK") { // garder des dés : nouveau dans les dégâts
 					continue
 				}
@@ -302,7 +302,7 @@ func TestDesDemesures(t *testing.T) {
 		if _, err := Lancer(f); err != ErrFormule {
 			t.Fatalf("%q : %v", f, err)
 		}
-		if _, _, err := (*Jeu)(nil).LancerDegats(f, 1, "", De); err != ErrFormule {
+		if _, _, err := (*Jeu)(nil).LancerDegats(f, 1, "", Encore{}, De); err != ErrFormule {
 			t.Fatalf("%q (dégâts) : %v", f, err)
 		}
 	}

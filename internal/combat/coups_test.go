@@ -129,6 +129,95 @@ func TestDesEnPlusJamaisMultiplies(t *testing.T) {
 	}
 }
 
+// Un palier relance les dés de l'arme : ceux de cette arme-là, bonus et parts en plus si le pack le dit.
+func TestPalierRelance(t *testing.T) {
+	dix8, x := 18, 0
+	for _, c := range []struct {
+		relance        pack.RelanceDegats
+		des            []int
+		final, typee   int
+		lancer, partie string
+	}{
+		// 1d8+3 : 6, puis 5 ; 1d4 : 2 (puis 3) ; réduction 2 sur le tout
+		{pack.RelanceDegats{Fois: 1}, []int{18, 6, 5, 2}, 12, 14, "2d8+3", ""},
+		{pack.RelanceDegats{Fois: 1, Bonus: true}, []int{18, 6, 5, 2}, 15, 17, "2d8+6", ""},
+		{pack.RelanceDegats{Fois: 1, Parts: true}, []int{18, 6, 5, 2, 3}, 12, 17, "2d8+3", "2d4"},
+		{pack.RelanceDegats{Fois: 2}, []int{18, 6, 5, 1, 2}, 13, 15, "3d8+3", ""},
+	} {
+		rg := reglesCoups(func(p *pack.Pack, _ *pack.Attaque) {
+			p.Jets[len(p.Jets)-2].Paliers[0].Degats = &pack.Degats{Facteur: 1, Sur: "total", Relance: &c.relance}
+			p.Combat.TypesDegats = []pack.TypeDegats{{Cle: "sel", Nom: "Sel"}}
+		})
+		simple := fiches.Attaque{Dm: "1d8+3"}
+		double := fiches.Attaque{Dm: "1d8+3", Parts: []modele.PartDegats{{Dm: "1d4", TypeDegats: "sel"}}}
+		desZone(t, c.des...)
+		st, a, o := sceneCoups(rg, simple)
+		faire(t, st, porter(a, o, nil))
+		fini(t, st.Resultat, c.final)
+		reste := desZone(t, c.des...)
+		st, a, o = sceneCoups(rg, double)
+		faire(t, st, porter(a, o, nil))
+		fini(t, st.Resultat, c.typee)
+		if len(*reste) != 0 || st.Resultat.DmALancer != "" {
+			t.Fatalf("%+v : reste %v, %s", c.relance, *reste, mustJSON(st.Resultat))
+		}
+		// aux vrais dés, l'écran dit quoi lancer ; le total annoncé n'est plus multiplié
+		reel := func(p *Action) { p.Mode, p.Nat = "reel", &dix8 }
+		st, a, o = sceneCoups(rg, simple)
+		faire(t, st, porter(a, o, reel))
+		if x = 10; st.Resultat.DmALancer != c.lancer {
+			t.Fatalf("à lancer : %s", mustJSON(st.Resultat))
+		}
+		faire(t, st, Action{Type: "appliquer_dm", Cle: "des", Valeurs: []int{x}})
+		if o.Pv != 22 {
+			t.Fatalf("vrais dés : %d", o.Pv)
+		}
+		st, a, o = sceneCoups(rg, double)
+		faire(t, st, porter(a, o, reel))
+		if p := st.Resultat.DegatsParts; len(p) != 2 || p[0].ALancer != c.lancer || p[1].ALancer != c.partie {
+			t.Fatalf("parts à lancer : %s", mustJSON(p))
+		}
+	}
+	// un coup sans relance ne dit rien de plus
+	st, a, o := sceneCoups(reglesCoups(nil), fiches.Attaque{Dm: "1d8+3"})
+	faire(t, st, porter(a, o, func(p *Action) { p.Mode, p.Nat = "reel", &dix8 }))
+	if strings.Contains(mustJSON(st.Resultat), "a_lancer") {
+		t.Fatal(mustJSON(st.Resultat))
+	}
+}
+
+// Dans une zone, les dés relancés pour la cible touchée fort suivent les dés communs, gardés d'un calcul à
+// l'autre ; aux vrais dés, cette cible a son propre total.
+func TestPalierRelanceZone(t *testing.T) {
+	rg := reglesCoups(func(p *pack.Pack, _ *pack.Attaque) {
+		p.Jets[len(p.Jets)-2].Paliers[0].Degats = &pack.Degats{Facteur: 1, Sur: "max", Relance: &pack.RelanceDegats{Fois: 2}}
+	})
+	scene := func() (*Etat, *Combattant, *Combattant, *Combattant) {
+		m := DepuisFiche(FicheCombat{Nom: "Brasier", Pv: 90, Valeurs: map[string]int{"v.defense": 10, "v.initiative": 30},
+			Attaques: []fiches.Attaque{{Nom: "Souffle", Type: "arme", Dm: "1d6+1", Zone: zn("commun", "", 0)}}}, "ennemi", "", "")
+		b, c := depuis(F{Nom: "B", Defense: 14, Pv: 30, Pc: 2, ID: 1}, "pj", "", "pj"), depuis(F{Nom: "C", Defense: 5, Pv: 30, ID: 2}, "pj", "", "pj")
+		return Nouveau("Zone", []*Combattant{m, b, c}, rg), m, b, c
+	}
+	// d20 15 pour toutes ; B : touche, 3+1 = 4 ; C : fort, 6+1, plus 3 et 5 = 15
+	reste := desZone(t, 15, 3, 5)
+	st, m, b, c := scene()
+	faire(t, st, souffler(m, nil, b, c))
+	if x, y := st.Zone.ligne(b.ID), st.Zone.ligne(c.ID); len(*reste) != 0 || *x.Final != 4 || *y.Final != 15 {
+		t.Fatalf("reste %v ; %s", *reste, mustJSON(st.Zone))
+	}
+	n := 15
+	st, m, b, c = scene()
+	faire(t, st, souffler(m, func(p *Action) { p.Mode, p.Nat = "reel", &n }, b, c))
+	if l := st.Zone.ligne(c.ID).DegatsParts[0]; l.ALancer != "1d6+1 (dés au maximum), plus 2d6" || st.Zone.ligne(b.ID).DegatsParts[0].ALancer != "" {
+		t.Fatalf("à lancer : %s", mustJSON(st.Zone))
+	}
+	refusee(t, st, Action{Type: "appliquer_dm", Cle: "des", Valeurs: []int{4}}, "dégâts de C")
+	faire(t, st, Action{Type: "appliquer_dm", Cle: "des", Valeurs: []int{4}, ParCible: map[string]SaisieCible{c.ID: {Valeurs: []int{14}}}})
+	if b.Pv != 26 || c.Pv != 16 {
+		t.Fatalf("B %d, C %d", b.Pv, c.Pv)
+	}
+}
+
 // La jauge visée reçoit les dégâts à la place de la vie ; qui ne l'a pas refuse l'attaque.
 func TestJaugeVisee(t *testing.T) {
 	rg := reglesCoups(func(_ *pack.Pack, a *pack.Attaque) { a.Ressource = "blindage" })

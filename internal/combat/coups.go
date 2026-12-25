@@ -68,7 +68,7 @@ func (r *Resultat) lireCoup() map[string]any {
 }
 
 func (r *Resultat) oublierSuites() {
-	r.DmPlus, r.DmPlusTotal, r.DmPlusDetail = "", 0, ""
+	r.DmPlus, r.DmPlusTotal, r.DmPlusDetail, r.DmALancer = "", 0, "", ""
 	r.Ressource, r.Jauge, r.Encaissement, r.EffetsCoup = "", "", nil, nil
 }
 
@@ -91,12 +91,19 @@ func (st *Etat) lancerPlus(r *Resultat) error {
 	if r.DmPlus == "" {
 		return nil
 	}
-	j, err := lancerDm(st.rg.jeu(), r.DmPlus, 1, "", De)
+	j, err := lancerDm(st.rg.jeu(), r.DmPlus, dosage{facteur: 1}, De)
 	if err != nil {
 		return err
 	}
 	r.DmPlusTotal, r.DmPlusDetail = j.Total, strings.TrimPrefix(j.Detail, "+ ")
 	return nil
+}
+
+// direDes : ce que la table lance pour chaque part que le palier relance.
+func (st *Etat) direDes(parts []PartSubie, d *pack.Degats) {
+	for i := range parts {
+		parts[i].ALancer = st.aLancer(d, parts[i].Principale, parts[i].Dm)
+	}
 }
 
 // plusDes ajoute aux dégâts les dés du palier.

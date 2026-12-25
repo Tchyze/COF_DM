@@ -30,10 +30,10 @@ func TestDesDuPack(t *testing.T) {
 	}
 	// dégâts : une face compte sa valeur et ses symboles ; au maximum, la face qui compte le plus
 	suite(t, 4, 2)
-	if n, d, err := j.LancerDegats("2dbrume+4", 2, "des", De); err != nil || n != 4 || d != "2dbrume[3 Ombre×2,Ombre] + 4, dés × 2" {
+	if n, d, err := j.LancerDegats("2dbrume+4", 2, "des", Encore{}, De); err != nil || n != 4 || d != "2dbrume[3 Ombre×2,Ombre] + 4, dés × 2" {
 		t.Fatalf("%d %s %v", n, d, err)
 	}
-	if n, _, err := j.LancerDegats("2dbrume+4", 2, "max", De); err != nil || n != 8 {
+	if n, _, err := j.LancerDegats("2dbrume+4", 2, "max", Encore{}, De); err != nil || n != 8 {
 		t.Fatalf("%d %v", n, err)
 	}
 }
@@ -50,7 +50,7 @@ func TestExplose(t *testing.T) {
 	if r, _ := Lancer("1d2!"); r.Total != 2*(explosionsMax+1) {
 		t.Fatalf("explosion sans fin : %+v", r)
 	}
-	if n, _, _ := (*Jeu)(nil).LancerDegats("2d6!", 1, "max", De); n != 12 { // au maximum, sans exploser
+	if n, _, _ := (*Jeu)(nil).LancerDegats("2d6!", 1, "max", Encore{}, De); n != 12 { // au maximum, sans exploser
 		t.Fatal(n)
 	}
 }
@@ -71,7 +71,7 @@ func TestNotationRefusee(t *testing.T) {
 		}
 	}
 	for f, dit := range map[string]string{"1dveille": "« Écho » n'a pas de valeur", "1d6+2dnul": "inconnu"} {
-		if _, _, err := j.LancerDegats(f, 1, "", De); err == nil || !strings.Contains(err.Error(), dit) {
+		if _, _, err := j.LancerDegats(f, 1, "", Encore{}, De); err == nil || !strings.Contains(err.Error(), dit) {
 			t.Errorf("%s : %v", f, err)
 		}
 	}
@@ -107,6 +107,37 @@ func TestJeuRefuse(t *testing.T) {
 		NouveauJeu(x.s, x.d, func(ou, f string, a ...any) { l = append(l, ou+" : "+fmt.Sprintf(f, a...)) })
 		if !strings.Contains(strings.Join(l, "\n"), dit) {
 			t.Errorf("%s : %v", dit, l)
+		}
+	}
+}
+
+// Des dés relancés s'ajoutent après le facteur ; leurs nombres fixes seulement si on le dit.
+func TestDegatsRelances(t *testing.T) {
+	quatre := func(int) int { return 4 }
+	for _, x := range []struct {
+		dm, sur string
+		facteur int
+		encore  Encore
+		total   int
+		lancer  string
+	}{
+		{"1d8+3", "total", 1, Encore{}, 7, "1d8+3"},
+		{"1d8+3", "total", 1, Encore{Fois: 1}, 11, "2d8+3"},
+		{"1d8+3", "total", 1, Encore{Fois: 2, Bonus: true}, 21, "3d8+9"},
+		{"1d8+3", "max", 1, Encore{Fois: 1}, 15, "1d8+3 (dés au maximum), plus 1d8"},
+		{"1d8+3", "max", 1, Encore{Fois: 1, Bonus: true}, 18, "1d8+3 (dés au maximum), plus 1d8+3"},
+		{"1d8+3", "des", 2, Encore{Fois: 1}, 15, "1d8+3 (dés × 2), plus 1d8"},
+		{"2d6+1d4-1", "des", 1, Encore{Fois: 1}, 23, "4d6+2d4-1"},
+		{"2d6kh1-1d4", "des", 1, Encore{Fois: 1}, 0, "2d6kh1+2d6kh1-2d4"},
+		{"5", "max", 1, Encore{Fois: 1}, 5, "5 (dés au maximum)"},
+		{"5", "total", 1, Encore{Fois: 1}, 5, "5"},
+	} {
+		n, d, err := (*Jeu)(nil).LancerDegats(x.dm, x.facteur, x.sur, x.encore, quatre)
+		if err != nil || n != x.total {
+			t.Errorf("%s %+v : %d (%s) %v, attendu %d", x.dm, x, n, d, err, x.total)
+		}
+		if l := (*Jeu)(nil).ALancer(x.dm, x.facteur, x.sur, x.encore); l != x.lancer {
+			t.Errorf("%s %+v : à lancer « %s », attendu « %s »", x.dm, x, l, x.lancer)
 		}
 	}
 }

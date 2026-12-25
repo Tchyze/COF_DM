@@ -6,7 +6,9 @@
 package des
 
 import (
+	"cmp"
 	"errors"
+	"fmt"
 	"math/rand/v2"
 	"strconv"
 	"strings"
@@ -123,8 +125,8 @@ func (j *Jeu) Nombre(formule string) (Resultat, error) {
 
 // LancerDegats : les dégâts d'un coup, les faces tirées par de. facteur (1 ou moins : rien) multiplie le
 // total, les seuls dés (« des » : les nombres ne comptent qu'une fois), ou les dés pris à leur maximum,
-// sans être lancés (« max »). Jamais moins de 0.
-func (j *Jeu) LancerDegats(formule string, facteur int, sur string, de func(int) int) (total int, detail string, err error) {
+// sans être lancés (« max »). encore : les dés relancés après cela, jamais multipliés. Jamais moins de 0.
+func (j *Jeu) LancerDegats(formule string, facteur int, sur string, encore Encore, de func(int) int) (total int, detail string, err error) {
 	l, err := j.Lire(formule, Degats)
 	if err == nil {
 		err = nombres(l)
@@ -162,5 +164,90 @@ func (j *Jeu) LancerDegats(formule string, facteur int, sur string, de func(int)
 		detail += ", dés × " + strconv.Itoa(facteur)
 		total = total*facteur + fixe
 	}
+	for range encore.Fois {
+		for _, t := range l {
+			signe, sep := 1, " + "
+			if t.Moins {
+				signe, sep = -1, " − "
+			}
+			if !t.Nombre {
+				tires := t.tirer(de, false)
+				total += signe * somme(tires)
+				detail += sep + t.ecrit() + t.montre(tires)
+			} else if encore.Bonus {
+				total += signe * t.N
+				detail += sep + t.Texte
+			}
+		}
+	}
+	if encore.Fois > 0 {
+		detail += fmt.Sprintf(" (dés relancés × %d)", encore.Fois)
+	}
 	return max(0, total), detail, nil
+}
+
+// Encore : après le facteur, les dés d'un coup se relancent, tant de fois ; Bonus : ses nombres fixes comptent à chaque fois.
+type Encore struct {
+	Fois  int
+	Bonus bool
+}
+
+// ALancer : ce que la table doit lancer, en un seul total (« 1d8+3 » relancé une fois : « 2d8+3 »). Des dés
+// multipliés ou au maximum se comptent à part de ceux qui se relancent.
+func (j *Jeu) ALancer(formule string, facteur int, sur string, encore Encore) string {
+	l, err := j.Lire(formule, Degats)
+	if err != nil || encore.Fois < 1 {
+		return formule
+	}
+	fois, fixe, debut := encore.Fois, 0, ""
+	switch {
+	case sur == "max" && facteur > 1:
+		debut = fmt.Sprintf("%s (dés au maximum, × %d)", formule, facteur)
+	case sur == "max":
+		debut = formule + " (dés au maximum)"
+	case facteur > 1:
+		debut = fmt.Sprintf("%s (dés × %d)", formule, facteur)
+	default: // rien à compter à part : tout se lance ensemble
+		fois++
+	}
+	s := ""
+	ajouter := func(moins bool, texte string) {
+		if moins {
+			s += "-" + texte
+		} else if s != "" {
+			s += "+" + texte
+		} else {
+			s = texte
+		}
+	}
+	for _, t := range l {
+		switch {
+		case t.Nombre:
+			n := t.N
+			if encore.Bonus {
+				n *= fois
+			} else if debut != "" {
+				n = 0
+			}
+			if t.Moins {
+				n = -n
+			}
+			fixe += n
+		case t.Garde < t.N: // chaque fois garde les siens
+			for range fois {
+				ajouter(t.Moins, t.ecrit())
+			}
+		default:
+			t.N *= fois
+			t.Garde = t.N
+			ajouter(t.Moins, t.ecrit())
+		}
+	}
+	if fixe != 0 {
+		ajouter(fixe < 0, strconv.Itoa(max(fixe, -fixe)))
+	}
+	if debut != "" && s != "" {
+		return debut + ", plus " + s
+	}
+	return cmp.Or(debut, s, "0")
 }
