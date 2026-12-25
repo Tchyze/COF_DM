@@ -78,6 +78,25 @@ func VerifierTables(t map[string]string) error {
 	return nil
 }
 
+// ValeurArmeMax : la plus grande valeur d'arme, en plus ou en moins.
+const ValeurArmeMax = 9999
+
+// VerifierValeursArme : la forme des valeurs d'une arme (clé du pack → nombre, 1 ou 0 pour une case).
+func VerifierValeursArme(l map[string]int) error {
+	if len(l) > 20 {
+		return fmt.Errorf("valeurs_arme : 20 au plus")
+	}
+	for k, n := range l {
+		if !CleValide(k) {
+			return fmt.Errorf("valeurs_arme : « %.40s » n'est pas la clé d'une valeur d'arme", k)
+		}
+		if n < -ValeurArmeMax || n > ValeurArmeMax {
+			return fmt.Errorf("valeurs_arme.%s : de -%d à %d", k, ValeurArmeMax, ValeurArmeMax)
+		}
+	}
+	return nil
+}
+
 // VerifierResistances : la forme d'une liste de résistances.
 func VerifierResistances(l []Resistance) error {
 	if len(l) > ResistancesMax {

@@ -1,0 +1,31 @@
+{
+  "format": "cof-dm-pack", "version": 1, "cle": "essai_reserve", "titre": "Réserve et encaissement (essai inventé)",
+  "caracteristiques": [{"cle": "corps", "nom": "Corps", "defaut": 3}, {"cle": "reflexes", "nom": "Réflexes", "defaut": 3}, {"cle": "esprit", "nom": "Esprit", "defaut": 3}],
+  "ressources": [
+    {"cle": "vie", "nom": "Chair", "role": "vie", "max": "7 + div(carac.corps, 2)", "depart": "max"},
+    {"cle": "torpeur", "nom": "Torpeur", "max": "7 + div(carac.esprit, 2)", "depart": "max"}, {"cle": "chance", "nom": "Chance", "max": "3", "depart": "max"}],
+  "competences": [{"cle": "tir", "nom": "Tir", "carac": "reflexes", "saisie": "points"}, {"cle": "magie", "nom": "Magie", "carac": "esprit", "saisie": "points"}],
+  "champs": [{"cle": "blindage", "nom": "Blindage", "genre": "nombre", "min": 0, "max": 20}],
+  "valeurs_arme": [{"cle": "force", "nom": "Dégâts de l'arme", "genre": "nombre"}, {"cle": "perce", "nom": "Perce", "genre": "nombre"}],
+  "attaques": [{"cle": "tir", "nom": "Tir", "jet": "coup", "bonus": "carac.reflexes + comp.tir", "degats_jet": "ecart",
+    "defenses": [{"cle": "esquive", "nom": "Esquive", "valeur": "cible.carac.reflexes + cible.carac.esprit"}],
+    "ressource_si": {"ressource": "torpeur", "si": "arme.force + ecart <= cible.champ.blindage - arme.perce"},
+    "encaissement": {"nom": "Encaisser", "jet": "coup", "valeur": "cible.carac.corps + max(0, cible.champ.blindage - arme.perce)", "si": "degats > 0", "degats": "max(0, degats - encaisse.total)"}}],
+  "jets": [
+    {"cle": "coup", "nom": "Réserve", "des": [{"cle": "des", "nombre": "max(0, valeur + divers)", "faces": "6"}], "vaut": "de >= 5 ? 1 : 0", "seuil": "1",
+     "paliers": [
+       {"cle": "touche_double", "nom": "Touche avec complication", "si": "reussi && combien(1) * 2 > des.des.nombre", "reussite": true, "rang": 1},
+       {"cle": "touche", "nom": "Touche", "si": "reussi", "reussite": true, "rang": 1}, {"cle": "rate", "nom": "Raté", "si": "true", "reussite": false, "rang": 0}],
+     "variantes": [{"cle": "chance", "nom": "Chance avant le jet", "des": [{"cle": "des", "nombre": "max(0, valeur + divers) + 2", "faces": "6", "explose": {"si": "de == 6", "mode": "ajoute"}}]}],
+     "opposition": {"jet": "coup", "compare": ["marge"], "egalite": "defenseur"},
+     "depenses": [{"cle": "chance", "nom": "Relancer", "ressource": "chance", "genre": "relancer"}]},
+    {"cle": "epreuve", "nom": "Épreuve", "parametres": [{"cle": "contrecoup", "nom": "Contrecoup", "min": 0, "max": 20}],
+     "des": [{"cle": "des", "nombre": "max(0, valeur + carac + divers)", "faces": "6"}], "vaut": "de >= 5 ? 1 : 0", "seuil": "difficulte",
+     "paliers": [
+       {"cle": "reussite", "nom": "Réussite", "si": "reussi", "reussite": true, "rang": 1, "effets": [{"ressource": "torpeur", "valeur": "-max(0, p.contrecoup - total)", "si": "p.contrecoup > total"}]},
+       {"cle": "echec", "nom": "Échec", "si": "true", "reussite": false, "rang": 0, "effets": [{"ressource": "torpeur", "valeur": "-max(0, p.contrecoup - total)", "si": "p.contrecoup > total"}]}]},
+    {"cle": "eveil", "nom": "Initiative", "des": [{"nombre": "1", "faces": "6"}], "modificateur": "bonus"}],
+  "tests": [{"cle": "competence", "nom": "Compétence", "jet": "epreuve", "sur": "competences", "avec": "liee"}],
+  "repos": [{"cle": "heure", "nom": "Une heure", "de": "3d6", "rend": {"torpeur": "div(de_lance, 4)"}}, {"cle": "jour", "nom": "Un jour", "de": "3d6", "rend": {"vie": "div(de_lance, 4)", "chance": "1"}, "nouveau_jour": true}],
+  "combat": {"initiative": "carac.reflexes + carac.esprit", "initiative_jet": {"jet": "eveil", "chaque_round": true}, "ressources": ["torpeur", "chance"]}
+}

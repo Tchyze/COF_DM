@@ -12,7 +12,7 @@ const effetsDe = c => (c.effets || []).map(e => {
 
 /** La place d'un combattant, réduite à ce qui s'affiche : jamais les PV d'un adversaire ou d'un allié. */
 export function vueCombattant(c, i, st, visibles) {
-  const pj = c.camp === "pj", alias = (c.alias || "").trim();
+  const pj = c.camp === "pj", creature = c.ref?.kind === "monstre", alias = (c.alias || "").trim();
   return {
     id: c.id,
     nom: alias || c.nom,
@@ -23,8 +23,8 @@ export function vueCombattant(c, i, st, visibles) {
     etats: etatsDe(c),
     effets: effetsDe(c),
     pv: pj ? { n: Math.max(0, c.pv), max: c.pvMax } : null,
-    // les ressources que le pack met sur l'afficheur, et elles seules
-    ressources: pj ? visibles.map(r => [r.nom || r.cle, c.ressources?.[r.cle]]).filter(([, r]) => r?.max > 0).map(([nom, r]) => ({ nom, n: Math.max(0, r.actuel || 0), max: r.max })) : [],
+    // les ressources que le pack met sur l'afficheur, et elles seules ; jamais les jauges d'une créature, même passée du côté des PJ
+    ressources: pj && !creature ? visibles.map(r => [r.nom || r.cle, c.ressources?.[r.cle]]).filter(([, r]) => r?.max > 0).map(([nom, r]) => ({ nom, n: Math.max(0, r.actuel || 0), max: r.max })) : [],
   };
 }
 

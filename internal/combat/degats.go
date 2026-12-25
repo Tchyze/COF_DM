@@ -10,6 +10,7 @@ import (
 	"github.com/Tchyze/cof_dm/internal/fiches"
 	"github.com/Tchyze/cof_dm/internal/formules"
 	"github.com/Tchyze/cof_dm/internal/modele"
+	"github.com/Tchyze/cof_dm/internal/pack"
 )
 
 // Types de dégâts, résistances et vulnérabilités (projet 21). Une attaque a sa part principale et des
@@ -22,7 +23,8 @@ type PartSubie struct {
 	Nom        string         `json:"nom,omitempty"` // le nom du type
 	Dm         string         `json:"dm,omitempty"`
 	Principale bool           `json:"principale,omitempty"`
-	Des        string         `json:"des,omitempty"` // le détail des dés, ou le total saisi
+	ALancer    string         `json:"a_lancer,omitempty"` // vrais dés que le palier relance : ce que la table lance
+	Des        string         `json:"des,omitempty"`      // le détail des dés, ou le total saisi
 	Brut       *int           `json:"brut,omitempty"`
 	Modes      []ModeApplique `json:"modes,omitempty"`
 	Apres      *int           `json:"apres,omitempty"`
@@ -191,19 +193,20 @@ func texteParts(l []PartSubie) string {
 
 // lancerParts : chaque part est lancée, multipliée comme le dit le verdict, augmentée (principale : de ce
 // que donne le jet), puis subit les modes de son type ; total : leur somme.
-func (st *Etat) lancerParts(l []PartSubie, cible *Combattant, facteur int, sur string, plus int) (total int, err error) {
+func (st *Etat) lancerParts(l []PartSubie, cible *Combattant, d *pack.Degats, plus, des int, detailDes string) (total int, err error) {
 	res := st.resistances(cible)
 	for i := range l {
 		x := &l[i]
 		brut, detail := 0, "0"
 		if strings.TrimSpace(x.Dm) != "" {
-			j, err := lancerDm(st.rg.jeu(), x.Dm, facteur, sur, De)
+			j, err := lancerDm(st.rg.jeu(), x.Dm, doser(d, x.Principale), De)
 			if err != nil {
 				return 0, err
 			}
 			brut, detail = j.Total, j.Detail
 		}
 		if x.Principale {
+			brut, detail = plusDes(brut, des, detail, detailDes)
 			brut, detail = plusJet(brut, plus, detail)
 		}
 		x.Des = strings.TrimPrefix(detail, "+ ")
@@ -217,7 +220,7 @@ func (st *Etat) lancerParts(l []PartSubie, cible *Combattant, facteur int, sur s
 
 // saisirParts : les totaux annoncés à la table, part par part. Un critique qui porte sur le total
 // multiplie chaque part.
-func (st *Etat) saisirParts(l []PartSubie, cible *Combattant, valeurs []int, facteur, plus int) (total int, err error) {
+func (st *Etat) saisirParts(l []PartSubie, cible *Combattant, valeurs []int, facteur, plus, des int, detailDes string) (total int, err error) {
 	res := st.resistances(cible)
 	for i := range l {
 		x, v := &l[i], valeurs[i]
@@ -226,6 +229,7 @@ func (st *Etat) saisirParts(l []PartSubie, cible *Combattant, valeurs []int, fac
 			brut, detail = facteur*v, fmt.Sprintf("(%d) × %d", v, facteur)
 		}
 		if x.Principale {
+			brut, detail = plusDes(brut, des, detail, detailDes)
 			brut, detail = plusJet(brut, plus, detail)
 		}
 		x.Des = detail
@@ -237,7 +241,7 @@ func (st *Etat) saisirParts(l []PartSubie, cible *Combattant, valeurs []int, fac
 	return total, nil
 }
 
-// garderDegats : une ligne d'attaque que l'écran renvoie sans « type_degats » ni « parts » les garde.
+// garderDegats : une ligne d'attaque que l'écran renvoie sans « type_degats », « parts » ou « valeurs_arme » les garde.
 func garderDegats(recues []fiches.Attaque, brut []map[string]json.RawMessage, avant []fiches.Attaque) error {
 	for i := range recues {
 		a := &recues[i]
@@ -254,11 +258,17 @@ func garderDegats(recues []fiches.Attaque, brut []map[string]json.RawMessage, av
 			if _, ok := brut[i]["parts"]; !ok {
 				a.Parts = avant[j].Parts
 			}
+			if _, ok := brut[i]["valeurs_arme"]; !ok {
+				a.ValeursArme = avant[j].ValeursArme
+			}
 		}
 		if _, ok := brut[i]["zone"]; !ok && j >= 0 {
 			a.Zone = avant[j].Zone
 		}
 		if err := modele.VerifierParts(a.TypeDegats, a.Parts); err != nil {
+			return ErrAction(fmt.Sprintf("« %s » : %v.", a.Nom, err))
+		}
+		if err := modele.VerifierValeursArme(a.ValeursArme); err != nil {
 			return ErrAction(fmt.Sprintf("« %s » : %v.", a.Nom, err))
 		}
 		if e := a.Zone.Verifier(); e != nil {

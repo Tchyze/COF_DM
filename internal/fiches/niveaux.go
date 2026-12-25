@@ -180,7 +180,7 @@ func (f *Feuille) Prevoir(niveau int, rg *Regles) *MonteePrevue {
 		cle, _ := ressourceDe(g.Cible)
 		x := GainPrevu{Ressource: cle, Nom: rg.NomCible(cle), Formule: g.Formule, Min: g.Min, Demande: g.De != ""}
 		if g.De != "" {
-			x.De = f.texteChamp(rg, g.De)
+			x.De, _ = f.desDe(rg, g.De)
 		} else {
 			x.Valeur = max(0, g.Min, c.entier(rg.prog.Formule(fmt.Sprintf("progression.gains.%d.formule", i)), "", nil))
 		}
@@ -233,16 +233,13 @@ func (f *Feuille) gains(c contexte, rg *Regles, choix ChoixMontee) ([]GainPris, 
 		cle, _ := ressourceDe(g.Cible)
 		formule, de := rg.prog.Formule(fmt.Sprintf("progression.gains.%d.formule", i)), ""
 		if g.De != "" {
-			de = f.texteChamp(rg, g.De)
-			n := faces(de)
-			if n == 0 {
-				return nil, invalide("%s : choisissez d'abord un dé sur la feuille.", rg.NomCible(g.De))
+			var nom string
+			de, nom = f.desDe(rg, g.De)
+			v, err := jetDe(de, nom, &choix.Des[0], nil)
+			if err != nil {
+				return nil, err
 			}
-			v := choix.Des[0]
 			choix.Des = choix.Des[1:]
-			if v < 1 || v > n {
-				return nil, invalide("%s (%s) : entre 1 et %d.", rg.NomCible(g.De), de, n)
-			}
 			c["de_saisi"] = v
 		}
 		v, err := formule.Entier(c.evaluer())

@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -190,8 +189,6 @@ type EffetDetail struct {
 	Effet    string `json:"effet,omitempty"`   // … et son origine
 	Reserve  bool   `json:"reserve,omitempty"` // le montant vient d'une valeur réservée au MJ
 }
-
-var reDe = regexp.MustCompile(`^d\d{1,3}$`)
 
 func dans(liste []string, v string) bool {
 	for _, x := range liste {
@@ -414,8 +411,8 @@ func (f *Feuille) verifierChamp(rg *Regles, x pack.Champ, v any) error {
 		case x.Genre == "texte" || (n == "" && (x.Genre != "de" || len(x.Options) == 0)):
 		case len(x.Options) > 0 && !dans(x.Options, n):
 			return invalide("%s : %s.", x.Nom, strings.Join(x.Options, ", "))
-		case x.Genre == "de" && !reDe.MatchString(n):
-			return invalide("%s : un dé comme d8.", x.Nom)
+		case x.Genre == "de" && !desLus(n):
+			return invalide("%s : un dé comme d8, ou plusieurs comme 2d6.", x.Nom)
 		case x.Genre == "carac" && !connue():
 			return invalide("%s : une caractéristique du pack.", x.Nom)
 		}
@@ -481,6 +478,9 @@ func (f *Feuille) verifier(rg *Regles, emplacements []pack.Emplacement) error {
 			return invalide("attaques.%d.%v.", i, err)
 		}
 		if err := modele.VerifierTables(a.Tables); err != nil {
+			return invalide("attaques.%d.%v.", i, err)
+		}
+		if err := modele.VerifierValeursArme(a.ValeursArme); err != nil {
 			return invalide("attaques.%d.%v.", i, err)
 		}
 		a.Zone = nil // les zones d'un PJ sont celles de ses capacités

@@ -79,10 +79,23 @@ func (s *Serveur) verifierDegats(m, ancien *fiches.Monstre) error {
 	return s.verifierDes(m, ancien)
 }
 
-// tablesConnues : les paliers et les tables que désignent ces armes sont ceux du pack. Ce que la fiche
+// tablesConnues : les paliers, les tables et les valeurs que désignent ces armes sont ceux du pack. Ce que la fiche
 // avait déjà (avant) passe tel quel : le pack a pu changer depuis.
 func tablesConnues(p *pack.Pack, armes, avant []fiches.Attaque) error {
 	for _, a := range armes {
+		for _, k := range slices.Sorted(maps.Keys(a.ValeursArme)) {
+			n := a.ValeursArme[k]
+			if slices.ContainsFunc(avant, func(x fiches.Attaque) bool { v, ok := x.ValeursArme[k]; return ok && v == n }) {
+				continue
+			}
+			x, ok := p.ValeurDArme(k)
+			if !ok {
+				return fmt.Errorf("« %s » : le pack système n'a pas de valeur d'arme « %s ».", a.Nom, k)
+			}
+			if x.Genre == "coche" && n != 0 && n != 1 {
+				return fmt.Errorf("« %s » : « %s » est une case à cocher (1 ou 0).", a.Nom, x.Nom)
+			}
+		}
 		if slices.ContainsFunc(avant, func(x fiches.Attaque) bool { return x.Type == a.Type && maps.Equal(x.Tables, a.Tables) }) {
 			continue
 		}
@@ -101,7 +114,7 @@ func armesDe(f *fiches.Feuille) []fiches.Attaque {
 	l := slices.Clone(f.Attaques)
 	for _, o := range f.Inventaire {
 		if o.Arme != nil {
-			l = append(l, fiches.Attaque{Nom: o.Nom, Type: o.Arme.Type, Dm: o.Arme.Dm, Parts: o.Arme.Parts, Tables: o.Arme.Tables})
+			l = append(l, fiches.Attaque{Nom: o.Nom, Type: o.Arme.Type, Dm: o.Arme.Dm, Parts: o.Arme.Parts, Tables: o.Arme.Tables, ValeursArme: o.Arme.ValeursArme})
 		}
 	}
 	return l

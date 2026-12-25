@@ -14,11 +14,18 @@ func TestNormaliserMonstre(t *testing.T) {
 		t.Fatalf("valeurs par défaut : %+v", m)
 	}
 	for _, mauvais := range []string{`{`, `{"nom":""}`, `{"nom":"x","pv":0}`, `{"nom":"x","valeurs":{"garde":1}}`, `{"nom":"x","crit":1}`, `{"nom":"x","nc":-1}`,
-		`{"nom":"x","source":"autre"}`, `{"nom":"x","attaques":[{"type":"Z"}]}`, `{"nom":"x","pv":"beaucoup"}`, `{"nom":"x","valeurs":{"mod.Force d'essai":2}}`, `{"nom":"x","attaques":[{"nom":"Croc"}]}`} {
+		`{"nom":"x","source":"autre"}`, `{"nom":"x","attaques":[{"type":"Z"}]}`, `{"nom":"x","pv":"beaucoup"}`, `{"nom":"x","valeurs":{"mod.Force d'essai":2}}`, `{"nom":"x","attaques":[{"nom":"Croc"}]}`,
+		`{"nom":"x","ressources":{"Élan":{"max":1}}}`, `{"nom":"x","ressources":{"elan":{"actuel":3,"max":2}}}`, `{"nom":"x","ressources":{"elan":{"actuel":-1,"max":2}}}`,
+		`{"nom":"x","ressources":{"elan":{"max":10000}}}`, `{"nom":"x","ressources":{"elan":4}}`} {
 		var ev ErrValidation
 		if _, err := NormaliserMonstre([]byte(mauvais)); !errors.As(err, &ev) {
 			t.Fatalf("monstre accepté : %s (%v)", mauvais, err)
 		}
+	}
+	// une jauge sans valeur actuelle est pleine ; un maximum de 0 ne se garde pas
+	if m, err := NormaliserMonstre([]byte(`{"nom":"x","ressources":{"elan":{"max":4},"garde":{"actuel":0,"max":2},"vide":{"max":0}}}`)); err != nil ||
+		len(m.Ressources) != 2 || m.Ressources["elan"] != (Jauge{4, 4}) || m.Ressources["garde"] != (Jauge{0, 2}) {
+		t.Fatalf("jauges : %+v %v", m, err)
 	}
 	if m, _ := NormaliserMonstre([]byte(`{"nom":"x","source":"officiel","ref":" r1 "}`)); !m.Verrouillee() || m.Ref != "r1" {
 		t.Fatalf("fiche officielle : %+v", m)

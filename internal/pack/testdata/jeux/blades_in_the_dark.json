@@ -1,0 +1,18 @@
+{
+  "format": "cof-dm-pack", "version": 1, "cle": "essai_meilleur_de", "titre": "Le meilleur dé (essai inventé)",
+  "ressources": [{"cle": "vie", "nom": "Santé", "role": "vie", "max": "4", "depart": "max"}, {"cle": "souffle", "nom": "Souffle", "max": "8", "depart": "max"}],
+  "competences": [{"cle": "bagarre", "nom": "Bagarre", "saisie": "points"}, {"cle": "sang_froid", "nom": "Sang-froid", "saisie": "points"}],
+  "attaques": [{"cle": "assaut", "nom": "Assaut", "jet": "action", "bonus": "comp.bagarre", "degats_jet": "rang_jet"}],
+  "jets": [
+    {"cle": "action", "nom": "Action", "des": [{"cle": "des", "nombre": "valeur + divers", "faces": "6"}], "compte": "des.des.haut",
+     "paliers": [
+       {"cle": "eclat", "nom": "Éclat", "si": "combien(6) >= 2", "reussite": true, "rang": 3}, {"cle": "plein", "nom": "Plein succès", "si": "total == 6", "reussite": true, "rang": 2},
+       {"cle": "partiel", "nom": "Succès partiel", "si": "total >= 3", "reussite": true, "rang": 1, "effets": [{"ressource": "vie", "valeur": "-1"}]},
+       {"cle": "echec", "nom": "Échec", "si": "true", "reussite": false, "rang": 0, "effets": [{"ressource": "vie", "valeur": "-2"}]}],
+     "variantes": [{"cle": "demuni", "nom": "Sans aucun dé", "des": [{"cle": "des", "nombre": "2", "faces": "6", "garder": {"quoi": "bas", "nombre": "1"}}]}]},
+    {"cle": "resister", "nom": "Résister", "des": [{"cle": "des", "nombre": "valeur + divers", "faces": "6"}], "compte": "des.des.haut",
+     "paliers": [{"cle": "resiste", "nom": "Résiste", "si": "true", "reussite": true, "rang": 1, "effets": [{"ressource": "souffle", "valeur": "total - 6"}, {"ressource": "vie", "valeur": "1"}]}]}],
+  "tests": [{"cle": "action", "nom": "Action", "jet": "action", "sur": "competences"}, {"cle": "resister", "nom": "Résister", "jet": "resister", "sur": "competences"}],
+  "repos": [{"cle": "pause", "nom": "Prendre du bon temps", "de": "1d6", "rend": {"souffle": "de_lance"}, "nouveau_jour": true}],
+  "combat": {"ressources": ["souffle"]}
+}

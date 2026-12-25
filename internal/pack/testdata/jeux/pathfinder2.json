@@ -1,0 +1,36 @@
+{
+  "format": "cof-dm-pack", "version": 1, "cle": "essai_degres_quatre", "titre": "Quatre degrés (essai inventé)",
+  "caracteristiques": [{"cle": "force", "nom": "Force", "defaut": 0, "min": -5, "mod": "valeur"}, {"cle": "instinct", "nom": "Instinct", "defaut": 0, "min": -5, "mod": "valeur"}],
+  "ressources": [
+    {"cle": "vie", "nom": "Vie", "role": "vie", "max_saisi": true, "defaut": 12},
+    {"cle": "bouclier", "nom": "Bouclier", "max_saisi": true}, {"cle": "eclats", "nom": "Éclats", "max": "2"}],
+  "competences": [{"cle": "ruse", "nom": "Ruse", "carac": "instinct", "base": "mod.instinct", "saisie": "points"}],
+  "derivees": [
+    {"cle": "defense", "nom": "Défense", "formule": "12 + mod.instinct", "divers": true}, {"cle": "arme", "nom": "Arme", "formule": "niveau + 2 + mod.force", "divers": true},
+    {"cle": "reflexes", "nom": "Réflexes", "formule": "niveau + mod.instinct", "divers": true}],
+  "attaques": [{"cle": "arme", "nom": "Arme", "jet": "attaque", "bonus": "v.arme", "degats_plus": "mod.force", "contre": "cible.v.defense", "type_degats": "coupe",
+    "encaissement": {"nom": "Parer au bouclier", "facultatif": true, "si": "degats > 0 && cible.ressource.bouclier.actuel > 0", "cout": {"bouclier": "min(max(0, degats - 4), cible.ressource.bouclier.actuel)"}, "degats": "max(0, degats - 4)"}}, {"cle": "souffle", "nom": "Souffle", "jet": "office"}],
+  "jets": [
+    {"cle": "attaque", "nom": "Attaque", "des": [{"nombre": "1", "faces": "20"}], "modificateur": "bonus + divers", "seuil": "defense",
+     "paliers": [
+       {"cle": "critique", "nom": "Critique", "si": "nat > 1 && marge >= 8 || nat == 20 && marge >= 0", "reussite": true, "rang": 3, "degats": {"facteur": 2, "sur": "total"}},
+       {"cle": "touche", "nom": "Touche", "si": "nat > 1 && marge >= 0 || nat == 20 && marge >= -8 || nat == 1 && marge >= 8", "reussite": true, "rang": 2},
+       {"cle": "rate", "nom": "Raté", "si": "nat > 1 && marge >= -8 || nat == 20", "reussite": false, "rang": 1}, {"cle": "rate_net", "nom": "Raté net", "si": "true", "reussite": false, "rang": 0}],
+     "variantes": [{"cle": "deuxieme", "nom": "Deuxième attaque", "modificateur": "bonus + divers - 4"}, {"cle": "troisieme", "nom": "Troisième attaque", "modificateur": "bonus + divers - 8"}],
+     "depenses": [{"cle": "eclats", "nom": "Relancer", "ressource": "eclats", "genre": "relancer"}]},
+    {"cle": "epreuve", "nom": "Épreuve", "des": [{"nombre": "1", "faces": "20"}], "modificateur": "bonus + divers", "seuil": "difficulte",
+     "paliers": [
+       {"cle": "critique", "nom": "Critique", "si": "nat > 1 && marge >= 8 || nat == 20 && marge >= 0", "reussite": true, "rang": 3},
+       {"cle": "reussite", "nom": "Réussite", "si": "nat > 1 && marge >= 0 || nat == 20 && marge >= -8 || nat == 1 && marge >= 8", "reussite": true, "rang": 2},
+       {"cle": "echec", "nom": "Échec", "si": "nat > 1 && marge >= -8 || nat == 20", "reussite": false, "rang": 1}, {"cle": "echec_net", "nom": "Échec net", "si": "true", "reussite": false, "rang": 0}],
+     "depenses": [{"cle": "eclats", "nom": "Relancer", "ressource": "eclats", "genre": "relancer"}]},
+    {"cle": "office", "nom": "Sans jet", "des": [{"nombre": "0", "faces": "6"}], "paliers": [{"cle": "atteint", "nom": "Atteint", "si": "true", "reussite": true, "rang": 1}]},
+    {"cle": "eveil", "nom": "Initiative", "des": [{"nombre": "1", "faces": "20"}], "modificateur": "bonus"}],
+  "tests": [{"cle": "competence", "nom": "Compétence", "jet": "epreuve", "sur": "competences"}],
+  "repos": [{"cle": "nuit", "nom": "Une nuit", "rend": {"vie": "niveau * 3"}, "nouveau_jour": true}],
+  "combat": {
+    "initiative": "mod.instinct", "initiative_jet": {"jet": "eveil"},
+    "types_degats": [{"cle": "coupe", "nom": "Coupe"}, {"cle": "givre", "nom": "Givre"}],
+    "modes_degats": [{"cle": "moitie", "nom": "Moitié", "formule": "div(degats, 2)"}, {"cle": "double", "nom": "Double", "formule": "degats * 2"}, {"cle": "resiste", "nom": "Résiste", "formule": "max(0, degats - valeur)"}],
+    "sauvegardes": [{"cle": "reflexes", "nom": "Réflexes", "jet": "epreuve", "bonus": "v.reflexes"}]}
+}

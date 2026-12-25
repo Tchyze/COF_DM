@@ -33,6 +33,8 @@ type Zone struct {
 	Difficulte string `json:"difficulte,omitempty"`
 	// SiReussie : un mode de dégâts du pack pour qui réussit sa sauvegarde, ou « aucun » (défaut)
 	SiReussie string `json:"si_reussie,omitempty"`
+	// SiPalier : un mode par palier de la sauvegarde (ou « aucun »), avant SiReussie
+	SiPalier map[string]string `json:"si_palier,omitempty"`
 }
 
 // Max : les cibles permises.
@@ -88,6 +90,18 @@ func (z *Zone) Verifier() *ErreurZone {
 		return refus("si_reussie", "la clé d'un mode de dégâts du pack, ou « %s »", SansType)
 	case z.SiReussie != "" && z.Sauvegarde == "":
 		return refus("si_reussie", "sans sauvegarde, rien à réussir")
+	case len(z.SiPalier) > 0 && z.Sauvegarde == "":
+		return refus("si_palier", "sans sauvegarde, pas de palier")
+	case len(z.SiPalier) > 20:
+		return refus("si_palier", "20 au plus")
+	}
+	for k, m := range z.SiPalier {
+		if !CleValide(k) || !CleValide(m) {
+			return refus("si_palier", "« %.40s » → « %.40s » : la clé d'un palier et celle d'un mode de dégâts (ou « %s ») sont attendues", k, m, SansType)
+		}
+	}
+	if len(z.SiPalier) == 0 {
+		z.SiPalier = nil
 	}
 	return nil
 }

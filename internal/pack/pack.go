@@ -67,8 +67,10 @@ type Pack struct {
 	Emplacements []Emplacement `json:"emplacements,omitempty"`
 	Monnaies     []Monnaie     `json:"monnaies,omitempty"`
 	Combat       *Combat       `json:"combat,omitempty"`
-	Creatures    *Creatures    `json:"creatures,omitempty"`
-	Rencontre    *Rencontres   `json:"rencontre,omitempty"`
+	// ValeursArme : ce que porte une arme et que lisent les formules d'une attaque (« arme.<clé> »).
+	ValeursArme []ValeurArme `json:"valeurs_arme,omitempty"`
+	Creatures   *Creatures   `json:"creatures,omitempty"`
+	Rencontre   *Rencontres  `json:"rencontre,omitempty"`
 	// Textes : les textes d'aide de la feuille.
 	Textes map[string]string `json:"textes,omitempty"`
 	// Listes : des choix proposés en plus sur les fiches (peuples_pnj, profils_pnj).
@@ -175,6 +177,47 @@ type Attaque struct {
 	TypeDegats string `json:"type_degats,omitempty"`
 	// Tables : palier du jet → table, à la place de celle du palier. Celles d'une arme passent avant.
 	Tables map[string]string `json:"tables,omitempty"`
+	// Ressource : la jauge visée au lieu de la vie ; RessourceSi : une autre, à une condition.
+	Ressource   string       `json:"ressource,omitempty"`
+	RessourceSi *RessourceSi `json:"ressource_si,omitempty"`
+	// Encaissement : ce que la cible peut faire une fois touchée, avant de subir.
+	Encaissement *Encaissement `json:"encaissement,omitempty"`
+	// Effets d'un coup qui porte ; ils lisent en plus « subis », les dégâts vraiment reçus.
+	Effets []EffetJet `json:"effets,omitempty"`
+}
+
+// RessourceSi : la jauge visée quand Si est vrai ; il lit « degats », ce que la cible va subir.
+type RessourceSi struct {
+	Ressource string `json:"ressource"`
+	Si        string `json:"si"`
+}
+
+// Encaissement : la cible lance Jet (qui lit Valeur sous « valeur » et « bonus »), paie Cout, ou les
+// deux. Si : quand il est proposé ; Facultatif : elle peut s'en passer. Degats : ce qui reste, en lisant
+// « degats » et, avec un jet, encaisse.total, .rang et .reussi. Echec : l'état que pose un jet raté.
+type Encaissement struct {
+	Nom        string            `json:"nom"`
+	Jet        string            `json:"jet,omitempty"`
+	Valeur     string            `json:"valeur,omitempty"`
+	Si         string            `json:"si,omitempty"`
+	Facultatif bool              `json:"facultatif,omitempty"`
+	Cout       map[string]string `json:"cout,omitempty"`
+	Degats     string            `json:"degats"`
+	Echec      *EtatPose         `json:"echec,omitempty"`
+}
+
+// EtatPose : un état et ses rounds (0 : sans fin).
+type EtatPose struct {
+	Etat  string `json:"etat"`
+	Duree int    `json:"duree,omitempty"`
+}
+
+// ValeurArme : un nombre, ou une case à cocher (genre « coche », rangée 1 ou 0).
+type ValeurArme struct {
+	Cle    string `json:"cle"`
+	Nom    string `json:"nom"`
+	Genre  string `json:"genre"`
+	Defaut int    `json:"defaut,omitempty"`
 }
 
 // Test : un jet sur une caractéristique ou une compétence. Avec (compétence seulement) : la
@@ -348,7 +391,22 @@ type Palier struct {
 type Degats struct {
 	Facteur int    `json:"facteur"`
 	Sur     string `json:"sur"` // total, des ou max
+	// Plus : des dés ajoutés à la part principale après le facteur, jamais multipliés.
+	Plus string `json:"plus,omitempty"`
+	// Relance : les dés du coup se relancent, après le facteur.
+	Relance *RelanceDegats `json:"relance,omitempty"`
 }
+
+// RelanceDegats : les dés de l'arme lancés Fois fois de plus, jamais multipliés. Bonus : ses nombres fixes
+// comptent à chaque fois ; Parts : les dés des dégâts en plus (feu…) se relancent aussi.
+type RelanceDegats struct {
+	Fois  int  `json:"fois"`
+	Bonus bool `json:"bonus,omitempty"`
+	Parts bool `json:"parts,omitempty"`
+}
+
+// relancesMax : fois qu'un palier relance les dés d'un coup.
+const relancesMax = 10
 
 // Opposition : un second jet ; Compare donne l'ordre des comparaisons.
 type Opposition struct {
@@ -409,11 +467,12 @@ type Progression struct {
 	Etapes     []Etape `json:"etapes,omitempty"`
 }
 
-// Gain à chaque niveau. De désigne un champ de genre « de » ; la formule lit alors « de_saisi ».
+// Gain à chaque niveau. De désigne un champ de genre « de », ou donne les dés (« 2d6 ») ; la formule lit
+// alors « de_saisi ».
 type Gain struct {
 	Cible   string `json:"cible"` // ressource.<cle>.max
 	Formule string `json:"formule"`
-	De      string `json:"de,omitempty"` // champ.<cle>
+	De      string `json:"de,omitempty"` // champ.<cle> ou des dés
 	Min     int    `json:"min,omitempty"`
 }
 
@@ -432,7 +491,7 @@ type Repos struct {
 	Aide        string            `json:"aide,omitempty"`
 	Cout        map[string]string `json:"cout,omitempty"`
 	Rend        map[string]string `json:"rend,omitempty"`
-	De          string            `json:"de,omitempty"` // champ.<cle>
+	De          string            `json:"de,omitempty"` // champ.<cle> ou des dés
 	NouveauJour bool              `json:"nouveau_jour,omitempty"`
 }
 
@@ -471,10 +530,12 @@ type Monnaie struct {
 
 // Combat : ce que le pack dit du déroulement.
 type Combat struct {
-	Initiative string     `json:"initiative,omitempty"`
-	Egalite    []string   `json:"egalite,omitempty"` // « camp » ou une formule
-	Budget     [][]string `json:"budget,omitempty"`  // attaque, mouvement, limitee ; absent : libre
-	Reduction  string     `json:"reduction,omitempty"`
+	Initiative string `json:"initiative,omitempty"`
+	// InitiativeJet : le jet qui donne l'ordre ; il lit Initiative sous « bonus ».
+	InitiativeJet *InitiativeJet `json:"initiative_jet,omitempty"`
+	Egalite       []string       `json:"egalite,omitempty"` // « camp » ou une formule
+	Budget        [][]string     `json:"budget,omitempty"`  // attaque, mouvement, limitee ; absent : libre
+	Reduction     string         `json:"reduction,omitempty"`
 	// ReductionSansJet : remplace Reduction pour des dégâts sans jet d'attaque ; absente : aucune.
 	ReductionSansJet string `json:"reduction_sans_jet,omitempty"`
 	// Sauvegardes : jets demandés par le MJ à des combattants, avec une difficulté.
@@ -494,6 +555,12 @@ type Combat struct {
 	Afficheur  []string `json:"afficheur,omitempty"`
 	// Reserves : les compteurs communs de la table.
 	Reserves []Reserve `json:"reserves,omitempty"`
+}
+
+// InitiativeJet : lancé au début du combat, et à chaque round si ChaqueRound.
+type InitiativeJet struct {
+	Jet         string `json:"jet"`
+	ChaqueRound bool   `json:"chaque_round,omitempty"`
 }
 
 // TypeDegats : un type de dégâts.

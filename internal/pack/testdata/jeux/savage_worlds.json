@@ -1,0 +1,30 @@
+{
+  "format": "cof-dm-pack", "version": 1, "cle": "essai_joker", "titre": "Dé de trait et joker (essai inventé)",
+  "caracteristiques": [{"cle": "corps", "nom": "Corps (faces du dé)", "defaut": 6, "min": 4, "max": 12}],
+  "ressources": [{"cle": "vie", "nom": "Blessures", "role": "vie", "max": "4", "depart": "max"}, {"cle": "jetons", "nom": "Jetons", "max": "3", "depart": "max"}],
+  "competences": [{"cle": "combat", "nom": "Combat (faces du dé)", "base": "4", "saisie": "points"}, {"cle": "guet", "nom": "Guet (faces du dé)", "base": "4", "saisie": "points"}],
+  "champs": [{"cle": "armure", "nom": "Armure", "genre": "nombre", "min": 0, "max": 9}],
+  "derivees": [{"cle": "parade", "nom": "Parade", "formule": "2 + div(comp.combat, 2)"}, {"cle": "solidite", "nom": "Solidité", "formule": "2 + div(carac.corps, 2) + champ.armure"}],
+  "attaques": [{"cle": "melee", "nom": "Mêlée", "jet": "coup", "bonus": "comp.combat", "contre": "cible.v.parade",
+    "encaissement": {"nom": "Encaisser", "jet": "epreuve", "valeur": "cible.carac.corps", "facultatif": true, "si": "degats > 0", "cout": {"jetons": "1"}, "degats": "max(0, degats - encaisse.rang)"}}],
+  "jets": [
+    {"cle": "coup", "nom": "Coup",
+     "des": [{"cle": "trait", "nombre": "1", "faces": "valeur", "explose": {"si": "de == faces"}}, {"cle": "joker", "nombre": "1", "faces": "6", "explose": {"si": "de == faces"}}],
+     "compte": "max(des.trait.total, des.joker.total)", "modificateur": "divers", "seuil": "defense",
+     "paliers": [
+       {"cle": "relance", "nom": "Prouesse", "si": "marge >= 5", "reussite": true, "rang": 2, "degats": {"facteur": 1, "sur": "total", "plus": "1d6!"}},
+       {"cle": "touche", "nom": "Touche", "si": "reussi", "reussite": true, "rang": 1}, {"cle": "rate", "nom": "Raté", "si": "true", "reussite": false, "rang": 0}],
+     "variantes": [{"cle": "figurant", "nom": "Figurant", "des": [{"cle": "trait", "nombre": "1", "faces": "valeur", "explose": {"si": "de == faces"}}]}],
+     "depenses": [{"cle": "jeton", "nom": "Relancer", "ressource": "jetons", "genre": "relancer"}]},
+    {"cle": "epreuve", "nom": "Épreuve",
+     "des": [{"cle": "trait", "nombre": "1", "faces": "valeur", "explose": {"si": "de == faces"}}, {"cle": "joker", "nombre": "1", "faces": "6", "explose": {"si": "de == faces"}}],
+     "compte": "max(des.trait.total, des.joker.total)", "modificateur": "divers", "seuil": "5",
+     "paliers": [
+       {"cle": "fiasco", "nom": "Fiasco", "si": "des.trait.total == 1 && des.joker.total == 1", "reussite": false, "rang": 0},
+       {"cle": "prouesse", "nom": "Prouesse", "si": "marge >= 5", "reussite": true, "rang": 2},
+       {"cle": "reussite", "nom": "Réussite", "si": "reussi", "reussite": true, "rang": 1}, {"cle": "echec", "nom": "Échec", "si": "true", "reussite": false, "rang": 0}],
+     "depenses": [{"cle": "jeton", "nom": "Relancer", "ressource": "jetons", "genre": "relancer"}]}],
+  "tests": [{"cle": "competence", "nom": "Compétence", "jet": "epreuve", "sur": "competences"}],
+  "repos": [{"cle": "soin", "nom": "Une semaine", "rend": {"vie": "1", "jetons": "ressource.jetons.max"}, "nouveau_jour": true}],
+  "combat": {"reduction": "degats < cible.v.solidite ? 0 : 1 + div(degats - cible.v.solidite, 5)", "ressources": ["jetons"], "etats": [{"cle": "chancelant", "nom": "Chancelant"}]}
+}

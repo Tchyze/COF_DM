@@ -168,9 +168,9 @@ func (s *Serveur) objetConnu(data, avant map[string]any) error {
 	if a := c.Arme; a != nil {
 		var portees []fiches.Attaque
 		if x := fiches.ChiffresDe(avant["equipement"]).Arme; x != nil {
-			portees = []fiches.Attaque{{Type: x.Type, Dm: x.Dm, Parts: x.Parts, Tables: x.Tables}}
+			portees = []fiches.Attaque{{Type: x.Type, Dm: x.Dm, Parts: x.Parts, Tables: x.Tables, ValeursArme: x.ValeursArme}}
 		}
-		arme := []fiches.Attaque{{Nom: "Chiffres", Type: a.Type, Dm: a.Dm, Parts: a.Parts, Tables: a.Tables}}
+		arme := []fiches.Attaque{{Nom: "Chiffres", Type: a.Type, Dm: a.Dm, Parts: a.Parts, Tables: a.Tables, ValeursArme: a.ValeursArme}}
 		if err := tablesConnues(rg.Pack, arme, portees); err != nil {
 			return err
 		}

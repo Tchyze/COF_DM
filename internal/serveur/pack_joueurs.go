@@ -205,7 +205,7 @@ func packPourJoueurs(p *pack.Pack, c caches) *pack.Pack {
 	out := &pack.Pack{Format: p.Format, Version: p.Version, Cle: p.Cle, Titre: p.Titre, Termes: p.Termes,
 		Symboles: p.Symboles, Des: p.Des,
 		Caracteristiques: p.Caracteristiques, CompetencesLibres: p.CompetencesLibres,
-		Emplacements: p.Emplacements, Monnaies: p.Monnaies, Textes: p.Textes}
+		ValeursArme: p.ValeursArme, Emplacements: p.Emplacements, Monnaies: p.Monnaies, Textes: p.Textes}
 	for _, x := range p.Champs {
 		if !x.MJ {
 			out.Champs = append(out.Champs, x)
@@ -231,6 +231,7 @@ func packPourJoueurs(p *pack.Pack, c caches) *pack.Pack {
 		// ce que vise l'attaque, ce qu'on lui oppose et ce que le jet ajoute aux dégâts ne servent qu'au
 		// combat, que mène le MJ
 		x.Contre, x.Defenses, x.DegatsJet, x.Tables = "", nil, "", nil
+		x.Ressource, x.RessourceSi, x.Encaissement, x.Effets = "", nil, nil, nil
 		if c.cite(x.Bonus) {
 			x.Bonus = ""
 		}

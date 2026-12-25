@@ -95,6 +95,7 @@ type Combattant struct {
 	Etats       map[string]Duree    `json:"etats"`
 	Effets      []EffetCombat       `json:"effets,omitempty"` // effets temporaires (voir effets.go)
 	Act         map[string]bool     `json:"act"`
+	Init        *JetInitiative      `json:"init,omitempty"` // l'initiative lancée, quand le pack en demande une
 	Cible       *string             `json:"cible"`
 	// Ce que la table en voit (afficheur, page des joueurs) : le nom d'affichage (vide : son nom),
 	// caché tant que le MJ ne l'a pas révélé, sbire : disparaît dès qu'il tombe au lieu de rester grisé.
@@ -158,7 +159,20 @@ type Resultat struct {
 	Defense *JetDefense `json:"defense,omitempty"`
 	Contree bool        `json:"contree,omitempty"`
 	// DmJet : ce que le jet ajoute aux dégâts, après le facteur du palier, dés saisis compris
-	DmJet        int         `json:"dm_jet,omitempty"`
+	DmJet int `json:"dm_jet,omitempty"`
+	// DmPlus : les dés que le palier ajoute, jamais multipliés ; leur total et leur détail
+	DmPlus       string `json:"dm_plus,omitempty"`
+	DmPlusTotal  int    `json:"dm_plus_total,omitempty"`
+	DmPlusDetail string `json:"dm_plus_detail,omitempty"`
+	// DmALancer : ce que la table lance, quand le palier relance les dés de l'arme
+	DmALancer string `json:"dm_a_lancer,omitempty"`
+	// Ressource : la jauge visée au lieu de la vie, et son nom
+	Ressource string `json:"ressource,omitempty"`
+	Jauge     string `json:"jauge,omitempty"`
+	// Encaissement : ce que la cible peut faire avant de subir (nil : rien)
+	Encaissement *EncaissementEnCours `json:"encaissement,omitempty"`
+	// EffetsCoup : ce que change le coup lui-même, selon ce qui est subi ; il part avec les dégâts
+	EffetsCoup   []EffetPret `json:"effets_coup,omitempty"`
 	Localisation string      `json:"localisation,omitempty"`
 	Mention      string      `json:"mention,omitempty"` // les variantes que le MJ a choisies, pour le journal
 	DmReel       bool        `json:"dm_reel"`           // dés réels : les dégâts sont lancés à la table, puis saisis
@@ -210,6 +224,18 @@ type JetDefense struct {
 
 func (j *JetEnCours) demande(rg *Regles, c *Combattant) jets.Demande {
 	d := jets.Demande{Valeurs: j.Lus, FacesMax: j.FacesMax, Plus: j.Plus}
+	// un pack importé depuis peut avoir une valeur d'arme de plus : son défaut
+	arme := map[string]any{}
+	rg.Pack.LireArme(nil, arme)
+	for k, v := range arme {
+		if _, ok := d.Valeurs[k]; !ok {
+			d.Valeurs = maps.Clone(d.Valeurs)
+			if d.Valeurs == nil {
+				d.Valeurs = map[string]any{}
+			}
+			d.Valeurs[k] = v
+		}
+	}
 	if c != nil {
 		d.ModDe = rg.modDe(c)
 	}
@@ -436,6 +462,12 @@ func (st *Etat) InitEffective(c *Combattant) int {
 
 // initiative : la même, et si elle est connue (la feuille d'un PJ peut ne pas la donner).
 func (st *Etat) initiative(c *Combattant) (int, bool) {
+	if st.rg.jetInitiative() != nil {
+		if c.Init == nil {
+			return 0, false
+		}
+		return c.Init.Total, true
+	}
 	f := st.rg.prog.Formule("combat.initiative")
 	if f == nil {
 		return 0, true
@@ -512,16 +544,24 @@ func InstancierGroupe(f FicheCombat, qte int, camp, kind string, deja map[string
 }
 
 func Nouveau(nom string, cbts []*Combattant, rg *Regles) *Etat {
+	return NouveauDe(nom, cbts, rg, false)
+}
+
+// NouveauDe : saisie dit que les dés virtuels sont coupés : une initiative lancée se saisit alors.
+func NouveauDe(nom string, cbts []*Combattant, rg *Regles, saisie bool) *Etat {
 	st := &Etat{Nom: nom, Round: 1, Ordre: []string{}, Cbts: map[string]*Combattant{}, Log: []LigneLog{}, Evts: []Evenement{}, Debut: time.Now().Unix()}
 	st.Regler(rg)
+	st.SaisirDes(saisie)
 	st.Vie = st.rg.Vie()
 	for _, c := range cbts {
 		st.Cbts[c.ID] = c
 		st.Ordre = append(st.Ordre, c.ID)
 	}
+	jets := st.lancerInitiatives(cbts)
 	st.Trier()
 	st.Tour = 0
 	st.log("Le combat commence : "+nom+".", "turn")
+	st.log(jets, "")
 	st.noterCourbe()
 	if len(st.Ordre) > 0 {
 		st.debutTour()
@@ -576,6 +616,9 @@ func (st *Etat) Normaliser() {
 // ---------------------------------------------------------------- utilitaires
 
 func (st *Etat) log(texte, kind string) {
+	if texte == "" {
+		return
+	}
 	st.Log = append(st.Log, LigneLog{R: st.Round, K: kind, T: texte})
 	if len(st.Log) > 2000 {
 		st.Log = st.Log[200:]
@@ -730,6 +773,15 @@ func (st *Etat) nouveauRound() {
 				st.log(gras(c.Nom)+" n'est plus "+strings.ToLower(e)+".", "etat")
 			}
 		}
+	}
+	if x := st.rg.jetInitiative(); x != nil && x.ChaqueRound {
+		var l []*Combattant
+		for _, id := range st.Ordre {
+			l = append(l, st.Cbts[id])
+		}
+		st.log(st.lancerInitiatives(l), "")
+		st.Trier()
+		st.Tour = 0
 	}
 }
 
@@ -905,6 +957,10 @@ func (st *Etat) appliquer(p Action) error {
 		return st.precedent()
 	case "trier":
 		st.Trier()
+	case "initiative":
+		return st.relancerInitiative(p)
+	case "encaisser":
+		return st.encaisser(p)
 	case "deplacer":
 		c, err := st.get(p.ID)
 		if err != nil {
@@ -943,6 +999,9 @@ func (st *Etat) appliquer(p Action) error {
 				}
 			}
 			c.Cache = p.Cache
+		}
+		jets := st.lancerInitiatives(groupe)
+		for _, c := range groupe {
 			st.inserer(c)
 		}
 		txt := "Entrée en combat : " + gras(p.Fiche.Nom)
@@ -952,12 +1011,15 @@ func (st *Etat) appliquer(p Action) error {
 		if p.Cache {
 			txt += ", caché aux joueurs"
 		}
-		if n, ok := st.initiative(groupe[0]); ok {
+		if jets != "" {
+			txt += "."
+		} else if n, ok := st.initiative(groupe[0]); ok {
 			txt += fmt.Sprintf(" (initiative %d)", n)
 		} else {
 			txt += " (initiative à saisir : en dernier d'ici là)"
 		}
 		st.log(txt, "")
+		st.log(jets, "")
 		if vide {
 			st.Tour = 0
 			st.debutTour()
@@ -1039,6 +1101,9 @@ func (st *Etat) appliquer(p Action) error {
 		}
 		if p.Sur == "test" {
 			return st.depenseTest(p)
+		}
+		if p.Sur == "encaissement" {
+			return st.depenseEncaissement(p)
 		}
 		if st.Zone != nil {
 			return st.depenseZone(p)

@@ -163,11 +163,14 @@ func TestFeuilleChampMJSansFuite(t *testing.T) {
 	 "tests":[{"cle":"essai","nom":"Essai","jet":"essai","sur":"competences"}],
 	 "tables":[{"cle":"cachee","nom":"SECRET-TABLE","des":"1d4","lignes":[{"a":4,"texte":"SECRET-LIGNE"}]},{"cle":"temps","nom":"Le temps","des":"1d4","joueurs":true,"lignes":[{"a":4,"texte":"Pluie","table":"cachee","degats":"1d2+3322"}]}],
 	 "attaques":[{"cle":"contact","nom":"Contact","tables":{"touche":"cachee"},"jet":"attaque","bonus":"v.att_contact","contre":"cible.champ.ombre + 3","degats_jet":"max(0, ecart) + 4321",
+	  "ressource_si":{"ressource":"pr","si":"degats < 5533"},"effets":[{"qui":"cible","ressource":"pr","valeur":"-6644"}],
+	  "encaissement":{"nom":"SECRET-ENCAISSE","jet":"garde","valeur":"8","degats":"max(0, degats - 9911)"},
 	  "defenses":[{"cle":"parade","nom":"SECRET-PARADE","valeur":"cible.v.defense + 8765"}]}],
 	 "groupes":[{"cle":"melange","nom":"Mélange","cibles":["v.secrete","v.defense"]}],
 	 "repos":[{"cle":"halte","nom":"Halte","cout":{"pr":"1"},"rend":{"pv":"de_lance + champ.ombre"},"de":"champ.dv"},{"cle":"cher","nom":"Cher","cout":{"pr":"champ.ombre"}}],
 	 "progression":{"niveau_max":9,"gains":[{"cible":"ressource.pv.max","formule":"1 + champ.ombre"}]},
-	 "combat":{"reserves":[{"cle":"sombre","nom":"SECRET-RESERVE","max":9}],"types_degats":[{"cle":"sel","nom":"Sel"},{"cle":"gel","nom":"Gel"}],"modes_degats":[{"cle":"amorti","nom":"Amorti","formule":"degats - valeur - 6543"}],
+	 "valeurs_arme":[{"cle":"percement","nom":"Percement","genre":"nombre"}],
+	 "combat":{"initiative_jet":{"jet":"essai"},"reserves":[{"cle":"sombre","nom":"SECRET-RESERVE","max":9}],"types_degats":[{"cle":"sel","nom":"Sel"},{"cle":"gel","nom":"Gel"}],"modes_degats":[{"cle":"amorti","nom":"Amorti","formule":"degats - valeur - 6543"}],
 	   "sauvegardes":[{"cle":"plonger","nom":"Plonger","jet":"sauve"}]}}`)
 	b, reg := bancServeur(t)
 	mj := b.connecter("meneur")
@@ -190,7 +193,7 @@ func TestFeuilleChampMJSansFuite(t *testing.T) {
 		"voies":       []any{map[string]any{"nom": "Voie du givre", "rang": 1}},
 		"resistances": []any{map[string]any{"type": "gel", "mode": "amorti", "valeur": 1}},
 		"bourse":      map[string]any{"tresor_cache": 7777},
-		"attaques":    []any{map[string]any{"nom": "Gaule", "type": "contact", "dm": "1d6", "tables": map[string]string{"touche": "cachee"}}},
+		"attaques":    []any{map[string]any{"nom": "Gaule", "type": "contact", "dm": "1d6", "tables": map[string]string{"touche": "cachee"}, "valeurs_arme": map[string]int{"percement": 3}}},
 		"inventaire": []any{map[string]any{"nom": "Bague", "porte": true, "emplacement": "anneau", "bonus": bonus(2),
 			"utilisation": map[string]any{"conso": "illimite", "effet": map[string]any{"bonus": bonus(1), "duree": map[string]any{"genre": "main"}}}}}}, mj); c != 200 {
 		t.Fatalf("feuille : %d %v", c, v)
@@ -209,7 +212,7 @@ func TestFeuilleChampMJSansFuite(t *testing.T) {
 	}
 	joueuse := joueurDe(t, b, reg, pj)
 	b.proxy("PUT", "/api/joueurs/edition", map[string]any{"active": true}, mj)
-	fuite := regexp.MustCompile(`SECRET-|\bombre\b|\bsecrete\b|\bflair\b|"reserve"|"defenses"|"degats_jet"|"zone"|tresor_cache|cachee|sombre|"effets":\[\{"(qui|ressource|reserve)|3322|5544|4321|7777|8765|6543`)
+	fuite := regexp.MustCompile(`SECRET-|\bombre\b|\bsecrete\b|\bflair\b|"reserve"|"defenses"|"degats_jet"|"zone"|tresor_cache|cachee|sombre|"effets":\[\{"(qui|ressource|reserve)|3322|5544|4321|7777|8765|6543|5533|6644|9911|encaisse|ressource_si|initiative_jet`)
 	heures := regexp.MustCompile(`"(le|quand|modifie)":[0-9.e+]+`) // une heure peut contenir ces chiffres par hasard
 	lire := func(quoi, methode, url string, corps any) map[string]any {
 		t.Helper()
@@ -245,6 +248,9 @@ func TestFeuilleChampMJSansFuite(t *testing.T) {
 		}
 		if !strings.Contains(toJSON(f["attaques"]), `"touche":"cachee"`) && !strings.Contains(quand, "retiré") {
 			t.Fatalf("%s : table de l'arme perdue : %v", quand, f["attaques"])
+		}
+		if !strings.Contains(toJSON(f["attaques"]), `"percement":3`) {
+			t.Fatalf("%s : valeur d'arme perdue : %v", quand, f["attaques"])
 		}
 		inv := toJSON(f["inventaire"])
 		if champs["ombre"] != float64(37) || !strings.Contains(inv, `"bonus":[{"cible":"champ.ombre","valeur":2}]`) ||

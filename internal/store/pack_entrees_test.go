@@ -89,6 +89,24 @@ func fautifs() map[string]func(p map[string]any) {
 		"réserve sans maximum": func(p map[string]any) {
 			p["combat"].(map[string]any)["reserves"] = []any{map[string]any{"cle": "r", "nom": "R"}}
 		},
+		// bêta 3 : le combat
+		"valeur d'arme sans genre": func(p map[string]any) { p["valeurs_arme"] = []any{map[string]any{"cle": "x", "nom": "X"}} },
+		"jauge visée inconnue":     func(p map[string]any) { p["attaques"].([]any)[0].(map[string]any)["ressource"] = "nulle" },
+		"encaissement sans dégâts": func(p map[string]any) {
+			p["attaques"].([]any)[0].(map[string]any)["encaissement"] = map[string]any{"nom": "E"}
+		},
+		"effet de coup inconnu": func(p map[string]any) {
+			p["attaques"].([]any)[0].(map[string]any)["effets"] = []any{map[string]any{"ressource": "nulle", "valeur": "1"}}
+		},
+		"initiative sur un jet inconnu": func(p map[string]any) {
+			p["combat"].(map[string]any)["initiative_jet"] = map[string]any{"jet": "nul"}
+		},
+		"dés en plus illisibles": func(p map[string]any) {
+			palier(p)["degats"] = map[string]any{"facteur": 1, "sur": "total", "plus": "plein"}
+		},
+		"dés de repos illisibles": func(p map[string]any) {
+			p["repos"] = []any{map[string]any{"cle": "r", "nom": "R", "de": "2d6+1"}}
+		},
 		// bêta 3 : dés et symboles du pack
 		"dé à une face": func(p map[string]any) {
 			p["des"] = []any{map[string]any{"cle": "veille", "nom": "V", "faces": []any{map[string]any{}}}}

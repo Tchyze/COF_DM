@@ -5,7 +5,7 @@
 import { $, $$, esc, api, toast, armer, lien, dialogue } from "../ui.js";
 import { editeurEffet, texteActif, texteDuree } from "../effets.js";
 import { poserRegles, propre, caracsMonstre, profilMonstre, nomAttaque, typesDegats, nomType, lireMonnaies } from "../regles.js";
-import { texteDm, texteResistances } from "../degats.js";
+import { texteDm, texteRelance, texteResistances, texteValeurs } from "../degats.js";
 import { maxZone, texteZone } from "../zone.js";
 import { zoneCombat, signature } from "../zone-combat.js";
 import { formulaireTest, champMontant, lireMontant, corpsReserve } from "../essais.js";
@@ -192,7 +192,8 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
   // « DEF 14 · RD 2 » : ses valeurs, sans l'initiative ni les caractéristiques ; un champ nul est tu
   const caracs = new Set(V.caracs.map(c => c.cle));
   const chiffres = c => V.valeurs.filter(v => v.cle !== V.initiative && !caracs.has(v.cle) && (valeur(c, v.cle) || inconnue(c, v.cle) || !v.cle.startsWith("champ."))).map(v => `${esc(v.nom)} ${vue(c, v.cle)}`);
-  const init = c => V.initiative ? vue(c, V.initiative) : "–";
+  // l'initiative : lancée si le pack le demande (« ? » : à saisir), sinon la valeur du combattant
+  const init = c => V.jet_initiative ? c.init?.total ?? "?" : V.initiative ? vue(c, V.initiative) : "–";
   const enReserve = c => V.ressources.filter(r => inconnue(c, `ressource.${r.cle}.max`)).map(r => `<span class="pm">${esc(r.nom)} ?</span>`)
     .concat(reserves(c).map(r => `<span class="pm">${esc(r.nom)} ${r.actuel}/${r.max}</span>`));
   const LETTRE = { attaque: "A", mouvement: "M", limitee: "L" };
@@ -221,12 +222,18 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
       if (opp.length) l.push(["Défense", `La cible peut opposer : ${opp.join(", ")}. Le MJ choisit ; le pack dit qui l'emporte.`]);
       for (const p of j.paliers || []) {
         const n = /^\s*nat\s*==\s*(\d+)\s*$/.exec(p.si)?.[1];
-        const dm = !p.degats ? "" : p.degats.sur === "max" ? "dégâts au maximum" : p.degats.sur === "des" ? `dés de dégâts × ${p.degats.facteur}` : `dégâts × ${p.degats.facteur}, bonus inclus`;
+        const dm = !p.degats ? "" : p.degats.sur === "max" ? "dégâts au maximum" : p.degats.relance && !(p.degats.facteur > 1) ? "" : p.degats.sur === "des" ? `dés de dégâts × ${p.degats.facteur}` : `dégâts × ${p.degats.facteur}, bonus inclus`;
+        const effet = [dm, texteRelance(p.degats)].filter(Boolean).join(", ");
         if (n && !p.reussite) l.push([`${n} naturel`, `${p.nom || "Échec critique"} : l'action échoue même si le total suffit.`]);
-        else if (dm) l.push([p.nom || "Critique", `${attaques.some(a => a.critique) ? "Le maximum du dé (ou dès « critique sur ») : touche, " : "Touche, "}${dm}.`]);
+        else if (effet) l.push([p.nom || "Critique", `${attaques.some(a => a.critique) ? "Le maximum du dé (ou dès « critique sur ») : touche, " : "Touche, "}${effet}.`]);
       }
       for (const d of j.depenses || []) l.push([d.nom || nomRessource(d.ressource), `${d.genre === "ajouter" ? `+${d.valeur} au total` : "Change le résultat"}, à dépenser après avoir vu le jet.`]);
     }
+    for (const a of V.attaques) {
+      if (a.ressource) l.push([a.nom, `Vise ${a.ressource.nom}, pas ${PV}.`]);
+      if (a.encaissement) l.push([a.encaissement, `Quand « ${a.nom} » touche, la cible peut réduire ce qu'elle subit${a.jet_encaissement ? " par un jet" : ""}, avant « Appliquer ».`]);
+    }
+    if (V.jet_initiative) l.push(["Initiative", `${jetDe(V.jet_initiative)?.nom || "Un jet"} donne l'ordre ; le menu « Initiative » la relance ou la corrige.`]);
     if (BUDGET.length) l.push(["Tour", majuscule(BUDGET.map(texteActions).join(", ou ")) + "."]);
     const couts = V.ressources.filter(r => !apresJet.has(r.cle)).map(r => r.nom);
     if (couts.length) l.push([couts.join(", "), "Une capacité dépense son coût au moment où elle est lancée, qu'elle touche ou non ; « Annuler » le rend. Ce qui reste à un PJ est reporté sur sa feuille."]);
@@ -271,6 +278,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
       <section class="col c-ordre">
         <div class="panel p-ordre">
           <div class="panel-head"><h2>Ordre d'initiative</h2><span class="hint" id="countInfo"></span></div>
+          ${V.jet_initiative ? `<button type="button" class="primary" id="bInitManque" data-ouvre="fInit" hidden>Saisir l'initiative</button>` : ""}
           <ol class="order" id="order"></ol>
           <button type="button" class="ghost" id="bTous" data-ouvre="fTous" hidden></button>
         </div>
@@ -335,12 +343,15 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
         ${DEMANDES.length ? `<button type="button" data-ouvre="fDemande">🎲 ${esc(TITRE_DEMANDES)}</button>` : ""}
         <button type="button" data-ouvre="fJournal">Journal du combat</button>
         <button type="button" data-ouvre="fTous">Tous les combattants</button>
+        ${V.jet_initiative ? `<button type="button" data-ouvre="fInit">🎲 Initiative</button>` : ""}
         <button type="button" id="bSort" data-fermer>Trier par initiative</button>
         <button type="button" data-ouvre="fRegles">Rappel des règles appliquées</button>
         <button type="button" data-ouvre="fOptions">Options : dés réels ou virtuels</button>
         <button type="button" id="bEnd" data-fermer>Terminer le combat</button>
       </div>`)}
     ${fenetre("fTous", "Tous les combattants", `<ol class="order" id="orderTous"></ol>`)}
+    ${V.jet_initiative ? fenetre("fInit", "Initiative", `<div class="col"><p class="hint">Tapez le total de chacun, ou touchez le dé : l'application le lance.</p>
+        <ol class="init-liste" id="initListe"></ol><div class="row"><button type="button" id="bInitTous">🎲 Relancer pour tous</button></div></div>`) : ""}
     ${fenetre("fCbt", "Combattant", `<div id="ficheCbt" class="col"></div>`)}
     ${fenetre("fCapa", "Capacité", `<div id="capaBox" class="col"></div>`)}
     ${TABLES.length ? fenetre("fTable", "Lancer une table", `<div class="col">
@@ -752,7 +763,15 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     const h = ol.querySelector("li.cbt")?.offsetHeight || 54, ecart = 6;
     return Math.max(1, Math.floor((ol.clientHeight + ecart) / (h + ecart)));
   }
+  function rendreInitiative() {
+    if (!V.jet_initiative) return;
+    const tous = st.ordre.map(i => st.cbts[i]);
+    $e("#bInitManque").hidden = st.termine || tous.every(c => c.init);
+    patch($e("#initListe"), tous.map(c => `<li><span>${esc(c.nom)}</span><input type="number" id="ini-${esc(c.id)}" data-ini="${esc(c.id)}" value="${esc(c.init?.total ?? "")}" inputmode="numeric" aria-label="Initiative de ${esc(c.nom)}">
+      <button type="button" class="icon" data-a="initiative" data-id="${esc(c.id)}" title="Lancer pour ${esc(c.nom)}" aria-label="Lancer l'initiative de ${esc(c.nom)}">🎲</button></li>`).join(""));
+  }
   function rendreOrdre() {
+    rendreInitiative();
     const ids = st.ordre, ol = $e("#order"), plus = $e("#bTous");
     const debout = ids.filter(i => st.cbts[i].pv > 0 || st.cbts[i].camp === "pj").length;
     $e("#countInfo").textContent = ids.length ? `${debout} en lice sur ${ids.length}` : "";
@@ -783,7 +802,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
   const Z = zoneCombat({
     V, jetDe, virtuel: c => virtuel(c), foes: (a, b) => foes(a, b), champDes, saisirDes, variantesDe, facesMax, patch,
     st: () => st, camp: c => CAMP[c.camp], etats: c => etatsDe(c).map(e => ETATS[e]).filter(Boolean),
-    depenses: (...x) => depenses(...x),
+    depenses: (...x) => depenses(...x), encaissement: (...x) => encaissement(...x),
   });
   // le choix des cibles d'une capacité sans jet d'attaque, dans sa fenêtre
   function rendreCapaZone() {
@@ -868,7 +887,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
       ${reserves(c).map(r => `<div class="quick" data-pm><input type="number" min="1" inputmode="numeric" class="q" id="ficheRes-${esc(r.cle)}" placeholder="${esc(r.nom)}" aria-label="${esc(r.nom)} pour ${esc(c.nom)}"><button data-a="resMoins" data-res="${esc(r.cle)}" data-id="${id}">− ${esc(r.nom)}</button><button data-a="resPlus" data-res="${esc(r.cle)}" data-id="${id}">+ ${esc(r.nom)}</button></div>`).join("")}
       ${chips ? `<div class="chips">${chips}</div>` : ""}
       ${t || by.length ? `<div class="target">${t ? `Dernière cible : <b>${esc(t.nom)}</b>` : ""}${t && by.length ? " · " : ""}${by.length ? `Ciblé par <b>${esc(by.join(", "))}</b>` : ""}</div>` : ""}
-      <div class="stats">${(c.attaques || []).map(a => `${esc(a.nom)} (${esc(nomAttaque(a.type))}) ${bonusAtk(a)} · DM ${esc(texteDm(a.dm || "—", a, a.type))}${a.zone ? ` · ${esc(texteZone(a.zone))}` : ""}`).join("<br>") || "Aucune attaque"}</div>
+      <div class="stats">${(c.attaques || []).map(a => `${esc(a.nom)} (${esc(nomAttaque(a.type))}) ${bonusAtk(a)} · DM ${esc(texteDm(a.dm || "—", a, a.type))}${texteValeurs(a) ? ` · ${esc(texteValeurs(a))}` : ""}${a.zone ? ` · ${esc(texteZone(a.zone))}` : ""}`).join("<br>") || "Aucune attaque"}</div>
       ${c.resistances?.length ? `<div class="stats dg-eff"><b>Résistances</b> ${esc(texteResistances(c.resistances))}</div>` : ""}
       ${c.capacites ? `<div class="capa">${esc(c.capacites)}</div>` : ""}
       <div class="usages">
@@ -1006,9 +1025,11 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     let type = atk.type_degats, parts = atk.parts || [];
     if (x?.degats) { type = x.type_degats; parts = dm ? x.parts || [] : []; }
     else if (x) { type = x.type_degats || type; parts = [...parts, ...(x.parts || [])]; }
+    const valeurs = texteValeurs(atk);
     const t = a && typesDegats().length ? texteDm(dm, { type_degats: type, parts }, atk.type || "") : "";
-    box.hidden = !t || (!parts.length && t === dm);
-    box.textContent = box.hidden ? "" : `Dégâts : ${t}`;
+    const montre = t && (parts.length || t !== dm);
+    box.hidden = !montre && !valeurs;
+    box.textContent = [montre && `Dégâts : ${t}`, valeurs].filter(Boolean).join(" · ");
     box.title = box.textContent;
   }
 
@@ -1057,6 +1078,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
       <div><span class="who">${esc(t.nom)}</span> <span class="num hint">${[...vise, `${t.pv} ${esc(PV)}`].join(" · ")}</span></div>`;
     if (typ?.critique && critDe(a) < DE && de === DE && !autoCrit) m.push(`Critique sur ${critDe(a)}–${DE}`);
     if (a.camp === "pj") for (const r of reserves(a).filter(r => apresJet.has(r.cle) && r.actuel > 0 && (jetDe(jet)?.depenses || []).some(d => d.ressource === r.cle))) m.push(`${r.nom} : ${r.actuel}, à dépenser après le jet si besoin`);
+    if (typ?.ressource) m.push(`Vise ${typ.ressource.nom}, pas ${PV}`);
     $e("#mods").textContent = m.join(" · ");
   }
 
@@ -1067,7 +1089,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     if (st.zone) {
       const montreZone = ui.zFerme !== signature(st.zone);
       $e("#atkForm").hidden = montreZone;
-      if (montreZone) Z.resultat(box); else box.innerHTML = "";
+      if (montreZone) { Z.resultat(box); poserEncaisse(box); } else box.innerHTML = "";
       return;
     }
     ui.zFerme = null;
@@ -1077,8 +1099,8 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     const t = st.cbts[r.cible], a = st.cbts[r.att];
     const titre = { hit: "Touché", crit: "Coup critique !", miss: st.evts?.[r.evt - 1]?.ec ? "Échec critique" : "Raté" }[r.verdict];
     // les dégâts du palier : × 2 sur le total, sur les dés, ou au maximum
-    const degats = r.jet?.verdict?.degats, mult = degats?.sur === "total" ? degats.facteur : 1, reduction = V.reduction || "réduction";
-    const consigne = !degats ? "" : degats.sur === "max" ? "dés au maximum" : `${degats.sur === "des" ? "dés" : "total"} × ${degats.facteur}`;
+    const degats = r.jet?.verdict?.degats, mult = degats?.sur === "total" ? Math.max(1, degats.facteur) : 1, reduction = V.reduction || "réduction";
+    const consigne = [!degats || (degats.sur !== "max" && degats.facteur <= 1) ? "" : degats.sur === "max" ? "dés au maximum" : `${degats.sur === "des" ? "dés" : "total"} × ${degats.facteur}`, texteRelance(degats)].filter(Boolean).join(", ");
     if (r.jet?.a_choisir) { // rien n'est jugé tant que les dés gardés ne sont pas choisis
       if (box.dataset.choix === String(r.evt)) return;
       box.dataset.choix = r.evt;
@@ -1095,14 +1117,19 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
       ${d ? `<div class="calc">${esc(t?.nom || "?")}, ${esc(d.nom)} : ${esc(d.jet.calc)} · ${esc(d.jet.palier)}${d.jet.calc.includes(", avec ") ? "" : variantes(d.jet.variantes)}${annulees(d.jet.annulees)}</div>` : ""}`;
     // un coup typé ou à plusieurs parts : le détail part par part
     const parts = r.degats_parts || [], nomPart = x => x.nom || (x.type_degats ? nomType(x.type_degats) : "Sans type");
+    // à saisir : les parts du coup, et les dés en plus du palier, jamais multipliés
+    const plus = r.dm_plus ? [{ nom: "En plus", dm: r.dm_plus }] : [];
+    const aSaisir = parts.length ? [...parts, ...plus] : plus.length ? [{ nom: "Dégâts", dm: r.dm_a_lancer || r.dm_expr }, ...plus] : [];
+    // ce qui reste après la réduction, avant que la cible encaisse
+    const net = r.encaissement?.avant ?? r.final, ou = r.jauge ? ` (${r.jauge})` : "";
     if (r.verdict !== "miss" && t) {
-      if (r.dm_reel && attente && parts.length) {
+      if (r.dm_reel && attente && aSaisir.length && r.final == null) {
         h += `<div class="calc">Dégâts à lancer, part par part${consigne ? ` · critique : ${consigne}` : ""}${r.dm_jet ? ` · le jet ajoute ${signe(r.dm_jet)} à la part principale` : ""}${r.retire ? ` · ${esc(reduction)} ${r.retire}` : ""}</div>
-          <div class="dmrow des parts">${parts.map((x, i) => `<label class="s">${esc(nomPart(x))} <small>${esc(x.dm || "sans formule")}</small><input type="number" min="0" class="rPart" id="rPart-${r.evt}-${i}" data-nom="${esc(nomPart(x))}" inputmode="numeric"></label>`).join("")}
+          <div class="dmrow des parts">${aSaisir.map((x, i) => `<label class="s">${esc(nomPart(x))} <small>${esc(x.a_lancer || x.dm || "sans formule")}</small><input type="number" min="0" class="rPart" id="rPart-${r.evt}-${i}" data-nom="${esc(nomPart(x))}" inputmode="numeric"></label>`).join("")}
             <button class="primary big" data-a="applyDes" title="Appliquer à ${esc(t.nom)}">Appliquer</button><button class="ghost" data-a="skipDm">Ignorer</button>
             <span class="num calcul-dm" id="rApercu"></span></div>`;
-      } else if (r.dm_reel && attente) {
-        h += `<div class="calc">Dégâts à lancer : ${esc(r.dm_expr || "pas de formule")}${consigne ? ` · critique : ${consigne}` : ""}${r.dm_jet ? ` · le jet ajoute ${signe(r.dm_jet)}` : ""}${r.retire ? ` · ${esc(reduction)} ${r.retire}` : ""}</div>
+      } else if (r.dm_reel && attente && r.final == null) {
+        h += `<div class="calc">Dégâts à lancer : ${esc(r.dm_a_lancer || r.dm_expr || "pas de formule")}${consigne ? ` · critique : ${consigne}` : ""}${r.dm_jet ? ` · le jet ajoute ${signe(r.dm_jet)}` : ""}${r.retire ? ` · ${esc(reduction)} ${r.retire}` : ""}</div>
           <div class="dmrow des"><label class="s">Total des dés<input type="number" min="0" id="rDes" data-keep="no" inputmode="numeric" aria-label="Total des dés de dégâts, bonus compris"></label>
             <button class="primary big" data-a="applyDes" title="Appliquer à ${esc(t.nom)}">Appliquer</button><button class="ghost" data-a="skipDm">Ignorer</button>
             <span class="num calcul-dm" id="rApercu"></span></div>`;
@@ -1110,18 +1137,21 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
         if (r.sans_dm) h += `<p class="hint">Pas de formule de dégâts : saisissez les DM à appliquer.</p>`;
         else if (r.brut !== null && parts.some(x => x.apres != null)) {
           h += parts.map(x => `<div class="calc dg-subie">${esc(nomPart(x))} ${x.brut}${(x.modes || []).map(m => `, ${esc(m.nom)}${m.valeur ? ` ${m.valeur}` : ""} → ${m.apres}`).join("")}${x.des && x.des !== String(x.brut) ? ` <small>(${esc(x.des)})</small>` : ""}</div>`).join("")
-            + `<div class="calc">Total ${r.brut}${r.final !== r.brut ? ` − ${esc(reduction)} ${r.brut - r.final} = ${r.final}` : ""}</div>`;
-        } else if (r.brut !== null) h += `<div class="calc">DM ${esc(r.dm_detail)} = ${r.brut}${r.final !== r.brut ? ` − ${esc(reduction)} ${r.brut - r.final} = ${r.final}` : ""}</div>`;
-        if (r.applique !== null) h += `<p class="hint">${r.applique} DM appliqués à ${esc(t.nom)}.</p>`;
-        else h += `<div class="dmrow"><input type="number" min="0" id="rDm" data-keep="no" value="${r.final ?? ""}" aria-label="Dégâts à appliquer"><button class="primary big" data-a="applyDm">Appliquer à ${esc(t.nom)}</button><button class="ghost" data-a="skipDm">Ignorer</button></div>`;
+            + `<div class="calc">Total ${r.brut}${net !== r.brut ? ` − ${esc(reduction)} ${r.brut - net} = ${net}` : ""}</div>`;
+        } else if (r.brut !== null) h += `<div class="calc">DM ${esc(r.dm_detail)} = ${r.brut}${net !== r.brut ? ` − ${esc(reduction)} ${r.brut - net} = ${net}` : ""}</div>`;
+        if (r.encaissement) h += encaissement(r, t, attente && !st.termine);
+        if (r.applique !== null) h += `<p class="hint">${r.applique} DM appliqués à ${esc(t.nom)}${esc(ou)}.</p>`;
+        else if (!aEncaisser(r)) h += `<div class="dmrow"><input type="number" min="0" id="rDm" data-keep="no" value="${r.final ?? ""}" aria-label="Dégâts à appliquer"><button class="primary big" data-a="applyDm">Appliquer à ${esc(t.nom)}${esc(ou)}</button><button class="ghost" data-a="skipDm">Ignorer</button></div>`;
       }
     }
     if (r.verdict === "miss" && !st.termine) h += depenses(r.permises, r.jet, "depense", a, r.contree);
     if (r.effets?.length && !r.effets_faits && attente) h += `<p class="hint">Avec les dégâts : ${esc(texteEffets(r.effets))}.</p>`;
+    if (r.effets_coup?.length) h += `<p class="hint">${attente ? "Avec les dégâts" : "Appliqué"} : ${esc(texteEffets(r.effets_coup))}.</p>`;
     h += suites(r, "", attente);
     if (!attente) h += `<div><button type="button" class="${r.verdict === "miss" ? "" : "primary"}" data-a="nouvelleAttaque">Nouvelle attaque</button></div>`;
     const avant = box.innerHTML;
     patch(box, h + `</div>`);
+    poserEncaisse(box);
     const des = $e("#rDes");
     if (des) {
       const apercu = () => {
@@ -1139,7 +1169,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
       // avec un type, ce que la cible y oppose n'est su qu'à la validation
       const apercu = () => {
         const v = saisies.map(i => (i.value === "" ? null : Math.max(0, +i.value || 0)));
-        const brut = v.includes(null) ? null : v.reduce((n, x) => n + x * mult, 0) + (r.dm_jet || 0);
+        const brut = v.includes(null) ? null : v.reduce((n, x, i) => n + x * (i < aSaisir.length - plus.length ? mult : 1), 0) + (r.dm_jet || 0);
         $e("#rApercu").textContent = brut === null ? "" : parts.some(x => x.type_degats) ? `${brut} avant résistances : le résultat dépend de chaque part`
           : `${brut}${r.retire ? ` − ${reduction} ${r.retire}` : ""} → ${Math.max(0, brut - (r.retire || 0))} DM`;
       };
@@ -1150,6 +1180,30 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
       apercu();
       if (!avant.includes(`id="${saisies[0].id}"`)) saisies[0].focus();
     }
+  }
+  /* L'encaissement : ce que la cible fait d'un coup avant de le subir, seulement si le pack le prévoit. */
+  const aEncaisser = r => { const e = r.encaissement; return !!e && !e.fait && !e.passe && !e.impossible; };
+  function encaissement(r, t, ouvert) {
+    const e = r.encaissement, prix = e.cout_texte ? ` (coûte ${e.cout_texte})` : "";
+    if (e.impossible) return `<div class="calc">${esc(e.nom)} : ${esc(e.impossible)}</div>`;
+    if (e.passe) return `<div class="calc">${esc(e.nom)} : passé.</div>`;
+    if (e.fait) return `<div class="calc">${esc(e.nom)}${e.lance ? ` : ${esc(e.lance.calc)} · ${esc(e.lance.palier)}` : ""} · ${e.avant} → ${r.final} DM</div>`
+      + (ouvert ? depenses(e.permises, e.lance?.jet, "depenseEnc", t) : "");
+    if (!ouvert) return "";
+    const jet = jetDe(e.jet), id = `enc-${r.evt}`;
+    return `<div class="encaisse" data-encaisse="${esc(r.cible)}"><p><b>${esc(t.nom)}</b> : ${e.avant} DM à encaisser.</p><div class="dmrow">
+      ${jet ? `${r.dm_reel && !virtuel(t) ? `<label class="s">Son dé<input type="number" id="${id}-de" data-enc-de="${esc(e.jet)}" inputmode="numeric"></label>` : ""}<label class="s">Bonus divers<input type="number" id="${id}-div" data-enc-div value="0" inputmode="numeric"></label>${champsParametres(jet)}` : ""}
+      <button type="button" class="primary big" data-a="encaisser" data-id="${esc(r.cible)}">${esc(e.nom)}${esc(prix)}</button>${e.facultatif ? `<button type="button" data-a="passer" data-id="${esc(r.cible)}">Passer</button>` : ""}</div></div>`;
+  }
+  const poserEncaisse = box => $$("[data-enc-de]", box).forEach(i => {
+    const t = st.cbts[i.closest("[data-encaisse]").dataset.encaisse];
+    champDes(i, jetDe(i.dataset.encDe), variantesDe(t, i.dataset.encDe), facesMax(t, i.dataset.encDe, 1000));
+  });
+  function encaisser(b) {
+    const z = b.closest("[data-encaisse]"), i = $("[data-enc-de]", z), t = st.cbts[b.dataset.id];
+    const des = i ? saisirDes(i, ` par ${t.nom}`) : null;
+    if (i && !des) return;
+    send({ type: "encaisser", id: b.dataset.id, ...(des ? { des } : { opp_auto: true }), divers: Math.trunc(+$("[data-enc-div]", z)?.value || 0), parametres: lireParametres(z) });
   }
   // Ce que le pack permet de payer après ce jet (un point de chance…) ; oppose : le seuil ne décide pas seul.
   // le choix des dés gardés ; sur : "" pour l'attaque, "test"
@@ -1549,6 +1603,10 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
     else if (a === "zDep" || a === "zDepCible" || a === "zDepSauv") { const corps = Z.depense($e("#result"), a, b.dataset.cle, a === "zDep" ? "" : id); if (corps) send(corps); }
     else if (a === "zFermer") { ui.zFerme = signature(st.zone); ui.zSel.clear(); rendreResultat(); rendreVs(); }
     else if (a === "depense") send({ type: "depense", cle: b.dataset.cle, montant: lireMontant(b) });
+    else if (a === "encaisser") encaisser(b);
+    else if (a === "passer") send({ type: "encaisser", id, cle: "passer" });
+    else if (a === "depenseEnc") send({ type: "depense", cle: b.dataset.cle, sur: "encaissement", id, montant: lireMontant(b) });
+    else if (a === "initiative") send({ type: "initiative", id });
     else if (a === "depenseTest") send({ type: "depense", cle: b.dataset.cle, sur: "test", montant: lireMontant(b) });
     else if (a === "garder") { const z = b.closest(".result"); send({ type: "choisir", sur: b.dataset.sur, garde: lireChoix(z), des: lireRelances(z) }); }
     else if (a === "effets") send({ type: "effets", sur: b.dataset.sur });
@@ -1711,6 +1769,10 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
   $e("#bAff").onclick = () => ouvrirAfficheur(cid);
   annoncerAfficheur(cid);
   $e("#bPrev").onclick = () => send({ type: "precedent" });
+  if (V.jet_initiative) {
+    $e("#bInitTous").onclick = () => send({ type: "initiative" });
+    $e("#initListe").onchange = e => { const i = e.target.closest("[data-ini]"); if (i && i.value !== "") send({ type: "initiative", id: i.dataset.ini, valeur: Math.trunc(+i.value) }); };
+  }
   $e("#bSort").onclick = () => send({ type: "trier" });
   $e("#bUndo").onclick = () => send({ type: "annuler" });
   $e("#bEnd").onclick = () => send({ type: st?.termine ? "rouvrir" : "terminer" });

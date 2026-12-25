@@ -78,9 +78,9 @@ type validation struct {
 	tables, reserves                                                                                map[string]int
 	difficulte                                                                                      formules.Portee
 
-	fiche, rang, combat, jet, bonusStable, bonusLibre formules.Portee
-	bonusCarac, bonusChamp, progressionRang           formules.Portee
-	sansSeuil, avecSeuil                              porteesJet
+	fiche, rang, combat, attaque, jet, bonusStable, bonusLibre formules.Portee
+	bonusCarac, bonusChamp, progressionRang                    formules.Portee
+	sansSeuil, avecSeuil                                       porteesJet
 }
 
 func (v *validation) echec(chemin, format string, args ...any) {
@@ -102,7 +102,9 @@ func (p *Pack) Compiler() (*Programmes, error) {
 	v.portees()
 	v.valeurs()
 	ordre := v.graphe()
+	v.lesValeursArme()
 	v.attaquesEtJets()
+	v.jetsDuCoup()
 	v.progression()
 	v.feuille()
 	v.equipement()
@@ -332,10 +334,11 @@ func (v *validation) portees() {
 	for k, t := range base {
 		v.combat["att."+k], v.combat["cible."+k] = t, t
 	}
+	v.attaque = v.avecArme(v.combat)
 	// La difficulté d'une zone ne lit que l'attaquant.
 	v.difficulte = maps.Clone(v.combat)
 	maps.DeleteFunc(v.difficulte, func(k string, _ formules.Type) bool { return strings.HasPrefix(k, "cible.") })
-	v.jet = maps.Clone(v.combat)
+	v.jet = maps.Clone(v.attaque) // « arme.… » : donnée par une attaque seule (JamaisFournies)
 	for _, k := range entrees {
 		v.jet[k] = formules.Nombre
 	}
@@ -612,9 +615,9 @@ func (v *validation) attaquesEtJets() {
 		if a.Jet != "" {
 			v.connu(ou+".jet", a.Jet, v.jets, "jet")
 		}
-		v.nombre(ou+".bonus", a.Bonus, v.combat)
-		v.nombre(ou+".degats_plus", a.DegatsPlus, v.combat)
-		v.nombre(ou+".contre", a.Contre, v.combat)
+		v.nombre(ou+".bonus", a.Bonus, v.attaque)
+		v.nombre(ou+".degats_plus", a.DegatsPlus, v.attaque)
+		v.nombre(ou+".contre", a.Contre, v.attaque)
 		v.attaqueNeuve(ou, a)
 		v.typeDegats(ou+".type_degats", a.TypeDegats)
 		if len(a.Tables) > 0 {
@@ -651,19 +654,10 @@ func (v *validation) attaqueNeuve(ou string, a *Attaque) {
 		if !aJet {
 			v.echec(ou+".degats_jet", "l'attaque n'a pas de jet")
 		}
-		portee := maps.Clone(v.combat)
-		portee["rang_jet"], portee["total"] = formules.Nombre, formules.Nombre
-		seuil := aJet && v.p.Jets[j].Seuil != ""
-		complete := maps.Clone(portee)
-		complete["marge"], complete["ecart"] = formules.Nombre, formules.Nombre
-		if seuil {
-			portee = complete
-		} else if f, err := formules.Compiler(a.DegatsJet, complete); err == nil &&
-			slices.ContainsFunc(f.Noms(), func(n string) bool { return n == "marge" || n == "ecart" }) {
-			v.echec(ou+".degats_jet", "sans seuil, ni « marge » ni « ecart »")
-		}
-		v.nombre(ou+".degats_jet", a.DegatsJet, portee)
 	}
+	seuil := aJet && v.p.Jets[j].Seuil != ""
+	v.duCoup(ou+".degats_jet", a.DegatsJet, seuil, nil, formules.Nombre)
+	v.touche(ou, a, seuil)
 	v.taille(ou+".defenses", len(a.Defenses), ClesMax)
 	if len(a.Defenses) == 0 {
 		return
@@ -676,7 +670,7 @@ func (v *validation) attaqueNeuve(ou string, a *Attaque) {
 		d, o := &a.Defenses[i], joindre(ou+".defenses", i)
 		v.nom(o+".nom", &d.Nom)
 		v.obligatoire(o+".valeur", d.Valeur)
-		v.nombre(o+".valeur", d.Valeur, v.combat)
+		v.nombre(o+".valeur", d.Valeur, v.attaque)
 	}
 }
 
@@ -771,7 +765,7 @@ func (v *validation) champDe(chemin, ref string) {
 	cle, ok := strings.CutPrefix(ref, "champ.")
 	j, connu := v.champs[cle]
 	if !ok || !connu || v.p.Champs[j].Genre != "de" {
-		v.echec(chemin, "« champ.<clé> » désignant un champ de genre « de » attendu")
+		v.echec(chemin, "« champ.<clé> » désignant un champ de genre « de » attendu, ou des dés (« 2d6 »)")
 	} else if v.p.Champs[j].MJ {
 		v.echec(chemin, "le joueur lance ce dé : son champ ne peut pas être réservé au MJ")
 	}
@@ -797,7 +791,7 @@ func (v *validation) progression() {
 			}
 			portee := v.fiche
 			if g.De != "" {
-				v.champDe(ou+".de", g.De)
+				v.desDe(ou+".de", g.De)
 				portee = maps.Clone(v.fiche)
 				portee["de_saisi"] = formules.Nombre
 			}
@@ -821,7 +815,7 @@ func (v *validation) progression() {
 		v.nom(ou+".nom", &r.Nom)
 		portee := v.fiche
 		if r.De != "" {
-			v.champDe(ou+".de", r.De)
+			v.desDe(ou+".de", r.De)
 			portee = maps.Clone(v.fiche)
 			portee["de_lance"] = formules.Nombre
 		}
@@ -998,7 +992,7 @@ func (v *validation) combats() {
 	}
 	reduction := maps.Clone(v.combat)
 	reduction["degats"] = formules.Nombre
-	v.nombre("combat.reduction", c.Reduction, reduction)
+	v.reductionDuCoup(c)
 	v.nombre("combat.reduction_sans_jet", c.ReductionSansJet, reduction)
 	v.lesReserves(c)
 	v.sauvegardesEtPertes(c)

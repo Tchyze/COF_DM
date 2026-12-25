@@ -7,7 +7,7 @@ import (
 )
 
 // Ce qu'un jet peut lire dépend de qui le lance : une attaque ne connaît pas de difficulté, un test n'a
-// pas de « critique sur ». Une formule qui lit une valeur que personne ne donne à cet endroit vaudrait 0
+// pas de « critique sur », et seul le jet d'une attaque connaît son arme (« arme.… »). Une formule qui lit une valeur que personne ne donne à cet endroit vaudrait 0
 // sans que rien le dise : l'import d'un pack la refuse ; un pack déjà rangé garde ses résultats, et le MJ
 // en est averti.
 
@@ -17,12 +17,24 @@ type place struct {
 	donne            []string
 }
 
+// arme : ce qu'une attaque donne à son jet, en plus de ce que dit « donne ».
+const arme = "arme."
+
+// manque : un nom que le moteur donne à certains jets, mais pas ici.
+func (x place) manque(nom string) bool {
+	if strings.HasPrefix(nom, arme) {
+		return !slices.Contains(x.donne, arme)
+	}
+	return slices.Contains(entrees, nom) && !slices.Contains(x.donne, nom)
+}
+
 // places : tous les endroits du pack qui lancent un jet.
 func (p *Pack) places() []place {
-	attaque := []string{"bonus", "valeur", "divers", "crit", "defense"} // « defense » sans « contre » : refusé ailleurs
+	attaque := []string{"bonus", "valeur", "divers", "crit", "defense", arme} // « defense » sans « contre » : refusé ailleurs
 	defense := []string{"bonus", "valeur", "divers"}
 	test := []string{"bonus", "valeur", "carac", "mod", "divers", "difficulte"}
 	demande := []string{"bonus", "valeur", "divers", "difficulte"}
+	seul := []string{"bonus", "valeur", "divers"}
 	oppose := func(cle string) string {
 		if i := p.placeJet(cle); i >= 0 && p.Jets[i].Opposition != nil {
 			return p.Jets[i].Opposition.Jet
@@ -37,6 +49,9 @@ func (p *Pack) places() []place {
 		l = append(l, place{joindre("attaques", i), "une attaque", a.Jet, attaque})
 		if x := oppose(a.Jet); x != "" && len(a.Defenses) > 0 {
 			l = append(l, place{joindre("attaques", i) + ".defenses", "la défense opposée à une attaque", x, defense})
+		}
+		if e := a.Encaissement; e != nil && e.Jet != "" {
+			l = append(l, place{joindre("attaques", i) + ".encaissement", "un encaissement", e.Jet, seul})
 		}
 	}
 	for i, t := range p.Tests {
@@ -58,6 +73,9 @@ func (p *Pack) places() []place {
 			l = append(l, place{"combat.test", "un test opposé", x, test})
 		}
 	}
+	if x := p.Combat.InitiativeJet; x != nil {
+		l = append(l, place{"combat.initiative_jet", "une initiative", x.Jet, seul})
+	}
 	for i, x := range p.Combat.Sauvegardes {
 		l = append(l, place{joindre("combat.sauvegardes", i), "une sauvegarde", x.Jet, demande})
 	}
@@ -74,8 +92,14 @@ func (p *Pack) placeJet(cle string) int {
 // remplacer : par quoi écrire une valeur que rien ne donne à x.
 func (x place) remplacer(nom string) string {
 	switch {
+	case strings.HasPrefix(nom, arme):
+		return "les valeurs d'arme ne se lisent que dans le jet d'une attaque : écrivez un jet à part pour cet endroit"
 	case nom == "bonus_des":
 		return `pour des dés en plus, donnez au jet un paramètre, "parametres": [{"cle": "des_bonus", "nom": "Dés bonus", "min": 0, "max": 10}], et lisez « p.des_bonus »`
+	case nom == "difficulte" && (x.nom == "un encaissement" || x.nom == "une initiative"):
+		return "écrivez ce nombre dans le jet (« seuil »)"
+	case nom == "defense" && !slices.Contains(x.donne, "difficulte"):
+		return "écrivez ce nombre dans le jet (« seuil »)"
 	case nom == "defense":
 		return "lisez « difficulte »"
 	case nom == "difficulte" && slices.Contains(x.donne, "defense"):
@@ -112,13 +136,13 @@ func (p *Pack) JamaisFournies(prog *Programmes) (out []*Erreur) {
 		for _, chemin := range prog.chemins(debuts...) {
 			f := prog.formules[chemin]
 			for _, n := range f.Noms() {
-				if !slices.Contains(entrees, n) || slices.Contains(x.donne, n) || vues[chemin+" "+n] {
+				if !x.manque(n) || vues[chemin+" "+n] {
 					continue
 				}
 				vues[chemin+" "+n] = true
 				out = append(out, &Erreur{Chemin: chemin, Msg: fmt.Sprintf(
 					"la formule « %s » lit « %s », que rien ne donne à %s (%s). Ce jet peut y lire : %s. Pour la remplacer : %s",
-					f.Texte(), n, x.nom, x.chemin, strings.Join(x.donne, ", "), x.remplacer(n))})
+					f.Texte(), n, x.nom, x.chemin, strings.ReplaceAll(strings.Join(x.donne, ", "), arme, arme+"…"), x.remplacer(n))})
 			}
 		}
 	}

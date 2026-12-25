@@ -277,6 +277,14 @@
 .combat #modeInfo{font-size:.8rem;min-height:28px}
 .combat .result{padding:8px 10px;gap:5px}
 .combat .calcul-dm{font-weight:600}
+.combat .encaisse{border-left:3px solid var(--line);padding-left:8px;margin:6px 0}
+.combat .encaisse p{margin:0 0 6px}
+.combat .result .encaisse .dmrow{align-items:flex-end}
+.combat .encaisse input{width:6em}
+.combat .init-liste{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.combat .init-liste li{display:flex;align-items:center;gap:8px}
+.combat .init-liste span{flex:1;min-width:0;overflow-wrap:anywhere}
+.combat .init-liste input{width:5.5rem;flex:none}
 .combat .result .dmrow.des{align-items:flex-end}
 .combat .result .dmrow.des .calcul-dm{flex:1 1 100%}
 .combat .result .dmrow.parts label.s{width:auto;min-width:8em;max-width:100%}

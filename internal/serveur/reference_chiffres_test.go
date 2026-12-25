@@ -233,7 +233,7 @@ func TestReferenceFichesDeCombat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	projeter(sortie, "monstre.", ficheDeMonstre(2, m))
+	projeter(sortie, "monstre.", ficheDeMonstre(s.reglesCombat(), 2, m))
 	comparerChiffres(t, filepath.Join("testdata", "reference", "fiches_combat.json"), sortie, false)
 }
 
@@ -300,7 +300,7 @@ func chiffresUnivers(t *testing.T, s *Serveur, reference string) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		f := ficheDeMonstre(d.ID, m)
+		f := ficheDeMonstre(s.reglesCombat(), d.ID, m)
 		f.Nom = unique(f.Nom, d.ID)
 		projeter(sortie, "monstre."+f.Nom+".", f)
 		if adversaire == nil {

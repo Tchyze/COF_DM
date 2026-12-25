@@ -1,0 +1,37 @@
+{
+  "format": "cof-dm-pack", "version": 1, "cle": "essai_fringale", "titre": "Réserve et fringale (essai inventé)",
+  "caracteristiques": [{"cle": "vigueur", "nom": "Vigueur", "defaut": 2}, {"cle": "aplomb", "nom": "Aplomb", "defaut": 2}],
+  "ressources": [
+    {"cle": "vie", "nom": "Santé", "role": "vie", "max": "4 + carac.vigueur", "depart": "max"},
+    {"cle": "graves", "nom": "Plaies graves", "max": "4 + carac.vigueur", "depart": "max"},
+    {"cle": "cran", "nom": "Cran", "max": "3 + carac.aplomb", "depart": "max"}, {"cle": "fringale", "nom": "Fringale", "max": "5"}],
+  "competences": [{"cle": "bagarre", "nom": "Bagarre", "carac": "vigueur", "saisie": "points"}, {"cle": "ruse", "nom": "Ruse", "carac": "aplomb", "saisie": "points"}],
+  "valeurs_arme": [{"cle": "grave", "nom": "Plaies graves", "genre": "coche"}],
+  "attaques": [
+    {"cle": "poings", "nom": "Poings", "jet": "coup", "bonus": "carac.vigueur + comp.bagarre", "degats_jet": "ecart", "defenses": [{"cle": "bagarre", "nom": "Bagarre", "valeur": "cible.carac.vigueur + cible.comp.bagarre"}]},
+    {"cle": "feu", "nom": "Feu", "jet": "coup", "bonus": "carac.vigueur + comp.bagarre", "degats_jet": "ecart", "ressource": "graves", "defenses": [{"cle": "bagarre", "nom": "Bagarre", "valeur": "cible.carac.vigueur + cible.comp.bagarre"}]}],
+  "jets": [
+    {"cle": "coup", "nom": "Réserve",
+     "des": [{"cle": "clairs", "nombre": "max(0, valeur + divers - ressource.fringale.actuel)", "faces": "10"}, {"cle": "rouges", "nombre": "min(valeur + divers, ressource.fringale.actuel)", "faces": "10"}],
+     "vaut": "de >= 7 ? 1 : 0", "seuil": "1", "marge": "total + 2 * div(combien(10), 2)",
+     "paliers": [
+       {"cle": "critique_rouge", "nom": "Critique rouge", "si": "reussi && combien(10) >= 2 && des.rouges.haut == 10", "reussite": true, "rang": 3},
+       {"cle": "critique", "nom": "Critique", "si": "reussi && combien(10) >= 2", "reussite": true, "rang": 2},
+       {"cle": "reussite", "nom": "Réussite", "si": "reussi", "reussite": true, "rang": 1},
+       {"cle": "echec_rouge", "nom": "Échec rouge", "si": "des.rouges.bas == 1", "reussite": false, "rang": 0},
+       {"cle": "echec", "nom": "Échec", "si": "true", "reussite": false, "rang": 0}],
+     "opposition": {"jet": "coup", "compare": ["marge"], "egalite": "attaquant"},
+     "depenses": [{"cle": "cran", "nom": "Relancer", "ressource": "cran", "genre": "relancer"}]},
+    {"cle": "epreuve", "nom": "Épreuve",
+     "des": [{"cle": "clairs", "nombre": "max(0, valeur + carac + divers - ressource.fringale.actuel)", "faces": "10"}, {"cle": "rouges", "nombre": "min(valeur + carac + divers, ressource.fringale.actuel)", "faces": "10"}],
+     "vaut": "de >= 7 ? 1 : 0", "seuil": "difficulte", "marge": "total + 2 * div(combien(10), 2) - seuil",
+     "paliers": [
+       {"cle": "reussite", "nom": "Réussite", "si": "marge >= 0", "reussite": true, "rang": 1},
+       {"cle": "echec", "nom": "Échec", "si": "true", "reussite": false, "rang": 0}],
+     "depenses": [{"cle": "cran", "nom": "Relancer", "ressource": "cran", "genre": "relancer"}]},
+    {"cle": "eveil", "nom": "Sursaut", "des": [{"nombre": "1", "faces": "10"}],
+     "paliers": [{"cle": "calme", "nom": "Calme", "si": "nat >= 7", "reussite": true, "rang": 1}, {"cle": "fringale", "nom": "La fringale monte", "si": "true", "reussite": false, "rang": 0, "effets": [{"ressource": "fringale", "valeur": "1"}]}]}],
+  "tests": [{"cle": "competence", "nom": "Compétence", "jet": "epreuve", "sur": "competences", "avec": "choix"}, {"cle": "sang", "nom": "Sursaut", "jet": "eveil", "sur": "caracteristiques"}],
+  "repos": [{"cle": "sommeil", "nom": "Dormir le jour", "rend": {"vie": "carac.vigueur", "cran": "carac.aplomb"}, "nouveau_jour": true}],
+  "combat": {"initiative": "carac.aplomb", "ressources": ["graves", "cran", "fringale"], "reduction": "arme.grave ? degats : ceil(degats / 2)", "etats": [{"cle": "blesse", "nom": "Affaibli"}]}
+}

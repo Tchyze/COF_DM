@@ -68,7 +68,8 @@ func (s *Serveur) vueMonstre(d store.Document) map[string]any {
 	m := docMonstre(d)
 	var x fiches.Monstre
 	if json.Unmarshal(d.Data, &x) == nil {
-		if l := append(degatsInconnus(s.store.Pack().Pack, &x), s.zonesInconnues(&x)...); len(l) > 0 {
+		l := append(degatsInconnus(s.store.Pack().Pack, &x), s.zonesInconnues(&x)...)
+		if l = append(l, s.jaugesInconnues(&x)...); len(l) > 0 {
 			m["inconnues"] = l
 		}
 	}
@@ -127,6 +128,10 @@ func (s *Serveur) bestiaireCreer(w http.ResponseWriter, r *http.Request) {
 		erreurStore(w, err)
 		return
 	}
+	if err := s.verifierJauges(m, nil); err != nil {
+		erreurStore(w, err)
+		return
+	}
 	if err := s.verifierZones(m, nil); err != nil {
 		erreurStore(w, err)
 		return
@@ -155,6 +160,33 @@ func (s *Serveur) verifierPertes(m, ancien *fiches.Monstre) error {
 	return nil
 }
 
+// jaugesInconnues : les jauges d'une créature que le combat ne suit pas avec ce pack.
+func (s *Serveur) jaugesInconnues(m *fiches.Monstre) (out []string) {
+	suivies := s.reglesCombat().Ressources()
+	for _, k := range slices.Sorted(maps.Keys(m.Ressources)) {
+		if !slices.Contains(suivies, k) {
+			out = append(out, "ressource."+k)
+		}
+	}
+	return out
+}
+
+// verifierJauges : les jauges saisies sont des ressources que suit le combat, sans la vie (« pv »). Ce que la
+// fiche avait déjà passe tel quel : le pack a pu changer depuis.
+func (s *Serveur) verifierJauges(m, ancien *fiches.Monstre) error {
+	for _, x := range s.jaugesInconnues(m) {
+		k := strings.TrimPrefix(x, "ressource.")
+		if ancien != nil && ancien.Ressources[k] == m.Ressources[k] {
+			continue
+		}
+		if k == s.reglesCombat().Vie() {
+			return store.ErrValidation{Msg: "Jauges. La vie d'une créature se saisit dans « pv »."}
+		}
+		return store.ErrValidation{Msg: fmt.Sprintf("Jauges. Le combat ne suit pas de ressource « %s » avec ce pack système.", k)}
+	}
+	return nil
+}
+
 // verifierZones : la zone d'une attaque ne désigne que ce que le pack a. Une zone que la fiche avait déjà
 // passe telle quelle : le pack a pu changer depuis.
 func (s *Serveur) verifierZones(m, ancien *fiches.Monstre) error {
@@ -172,7 +204,7 @@ func (s *Serveur) verifierZones(m, ancien *fiches.Monstre) error {
 
 // memeSauvegarde : ce que deux zones disent au pack est pareil.
 func memeSauvegarde(a, b *modele.Zone) bool {
-	return a != nil && a.Sauvegarde == b.Sauvegarde && a.Difficulte == b.Difficulte && a.SiReussie == b.SiReussie
+	return a != nil && a.Sauvegarde == b.Sauvegarde && a.Difficulte == b.Difficulte && a.SiReussie == b.SiReussie && maps.Equal(a.SiPalier, b.SiPalier)
 }
 
 // zonesInconnues : ce que les zones d'un monstre désignent et que le pack n'a pas, sans doublon.
@@ -243,6 +275,10 @@ func (s *Serveur) bestiaireModifier(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.verifierPertes(m, ancien); err != nil {
+		erreurStore(w, err)
+		return
+	}
+	if err := s.verifierJauges(m, ancien); err != nil {
 		erreurStore(w, err)
 		return
 	}

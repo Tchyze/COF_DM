@@ -54,8 +54,8 @@ func (x *ReposFait) Texte() string {
 }
 
 // Reposer applique le repos de cette clé à une feuille dérivée : son coût, ce qu'il rend (jamais
-// moins que 0, jamais plus que le maximum), les utilisations qu'il remet à zéro. de : le résultat d'un
-// dé lancé en vrai (nil : tirer(faces) le lance). En cas d'erreur, la feuille n'a pas changé. Les
+// moins que 0, jamais plus que le maximum), les utilisations qu'il remet à zéro. de : le total des dés
+// lancés en vrai (nil : tirer(faces) en lance un). En cas d'erreur, la feuille n'a pas changé. Les
 // effets qui prennent fin à ce repos restent à retirer (Expirer).
 func (f *Feuille) Reposer(cle string, de *int, tirer func(faces int) int, niveau int, rg *Regles) (*ReposFait, error) {
 	i := -1
@@ -76,17 +76,11 @@ func (f *Feuille) Reposer(cle string, de *int, tirer func(faces int) int, niveau
 	}
 	x := &ReposFait{Cle: r.Cle, Nom: r.Nom, Change: []RessourceChange{}, NouveauJour: r.NouveauJour}
 	if r.De != "" {
-		x.De = f.texteChamp(rg, r.De)
-		n := faces(x.De)
-		switch {
-		case n == 0:
-			return nil, invalide("%s : choisissez d'abord un dé sur la feuille.", rg.NomCible(r.De))
-		case de == nil:
-			x.Jet = tirer(n)
-		case *de < 1 || *de > n:
-			return nil, invalide("%s (%s) : entre 1 et %d.", rg.NomCible(r.De), x.De, n)
-		default:
-			x.Jet = *de
+		var nom string
+		var err error
+		x.De, nom = f.desDe(rg, r.De)
+		if x.Jet, err = jetDe(x.De, nom, de, tirer); err != nil {
+			return nil, err
 		}
 		c["de_lance"] = x.Jet
 	} else if de != nil {

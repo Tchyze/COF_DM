@@ -152,7 +152,7 @@ func TestD20(t *testing.T) {
 			t.Errorf("%s : %+v %v", c.nom, r, err)
 		}
 	}
-	if v, ok := j.Meilleur(); !ok || v.Cle != "critique" || v.Degats.Facteur != 3 {
+	if v, ok := j.Meilleur(nil); !ok || v.Cle != "critique" || v.Degats.Facteur != 3 {
 		t.Errorf("meilleur palier : %+v", v)
 	}
 	if v := fmt.Sprint(j.Variantes()); v != "[[avantage Avantage] [desavantage desavantage]]" {

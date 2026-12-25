@@ -1,0 +1,44 @@
+{
+  "format": "cof-dm-pack", "version": 1, "cle": "essai_vingt", "titre": "Vingt et bonus (essai inventé)",
+  "caracteristiques": [
+    {"cle": "force", "nom": "Force", "defaut": 10, "mod": "div(valeur - 10, 3)"}, {"cle": "agilite", "nom": "Agilité", "defaut": 10, "mod": "div(valeur - 10, 3)"}],
+  "ressources": [
+    {"cle": "vie", "nom": "Vie", "role": "vie", "max_saisi": true, "defaut": 9},
+    {"cle": "des_repos", "nom": "Dés de repos", "max": "niveau", "depart": "max"},
+    {"cle": "sursis", "nom": "Sursis", "max": "4"}, {"cle": "agonie", "nom": "Agonie", "max": "4"}],
+  "champs": [{"cle": "de_vie", "nom": "Dé de vie", "genre": "de", "options": ["d6", "d8"], "defaut": "d8"}],
+  "competences": [{"cle": "escalade", "nom": "Escalade", "carac": "force", "base": "mod.force", "saisie": "points"}, {"cle": "survie", "nom": "Tenir bon", "saisie": "aucune"}],
+  "derivees": [
+    {"cle": "defense", "nom": "Défense", "formule": "11 + mod.agilite", "divers": true},
+    {"cle": "contact", "nom": "Contact", "formule": "2 + mod.force", "divers": true}],
+  "attaques": [{"cle": "contact", "nom": "Contact", "jet": "attaque", "bonus": "v.contact", "degats_plus": "mod.force", "contre": "cible.v.defense", "type_degats": "coupe"}, {"cle": "souffle", "nom": "Souffle", "jet": "office"}],
+  "jets": [
+    {"cle": "attaque", "nom": "Attaque", "des": [{"nombre": "1", "faces": "20"}], "modificateur": "bonus + divers", "seuil": "defense",
+     "paliers": [
+       {"cle": "critique", "nom": "Critique", "si": "nat >= crit", "reussite": true, "rang": 2, "degats": {"facteur": 1, "sur": "total", "relance": {"fois": 1, "parts": true}}},
+       {"cle": "touche", "nom": "Touche", "si": "reussi && nat > 1", "reussite": true, "rang": 1}, {"cle": "rate", "nom": "Raté", "si": "true", "reussite": false, "rang": 0}],
+     "variantes": [
+       {"cle": "avantage", "nom": "Avantage", "annule": ["desavantage"], "des": [{"nombre": "2", "faces": "20", "garder": {"quoi": "haut", "nombre": "1"}}]},
+       {"cle": "desavantage", "nom": "Désavantage", "des": [{"nombre": "2", "faces": "20", "garder": {"quoi": "bas", "nombre": "1"}}]}]},
+    {"cle": "epreuve", "nom": "Épreuve", "des": [{"nombre": "1", "faces": "20"}], "modificateur": "bonus + divers", "seuil": "difficulte",
+     "variantes": [{"cle": "avantage", "nom": "Avantage", "des": [{"nombre": "2", "faces": "20", "garder": {"quoi": "haut", "nombre": "1"}}]}]},
+    {"cle": "agonie", "nom": "Tenir bon", "des": [{"nombre": "1", "faces": "20"}],
+     "paliers": [
+       {"cle": "sursaut", "nom": "Sursaut", "si": "nat == 20", "reussite": true, "rang": 2, "effets": [{"ressource": "vie", "valeur": "1"}]},
+       {"cle": "tient", "nom": "Tient", "si": "total >= 11", "reussite": true, "rang": 1, "effets": [{"ressource": "sursis", "valeur": "1"}]},
+       {"cle": "sombre", "nom": "Sombre", "si": "true", "reussite": false, "rang": 0, "effets": [{"ressource": "agonie", "valeur": "1"}]}]},
+    {"cle": "office", "nom": "Sans jet", "des": [{"nombre": "0", "faces": "6"}], "paliers": [{"cle": "atteint", "nom": "Atteint", "si": "true", "reussite": true, "rang": 1}]},
+    {"cle": "eveil", "nom": "Initiative", "des": [{"nombre": "1", "faces": "20"}], "modificateur": "bonus"}],
+  "tests": [{"cle": "competence", "nom": "Compétence", "jet": "epreuve", "sur": "competences"}, {"cle": "agonie", "nom": "Tenir bon", "jet": "agonie", "sur": "competences"}],
+  "progression": {"niveau_max": 9, "gains": [{"cible": "ressource.vie.max", "formule": "de_saisi + mod.force", "de": "champ.de_vie", "min": 1}]},
+  "repos": [
+    {"cle": "court", "nom": "Souffler", "cout": {"des_repos": "1"}, "de": "champ.de_vie", "rend": {"vie": "de_lance + mod.force"}},
+    {"cle": "long", "nom": "Dormir", "rend": {"vie": "ressource.vie.max", "des_repos": "max(1, div(ressource.des_repos.max, 2))"}, "nouveau_jour": true}],
+  "combat": {
+    "initiative": "mod.agilite", "initiative_jet": {"jet": "eveil"}, "egalite": ["carac.agilite"], "test": {"jet": "epreuve"},
+    "budget": [["mouvement", "attaque"], ["mouvement", "limitee"]],
+    "types_degats": [{"cle": "coupe", "nom": "Coupe"}, {"cle": "braise", "nom": "Braise"}],
+    "modes_degats": [{"cle": "resiste", "nom": "Résiste", "formule": "div(degats, 2)"}, {"cle": "fragile", "nom": "Fragile", "formule": "degats * 2"}],
+    "sauvegardes": [{"cle": "esquive", "nom": "Esquive", "jet": "epreuve", "bonus": "mod.agilite"}],
+    "etats": [{"cle": "renverse", "nom": "Renversé", "jets": {"attaque": {"variante": "desavantage"}}}]}
+}

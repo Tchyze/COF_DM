@@ -158,6 +158,13 @@ func (st *Etat) suites(r *Resultat) (err error) {
 	if r.Effets, err = st.effetsDuJet(r.Jet, st.Cbts[r.Att], st.Cbts[r.Cible]); err != nil {
 		return err
 	}
+	if r.SansDm { // aucun dégât à appliquer : ce que change le coup part avec le reste
+		l, err := st.effetsDuCoup(r, 0)
+		if err != nil {
+			return err
+		}
+		r.Effets = append(r.Effets, l...)
+	}
 	cle := r.Tables[r.Jet.Verdict.Cle]
 	if cle == "" {
 		cle = r.Jet.Verdict.Table

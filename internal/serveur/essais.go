@@ -294,7 +294,7 @@ func (s *Serveur) tester(w http.ResponseWriter, r *http.Request, pj *store.Entit
 	} else if s.testMontrable(a) != nil {
 		x.cache = true // la table ne connaît pas cette compétence
 	}
-	x.st = combat.Nouveau("test", []*combat.Combattant{c}, s.reglesCombat())
+	x.st = combat.NouveauDe("test", []*combat.Combattant{c}, s.reglesCombat(), true) // sans combat, pas d'initiative
 	if pj != nil {
 		x.pj, x.qui = pj.ID, pj.Nom
 	} else if in.Nom != "" {
@@ -729,7 +729,7 @@ func (s *Serveur) demanderTest(w http.ResponseWriter, r *http.Request) {
 		if err == nil {
 			a := combat.Action{Type: "test", ID: c.ID, Test: d.Test, Competence: d.Competence, Carac: d.Carac, Difficulte: d.Difficulte, Divers: d.Divers, Parametres: d.Parametres, Variantes: d.Variantes}
 			if err = s.testMontrable(a); err == nil {
-				err = combat.Nouveau("test", []*combat.Combattant{c}, rg).Appliquer(a)
+				err = combat.NouveauDe("test", []*combat.Combattant{c}, rg, true).Appliquer(a)
 			}
 		}
 		if err != nil {

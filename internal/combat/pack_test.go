@@ -18,7 +18,7 @@ func TestDegatsMultiplies(t *testing.T) {
 		sur          string
 		mult, attend int
 	}{{"total", 1, 7}, {"total", 2, 14}, {"des", 2, 11}, {"max", 2, 27}, {"max", 1, 15}} {
-		if j, err := lancerDm(nil, "2d6+3", x.mult, x.sur, De); err != nil || j.Total != x.attend {
+		if j, err := lancerDm(nil, "2d6+3", dosage{facteur: x.mult, sur: x.sur}, De); err != nil || j.Total != x.attend {
 			t.Errorf("%s × %d : %+v, attendu %d", x.sur, x.mult, j, x.attend)
 		}
 	}
