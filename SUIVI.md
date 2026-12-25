@@ -2,7 +2,7 @@
 
 Fichier de passation : où en est le projet, comment on y travaille, les décisions prises et ce qu'il reste à faire. À lire avant de reprendre le travail, et à tenir à jour à la fin de chaque lot. Ce fichier est public : rien sur l'installation du MJ (machine, chemins, fichiers, sauvegardes), qui va dans `LOCAL.md`, hors dépôt.
 
-Dernière mise à jour : 24 décembre 2026 (bêta 3 : lots 1A et 1B codés ; bêtas 2 et 3 à essayer).
+Dernière mise à jour : 25 décembre 2026 (bêta 3 : lots 1A et 1B codés ; bêtas 2 et 3 à essayer).
 
 ## Où on en est
 
@@ -256,24 +256,31 @@ PR 103. Relecture faite : huit points trouvés, tous corrigés (dont une fuite :
 
 - D : moteur (`internal/pack/coups.go`, `internal/combat/coups.go`) et écrans (parcours `coups`) : réduction qui lit le palier, dés en plus d'un palier, dés de dégâts qui explosent, jauge visée, valeurs d'arme, encaissement, armure qui s'use, issues d'une zone par palier, initiative lancée, repos et montée de niveau à plusieurs dés.
 - E : seize packs d'essai inventés (`internal/pack/testdata/jeux/`), joués par un seul parcours (`TestJeux`, `internal/serveur/jeux_test.go` ; les parties, dés choisis, dans `jeux_parties_test.go`). `JEUX=1 go test -tags "sqlite_fts5 nogui" -v -run TestJeux ./internal/serveur` montre chaque étape.
-- **Ce qu'ils montrent** : plus aucun jeu impossible ; six couverts, dix avec un contournement. Cinq que l'on croyait couverts ne le sont pas tout à fait : D&D 5e, Cthulhu, Vampire, Daggerheart et FATE. Six manques nouveaux (28 à 33 du tableau de l'ADR), **notés, pas codés**.
+- **Ce qu'ils montrent** : plus aucun jeu impossible. Après les ajouts ci-dessous, neuf couverts (D&D 5e, Pathfinder 2, Cthulhu, Naheulbeuk, Daggerheart, Genesys, Star Wars FFG, L'Anneau Unique, La Légende des Cinq Anneaux) et sept avec un contournement. Six manques nouveaux (28 à 33 du tableau de l'ADR).
+- **Ajouts demandés par le MJ après ces essais** (25 décembre 2026 ; `VersionModele` reste 25, `versionDonnees` 11) :
+  - 28, un palier relance les dés de l'arme : `degats.relance` (`fois`, `bonus` si le bonus fixe compte aussi, `parts` si les autres dégâts sont relancés). `facteur` garde son sens. Aux vrais dés, l'écran dit quoi lancer.
+  - 29, jauges d'une créature au bestiaire (`ressources`, par clé du pack), reprises au lancement du combat ; jamais chez les joueurs ni sur l'afficheur.
+  - 30, le jet d'une attaque lit les valeurs de l'arme (`arme.<clé>`) ; ailleurs, refus à l'import.
+- **Décision du MJ** : les manques 31, 32 et 33 vont en 1.9 (`PROJETS.md`).
 - Défaut trouvé par ces essais et corrigé : avec une initiative lancée, un test ou une perte hors combat tirait un dé d'initiative pour rien.
 
 Relecteur passé : aucune fuite, références COF inchangées. Corrigés, avec un test : dans une zone, une dépense sur une cible rouvrait l'encaissement déjà payé d'une autre (`TestEncaissementZoneDepense`) ; un pack importé pendant un encaissement pouvait bloquer le coup ou prendre la formule d'une autre attaque (`TestEncaissementPackChange`). Noms des packs d'essai trop proches de ceux des jeux : remplacés. Descriptions MCP complétées. Les 28 parcours d'écran passent (1300 et 390 px).
 
+Ajouts 28 à 30 relus à part : aucune fuite. Corrigés, avec un test : un critique d'office pouvait donner le palier d'une autre arme (`TestCritiqueDOfficeSelonArme`) ; une dépense était refusée après l'import d'un pack qui a une valeur d'arme de plus (`TestDepenseValeurArmeNouvelle`) ; une créature passée du côté des PJ montrait ses jauges sur l'afficheur (parcours `coups`) ; deux tests de fuite prenaient parfois une heure ou un identifiant pour une fuite.
+
 Connu, non corrigé :
 - Initiative relancée à chaque round : « Précédent », au début d'un round, suit le nouvel ordre, pas celui du round d'avant. « Annuler » revient exactement en arrière.
 - L'export Obsidian n'écrit pas les valeurs d'arme d'un objet.
-
-**À trancher par le MJ** : faut-il prendre dans le format les manques 28 (critique qui relance les dés de l'arme) et 29 (jauges d'un monstre au bestiaire) ? Ce sont les deux qui touchent le plus de jeux.
 
 **À essayer par le MJ (1B)** :
 
 - Un combat COF ordinaire : mêmes clics, mêmes écrans, mêmes chiffres.
 - Avec un pack qui s'en sert (ceux de `internal/pack/testdata/jeux/` s'importent dans un univers neuf) : une attaque à encaisser, le faire puis le passer ; une attaque sur une autre jauge ; une armure qui s'use ; « Annuler » après chacune.
 - Saisir les valeurs d'une arme sur la feuille, sur un objet et sur l'attaque d'un monstre.
+- Critique qui relance les dés de l'arme (pack `dnd5`, `cthulhu` ou `daggerheart` du même dossier), aux dés de l'application puis aux vrais dés : l'écran dit-il clairement quoi lancer et quel total saisir ?
+- Bestiaire, « Jauges » d'une créature : les remplir, lancer un combat (elles y sont), l'enregistrer à nouveau ; puis une créature sans jauge.
 - Une zone dont la sauvegarde a plus de deux issues ; un combat à l'initiative lancée, aux dés virtuels puis aux vrais dés ; un repos et une montée de niveau à plusieurs dés.
-- Tablette d'un joueur et afficheur pendant ces combats : rien de l'encaissement ni des valeurs d'arme d'un adversaire.
+- Tablette d'un joueur et afficheur pendant ces combats : rien de l'encaissement, des valeurs d'arme ni des jauges d'un adversaire.
 - Bureau relié au serveur : les mêmes gestes, le combat tournant sur le serveur.
 
 **Pour reprendre** : le lot 2 (`feat/pack-par-ia`, sur `feat/combat-du-pack`), à la demande du MJ. Consignes de la bêta 3 : arrêt au premier chiffre COF qui bouge ; aucune clé d'un jeu dans le code ; écrans utilisables par quelqu'un qui ne connaît rien à l'informatique ; à chaque lot, tests, parcours d'écran, docs, relecteur, CI verte, et la liste des essais du MJ à jour.
