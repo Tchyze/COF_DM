@@ -326,3 +326,30 @@ func TestJeuEquipement(t *testing.T) {
 		t.Fatalf("second retrait : %d", c)
 	}
 }
+
+// Une feuille garde sa copie d'un objet : ni un catalogue changé, ni un objet retiré n'y touchent.
+func TestJeuEquipementCopie(t *testing.T) {
+	b := nouveau(t)
+	avec := func(dm string) string {
+		return strings.Replace(reglesDigues, `"parcours":`, `"equipement":[{"nom":"Longue perche","emplacement":"main_principale","arme":{"type":"perche","dm":"`+dm+`"}}],"parcours":`, 1)
+	}
+	b.importer(200, "", avec("1d6"))
+	f := fmt.Sprintf("/api/entites/%v/feuille", b.fiche("pj", "Sève-Vive", brut{}))
+	_, v := b.local("GET", "/api/pack/equipement", nil)
+	o := v["objets"].([]any)[0].(brut)
+	if c, v := b.local("PUT", f, brut{"inventaire": []any{brut{"nom": o["nom"], "quantite": 1, "porte": true, "emplacement": o["emplacement"], "arme": o["arme"]}}}); c != 200 {
+		t.Fatalf("feuille : %d %v", c, v)
+	}
+	inventaire := func() string { _, v := b.local("GET", f, nil); return toJSON(v["inventaire"]) + toJSON(v["attaques"]) }
+	avant := inventaire()
+	if !strings.Contains(avant, "1d6") {
+		t.Fatalf("copie : %s", avant)
+	}
+	b.importer(200, "", avec("2d6"))
+	if x := inventaire(); x != avant {
+		t.Fatalf("le catalogue a changé la feuille : %s", x)
+	}
+	if c, _ := b.local("DELETE", "/api/pack/equipement?ident=nom:longue+perche", nil); c != 200 || inventaire() != avant {
+		t.Fatalf("retrait : %d", c)
+	}
+}

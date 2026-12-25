@@ -1611,7 +1611,7 @@ async function aSaisir(ctx) {
   await ctx.etape("combat-complet");
 }
 
-const PARCOURS = { libre, lanternes, "pack-faux": packFaux, joueurs, afficheur, "d100-enquete": d100("veilleurs"), "d100-mercenaires": d100("compagnie"), degats, zone, fichier, monnaies, "a-saisir": aSaisir, "des-pack": desPack, coups, "pack-ia": packIA };
+const PARCOURS = { libre, lanternes, "pack-faux": packFaux, joueurs, afficheur, "d100-enquete": d100("veilleurs"), "d100-mercenaires": d100("compagnie"), degats, zone, fichier, monnaies, "a-saisir": aSaisir, "des-pack": desPack, coups, "pack-ia": packIA, equipement };
 
 // ---------------------------------------------------------------- 14. un pack en plusieurs fichiers, et « Copier pour l'IA »
 async function packIA(ctx) {
@@ -2181,3 +2181,124 @@ async function main() {
 }
 
 main();
+
+// ---------------------------------------------------------------- 15. le catalogue d'équipement d'un jeu
+async function equipement(ctx) {
+  const { app } = ctx, p = ctx.page;
+  const tete = { format: "cof-dm-pack", version: 1, cle: "digues", titre: "Digues" };
+  const regles = { ...tete, partie: "regles",
+    caracteristiques: [{ cle: "aplomb", nom: "Aplomb" }],
+    ressources: [{ cle: "seve", nom: "Sève", role: "vie", max_saisi: true }],
+    derivees: [{ cle: "parade", nom: "Parade", formule: "7 + carac.aplomb" }],
+    jets: [{ cle: "assaut", des: [{ nombre: "1", faces: "12" }], modificateur: "bonus", seuil: "defense",
+      paliers: [{ cle: "net", si: "reussi", reussite: true, rang: 1 }, { cle: "nul", si: "true", reussite: false, rang: 0 }] }],
+    attaques: [{ cle: "perche", nom: "Perche", jet: "assaut", bonus: "carac.aplomb", contre: "cible.v.parade" }],
+    monnaies: [{ cle: "galet", nom: "Galets", abrege: "gal", vaut: 1 }],
+    combat: { initiative: "carac.aplomb" },
+    equipement: [
+      { ref: "e-gaffe", nom: "Gaffe d'éclusier", categorie: "Armes", prix: { galet: 12 }, emplacement: "main_principale", page: 12, livre: "Carnet des digues",
+        arme: { type: "perche", dm: "1d6", mod: 1, portee: "allonge" }, description: "Une longue perche ferrée, que les éclusiers gardent près de la vanne." },
+      { nom: "Gourde de sève", categorie: "Provisions", prix: { galet: 3 }, description: "Rend un peu de souffle.",
+        utilisation: { conso: "charges", charges: { restantes: 3, max: 3, recharge: "jour" }, effet: { immediat: [{ cible: "seve", formule: "1d4" }] } } },
+      ...Array.from({ length: 110 }, (_, i) => ({ nom: "Cordage numéro " + String(i + 1).padStart(3, "0"), categorie: "Cordages", prix: { galet: 1 } })),
+    ] };
+  const extra = { ...tete, partie: "extra", revision: "1", extra: { cle: "hautes_eaux", nom: "Hautes eaux" },
+    equipement: [{ ref: "x-casque", nom: "Casque de crue", categorie: "Armures", prix: { galet: 30 }, emplacement: "tete", bonus: [{ cible: "v.parade", valeur: 2 }],
+      description: "Un casque rembourré au nom interminable de la grande crue des marais du levant." }] };
+  const dossier = mkdtempSync(join(tmpdir(), "cofdm-eq-"));
+  const ecrire = (nom, x) => { const f = join(dossier, nom); writeFileSync(f, JSON.stringify(x)); return f; };
+  const texte = sel => p.eval(`document.querySelector(${JSON.stringify(sel)}).textContent`);
+  const importer = async etape => {
+    await p.joindre("#bib-pack-f", [ecrire("regles.json", regles), ecrire("hautes-eaux.json", extra)]);
+    await p.attendreSel(".boite-jeu [data-oui]");
+    if (etape) await ctx.etape(etape);
+    const vu = await texte(".boite-jeu");
+    await p.cliquer(".boite-jeu [data-oui]");
+    await p.attendre(`/Import terminé/.test(document.querySelector("#bib-msg")?.textContent)`, 8000, "l'import terminé");
+    return vu;
+  };
+  const chercher = v => p.saisir(".boite-catalogue [data-cherche]", v);
+  try {
+    await app.api("POST", "/api/univers/nouveau", { nom: "Équipement " + ctx.largeur, libre: true });
+    await app.api("PUT", "/api/fonctionnalites", { feuilles: true });
+    await ctx.aller("/#/parametres/biblio");
+    await p.eval("location.reload()");
+    await p.attendreSel("#bib-pack");
+    const apercu = await importer("apercu");
+    ctx.verifier(/112 objets/.test(apercu) && /Équipement : 113 ajoutés/.test(apercu), "l'aperçu ne compte pas les objets : " + apercu);
+    await p.attendreSel("#bib-equipement");
+    ctx.verifier(/112 objets d'équipement/.test(await texte(".jeu-fichiers")) && /1 objet d'équipement/.test(await texte(".jeu-fichiers")), "le jeu installé ne compte pas les objets");
+
+    // une feuille : choisir par la recherche, sans accents ni casse
+    const pj = await app.api("POST", "/api/entites", { type: "pj", nom: "Sève-Vive", data: { statut: "actif", niveau: 1 } }, 201);
+    await app.api("PUT", `/api/entites/${pj.id}/feuille`, { carac: { aplomb: 2 }, ressources: { seve: { actuel: 5, max: 9 } } });
+    await ctx.aller(`/#/f/${pj.id}`);
+    await p.cliquer("#fp-modifier");
+    await p.attendre(`document.querySelector("#fp-catalogue")&&!document.querySelector("#fp-catalogue").hidden`, 8000, "le bouton du catalogue");
+    await p.cliquer("#fp-catalogue");
+    await p.attendreSel(".boite-catalogue .cat-ligne");
+    ctx.verifier(/113 objets : les 100 premiers sont montrés, 13 restent/.test(await texte(".boite-catalogue [data-compte]")), "liste tronquée mal dite");
+    await ctx.etape("catalogue");
+    await chercher("ECLUSIER gaffe");
+    const ligne = await texte(".boite-catalogue .cat-liste");
+    ctx.verifier(["Gaffe d'éclusier", "12 gal", "Perche 1d6", "Carnet des digues p. 12"].every(x => ligne.includes(x)), "objet mal montré : " + ligne);
+    await p.cliquer(".boite-catalogue .cat-ligne");
+    await chercher("hautes eaux");
+    await p.cliquer(".boite-catalogue .cat-ligne");
+    await chercher("gourde");
+    await p.cliquer(".boite-catalogue .cat-ligne");
+    ctx.verifier(/3 au total/.test(await texte(".boite-catalogue [data-dit]")), "les ajouts ne sont pas comptés");
+    await chercher("sève");
+    await ctx.etape("catalogue-recherche");
+    await p.cliquer(".boite-catalogue [data-fermer]");
+    // l'objet ajouté se modifie
+    await p.eval(`(()=>{const l=[...document.querySelectorAll(".fp-inv-ed")];const n=l[0].querySelector("[data-o=nom]");n.value="Gaffe de Sève-Vive";l[0].querySelector("details").open=true;l[0].querySelector("[data-a=dm]").value="1d8";l[0].scrollIntoView({block:"start"})})()`);
+    await ctx.etape("lignes-ajoutees");
+    await p.eval(`document.querySelector("#fp-form button[type=submit]").click()`);
+    await p.attendre(`!document.querySelector("#fp-form")`, 8000, "la feuille enregistrée");
+    const inv = () => app.api("GET", `/api/entites/${pj.id}/feuille`).then(f => f.inventaire);
+    const [gaffe, casque, gourde] = await inv();
+    ctx.verifier(gaffe.nom === "Gaffe de Sève-Vive" && gaffe.arme.dm === "1d8" && gaffe.arme.mod === 1 && gaffe.arme.portee === "allonge" && /longue perche/.test(gaffe.notes), "l'arme copiée : " + JSON.stringify(gaffe));
+    ctx.verifier(casque.emplacement === "tete" && casque.bonus?.[0]?.cible === "v.parade" && casque.bonus[0].valeur === 2, "le casque copié : " + JSON.stringify(casque));
+    ctx.verifier(gourde.utilisation?.charges?.max === 3 && gourde.utilisation.charges.recharge === "jour" && gourde.utilisation.effet?.immediat?.[0]?.formule === "1d4", "l'utilisation copiée : " + JSON.stringify(gourde));
+    await p.eval(`document.querySelector(".fp-inv").scrollIntoView({block:"center"})`);
+    await ctx.etape("feuille-lue");
+
+    // le catalogue change : la feuille garde sa copie
+    const avant = JSON.stringify(await inv());
+    regles.equipement[0].arme.dm = "2d6";
+    extra.equipement[0].bonus[0].valeur = 5;
+    regles.equipement.splice(2, 1); // un objet que le fichier n'a plus reste
+    await ctx.aller("/#/parametres/biblio");
+    await p.attendreSel("#bib-pack");
+    const second = await importer();
+    ctx.verifier(/1 objet absent du fichier, gardé/.test(second) && /2 mis à jour/.test(second), "le réimport mal dit : " + second);
+    ctx.verifier(JSON.stringify(await inv()) === avant, "la feuille a bougé avec le catalogue");
+    await p.eval(`document.querySelector("#bib-msg").scrollIntoView({block:"start"})`);
+    await ctx.etape("reimport");
+
+    // retirer un objet, à deux clics
+    await p.cliquer("#bib-equipement");
+    await p.attendreSel(".boite-catalogue [data-retirer]");
+    await chercher("casque");
+    await p.cliquer(".boite-catalogue [data-retirer]");
+    await ctx.etape("retrait-a-confirmer");
+    await p.cliquer(".boite-catalogue [data-retirer]");
+    await p.attendre(`/Aucun objet/.test(document.querySelector(".boite-catalogue .cat-liste")?.textContent)`, 8000, "l'objet retiré");
+    await p.cliquer(".boite-catalogue [data-fermer]");
+    await p.attendre(`!document.querySelector("[data-extra] .jeu-quoi")?.textContent.includes("équipement")`, 8000, "le compte à jour");
+    ctx.verifier(!(await app.api("GET", "/api/pack/equipement")).objets.some(o => o.nom === "Casque de crue"), "l'objet n'est pas retiré");
+    ctx.verifier(JSON.stringify(await inv()) === avant, "la feuille a perdu son objet");
+
+    // un auditeur voit, sans retirer
+    await p.eval(`window.cofAcces={...(window.cofAcces||{}),lecture_seule:true};location.hash="#/parametres"`);
+    await p.attendre(`!document.querySelector("#bib-pack")`, 4000, "l'écran quitté");
+    await p.eval(`location.hash="#/parametres/biblio"`);
+    await p.attendreSel("#bib-equipement");
+    await p.cliquer("#bib-equipement");
+    await p.attendreSel(".boite-catalogue .cat-ligne");
+    ctx.verifier(await p.eval(`!document.querySelector(".boite-catalogue [data-retirer]")`), "un auditeur peut retirer un objet");
+    await ctx.etape("auditeur");
+    await p.cliquer(".boite-catalogue [data-fermer]");
+  } finally { rmSync(dossier, { recursive: true, force: true }); }
+}

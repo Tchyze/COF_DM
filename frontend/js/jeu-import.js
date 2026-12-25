@@ -25,7 +25,8 @@ const repli = (titre, lignes, ouvert = false) => lignes.length ? `<details${ouve
 
 /** Ce que les fichiers choisis portent : une ligne par sorte reconnue. */
 const sortesLues = sortes => sortes.map(s => {
-  const contenu = s.sorte === "bestiaire" ? pluriel(s.monstres || 0, "monstre") : s.elements ? pluriel(s.elements, "élément") : "";
+  const contenu = s.sorte === "bestiaire" ? pluriel(s.monstres || 0, "monstre")
+    : [s.elements ? pluriel(s.elements, "élément") : "", s.equipement ? pluriel(s.equipement, "objet") : ""].filter(Boolean).join(", ");
   const nom = s.sorte === "regles" ? "Règles" : s.sorte === "bestiaire" ? "Bestiaire" : `Extra « ${esc(s.nom || s.extra)} »`;
   return `<li><b>${nom}</b>${contenu ? ` : ${contenu}` : ""}${s.fichiers > 1 ? ` <span class="hint">(en ${s.fichiers} morceaux)</span>` : ""}</li>`;
 }).join("");
@@ -33,7 +34,10 @@ const sortesLues = sortes => sortes.map(s => {
 function comptes(b, monstres) {
   const de = x => [pluriel(x.nouveaux ?? x.crees, "ajouté"), `${x.mis_a_jour} mis à jour`, pluriel(x.identiques, "identique"),
     pluriel(x.gardes.length, "gardé"), ...(x.remplaces ? [pluriel(x.remplaces, "remplacé")] : [])].join(", ");
-  return (b ? `<p><b>Éléments</b> : ${de(b)}.</p>` : "") + (monstres ? `<p><b>Bestiaire</b> : ${de(monstres)}.</p>` : "");
+  const q = b?.equipement;
+  return (b && (b.elements || b.gardes.length) ? `<p><b>Éléments</b> : ${de(b)}.</p>` : "") +
+    (q?.recus || q?.absents?.length ? `<p><b>Équipement</b> : ${[pluriel(q.nouveaux, "ajouté"), `${q.mis_a_jour} mis à jour`, pluriel(q.identiques, "identique")].join(", ")}.</p>` : "") +
+    (monstres ? `<p><b>Bestiaire</b> : ${de(monstres)}.</p>` : "");
 }
 
 /** Ce qui mérite d'être corrigé, pour « Copier pour l'IA ». */
@@ -44,6 +48,12 @@ function aCorriger(d) {
     ...(d.rejets || []).map(x => `Monstre « ${x.nom || "sans nom"} » (ligne ${x.ligne}) : ${x.motif}`),
   ].map(message => ({ message }));
 }
+
+/** Les objets du catalogue que les fichiers n'ont plus : ils restent. */
+const objetsAbsents = d => {
+  const l = d.bilan?.equipement?.absents || [];
+  return repli(`${pluriel(l.length, "objet absent", "objets absents")} du fichier, gardé${l.length > 1 ? "s" : ""} dans le catalogue`, l.map(esc));
+};
 
 const soucis = d => {
   const b = d.bilan;
@@ -66,7 +76,7 @@ export function montrerResultat(box, d, types) {
   const total = Object.keys(d.total || {}).length ? `<p>Le jeu compte maintenant : ${compte(d.total, types)}.</p>` : "";
   box.hidden = false;
   box.innerHTML = `<p><b>Import terminé</b>${d.titre || d.cle ? ` : « ${esc(d.titre || d.cle)} » (système « ${esc(d.cle)} »)` : ""}.</p>
-    ${comptes(b, d.monstres)}${total}${soucis(d)}
+    ${comptes(b, d.monstres)}${total}${objetsAbsents(d)}${soucis(d)}
     ${reunis.length ? `<p>Vos morceaux ne font plus qu'un : enregistrez le fichier complet.</p><div class="ligne">${reunis.join("")}</div>` : ""}
     ${aVoir.length ? boutonIA() : ""}`;
   if (aVoir.length) brancherIA(box, aVoir, true);
@@ -121,7 +131,7 @@ function apercu(d, types, extras) {
       <ul class="jeu-sortes">${sortesLues(d.sortes)}</ul>
       ${danger ? `<div class="alerte jeu-casse" role="alert"><b>À lire avant d'importer</b>${liste(d.a_confirmer.map(esc))}${d.casse?.length ? `<b>Ce qui resterait sans effet :</b>${liste(d.casse.map(esc))}` : ""}</div>` : ""}
       ${comptes(b, m)}${choix}
-      ${repli(`Absents du fichier, gardés dans votre univers (${absents.length})`, absents)}
+      ${repli(`Absents du fichier, gardés dans votre univers (${absents.length})`, absents)}${objetsAbsents(d)}
       ${repli(`Déjà là d'ailleurs, laissés tels quels (${ailleurs.length})`, ailleurs)}
       ${soucis(d)}
       ${aVoir.length ? boutonIA() : ""}
