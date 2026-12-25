@@ -319,7 +319,7 @@ func outils() []outil {
 		},
 		{
 			Nom: "monstre", Titre: "Lire un monstre", Lecture: true,
-			Description: "Un monstre du bestiaire en entier : PV, « valeurs » (sous leurs noms dans le pack système : v.…, champ.…, mod.…), attaques (« type_degats », « parts » [{dm, type_degats}] et « valeurs_arme » {clé du pack: nombre} ; « zone » : {cibles_max, jet, degats, sauvegarde, difficulte, si_reussie, si_palier {clé de palier: mode}}, quand l'attaque vise plusieurs combattants), « resistances » [{type, mode, valeur}] (types et modes du pack), capacités, description.",
+			Description: "Un monstre du bestiaire en entier : PV, « valeurs » (sous leurs noms dans le pack système : v.…, champ.…, mod.…), attaques (« type_degats », « parts » [{dm, type_degats}] et « valeurs_arme » {clé du pack: nombre} ; « zone » : {cibles_max, jet, degats, sauvegarde, difficulte, si_reussie, si_palier {clé de palier: mode}}, quand l'attaque vise plusieurs combattants), « resistances » [{type, mode, valeur}] (types et modes du pack), « ressources » {clé du pack: {actuel, max}} (ses jauges, à ne jamais dire aux joueurs), capacités, description.",
 			Proprietes:  map[string]any{"id": entier("Identifiant du monstre")},
 			Requis:      []string{"id"},
 			Faire: func(c *Client, a arguments) (any, error) {

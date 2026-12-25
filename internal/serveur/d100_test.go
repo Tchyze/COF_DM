@@ -143,7 +143,7 @@ func TestCombatD100SansFuite(t *testing.T) {
 }
 
 // afficheurSansFuite : ce que la fenêtre de la table tire de cet état (frontend/js/afficheur-vue.js), sous node.
-func afficheurSansFuite(t *testing.T, etat map[string]any, fuite *regexp.Regexp) {
+func afficheurSansFuite(t *testing.T, etat map[string]any, fuite *regexp.Regexp, visibles ...string) {
 	t.Helper()
 	node, err := exec.LookPath("node")
 	if err != nil {
@@ -157,11 +157,15 @@ func afficheurSansFuite(t *testing.T, etat map[string]any, fuite *regexp.Regexp)
 		t.Fatal(err)
 	}
 	module := filepath.Join(t.TempDir(), "vue.mjs")
-	src = append(src, "\nconsole.log(JSON.stringify(vueOrdre(JSON.parse(process.argv[2]))));\n"...)
+	src = append(src, `
+const st = JSON.parse(process.argv[2]);
+const visibles = process.argv.slice(3).map(cle => ({ cle, nom: cle }));
+console.log(JSON.stringify(vueOrdre(st, visibles)));
+`...)
 	if err := os.WriteFile(module, src, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	vu, err := exec.Command(node, module, toJSON(etat)).CombinedOutput()
+	vu, err := exec.Command(node, append([]string{module, toJSON(etat)}, visibles...)...).CombinedOutput()
 	if err != nil {
 		t.Fatalf("afficheur : %v\n%s", err, vu)
 	}

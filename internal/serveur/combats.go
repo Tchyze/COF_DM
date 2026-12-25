@@ -415,8 +415,18 @@ func recalerEtat(st *combat.Etat, pj int64, utils map[string]fiches.Utilisation)
 
 // ---------------------------------------------------------------- fiches de combat
 
-func ficheDeMonstre(id int64, m *fiches.Monstre) combat.FicheCombat {
-	return combat.FicheCombat{ID: id, Nom: m.Nom, Pv: m.Pv, Valeurs: m.Valeurs, Crit: m.Crit,
+// ficheDeMonstre : une créature telle que le combat la reprend, avec les jauges que suivent ces règles.
+func ficheDeMonstre(rg *combat.Regles, id int64, m *fiches.Monstre) combat.FicheCombat {
+	var jauges map[string]combat.Compteur
+	for _, k := range rg.Ressources() {
+		if j, ok := m.Ressources[k]; ok {
+			if jauges == nil {
+				jauges = map[string]combat.Compteur{}
+			}
+			jauges[k] = combat.Compteur{Actuel: j.Actuel, Max: j.Max}
+		}
+	}
+	return combat.FicheCombat{Ressources: jauges, ID: id, Nom: m.Nom, Pv: m.Pv, Valeurs: m.Valeurs, Crit: m.Crit,
 		Attaques: m.Attaques, Resistances: m.Resistances, Capacites: m.Capacites, Superieures: m.Superieures, Sbire: m.Sbire, Pertes: m.Pertes}
 }
 
@@ -447,7 +457,7 @@ func (s *Serveur) ficheCombat(kind string, id int64) (*combat.FicheCombat, error
 		if err != nil {
 			return nil, combat.ErrAction("Ce monstre n'est plus dans le bestiaire.")
 		}
-		f := ficheDeMonstre(id, m)
+		f := ficheDeMonstre(s.reglesCombat(), id, m)
 		return &f, nil
 	case "pnj":
 		e, err := s.store.Lire(id)
@@ -458,7 +468,7 @@ func (s *Serveur) ficheCombat(kind string, id int64) (*combat.FicheCombat, error
 		if err != nil {
 			return nil, combat.ErrAction(e.Nom + " n'a pas de profil de combat.")
 		}
-		f := ficheDeMonstre(id, m)
+		f := ficheDeMonstre(s.reglesCombat(), id, m)
 		f.Nom = e.Nom
 		f.Sbire = false // un PNJ du monde a un nom : il reste à l'écran, grisé, s'il tombe
 		return &f, nil

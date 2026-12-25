@@ -1,7 +1,7 @@
 // Bestiaire de l'univers (repris de tracker_COF) : filtres, fiches officielles verrouillées, éditeur
 // des monstres maison, import de fichiers.
 import { $, $$, esc, api, toast, armer } from "../ui.js";
-import { poserRegles, reglesCombat, caracsMonstre, chiffresMonstre, profilMonstre, propre, packLu } from "../regles.js";
+import { poserRegles, reglesCombat, caracsMonstre, chiffresMonstre, profilMonstre, propre, packLu, texteJauges } from "../regles.js";
 import { texteDm, texteResistances, texteValeurs, champsDegats, lireDegats, poserDegats, champsResistances, lireResistances } from "../degats.js";
 import { champsZone, lireZone, poserZone, texteZone } from "../zone.js";
 import { champsMontants, lireMontants, textePertes } from "../demandes.js";
@@ -34,6 +34,7 @@ export function blocStats(m, attaques = m.attaques || []) {
     <div class="bst-car">${caracsMonstre(m.valeurs).map(([c, n, cle]) => `<span><b>${esc(n)}</b> ${signe(valeur(m, cle))}${sup(m, c)}</span>`).join("")}</div>
     <div class="bst-car">${profilMonstre(m).map(([n, v]) => `<span><b>${esc(n)}</b> ${esc(v)}</span>`).join("")}</div>
     ${attaques.map(a => `<div><b>${esc(a.nom)}</b> ${signe(+a.bonus || 0)} DM ${esc([texteDm(a.dm || "—", a, a.type), texteValeurs(a)].filter(Boolean).join(", "))}${a.zone ? ` <span class="bst-zone">· ${esc(texteZone(a.zone))}</span>` : ""}${a.notes ? ` <span class="hint">${esc(a.notes)}</span>` : ""}</div>`).join("")}
+    ${texteJauges(m) ? `<div class="dg-eff"><b>Jauges</b> ${esc(texteJauges(m))}</div>` : ""}
     ${m.resistances?.length ? `<div class="dg-eff"><b>Résistances</b> ${esc(texteResistances(m.resistances))}</div>` : ""}
     ${m.superieures?.length ? `<p class="hint">* Caractéristique supérieure.</p>` : ""}
   </div>`;
@@ -170,7 +171,7 @@ export async function mount(el, arg) {
     if (lecture || (!estNouveau && verrouillee(f))) return afficher(f);
     sel = f.id ?? null; rendreListe();
     const caracs = caracsMonstre(f.valeurs), chiffres = chiffresMonstre(), superieures = reglesCombat()?.superieures !== false;
-    const critique = (reglesCombat()?.attaques || []).some(a => a.critique), pertes = reglesCombat()?.pertes || [];
+    const critique = (reglesCombat()?.attaques || []).some(a => a.critique), pertes = reglesCombat()?.pertes || [], jauges = reglesCombat()?.ressources || [];
     const nombre = (nom, libelle, valeur, plus = "") => `<label class="champ"><span>${libelle}</span><input name="${nom}" type="number" value="${esc(valeur)}" ${plus}></label>`;
     fiche.innerHTML = `
       <form id="b-form" class="colonne" style="gap:12px" novalidate>
@@ -192,6 +193,10 @@ export async function mount(el, arg) {
         <h3>Attaques</h3>
         <div class="colonne" style="gap:6px" id="b-atks"></div>
         <div><button type="button" class="petit" id="b-atk">＋ Attaque</button></div>
+        ${jauges.length ? `<details class="bst-jauges"${jauges.some(j => propre(f.ressources, j.cle)) ? " open" : ""}><summary>Jauges <small>reprises en entrant en combat ; maximum vide : elle n'a pas cette jauge</small></summary>
+          <div class="bst-grille">${jauges.map(j => { const x = propre(f.ressources, j.cle); return `<fieldset class="bst-perte" data-jauge="${esc(j.cle)}"><legend>${esc(j.nom)}</legend>
+            <label class="champ"><span>Actuelle</span><input data-j="actuel" type="number" min="0" max="9999" value="${x ? x.actuel : ""}" placeholder="pleine"></label>
+            <label class="champ"><span>Maximum</span><input data-j="max" type="number" min="0" max="9999" value="${x ? x.max : ""}"></label></fieldset>`; }).join("")}</div></details>` : ""}
         ${champsResistances(f.resistances, packLu()) ? `<h3>Résistances et vulnérabilités</h3>${champsResistances(f.resistances, packLu())}` : ""}
         ${pertes.map(p => `<fieldset class="bst-perte" data-perte="${esc(p.cle)}"><legend>${esc(p.nom)} <small>ce que l'affronter coûte en ${esc(p.ressource?.nom || "")}, selon le jet ; vide : rien</small></legend>${champsMontants(p, propre(f.pertes, p.cle) || {})}</fieldset>`).join("")}
         <label class="champ"><span>Capacités <small>affichées pendant le combat</small></span><textarea name="capacites" rows="5">${esc(f.capacites)}</textarea></label>
@@ -217,12 +222,21 @@ export async function mount(el, arg) {
       for (const x of $$("[data-perte]", form)) { const m = lireMontants(x); if (Object.keys(m).length) l[x.dataset.perte] = m; else delete l[x.dataset.perte]; }
       return Object.keys(l).length ? l : undefined;
     };
+    const lireJauges = () => {
+      const l = { ...f.ressources };
+      for (const x of $$("[data-jauge]", form)) {
+        const lu = k => $(`[data-j=${k}]`, x).value.trim(), max = Math.max(0, +lu("max") || 0);
+        if (max) l[x.dataset.jauge] = { actuel: lu("actuel") === "" ? max : Math.max(0, +lu("actuel") || 0), max };
+        else delete l[x.dataset.jauge];
+      }
+      return Object.keys(l).length ? l : undefined;
+    };
     const lire = () => {
       const fd = new FormData(form), g = k => fd.get(k);
       return {
         ...f, nom: (g("nom") || "").trim(), source: "maison", ref: undefined, nc: Math.max(0, +g("nc") || 0), categorie: (g("categorie") || "").trim(), taille: (g("taille") || "").trim(),
         tags: g("tags").split(",").map(s => s.trim()).filter(Boolean),
-        pv: Math.max(1, +g("pv") || 1), crit: !critique ? f.crit || 0 : +g("crit") ? Math.max(2, +g("crit")) : 0, pertes: lirePertes(),
+        pv: Math.max(1, +g("pv") || 1), crit: !critique ? f.crit || 0 : +g("crit") ? Math.max(2, +g("crit")) : 0, pertes: lirePertes(), ressources: lireJauges(),
         valeurs: { ...f.valeurs, ...Object.fromEntries([...chiffres.map(v => v.cle), ...caracs.map(c => c[2])].map(k => [k, +g("v_" + k) || 0])) },
         superieures: superieures ? caracs.map(([k]) => k).filter(k => fd.get("s_" + k)) : f.superieures,
         attaques: $$(".bst-atk", atks).map(r => poserZone(poserDegats({ ...f.attaques?.[r.dataset.i], nom: $("[data-k=nom]", r).value.trim() || "Attaque", type: $("[data-k=type]", r).value,
@@ -236,6 +250,8 @@ export async function mount(el, arg) {
       e.preventDefault();
       const d = lire();
       if (!d.nom) { toast("Le nom est obligatoire.", true); form.nom.focus(); return; }
+      const pleine = jauges.find(j => { const x = d.ressources?.[j.cle]; return x && x.actuel > x.max; });
+      if (pleine) { toast(`Jauge « ${pleine.nom} » : la valeur actuelle dépasse le maximum.`, true); return; }
       const sansDiff = d.attaques.find(a => a.zone?.sauvegarde && !a.zone.difficulte);
       if (sansDiff) { toast(`Zone de « ${sansDiff.nom} » : donnez la difficulté de la sauvegarde.`, true); return; }
       delete d.id; delete d.modifie; delete d.inconnues;

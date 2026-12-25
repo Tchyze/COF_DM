@@ -112,7 +112,8 @@ import "strconv"
 //
 // Modèle 25 : le combat. Une arme (feuille, objet, monstre) porte « valeurs_arme », une zone
 // « si_palier », un combattant son initiative lancée ; le pack décrit la jauge visée, l'encaissement et les
-// effets d'un coup, et des dés écrits (« 2d6 ») pour un repos ou un niveau. Rien de rangé ne change de forme.
+// effets d'un coup, les dés qu'un palier relance, et des dés écrits (« 2d6 ») pour un repos ou un niveau ; un
+// monstre porte « ressources » (ses jauges). Rien de rangé ne change de forme.
 const (
 	VersionProtocole = 1
 	VersionModele    = 25

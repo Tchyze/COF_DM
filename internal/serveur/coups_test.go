@@ -113,3 +113,122 @@ func TestCoupsBoutEnBout(t *testing.T) {
 		t.Fatalf("valeur d'arme de la feuille perdue : %s", x)
 	}
 }
+
+// Les jauges d'une créature : vérifiées contre le pack à la saisie, acceptées par l'import, reprises par
+// chaque combattant et par le PNJ dont elle est le profil, jamais montrées aux joueurs ni sur l'afficheur, même
+// quand le pack y met cette ressource. Une créature sans jauge entre comme avant.
+func TestJaugesCreature(t *testing.T) {
+	b, reg := bancServeur(t)
+	desFixes(t)
+	mj := b.connecter("meneur")
+	ok := func(attendu int, m, u string, corps any) map[string]any {
+		t.Helper()
+		c, v, _ := b.proxy(m, u, corps, mj)
+		if c != attendu {
+			t.Fatalf("%s %s : %d %v", m, u, c, v)
+		}
+		return v
+	}
+	const ressources = `{"ressources":[{"cle":"pv","nom":"Vie","role":"vie","max_saisi":true},{"cle":"voile","nom":"Voile","max":"3"}],`
+	const avec = ressources + `"combat":{"initiative":"v.initiative","ressources":["voile"],"afficheur":["voile"]}}`
+	ok(200, "POST", "/api/pack/import", json.RawMessage(packEssai(avec)))
+	maud := pjPartage(t, b, mj, "Maud")
+	ok(200, "PUT", fmt.Sprintf("/api/entites/%v/feuille", maud), map[string]any{"ressources": vie(30)})
+	joueuse := joueurDe(t, b, reg, maud)
+	chose := func(ref string, jauges any) map[string]any {
+		m := map[string]any{"nom": "Chose du phare", "pv": 40, "valeurs": map[string]any{"v.defense": 1}, "attaques": []any{}, "ressources": jauges}
+		if ref != "" {
+			m["source"], m["ref"], m["nom"] = "officiel", ref, "Chose "+ref
+		}
+		return m
+	}
+	type t_ = map[string]any
+	for _, faux := range []any{t_{"nulle": t_{"max": 3}}, t_{"pv": t_{"max": 3}}, t_{"voile": t_{"actuel": 5, "max": 3}}, t_{"voile": 3}} {
+		if c, v, _ := b.proxy("POST", "/api/bestiaire", chose("", faux), mj); c != 422 {
+			t.Fatalf("%v : %d %v", faux, c, v)
+		}
+	}
+	m := ok(201, "POST", "/api/bestiaire", chose("", t_{"voile": t_{"actuel": 8801, "max": 8809}}))
+	if x := toJSON(m); !strings.Contains(x, `"ressources":{"voile":{"actuel":8801,"max":8809}}`) || strings.Contains(x, "inconnues") {
+		t.Fatalf("bestiaire : %s", x)
+	}
+	// l'import accepte une jauge pleine, et garde sans effet ce que le pack n'a pas
+	if v := ok(200, "POST", "/api/bestiaire/import", []any{chose("r1", t_{"voile": t_{"max": 8807}, "autre": t_{"max": 2}}), chose("r2", nil), chose("r3", t_{"voile": 1})}); v["crees"] != 2.0 || len(v["rejets"].([]any)) != 1 {
+		t.Fatalf("import : %v", v)
+	}
+	ids := map[string]any{}
+	for n := range 3 {
+		if c, x, _ := b.proxy("GET", fmt.Sprintf("/api/bestiaire/%v", m["id"].(float64)+float64(n)), nil, mj); c == 200 {
+			ids[x["nom"].(string)] = x["id"]
+			if x["nom"] == "Chose r1" && !strings.Contains(toJSON(x["inconnues"]), `"ressource.autre"`) {
+				t.Fatalf("inconnues : %v", x)
+			}
+		}
+	}
+	if len(ids) != 3 {
+		t.Fatalf("créatures importées : %v", ids)
+	}
+	gardien := ok(201, "POST", "/api/entites", t_{"type": "pnj", "nom": "Gardien", "data": t_{"profil_combat": m["id"]}})["id"]
+	uc := fmt.Sprintf("/api/combats/%v", ok(201, "POST", "/api/combats", t_{"nom": "Phare", "pj": []any{maud}})["combat"].(map[string]any)["id"])
+	var e map[string]any
+	for _, a := range []t_{{"kind": "monstre", "ref_id": m["id"], "qte": 2}, {"kind": "monstre", "ref_id": ids["Chose r1"]}, {"kind": "monstre", "ref_id": ids["Chose r2"]}, {"kind": "pnj", "ref_id": gardien}} {
+		a["type"], a["camp"] = "ajouter", "ennemi"
+		e = ok(200, "POST", uc+"/actions", a)["etat"].(map[string]any)
+	}
+	jauges := func(e map[string]any) map[string]string {
+		out := map[string]string{}
+		for _, c := range e["cbts"].(map[string]any) {
+			c := c.(map[string]any)
+			if c["camp"] != "pj" {
+				out[c["nom"].(string)] = toJSON(c["ressources"])
+			}
+		}
+		return out
+	}
+	const deux = `{"voile":{"actuel":8801,"max":8809}}`
+	if v := jauges(e); len(v) != 5 || v["Gardien"] != deux || v["Chose r1"] != `{"voile":{"actuel":8807,"max":8807}}` || v["Chose r2"] != "null" {
+		t.Fatalf("jauges au combat : %v", v)
+	}
+	// chacun a les siennes, et le combat ne touche pas au bestiaire
+	e = ok(200, "POST", uc+"/actions", t_{"type": "ressource", "id": cbts(t_{"etat": e})["Gardien"]["id"], "cle": "voile", "sens": "depense", "valeur": 1})["etat"].(map[string]any)
+	pleines := 0
+	for _, x := range jauges(e) {
+		if x == deux {
+			pleines++
+		}
+	}
+	if pleines != 2 || !strings.Contains(toJSON(ok(200, "GET", fmt.Sprintf("/api/bestiaire/%v", m["id"]), nil)), deux) {
+		t.Fatalf("après une dépense : %v", jauges(e))
+	}
+	fuite := regexp.MustCompile(`[:\[,]88\d\d[,}\]]`) // un nombre entier, pas un bout d'identifiant
+	heures := regexp.MustCompile(`"(le|quand|modifie)":[0-9.e+]+`)
+	for _, route := range []string{"/api/joueur/etat", "/api/joueur/des", "/api/joueur/notifications", "/api/pack"} {
+		c, v, _ := b.proxy("GET", route, nil, joueuse)
+		if x := heures.ReplaceAllString(toJSON(v), ""); c != 200 || fuite.MatchString(x) {
+			t.Errorf("GET %s : %d, fuite « %s »", route, c, fuite.FindString(x))
+		}
+	}
+	for _, route := range []string{"/api/bestiaire", fmt.Sprintf("/api/bestiaire/%v", m["id"]), uc} {
+		if c, _, _ := b.proxy("GET", route, nil, joueuse); c != 403 {
+			t.Errorf("GET %s par un joueur : %d", route, c)
+		}
+	}
+	afficheurSansFuite(t, e, fuite, "voile")
+	// le pack perd la jauge : la fiche la garde, le combat ne la prend plus
+	ok(200, "POST", "/api/pack/import", json.RawMessage(packEssai(strings.NewReplacer(`,{"cle":"voile","nom":"Voile","max":"3"}`, "", `"ressources":["voile"],"afficheur":["voile"]`, `"ressources":[]`).Replace(avec))))
+	u := fmt.Sprintf("/api/bestiaire/%v", m["id"])
+	m = ok(200, "GET", u, nil)
+	if !strings.Contains(toJSON(m["inconnues"]), "ressource.voile") {
+		t.Fatalf("inconnues : %v", m["inconnues"])
+	}
+	for _, k := range []string{"id", "modifie", "inconnues"} {
+		delete(m, k)
+	}
+	if x := toJSON(ok(200, "PUT", u, m)); !strings.Contains(x, deux) {
+		t.Fatalf("jauge perdue : %s", x)
+	}
+	e = ok(200, "POST", uc+"/actions", t_{"type": "ajouter", "kind": "monstre", "ref_id": ids["Chose r1"], "camp": "ennemi"})["etat"].(map[string]any)
+	if v := jauges(e); len(v) != 6 || strings.Count(toJSON(v), "8807") != 2 {
+		t.Fatalf("jauge que le pack n'a plus : %v", v)
+	}
+}

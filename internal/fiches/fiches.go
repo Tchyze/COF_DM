@@ -86,6 +86,9 @@ type Monstre struct {
 	// Pertes : ce que cette créature fait perdre, par clé de perte du pack puis par palier du jet,
 	// « reussite » ou « echec » (formules de dés). Une clé que le pack n'a plus est gardée, sans effet.
 	Pertes map[string]map[string]string `json:"pertes,omitempty"`
+	// Ressources : ses jauges autres que la vie, par clé de ressource du pack ; le combat les reprend à
+	// l'entrée de la créature. Une clé que le pack n'a plus est gardée, sans effet.
+	Ressources map[string]Jauge `json:"ressources,omitempty"`
 	// Sbire : un « petit » adversaire (invocation, sbire) qui disparaît de l'afficheur de table et de
 	// la page des joueurs dès qu'il tombe ; les autres y restent, grisés. Seule case modifiable sur une
 	// fiche officielle verrouillée, et gardée quand l'import officiel la met à jour.
@@ -97,6 +100,53 @@ type Monstre struct {
 	Ref   string `json:"ref,omitempty"`
 	Livre string `json:"livre,omitempty"`
 	Page  int    `json:"page,omitempty"`
+}
+
+// Jauge : une ressource d'une créature. Sans « actuel », elle est pleine.
+type Jauge struct {
+	Actuel int `json:"actuel"`
+	Max    int `json:"max"`
+}
+
+func (j *Jauge) UnmarshalJSON(raw []byte) error {
+	var x struct {
+		Actuel *int `json:"actuel"`
+		Max    int  `json:"max"`
+	}
+	if err := json.Unmarshal(raw, &x); err != nil {
+		return err
+	}
+	j.Max, j.Actuel = x.Max, x.Max
+	if x.Actuel != nil {
+		j.Actuel = *x.Actuel
+	}
+	return nil
+}
+
+// jaugeMax : le plus grand maximum d'une jauge de créature.
+const jaugeMax = 9999
+
+// validerRessources : la forme seulement ; les clés se vérifient contre le pack à la saisie. Une jauge
+// vide (maximum 0) ne se garde pas.
+func (m *Monstre) validerRessources() error {
+	if len(m.Ressources) > pack.ClesMax {
+		return invalide("ressources : %d au plus.", pack.ClesMax)
+	}
+	for k, j := range m.Ressources {
+		if !modele.CleValide(k) {
+			return invalide("ressources : « %.40s » n'est pas la clé d'une ressource du pack.", k)
+		}
+		if j.Max < 0 || j.Max > jaugeMax || j.Actuel < 0 || j.Actuel > j.Max {
+			return invalide("ressources.%s : un maximum de 0 à %d, et une valeur actuelle de 0 à ce maximum.", k, jaugeMax)
+		}
+		if j.Max == 0 {
+			delete(m.Ressources, k)
+		}
+	}
+	if len(m.Ressources) == 0 {
+		m.Ressources = nil
+	}
+	return nil
 }
 
 // Verrouillee : une fiche officielle importée ne se modifie pas, on la duplique.
@@ -160,6 +210,9 @@ func (m *Monstre) valider() error {
 	}
 	if len(m.Resistances) == 0 {
 		m.Resistances = nil
+	}
+	if err := m.validerRessources(); err != nil {
+		return err
 	}
 	return m.validerPertes()
 }

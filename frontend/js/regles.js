@@ -144,5 +144,7 @@ export function profilMonstre(m) {
   l.splice(Math.min(1, l.length), 0, [G?.vie?.nom || "PV", m.pv ?? 0, ""]);
   return l;
 }
+/** Les jauges d'un monstre que suit le combat, en clair : « Élan 2 / 5 » ; "" : aucune. */
+export const texteJauges = m => (G?.ressources || []).filter(r => propre(m.ressources, r.cle)).map(r => `${r.nom} ${m.ressources[r.cle].actuel} / ${m.ressources[r.cle].max}`).join(", ");
 /** Le nom d'un type d'attaque du pack. */
 export const nomAttaque = t => G?.attaques?.find(a => a.cle === t)?.nom || t || "?";

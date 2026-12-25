@@ -1,7 +1,7 @@
 // Monstres du bestiaire de l'univers : lecture et bloc de profil.
 import { api, esc } from "./ui.js";
 import { texteZone } from "./zone.js";
-import { lirePack, caracsMonstre, profilMonstre, propre, reglesCombat } from "./regles.js";
+import { lirePack, caracsMonstre, profilMonstre, propre, reglesCombat, texteJauges } from "./regles.js";
 import { textePertes } from "./demandes.js";
 import { texteDm, texteResistances, texteValeurs } from "./degats.js";
 
@@ -30,6 +30,7 @@ export function blocMonstre(m) {
     </div>
     <div class="carac">${caracsMonstre(m.valeurs).map(([k, n, cle]) => `<span><small>${esc(n)}</small>${signe(propre(m.valeurs, cle) || 0)}${(m.superieures || []).includes(k) ? "*" : ""}</span>`).join("")}</div>
     ${att ? `<ul class="attaques">${att}</ul>` : ""}
+    ${texteJauges(m) ? `<p class="dg-eff"><b>Jauges</b> ${esc(texteJauges(m))}</p>` : ""}
     ${m.resistances?.length ? `<p class="dg-eff"><b>Résistances</b> ${esc(texteResistances(m.resistances))}</p>` : ""}
     ${textePertes(m.pertes, reglesCombat()).map(t => `<p class="hint">${esc(t)}</p>`).join("")}
     ${m.capacites ? `<p class="hint" style="white-space:pre-line">${esc(m.capacites)}</p>` : ""}
