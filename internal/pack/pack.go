@@ -84,7 +84,9 @@ type Pack struct {
 	Bestiaire *Bestiaire `json:"bestiaire,omitempty"`
 	// Exemples : les cas de contrôle du fichier des règles ; pour le MJ seul.
 	Exemples []Exemple `json:"exemples,omitempty"`
-	Extras   []Extra   `json:"extras,omitempty"`
+	// ALaMain : les règles que le format ne décrit pas ; pour le MJ seul.
+	ALaMain []ALaMain `json:"a_la_main,omitempty"`
+	Extras  []Extra   `json:"extras,omitempty"`
 }
 
 // Caracteristique : Mod est la formule de son modificateur (« valeur » : la sienne).

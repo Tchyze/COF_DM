@@ -34,6 +34,8 @@ func (s *Serveur) routesPack() {
 	m.HandleFunc("DELETE /api/pack/equipement", s.equipementRetirer)
 	m.HandleFunc("GET /api/pack/controle", s.packControler)
 	m.HandleFunc("DELETE /api/pack/exemples", s.exempleRetirer)
+	m.HandleFunc("GET /api/pack/a-la-main", s.aLaMainLire)
+	m.HandleFunc("DELETE /api/pack/a-la-main", s.aLaMainRetirer)
 	m.HandleFunc("POST /api/pack/import", s.packImporter)
 	m.HandleFunc("DELETE /api/pack", s.packVider)
 	m.HandleFunc("GET /api/pack/parcours", s.parcoursLister)

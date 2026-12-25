@@ -59,6 +59,23 @@ func fautifs() map[string]func(p map[string]any) {
 			}
 			p["exemples"], p["bestiaire"] = l, map[string]any{"exemples": []any{exemple("un de trop", "jet")}}
 		},
+		"règle à la main en double": func(p map[string]any) {
+			x := map[string]any{"titre": "T", "texte": "x"}
+			p["bestiaire"] = map[string]any{"a_la_main": []any{x, x}}
+		},
+		"règle à la main sans texte": func(p map[string]any) {
+			p["extras"] = []any{map[string]any{"cle": "e", "nom": "E", "a_la_main": []any{map[string]any{"titre": "T"}}}}
+		},
+		"règle à la main trop longue": func(p map[string]any) {
+			p["a_la_main"] = []any{map[string]any{"titre": "T", "texte": strings.Repeat("x", 2001)}}
+		},
+		"trop de règles à la main": func(p map[string]any) {
+			l := []any{}
+			for i := range pack.ALaMainMax + 1 {
+				l = append(l, map[string]any{"titre": fmt.Sprint("t", i), "texte": "x"})
+			}
+			p["a_la_main"] = l
+		},
 		"clé d'extra":      func(p map[string]any) { p["extras"] = []any{map[string]any{"cle": "prototype", "nom": "E"}} },
 		"révision immense": func(p map[string]any) { p["bestiaire"] = map[string]any{"revision": strings.Repeat("a", 200)} },
 		// lot 5 : chaque nouveau chemin du format

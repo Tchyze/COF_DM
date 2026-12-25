@@ -182,7 +182,7 @@ func TestBestiaireRoles(t *testing.T) {
 	}
 	for nom, qui := range map[string]func(*http.Request){"audit": audit, "joueuse": joueuse, "passant": passant} {
 		for _, x := range [][2]string{{"POST", "/api/bestiaire"}, {"POST", "/api/bestiaire/import"}, {"DELETE", "/api/bestiaire/1"}, {"POST", "/api/pack/import"}, {"DELETE", "/api/pack"},
-			{"POST", "/api/pack/parcours"}, {"PUT", "/api/pack/parcours/1"}, {"DELETE", "/api/pack/parcours/1"}, {"POST", "/api/bibliotheque"}, {"DELETE", "/api/pack/exemples?sorte=regles&nom=x"}, {"DELETE", "/api/pack/equipement?ident=x"}, {"DELETE", "/api/pack/extras/x"}} {
+			{"POST", "/api/pack/parcours"}, {"PUT", "/api/pack/parcours/1"}, {"DELETE", "/api/pack/parcours/1"}, {"POST", "/api/bibliotheque"}, {"DELETE", "/api/pack/exemples?sorte=regles&nom=x"}, {"DELETE", "/api/pack/a-la-main?sorte=regles&titre=x"}, {"DELETE", "/api/pack/equipement?ident=x"}, {"DELETE", "/api/pack/extras/x"}} {
 			if c, _, _ := b.proxy(x[0], x[1], monstre, qui); c != 403 {
 				t.Fatalf("%s %s par %s : %d", x[0], x[1], nom, c)
 			}
@@ -200,7 +200,7 @@ func TestBestiaireRoles(t *testing.T) {
 	if c, v, _ := b.proxy("POST", "/api/pack/import", json.RawMessage(reglesEssai), mj); c != 200 {
 		t.Fatalf("pack : %d %v", c, v)
 	}
-	for _, u := range []string{"/api/bestiaire", "/api/bestiaire/1", "/api/bibliotheque", "/api/pack/export", "/api/pack/export/regles", "/api/pack/export/bestiaire", "/api/pack/jeu", "/api/pack/equipement", "/api/pack/controle"} {
+	for _, u := range []string{"/api/bestiaire", "/api/bestiaire/1", "/api/bibliotheque", "/api/pack/export", "/api/pack/export/regles", "/api/pack/export/bestiaire", "/api/pack/jeu", "/api/pack/equipement", "/api/pack/controle", "/api/pack/a-la-main"} {
 		if c, _, _ := b.proxy("GET", u, nil, audit); c != 200 {
 			t.Fatalf("GET %s par l'auditeur : %d", u, c)
 		}

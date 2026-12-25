@@ -77,7 +77,7 @@ func TestJeuTroisSortes(t *testing.T) {
 	b.importer(200, "", ensemble)
 	j := b.jeu()
 	if j["cle"] != "digues" || j["bestiaire"].(brut)["monstres"] != 3.0 || j["bestiaire"].(brut)["revision"] != "4" ||
-		toJSON(j["extras"]) != `[{"cle":"hautes_eaux","elements":{"guilde":1},"equipement":0,"exemples":0,"monstres":0,"nom":"Hautes eaux","revision":"2"}]` {
+		toJSON(j["extras"]) != `[{"a_la_main":0,"cle":"hautes_eaux","elements":{"guilde":1},"equipement":0,"exemples":0,"monstres":0,"nom":"Hautes eaux","revision":"2"}]` {
 		t.Fatalf("jeu installé : %s", toJSON(j))
 	}
 	// un autre jeu, une clé inconnue

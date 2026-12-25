@@ -157,7 +157,7 @@ func TestGuideIA(t *testing.T) {
 	for _, k := range []string{"pack.Element.id",
 		// posé par le serveur, ou écrit par l'export du jeu entier en un seul fichier
 		"pack.Element.recu", "fiches.Monstre.recu", "pack.Element.extra", "pack.Pack.extras", "pack.Extra.cle", "pack.Extra.nom", "pack.Extra.revision", "pack.Extra.equipement",
-		"pack.Pack.bestiaire", "pack.Bestiaire.revision", "pack.Bestiaire.exemples", "pack.Extra.exemples",
+		"pack.Pack.bestiaire", "pack.Bestiaire.revision", "pack.Bestiaire.exemples", "pack.Extra.exemples", "pack.Bestiaire.a_la_main", "pack.Extra.a_la_main",
 		"modele.BonusEffet.par_rang", "modele.BonusEffet.formule", // d'une capacité, refusés sur un objet
 		"fiches.Attaque.mod", "fiches.Attaque.portee", "fiches.Attaque.objet", "fiches.Attaque.bonus_dm",
 		"fiches.Attaque.dm_total", "fiches.Attaque.dm_detail", "fiches.Attaque.bonus_temp", "fiches.Attaque.dm_temp", "fiches.Attaque.temp", "fiches.Attaque.indisponible"} {

@@ -9,6 +9,7 @@ import "slices"
 type Bestiaire struct {
 	Revision string    `json:"revision,omitempty"`
 	Exemples []Exemple `json:"exemples,omitempty"`
+	ALaMain  []ALaMain `json:"a_la_main,omitempty"`
 }
 
 // Extra : un supplément. Ses éléments sont avec ceux des règles, chacun portant sa clé.
@@ -19,6 +20,7 @@ type Extra struct {
 	// Equipement : son catalogue.
 	Equipement []ObjetCatalogue `json:"equipement,omitempty"`
 	Exemples   []Exemple        `json:"exemples,omitempty"`
+	ALaMain    []ALaMain        `json:"a_la_main,omitempty"`
 }
 
 func (v *validation) lesExtras() {
@@ -48,7 +50,7 @@ func (p *Pack) Extra(cle string) *Extra {
 // ReglesSeules : une copie du pack sans éléments, ni rien de ce que portent le bestiaire et les extras.
 func (p *Pack) ReglesSeules() *Pack {
 	q := p.SansElements()
-	q.Equipement, q.Bestiaire, q.Extras, q.Exemples = nil, nil, nil, nil
+	q.Equipement, q.Bestiaire, q.Extras, q.Exemples, q.ALaMain = nil, nil, nil, nil, nil
 	return q
 }
 

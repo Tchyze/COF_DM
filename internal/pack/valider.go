@@ -126,6 +126,7 @@ func (p *Pack) compiler(r *releve) (*Programmes, error) {
 	v.lesExtras()
 	v.catalogues()
 	v.lesExemples()
+	v.lesALaMain()
 	if v.err != nil {
 		return nil, v.err
 	}
@@ -142,10 +143,10 @@ func (v *validation) textes() {
 		objets += poids(reflect.ValueOf(x.Equipement))
 	}
 	for _, x := range v.p.Porteurs() {
-		objets += poids(reflect.ValueOf(x.Exemples))
+		objets += poids(reflect.ValueOf(x.Exemples)) + poids(reflect.ValueOf(x.ALaMain))
 	}
 	if n := total - elements - objets; n > TextesRegles {
-		v.echec("pack", "trop de texte hors des éléments de parcours, de l'équipement et des exemples : %d Ko, %d au plus", n>>10, TextesRegles>>10)
+		v.echec("pack", "trop de texte hors des éléments de parcours, de l'équipement, des exemples et de « a_la_main » : %d Ko, %d au plus", n>>10, TextesRegles>>10)
 	}
 	if total > TextesMax {
 		v.echec("pack", "trop de texte : %d Ko en tout, %d au plus", total>>10, TextesMax>>10)

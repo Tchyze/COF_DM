@@ -173,11 +173,13 @@ func (p *Pack) FusionnerAvec(n *Pack, f Fusion) (Bilan, error) {
 func (q *Pack) fusionnerContenu(p, n *Pack, entier bool, b *Bilan) {
 	q.Equipement = b.Equipement.fusionnerObjets(p.Equipement, n.Equipement, entier)
 	q.Exemples = ajouterNommes(p.Exemples, n.Exemples, nomExemple)
+	q.ALaMain = ajouterNommes(p.ALaMain, n.ALaMain, titreALaMain)
 	q.Bestiaire = p.Bestiaire
 	if n.Bestiaire != nil {
 		b := *n.Bestiaire
 		if p.Bestiaire != nil {
 			b.Exemples = ajouterNommes(p.Bestiaire.Exemples, b.Exemples, nomExemple)
+			b.ALaMain = ajouterNommes(p.Bestiaire.ALaMain, b.ALaMain, titreALaMain)
 		}
 		q.Bestiaire = &b
 	}
@@ -186,6 +188,7 @@ func (q *Pack) fusionnerContenu(p, n *Pack, entier bool, b *Bilan) {
 		if la := q.Extra(x.Cle); la != nil {
 			x.Equipement = b.Equipement.fusionnerObjets(la.Equipement, x.Equipement, true)
 			x.Exemples = ajouterNommes(la.Exemples, x.Exemples, nomExemple)
+			x.ALaMain = ajouterNommes(la.ALaMain, x.ALaMain, titreALaMain)
 			*la = x
 		} else {
 			x.Equipement = b.Equipement.fusionnerObjets(nil, x.Equipement, true)

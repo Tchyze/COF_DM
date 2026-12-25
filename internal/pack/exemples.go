@@ -114,17 +114,18 @@ type Porteur struct {
 	Extra    string    `json:"extra,omitempty"`
 	Nom      string    `json:"nom,omitempty"`
 	Exemples []Exemple `json:"-"`
+	ALaMain  []ALaMain `json:"-"`
 	chemin   string
 }
 
 // Porteurs : les fichiers du jeu, règles d'abord.
 func (p *Pack) Porteurs() []Porteur {
-	l := []Porteur{{Sorte: PartieRegles, Exemples: p.Exemples}}
+	l := []Porteur{{Sorte: PartieRegles, Exemples: p.Exemples, ALaMain: p.ALaMain}}
 	if b := p.Bestiaire; b != nil {
-		l = append(l, Porteur{Sorte: PartieBestiaire, Exemples: b.Exemples, chemin: "bestiaire."})
+		l = append(l, Porteur{Sorte: PartieBestiaire, Exemples: b.Exemples, ALaMain: b.ALaMain, chemin: "bestiaire."})
 	}
 	for i, x := range p.Extras {
-		l = append(l, Porteur{Sorte: PartieExtra, Extra: x.Cle, Nom: x.Nom, Exemples: x.Exemples, chemin: joindre("extras", i) + "."})
+		l = append(l, Porteur{Sorte: PartieExtra, Extra: x.Cle, Nom: x.Nom, Exemples: x.Exemples, ALaMain: x.ALaMain, chemin: joindre("extras", i) + "."})
 	}
 	return l
 }
@@ -268,11 +269,11 @@ func ajouterNommes[T any](anciens, recus []T, nom func(*T) string) []T {
 func nomExemple(x *Exemple) string { return x.Nom }
 
 // changerPorteur : le pack où f a changé ce que porte ce fichier (une copie) ; nil : il n'y est pas.
-func (p *Pack) changerPorteur(sorte, extra string, f func(exemples *[]Exemple) bool) *Pack {
+func (p *Pack) changerPorteur(sorte, extra string, f func(*[]Exemple, *[]ALaMain) bool) *Pack {
 	q := *p
 	switch sorte {
 	case PartieRegles:
-		if f(&q.Exemples) {
+		if f(&q.Exemples, &q.ALaMain) {
 			return &q
 		}
 	case PartieBestiaire:
@@ -281,12 +282,12 @@ func (p *Pack) changerPorteur(sorte, extra string, f func(exemples *[]Exemple) b
 		}
 		b := *p.Bestiaire
 		q.Bestiaire = &b
-		if f(&b.Exemples) {
+		if f(&b.Exemples, &b.ALaMain) {
 			return &q
 		}
 	case PartieExtra:
 		q.Extras = slices.Clone(p.Extras)
-		if x := q.Extra(extra); x != nil && f(&x.Exemples) {
+		if x := q.Extra(extra); x != nil && f(&x.Exemples, &x.ALaMain) {
 			return &q
 		}
 	}
@@ -304,7 +305,7 @@ func retirerNomme[T any](l *[]T, nom string, de func(*T) string) bool {
 
 // RetirerExemple : le pack sans cet exemple ; nil : il n'y est pas.
 func (p *Pack) RetirerExemple(sorte, extra, nom string) *Pack {
-	return p.changerPorteur(sorte, extra, func(l *[]Exemple) bool { return retirerNomme(l, nom, nomExemple) })
+	return p.changerPorteur(sorte, extra, func(l *[]Exemple, _ *[]ALaMain) bool { return retirerNomme(l, nom, nomExemple) })
 }
 
 // recevoirAttendus retire « attendus » d'un fichier : il se compare à ce que portent les fichiers, et ne se
