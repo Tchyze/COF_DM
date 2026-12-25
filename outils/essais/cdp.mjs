@@ -137,7 +137,7 @@ export class Page {
   async joindre(sel, chemin) {
     const r = await this.send("Runtime.evaluate", { expression: `document.querySelector(${JSON.stringify(sel)})` });
     if (!r.result.objectId) throw new Error("champ de fichier introuvable : " + sel);
-    await this.send("DOM.setFileInputFiles", { files: [chemin], objectId: r.result.objectId });
+    await this.send("DOM.setFileInputFiles", { files: [chemin].flat(), objectId: r.result.objectId });
     await this.eval(`document.querySelector(${JSON.stringify(sel)}).dispatchEvent(new Event("change",{bubbles:true}))`);
   }
   /** Marque (data-essai) le champ dont le libellé commence par `texte` et rend son sélecteur. */

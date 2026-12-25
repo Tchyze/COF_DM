@@ -1611,7 +1611,79 @@ async function aSaisir(ctx) {
   await ctx.etape("combat-complet");
 }
 
-const PARCOURS = { libre, lanternes, "pack-faux": packFaux, joueurs, afficheur, "d100-enquete": d100("veilleurs"), "d100-mercenaires": d100("compagnie"), degats, zone, fichier, monnaies, "a-saisir": aSaisir, "des-pack": desPack, coups };
+const PARCOURS = { libre, lanternes, "pack-faux": packFaux, joueurs, afficheur, "d100-enquete": d100("veilleurs"), "d100-mercenaires": d100("compagnie"), degats, zone, fichier, monnaies, "a-saisir": aSaisir, "des-pack": desPack, coups, "pack-ia": packIA };
+
+// ---------------------------------------------------------------- 14. un pack en plusieurs fichiers, et « Copier pour l'IA »
+async function packIA(ctx) {
+  const { app } = ctx, p = ctx.page;
+  // les deux premiers extraits du guide : un pack complet et ses créatures
+  const [regles, creatures] = [...readFileSync(join(RACINE, "exemples", "GUIDE-IA.md"), "utf8").matchAll(/```json\n([\s\S]*?)\n```/g)].map(m => JSON.parse(m[1]));
+  const dossier = mkdtempSync(join(tmpdir(), "cofdm-ia-"));
+  const ecrire = (nom, x) => { const f = join(dossier, nom); writeFileSync(f, typeof x === "string" ? x : JSON.stringify(x)); return f; };
+  const faux = structuredClone(regles);
+  faux.derivees[0].formule = "8 + carac.doigt"; faux.jets[0].seuil = "defence"; faux.caracteristiques[1].nom = "";
+  faux.champs.push(...Array.from({ length: 40 }, (_, i) => ({ cle: "c" + i, nom: "Champ au nom interminable ".repeat(3) + i, genre: "genre_qui_n_existe_pas_" + i })));
+  const creaturesFausses = structuredClone(creatures);
+  creaturesFausses.monstres[0].attaques[0].type = "griffe";
+  const texteCopie = () => p.eval(`window.__copie||""`);
+  try {
+    await app.api("POST", "/api/univers/nouveau", { nom: "Verre " + ctx.largeur, libre: true });
+    await p.send("Page.addScriptToEvaluateOnNewDocument", { source: `Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async t=>{if(window.__refus)throw new Error("non");window.__copie=t}}})` });
+    // à la création d'un univers
+    ctx.attend(/\/api\/univers\/nouveau$/, 422);
+    ctx.attend(/\/api\/pack\/import$/, 422);
+    await ctx.aller("/");
+    await p.eval("location.reload()");
+    await p.attendreSel("#fichier");
+    await ctx.menu();
+    await p.cliquer("#fichier");
+    await p.cliquerTexte("button", "Nouvel univers");
+    await p.attendreSel("#u-nom");
+    await p.saisir("#u-nom", "Verriers " + ctx.largeur);
+    await p.eval(`(()=>{const r=document.querySelector("[name=u-sys][value=pack]");r.checked=true;r.dispatchEvent(new Event("change",{bubbles:true}))})()`);
+    await p.joindre("#u-pack", [ecrire("regles.json", faux), ecrire("creatures.json", creaturesFausses)]);
+    await p.cliquer("#u-creer");
+    await p.attendreSel("#u-err [data-ia]");
+    const dit = await p.eval(`document.querySelector("#u-err").textContent`);
+    ctx.verifier(/Pack refusé : 44 erreurs/.test(dit) && /Aucun univers n'a été créé/.test(dit), "refus mal dit : " + dit.slice(0, 200));
+    await ctx.etape("creation-refusee");
+    await p.eval(`document.querySelector("#u-err details").open=true`);
+    await ctx.etape("creation-erreurs");
+    await p.cliquer("#u-err [data-ia]");
+    await p.attendre("window.__copie", 4000, "le texte copié");
+    const copie = await texteCopie();
+    ctx.verifier(["Les 44 erreurs", "Fichier regles.json", "carac.doigt", "carac.doigte", "defence", "Fichier creatures.json", "griffe", "N'invente rien"].every(x => copie.includes(x)), "texte pour l'IA incomplet : " + copie.slice(0, 500));
+    // sans presse-papiers : le texte s'affiche, prêt à copier
+    await p.eval(`window.__refus=true;document.execCommand=()=>false`);
+    await p.cliquer("#u-err [data-ia]");
+    await p.attendre(`document.querySelector("#u-err textarea")?.value.includes("carac.doigt")`, 4000, "le texte à copier à la main");
+    await ctx.etape("copie-a-la-main");
+    // corrigé : l'univers se crée avec son pack et ses créatures
+    await p.joindre("#u-pack", [ecrire("regles.json", regles), ecrire("creatures.json", creatures)]);
+    await p.cliquer("#u-creer");
+    await p.attendre(`!document.querySelector("#u-nom")&&document.querySelector("#fichier")`, 10000, "l'univers créé");
+    ctx.verifier((await app.api("GET", "/api/pack")).pack?.cle === "verriers", "le pack n'est pas dans le nouvel univers");
+    ctx.verifier((await app.api("GET", "/api/bestiaire")).length === 1, "la créature n'est pas au bestiaire");
+    // dans les Paramètres
+    await ctx.aller("/#/parametres/biblio");
+    await p.attendreSel("#bib-pack");
+    ctx.verifier(await p.eval(`fetch(document.querySelector("a[download='GUIDE-IA.md']").href).then(r=>r.text()).then(t=>t.startsWith("# Écrire un pack système"))`), "le guide ne se télécharge pas");
+    await p.joindre("#bib-pack-f", [ecrire("regles.json", faux), ecrire("creatures.json", creaturesFausses)]);
+    await p.attendreSel("#bib-msg [data-ia]");
+    await p.eval(`document.querySelector("#bib-msg").scrollIntoView({block:"center"})`);
+    await ctx.etape("import-refuse");
+    await p.joindre("#bib-pack-f", [ecrire("regles.json", regles), ecrire("creatures.json", creatures)]);
+    await p.attendre(`/Pack système importé/.test(document.querySelector("#bib-msg")?.textContent)`, 8000, "l'import réussi");
+    const bilan = await p.eval(`document.querySelector("#bib-msg").textContent`);
+    ctx.verifier(/Bestiaire : 0 ajouté, 1 mis à jour/.test(bilan), "bilan des créatures : " + bilan);
+    await p.eval(`document.querySelector("#bib-msg").scrollIntoView({block:"center"})`);
+    await ctx.etape("import-reussi");
+    // un JSON coupé : une seule erreur, qui le dit
+    await p.joindre("#bib-pack-f", [ecrire("coupe.json", JSON.stringify(regles).slice(0, 900))]);
+    await p.attendre(`/coupé/.test(document.querySelector("#bib-msg")?.textContent)`, 8000, "le fichier coupé");
+    await ctx.etape("fichier-coupe");
+  } finally { rmSync(dossier, { recursive: true, force: true }); }
+}
 
 // ---------------------------------------------------------------- 12. dés, tests, tables et réserves du pack
 async function desPack(ctx) {
