@@ -61,8 +61,8 @@ func TestCoupsBoutEnBout(t *testing.T) {
 	if x := toJSON(l["Chose du phare"]["init"]); !strings.Contains(x, "6611") {
 		t.Fatalf("initiative lancée : %s", x)
 	}
-	fuite := regexp.MustCompile(`ENCAISSE|encaisse|valeurs_arme":\{"percement":7766|7766|77[67]\d|66\d\d|5000|"init"`)
-	heures := regexp.MustCompile(`"(le|quand|modifie)":[0-9.e+]+`) // une heure peut contenir ces chiffres par hasard
+	fuite := regexp.MustCompile(`ENCAISSE|encaisse|valeurs_arme":\{"percement":7766|\b(7766|77[67]\d|66\d\d|5000)\b|"init"`) // un nombre entier, pas un bout d'identifiant
+	heures := regexp.MustCompile(`"(le|quand|modifie)":[0-9.e+]+`)                                                           // une heure peut contenir ces chiffres par hasard
 	sansFuite := func(e map[string]any) {
 		t.Helper()
 		for _, route := range []string{"/api/joueur/etat", "/api/joueur/des", "/api/joueur/notifications", "/api/pack", feuille} {

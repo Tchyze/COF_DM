@@ -120,7 +120,7 @@ export function zoneCombat(E) {
   // ce que la table doit faire de ses dés pour un critique : "" rien de particulier
   const critique = (z, l) => {
     const d = z.type && l.jet?.verdict?.degats;
-    return [!d ? "" : d.sur === "max" ? "dés au maximum" : d.sur === "des" && d.facteur !== 1 ? `dés × ${d.facteur}` : "", d ? texteRelance(d) : "", l.dm_plus && issue(z, l) !== "aucun" ? `${l.dm_plus} en plus` : ""].filter(Boolean).join(", ");
+    return [!d ? "" : d.sur === "max" ? "dés au maximum" : d.sur === "des" && d.facteur > 1 ? `dés × ${d.facteur}` : "", d ? texteRelance(d) : "", l.dm_plus && issue(z, l) !== "aucun" ? `${l.dm_plus} en plus` : ""].filter(Boolean).join(", ");
   };
   // sans formule de dégâts, un montant peut se saisir sur toute cible atteinte
   const agira = z => z.cibles.some(l => agit(z, l) || attend(l) || l.effets?.length || (l.touche && !aDesDegats(z)));

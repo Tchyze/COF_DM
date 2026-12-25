@@ -10,6 +10,7 @@ import (
 	"maps"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/Tchyze/cof_dm/internal/des"
 	"github.com/Tchyze/cof_dm/internal/formules"
@@ -1078,10 +1079,17 @@ func (j *Jet) Effets(d Demande, r Resultat) (out []Effet, err error) {
 	return out, nil
 }
 
-// Meilleur : la plus belle réussite du jet (un état la donne d'office).
-func (j *Jet) Meilleur() (v Verdict, ok bool) {
+// Meilleur : la plus belle réussite du jet (un état la donne d'office), parmi celles que l'arme permet (ses
+// valeurs, « arme.… », dans lus).
+func (j *Jet) Meilleur(lus map[string]any) (v Verdict, ok bool) {
+	arme := map[string]any{}
+	for k, x := range lus {
+		if strings.HasPrefix(k, "arme.") {
+			arme[k] = x
+		}
+	}
 	for _, p := range j.base.paliers {
-		if p.Reussite && (!ok || p.Rang > v.Rang) {
+		if p.Reussite && (!ok || p.Rang > v.Rang) && (len(arme) == 0 || !p.si.Exclue(arme)) {
 			v, ok = p.verdict(), true
 		}
 	}

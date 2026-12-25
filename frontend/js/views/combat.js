@@ -222,7 +222,7 @@ export async function ecran(el, cid, { integre = false, auRetour = null } = {}) 
       if (opp.length) l.push(["Défense", `La cible peut opposer : ${opp.join(", ")}. Le MJ choisit ; le pack dit qui l'emporte.`]);
       for (const p of j.paliers || []) {
         const n = /^\s*nat\s*==\s*(\d+)\s*$/.exec(p.si)?.[1];
-        const dm = !p.degats ? "" : p.degats.sur === "max" ? "dégâts au maximum" : p.degats.sur === "des" ? `dés de dégâts × ${p.degats.facteur}` : p.degats.relance ? "" : `dégâts × ${p.degats.facteur}, bonus inclus`;
+        const dm = !p.degats ? "" : p.degats.sur === "max" ? "dégâts au maximum" : p.degats.relance && !(p.degats.facteur > 1) ? "" : p.degats.sur === "des" ? `dés de dégâts × ${p.degats.facteur}` : `dégâts × ${p.degats.facteur}, bonus inclus`;
         const effet = [dm, texteRelance(p.degats)].filter(Boolean).join(", ");
         if (n && !p.reussite) l.push([`${n} naturel`, `${p.nom || "Échec critique"} : l'action échoue même si le total suffit.`]);
         else if (effet) l.push([p.nom || "Critique", `${attaques.some(a => a.critique) ? "Le maximum du dé (ou dès « critique sur ») : touche, " : "Touche, "}${effet}.`]);

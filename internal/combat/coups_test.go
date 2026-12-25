@@ -282,6 +282,41 @@ func TestJetLitArme(t *testing.T) {
 	}
 }
 
+// Un critique d'office ne donne jamais le palier d'une autre arme, même déclaré le premier.
+func TestCritiqueDOfficeSelonArme(t *testing.T) {
+	rg := reglesCoups(func(p *pack.Pack, _ *pack.Attaque) {
+		j := &p.Jets[len(p.Jets)-2]
+		j.Paliers[0].Degats = &pack.Degats{Facteur: 1, Sur: "max"}
+		perce := j.Paliers[0]
+		perce.Cle, perce.Nom, perce.Si = "perce", "Perce", "marge >= 8 && arme.legere"
+		perce.Degats = &pack.Degats{Facteur: 1, Sur: "max", Relance: &pack.RelanceDegats{Fois: 1}}
+		j.Paliers = slices.Insert(j.Paliers, 0, perce)
+		p.Combat.Etats = append(p.Combat.Etats, pack.Etat{Cle: "fige", Nom: "Figé", CritiqueAuto: true})
+	})
+	for palier, c := range map[string]struct{ legere, final int }{"Fort": {0, 6}, "Perce": {1, 11}} {
+		desZone(t, 10, 5) // d8 au maximum moins 2 de réduction ; 5 au dé relancé
+		st, a, o := sceneCoups(rg, fiches.Attaque{Dm: "1d8", ValeursArme: map[string]int{"legere": c.legere}})
+		o.Etats = map[string]Duree{"Figé": 0}
+		faire(t, st, porter(a, o, nil))
+		if r := st.Resultat; r.Palier != palier || !r.AutoCrit {
+			t.Fatalf("%s : %s", palier, mustJSON(r))
+		}
+		fini(t, st.Resultat, c.final)
+	}
+}
+
+// Un pack importé pendant que l'attaque est affichée, avec une valeur d'arme de plus : la dépense la lit à son défaut.
+func TestDepenseValeurArmeNouvelle(t *testing.T) {
+	desZone(t, 1, 6)
+	st, a, o := sceneCoups(reglesCoups(nil), fiches.Attaque{Dm: "1d8"})
+	faire(t, st, porter(a, o, nil))
+	st.Regler(reglesCoups(func(p *pack.Pack, _ *pack.Attaque) {
+		p.ValeursArme = append(p.ValeursArme, pack.ValeurArme{Cle: "neuve", Nom: "Neuve", Genre: "nombre", Defaut: 2})
+		p.Jets[len(p.Jets)-2].Modificateur = "arme.neuve"
+	}))
+	faire(t, st, Action{Type: "depense", Cle: "plus"})
+}
+
 // La jauge visée reçoit les dégâts à la place de la vie ; qui ne l'a pas refuse l'attaque.
 func TestJaugeVisee(t *testing.T) {
 	rg := reglesCoups(func(_ *pack.Pack, a *pack.Attaque) { a.Ressource = "blindage" })

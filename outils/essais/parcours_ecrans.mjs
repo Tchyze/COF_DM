@@ -1910,6 +1910,8 @@ async function coups(ctx) {
 
   // un coup sur le PJ, laissé en attente : l'afficheur et la page des joueurs n'en disent rien
   await agir({ type: "attaque", att: ael, cible: ombre, attaque: 0, act: "G" });
+  // la créature passée du côté des PJ : ses jauges ne se montrent pas pour autant
+  await agir({ type: "modifier", id: ombre, champs: { camp: "pj" } });
   for (const [nom, url, pret] of [["afficheur", "/afficheur.html", ".aff-combat"], ["joueur", "/joueur.html", "body"]]) {
     await ctx.aller(url);
     await p.attendreSel(pret, 10000);

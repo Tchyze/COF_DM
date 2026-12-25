@@ -643,8 +643,8 @@ Déjà possible, contrairement à ce qu'on pouvait croire : le dé de caractéri
 
 - Ordre d'un coup : dés et palier, dés en plus, modes, réduction, encaissement, puis jauge visée et effets, sur ce qui reste.
 - L'encaissement et les valeurs d'arme d'un adversaire ne partent ni chez les joueurs ni sur l'afficheur.
-- Les formules du jet d'une attaque lisent `arme.…` ; partout ailleurs, l'import les refuse.
-- Un monstre range ses jauges par clé du pack, `ressources` : `{"<clé>": {"actuel", "max"}}` (`actuel` absent : pleine). Le combat les prend au lancement ; une clé que le pack n'a pas est refusée, la vie aussi (elle a ses PV). Elles ne partent ni chez les joueurs ni sur l'afficheur. Un monstre qui n'en a pas se comporte comme avant.
+- Les formules du jet d'une attaque lisent `arme.…` ; partout ailleurs, l'import les refuse. Un critique d'office (`critique_automatique`) donne le meilleur palier que l'arme permet.
+- Un monstre range ses jauges par clé du pack, `ressources` : `{"<clé>": {"actuel", "max"}}` (`actuel` absent : pleine). Le combat les prend au lancement ; à la saisie, une clé que le pack n'a pas est refusée, la vie aussi (elle a ses PV) ; un import la garde et la signale. Elles ne partent ni chez les joueurs ni sur l'afficheur. Un monstre qui n'en a pas se comporte comme avant.
 - Un test ou une perte hors combat ne lance pas d'initiative.
 
 **Symboles et dés** (`symboles`, `des`, à la racine du pack). Une face porte `valeur`, `symboles` (combien de chaque), les deux, ou rien ; `fois` répète une face. `icone` : un nom d'une liste fermée de dessins neutres fournis par l'application (jamais d'image ni de SVG du pack) ; un nom hors de la liste est refusé avec la liste.

@@ -224,6 +224,18 @@ type JetDefense struct {
 
 func (j *JetEnCours) demande(rg *Regles, c *Combattant) jets.Demande {
 	d := jets.Demande{Valeurs: j.Lus, FacesMax: j.FacesMax, Plus: j.Plus}
+	// un pack importé depuis peut avoir une valeur d'arme de plus : son défaut
+	arme := map[string]any{}
+	rg.Pack.LireArme(nil, arme)
+	for k, v := range arme {
+		if _, ok := d.Valeurs[k]; !ok {
+			d.Valeurs = maps.Clone(d.Valeurs)
+			if d.Valeurs == nil {
+				d.Valeurs = map[string]any{}
+			}
+			d.Valeurs[k] = v
+		}
+	}
 	if c != nil {
 		d.ModDe = rg.modDe(c)
 	}

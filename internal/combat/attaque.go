@@ -569,7 +569,7 @@ func plusJet(brut, n int, detail string) (int, string) {
 func (st *Etat) juger(r *Resultat) (v jets.Verdict, touche bool, err error) {
 	v = r.Jet.Verdict
 	if r.AutoCrit { // l'état de la cible : touchée d'office, au mieux
-		if m, ok := st.rg.jets[r.Jet.Jet].Meilleur(); ok {
+		if m, ok := st.rg.jets[r.Jet.Jet].Meilleur(r.Jet.Lus); ok {
 			v = m
 		} else {
 			v = jets.Verdict{Reussite: true, Rang: 1}
