@@ -114,9 +114,13 @@ import "strconv"
 // « si_palier », un combattant son initiative lancée ; le pack décrit la jauge visée, l'encaissement et les
 // effets d'un coup, les dés qu'un palier relance, et des dés écrits (« 2d6 ») pour un repos ou un niveau ; un
 // monstre porte « ressources » (ses jauges). Rien de rangé ne change de forme.
+//
+// Modèle 26 : les fichiers d'un jeu. Le pack a un bestiaire et des extras ; un élément de parcours porte
+// « extra », un élément et un monstre « recu » (ce que le dernier fichier importé en disait). Rien de rangé ne
+// change de forme.
 const (
 	VersionProtocole = 1
-	VersionModele    = 25
+	VersionModele    = 26
 )
 
 // MetaModele : le modèle le plus récent qui a ouvert cet univers. Une application plus ancienne

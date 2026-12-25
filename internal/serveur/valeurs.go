@@ -193,7 +193,7 @@ func reglesDeFeuille(p *pack.Pack) *pack.Pack {
 	if p == nil {
 		return nil
 	}
-	x := *p.SansElements()
+	x := *p.ReglesSeules()
 	x.Combat, x.Creatures, x.Rencontre, x.Jets, x.Listes = degatsDuPack(p, false), nil, nil, nil, nil
 	return &x
 }

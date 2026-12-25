@@ -117,9 +117,8 @@ func TestPackImportPlusieurs(t *testing.T) {
 	if c != 200 || v["total"].(map[string]any)["guilde"] != float64(2) || v["monstres"].(map[string]any)["crees"] != float64(2) || nbMonstres() != 2 {
 		t.Fatalf("import de trois fichiers : %d %v", c, v)
 	}
-	// de nouveau : la fiche à référence est mise à jour, l'autre n'est pas doublée
-	if c, v = b.local("POST", "/api/pack/import", bons); c != 200 || v["monstres"].(map[string]any)["mis_a_jour"] != float64(1) ||
-		v["monstres"].(map[string]any)["deja_presents"] != float64(1) || nbMonstres() != 2 {
+	// de nouveau : rien ne se double
+	if c, v = b.local("POST", "/api/pack/import", bons); c != 200 || v["monstres"].(map[string]any)["identiques"] != float64(2) || nbMonstres() != 2 {
 		t.Fatalf("réimport : %d %v", c, v)
 	}
 	// un autre système demande confirmation : ni pack ni créature avant
@@ -156,7 +155,7 @@ func TestPackImportRefus(t *testing.T) {
 	}{
 		"sans règles":           {fichiersTest("e.json", elementsDigues), "il manque le fichier des règles", 1},
 		"clé différente":        {fichiersTest("r.json", reglesDigues, "e.json", remplacer(t, elementsDigues, `"cle":"digues"`, `"cle":"digue"`)), "même « cle »", 1},
-		"section en double":     {fichiersTest("r.json", reglesDigues, "s.json", `{`+enTeteEssai+`,"derivees":[]}`), "section déjà présente dans r.json", 1},
+		"section en double":     {fichiersTest("r.json", reglesDigues, "s.json", `{`+enTeteEssai+`,"combat":{}}`), "section déjà présente dans r.json", 1},
 		"élément en double":     {fichiersTest("r.json", reglesDigues, "e.json", elementsDigues, "f.json", elementsDigues), "en double", 1},
 		"règle hors des règles": {fichiersTest("r.json", reglesDigues, "e.json", remplacer(t, elementsDigues, `"partie":"elements"`, `"partie":"elements","champs":[]`)), "ne porte que « parcours.elements »", 1},
 		"partie inconnue":       {fichiersTest("r.json", remplacer(t, reglesDigues, `"partie":"regles"`, `"partie":"règles"`)), "partie inconnue", 1},
@@ -223,7 +222,7 @@ func TestPackHostileRapide(t *testing.T) {
 	}
 	s.WriteString(`]}}`)
 	debut := time.Now()
-	e, _ := examinerPack([]pack.Fichier{{Nom: "h.json", Data: []byte(s.String())}})
+	e, _ := examinerPack([]pack.Fichier{{Nom: "h.json", Data: []byte(s.String())}}, nil)
 	if n := len(e.Erreurs()); n == 0 || n > pack.ErreursMax {
 		t.Fatalf("%d erreurs", n)
 	}
@@ -244,7 +243,7 @@ func TestPackCleGeante(t *testing.T) {
 	}
 	s.WriteString(`]}`)
 	debut := time.Now()
-	e, _ := examinerPack([]pack.Fichier{{Nom: "h.json", Data: []byte(s.String())}})
+	e, _ := examinerPack([]pack.Fichier{{Nom: "h.json", Data: []byte(s.String())}}, nil)
 	sortie, _ := json.Marshal(e.Erreurs())
 	if len(e.Erreurs()) == 0 || len(sortie) > 1<<20 || time.Since(debut) > 3*time.Second {
 		t.Fatalf("%d erreurs, %d octets, %v", len(e.Erreurs()), len(sortie), time.Since(debut))
@@ -255,7 +254,7 @@ func TestPackCleGeante(t *testing.T) {
 func TestPackCreaturesReglesFautives(t *testing.T) {
 	c := remplacer(t, creaturesDigues, `"nerf":{"max":3}`, `"nerfs":{"max":3}`, `"type_degats":"eau"}`, `"type_degats":"eau","tables":{"net":"nulle"},"zone":{"cibles_max":2,"sauvegarde":"nulle","difficulte":"9"}}`,
 		`"pv":9`, `"pv":9,"pertes":{"nulle":{"echec":"1"}}`, `"mode":"sec"`, `"mode":"nul"`)
-	e, _ := examinerPack([]pack.Fichier{{Nom: "r", Data: []byte(remplacer(t, reglesDigues, `"nom":"Aplomb"`, `"nom":""`))}, {Nom: "c", Data: []byte(c)}})
+	e, _ := examinerPack([]pack.Fichier{{Nom: "r", Data: []byte(remplacer(t, reglesDigues, `"nom":"Aplomb"`, `"nom":""`))}, {Nom: "c", Data: []byte(c)}}, nil)
 	var l []string
 	for _, x := range e.Erreurs() {
 		l = append(l, x.Chemin)

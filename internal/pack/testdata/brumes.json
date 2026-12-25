@@ -187,6 +187,8 @@
   },
   "textes": {"aide_feuille": "Rien de secret."},
   "listes": {"profils_pnj": ["Passeur", "Colporteur"]},
+  "bestiaire": {"revision": "2"},
+  "extras": [{"cle": "marais", "nom": "Les marais", "revision": "1"}],
   "rencontre": {
     "points": [{"nc": 1, "points": 5}, {"nc": 3, "points": 17}],
     "points_au_dela": 7, "groupe_reference": 3,

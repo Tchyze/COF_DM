@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/Tchyze/cof_dm/internal/des"
 	"github.com/Tchyze/cof_dm/internal/formules"
@@ -58,6 +58,11 @@ type Element struct {
 	Modificateurs map[string]int `json:"modificateurs,omitempty"`
 	Livre         string         `json:"livre,omitempty"`
 	Page          int            `json:"page,omitempty"`
+	// Extra : la clé du supplément d'où il vient ; vide : les règles, ou le MJ.
+	Extra string `json:"extra,omitempty"`
+	// Recu : ce qu'il était dans le dernier fichier importé (Marque), posé par le serveur seul. Sans lui, ou
+	// s'il ne dit plus la même chose, l'élément a pu être modifié par le MJ.
+	Recu string `json:"recu,omitempty"`
 }
 
 // Info : une mention d'un élément, sous le nom que le pack lui donne.
@@ -189,6 +194,12 @@ func (v *validation) element(ou string, e *Element) {
 	v.nom(joindre(ou, "nom"), &e.Nom)
 	v.court(joindre(ou, "ref"), e.Ref)
 	v.court(joindre(ou, "livre"), e.Livre)
+	if e.Extra != "" && !cleValide(e.Extra) {
+		v.echec(joindre(ou, "extra"), "clé d'un extra attendue")
+	}
+	if utf8.RuneCountInString(e.Recu) > MarqueMax {
+		v.echec(joindre(ou, "recu"), "%d caractères au plus", MarqueMax)
+	}
 	rangMax := RangsMax
 	if j, ok := v.types[e.Type]; !ok && aTrou(v.types) {
 	} else if !ok {
@@ -451,74 +462,6 @@ func (p *Pack) Etiqueter(e string) error {
 		}
 	}
 	return nil
-}
-
-// Bilan d'une fusion.
-type Bilan struct {
-	Elements int `json:"elements"` // reçus
-	Nouveaux int `json:"nouveaux"`
-	MisAJour int `json:"mis_a_jour"`
-	// Problemes : liens sans cible.
-	Problemes []string `json:"problemes"`
-}
-
-// ErreurElements : des éléments gardés que le nouveau pack n'accepte plus.
-type ErreurElements struct {
-	Elements []string `json:"elements"`
-}
-
-func (e *ErreurElements) Error() string {
-	const montres = 20
-	l, reste := e.Elements, ""
-	if len(l) > montres {
-		l, reste = l[:montres], fmt.Sprintf(" ; … et %d autres", len(e.Elements)-montres)
-	}
-	return "import refusé, des éléments gardés ne conviennent plus au nouveau pack : " + strings.Join(l, " ; ") + reste
-}
-
-// Fusionner réimporte n, déjà lu, dans p : les règles deviennent celles de n ; ses éléments
-// remplacent ceux de même identité (référence, sinon nom), les autres sont gardés, maison compris.
-// Si un élément gardé ne convient plus, rien n'est modifié : *ErreurElements les cite tous.
-func (p *Pack) Fusionner(n *Pack) (Bilan, error) {
-	b := Bilan{Elements: len(n.Elements())}
-	elements := slices.Clone(p.Elements())
-	idx := map[string]int{}
-	for i := range elements {
-		idx[elements[i].Ident()] = i
-	}
-	recus := map[string]bool{}
-	for _, e := range n.Elements() {
-		k := e.Ident()
-		recus[k] = true
-		if i, ok := idx[k]; ok {
-			e.ID = elements[i].ID
-			elements[i] = e
-			b.MisAJour++
-			continue
-		}
-		idx[k] = len(elements)
-		elements = append(elements, e)
-		b.Nouveaux++
-	}
-	sort.SliceStable(elements, func(i, j int) bool { return Cle(elements[i].Nom) < Cle(elements[j].Nom) })
-	verifier := n.verificateur()
-	var refus []string
-	for i := range elements {
-		if recus[elements[i].Ident()] {
-			continue
-		}
-		e := elements[i] // déjà normalisé : la vérification n'y change rien
-		if err := verifier(&e); err != nil {
-			refus = append(refus, fmt.Sprintf("%s « %s » (%v)", e.Type, e.Nom, err))
-		}
-	}
-	if len(refus) > 0 {
-		return Bilan{}, &ErreurElements{refus}
-	}
-	q := n.AvecElements(elements)
-	b.Problemes = q.Problemes()
-	*p = *q
-	return b, nil
 }
 
 // Problemes signale les liens vers des éléments absents.

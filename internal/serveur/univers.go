@@ -20,8 +20,6 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/Tchyze/cof_dm/internal/comptes"
-	"github.com/Tchyze/cof_dm/internal/fiches"
-	"github.com/Tchyze/cof_dm/internal/pack"
 	"github.com/Tchyze/cof_dm/internal/reglages"
 	"github.com/Tchyze/cof_dm/internal/store"
 )
@@ -773,8 +771,7 @@ func (a *Application) routeNouveau(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// le pack est lu avant de créer quoi que ce soit : refusé, il ne laisse pas d'univers vide
-	var p *pack.Pack
-	var creatures []*fiches.Monstre
+	var recu *jeuRecu
 	if len(in.Fichiers) > 0 && string(in.Fichiers) != "null" {
 		in.Pack = slices.Concat([]byte(`{"fichiers":`), in.Fichiers, []byte("}"))
 	}
@@ -784,7 +781,7 @@ func (a *Application) routeNouveau(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var ok bool
-		if p, creatures, ok = lirePackRecu(w, in.Pack, "Pack système refusé, aucun univers créé : "); !ok {
+		if recu, ok = lireJeuRecu(w, in.Pack, nil, "Pack système refusé, aucun univers créé : "); !ok {
 			return
 		}
 	}
@@ -813,7 +810,7 @@ func (a *Application) routeNouveau(w http.ResponseWriter, r *http.Request) {
 	}
 	a.choisi()
 	o.st.Noter("univers", "univers créé", auteurDe(r))
-	if err := choisirSysteme(o.st, p, creatures, in.Libre, auteurDe(r)); err != nil { // une panne : le pack était vérifié
+	if err := choisirSysteme(o.st, recu, in.Libre, auteurDe(r)); err != nil { // une panne : le pack était vérifié
 		log.Printf("univers neuf, système de jeu : %v", err)
 		erreur(w, 500, "L'univers est créé et ouvert, mais son système de jeu n'a pas pu y être rangé : importez le pack dans Paramètres → Bestiaire et règles, ou supprimez cet univers et recommencez.")
 		return
@@ -823,16 +820,18 @@ func (a *Application) routeNouveau(w http.ResponseWriter, r *http.Request) {
 
 // choisirSysteme : ce que le MJ a choisi à la création. Mode libre : pas de pack, donc rien à ranger ;
 // les dés sont activés. Avec un pack : il est importé, et les feuilles activées s'il en décrit une.
-func choisirSysteme(st *store.Store, p *pack.Pack, creatures []*fiches.Monstre, libre bool, auteur string) error {
+func choisirSysteme(st *store.Store, recu *jeuRecu, libre bool, auteur string) error {
 	choix := map[string]bool{}
 	if libre {
 		choix["des"] = true
 	}
-	if p != nil {
-		if _, _, err := st.ImporterEnsemble(p, creatures, false, auteur); err != nil {
+	if recu != nil {
+		im := recu.importer()
+		im.Auteur = auteur
+		if _, err := st.Importer(im); err != nil {
 			return err
 		}
-		if p.AUneFeuille() {
+		if recu.pack != nil && recu.pack.AUneFeuille() {
 			choix["feuilles"] = true
 		}
 	}

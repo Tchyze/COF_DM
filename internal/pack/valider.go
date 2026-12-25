@@ -123,6 +123,7 @@ func (p *Pack) compiler(r *releve) (*Programmes, error) {
 	v.creatures()
 	v.rencontre()
 	v.parcours()
+	v.lesExtras()
 	if v.err != nil {
 		return nil, v.err
 	}

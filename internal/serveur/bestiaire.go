@@ -120,6 +120,7 @@ func (s *Serveur) bestiaireCreer(w http.ResponseWriter, r *http.Request) {
 		erreurFiche(w, err)
 		return
 	}
+	m.Recu = ""
 	if err := s.verifierDegats(m, nil); err != nil {
 		erreurStore(w, err)
 		return
@@ -258,6 +259,7 @@ func (s *Serveur) bestiaireModifier(w http.ResponseWriter, r *http.Request) {
 		erreur(w, 404, "Monstre introuvable.")
 		return
 	}
+	m.Recu = ancien.Recu // ne se saisit pas
 	if ancien.Verrouillee() {
 		// seule la case « disparaît en tombant » change sur une fiche officielle
 		x := *ancien
@@ -333,7 +335,7 @@ func (s *Serveur) bestiaireDupliquer(w http.ResponseWriter, r *http.Request) {
 		origine = fmt.Sprintf("%s (%s p. %d)", m.Nom, m.Livre, m.Page)
 	}
 	m.Nom += " (maison)"
-	m.Source, m.Ref, m.Livre, m.Page = "maison", "", "", 0
+	m.Source, m.Ref, m.Livre, m.Page, m.Recu = "maison", "", "", 0, ""
 	if m.Notes != "" {
 		m.Notes += "\n"
 	}
@@ -393,6 +395,7 @@ func (s *Serveur) importerMonstres(liste []json.RawMessage) (bilanMonstres, erro
 		if sbires[m.Ref] {
 			m.Sbire = true
 		}
+		m.Recu = pack.Marque(m.Empreinte(), m.Ident())
 		data, _ := json.Marshal(m)
 		if id, ok := parRef[m.Ref]; ok && m.Ref != "" {
 			if _, err := s.store.MajDoc(collMonstres, id, data, m.Nom, ""); err == nil {
@@ -497,58 +500,13 @@ func bibliothequeDe(st *store.Store) (Bibliotheque, error) {
 		return b, store.ErrValidation{Msg: "Pack système illisible : " + err.Error()}
 	}
 	b.Pack = data
-	l, err := st.ListerDocs(collMonstres)
-	for _, d := range l {
-		b.Monstres = append(b.Monstres, d.Data)
+	monstres, err := monstresDe(st)
+	for _, m := range monstres {
+		m.Recu = ""
+		data, _ := json.Marshal(m)
+		b.Monstres = append(b.Monstres, data)
 	}
 	return b, err
-}
-
-// recevoirBibliotheque ajoute une bibliothèque à l'univers : son pack d'abord (refusé pour un autre
-// système sans confirmer), puis ses monstres. Les monstres officiels déjà présents (même « ref »)
-// sont mis à jour ; un monstre maison du même nom n'est pas ajouté une seconde fois.
-func (s *Serveur) recevoirBibliotheque(b Bibliotheque, confirmer bool, auteur string) (map[string]any, error) {
-	out := map[string]any{}
-	if len(b.Pack) > 0 {
-		n, err := pack.Lire(b.Pack)
-		if err != nil {
-			return nil, store.ErrValidation{Msg: "Pack système refusé : " + err.Error()}
-		}
-		bilan, err := s.store.ImporterPack(n, confirmer, auteur)
-		if err != nil {
-			return nil, err
-		}
-		s.salles.packChange()
-		out["pack"], out["total"] = bilan, totalElements(s.store.Pack().Pack)
-	}
-	existants, err := s.store.ListerDocs(collMonstres)
-	if err != nil {
-		return nil, err
-	}
-	maison := map[string]bool{}
-	for _, d := range existants {
-		var m fiches.Monstre
-		if json.Unmarshal(d.Data, &m) == nil && m.Ref == "" {
-			maison[Plier(m.Nom)] = true
-		}
-	}
-	var liste []json.RawMessage
-	deja := 0
-	for _, raw := range b.Monstres {
-		var m fiches.Monstre
-		if json.Unmarshal(raw, &m) == nil && m.Ref == "" && maison[Plier(m.Nom)] {
-			deja++
-			continue
-		}
-		liste = append(liste, raw)
-	}
-	res, err := s.importerMonstres(liste)
-	if err != nil {
-		return nil, err
-	}
-	out["monstres"], out["deja_presents"] = res, deja
-	s.store.Noter("bibliothèque", fmt.Sprintf("bestiaire et règles repris : %d monstres ajoutés, %d mis à jour", res.Crees, res.MisAJour), auteur)
-	return out, nil
 }
 
 func (s *Serveur) bibliothequeExporter(w http.ResponseWriter, r *http.Request) {
@@ -572,9 +530,9 @@ func (s *Serveur) bibliothequeImporter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer libere()
-	var b Bibliotheque
-	if json.Unmarshal(corps, &b) != nil || b.Format != formatBiblio || b.Version != versionBiblio {
-		erreur(w, 422, "Ce fichier n'est pas une bibliothèque COF DM (bestiaire et pack d'un univers) de cette version.")
+	b, err := lireBibliotheque(corps)
+	if err != nil {
+		erreurStore(w, err)
 		return
 	}
 	out, err := s.recevoirBibliotheque(b, confirme(r), auteurDe(r))

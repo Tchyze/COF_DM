@@ -13,14 +13,18 @@ import (
 )
 
 // Un pack en un ou plusieurs fichiers, vérifiés ensemble. Chacun est un cof-dm-pack de la même « cle » ;
-// « partie » dit ce qu'il porte.
+// « partie » dit ce qu'il porte. Chaque sorte peut venir en plusieurs morceaux : leurs listes se suivent.
 
 // Les parties d'un pack.
 const (
-	PartieRegles    = "regles"    // les règles : toute section, et les éléments s'ils y tiennent
+	PartieRegles    = "regles"    // les règles : toute section, et les éléments du livre de base
 	PartieElements  = "elements"  // la suite de parcours.elements
-	PartieCreatures = "creatures" // des créatures du bestiaire
+	PartieBestiaire = "bestiaire" // les monstres
+	PartieCreatures = "creatures" // l'ancien nom de PartieBestiaire
+	PartieExtra     = "extra"     // un supplément, que dit « extra »
 )
+
+var parties = []string{PartieRegles, PartieBestiaire, PartieExtra, PartieElements, PartieCreatures}
 
 const (
 	// FichiersMax : fichiers d'un même pack.
@@ -50,6 +54,37 @@ type Ensemble struct {
 	fautes    []string
 	creatures []creatureRecue
 	r         *releve
+	// SansRegles : les règles sont celles de l'univers, aucun fichier n'en porte. Suite : un fichier porte
+	// la suite des éléments, sans les règles.
+	SansRegles, Suite bool
+	Sortes            []Sorte
+}
+
+// Sorte de fichier reconnue : Extra, les suppléments ; Fichiers : en combien de morceaux.
+type Sorte struct {
+	Sorte    string `json:"sorte"` // regles, bestiaire ou extra
+	Extra    string `json:"extra,omitempty"`
+	Nom      string `json:"nom,omitempty"`
+	Fichiers int    `json:"fichiers"`
+	Elements int    `json:"elements,omitempty"`
+	Monstres int    `json:"monstres,omitempty"`
+}
+
+// sorte : celle de cette partie, comptée une fois de plus.
+func (e *Ensemble) sorte(partie, extra, nom string) *Sorte {
+	switch partie {
+	case PartieElements:
+		partie = PartieRegles
+	case PartieCreatures:
+		partie = PartieBestiaire
+	}
+	i := slices.IndexFunc(e.Sortes, func(x Sorte) bool { return x.Sorte == partie && x.Extra == extra })
+	if i < 0 {
+		i = len(e.Sortes)
+		e.Sortes = append(e.Sortes, Sorte{Sorte: partie, Extra: extra, Nom: nom})
+	}
+	e.Sortes[i].Fichiers++
+	return &e.Sortes[i]
 }
 
 // Erreurs de l'ensemble, dans l'ordre des fichiers.
@@ -113,6 +148,9 @@ func ResumeErreurs(l []*Erreur) string {
 	return fmt.Sprintf("%d erreurs dans ce pack. La première : %s", len(l), premiere)
 }
 
+// installees marque ce qui vient des règles déjà dans l'univers, et non d'un fichier reçu.
+const installees = "\x00"
+
 // entetes : ce que tout fichier d'un pack porte ; celles des règles comptent.
 var entetes = []string{"format", "version", "cle", "titre", "revision"}
 
@@ -122,15 +160,13 @@ type fichierLu struct {
 	racine      map[string]any
 }
 
-// morceau : d'où viennent des éléments rassemblés.
-type morceau struct {
-	fichier   string
-	debut, au int
-}
-
 // Examiner vérifie strictement les fichiers d'un pack, ensemble, et relève toutes leurs erreurs. Sans
 // erreur, le pack rendu est celui que Lire rendrait d'un seul fichier.
-func Examiner(fichiers []Fichier) *Ensemble {
+func Examiner(fichiers []Fichier) *Ensemble { return ExaminerAvec(fichiers, nil) }
+
+// ExaminerAvec : Examiner ; sans fichier de règles, celles du pack installé servent à vérifier les autres
+// (nil : aucun n'est installé).
+func ExaminerAvec(fichiers []Fichier, installe *Pack) *Ensemble {
 	r := nouveauReleve(ErreursMax)
 	e := &Ensemble{r: r}
 	seul := func(format string, args ...any) *Ensemble {
@@ -153,7 +189,7 @@ func Examiner(fichiers []Fichier) *Ensemble {
 	if len(r.liste) > 0 && len(lus) < len(fichiers) {
 		return e // un fichier illisible manque aux autres : ce qu'on en dirait serait faux
 	}
-	arbre, situer := e.rassembler(lus)
+	arbre, situer := e.rassembler(lus, installe)
 	if arbre == nil {
 		return e
 	}
@@ -170,6 +206,7 @@ func Examiner(fichiers []Fichier) *Ensemble {
 		return seul("JSON illisible")
 	}
 	e.Lu = p
+	p.nettoyer()
 	defer func() {
 		e.fautes = slices.Collect(maps.Keys(r.retires))
 		for _, x := range r.liste {
@@ -182,6 +219,14 @@ func Examiner(fichiers []Fichier) *Ensemble {
 			r.noter(x, true)
 		}
 		p.verifierVoies(r)
+	}
+	for i, x := range p.Elements() {
+		if x.Extra != "" && p.Extra(x.Extra) == nil && !r.retire("extras") {
+			r.noter(&Erreur{Chemin: joindre(joindre("parcours.elements", i), "extra"), Msg: "extra inconnu", Attendu: "la clé d'un extra de « extras »"}, false)
+		}
+	}
+	if e.SansRegles { // les règles installées ne sont pas en cause : leurs défauts sont déjà rangés
+		r.liste = slices.DeleteFunc(r.liste, func(x *Erreur) bool { return x.Fichier == installees })
 	}
 	if len(r.liste) > 0 {
 		return e
@@ -230,8 +275,8 @@ func lireFichiers(fichiers []Fichier, r *releve) (lus []fichierLu) {
 		x := fichierLu{nom: nom, partie: PartieRegles, racine: racine}
 		if p, ok := racine["partie"]; ok {
 			s, _ := p.(string)
-			if s != PartieRegles && s != PartieElements && s != PartieCreatures {
-				noter(&Erreur{Chemin: "partie", Msg: "partie inconnue", Attendu: "l'une de : regles, elements, creatures"}, true)
+			if !slices.Contains(parties, s) {
+				noter(&Erreur{Chemin: "partie", Msg: "partie inconnue", Attendu: "l'une de : " + strings.Join(parties[:3], ", ")}, true)
 				continue
 			}
 			x.partie = s
@@ -264,119 +309,6 @@ func nomFichier(nom string, i int, pris map[string]bool) string {
 	}
 	pris[nom] = true
 	return nom
-}
-
-// rassembler fait un seul arbre des fichiers lus, et de quoi situer chacun de ses chemins. Les créatures
-// restent à part. Nil : rien à vérifier.
-func (e *Ensemble) rassembler(lus []fichierLu) (map[string]any, func(string) (string, string)) {
-	r := e.r
-	r.brut, r.situer, r.vus, r.retires = nil, nil, map[string]bool{}, map[string]bool{}
-	noter := func(f, chemin, attendu, recu, format string, args ...any) {
-		r.noter(&Erreur{Fichier: f, Chemin: chemin, Msg: fmt.Sprintf(format, args...), Attendu: attendu, Recu: recu}, true)
-	}
-	n := slices.IndexFunc(lus, func(x fichierLu) bool { return x.partie == PartieRegles })
-	if n < 0 {
-		noter("", "", "un fichier « partie » : « regles », et ses éléments et ses créatures à côté", "", "il manque le fichier des règles : les autres se vérifient avec lui")
-		return nil, nil
-	}
-	regles := lus[n]
-	arbre, source, types := map[string]any{}, map[string]string{}, ""
-	for _, k := range entetes {
-		if v, ok := regles.racine[k]; ok {
-			arbre[k], source[k] = v, regles.nom
-		}
-	}
-	var elements []any
-	var morceaux []morceau
-	aElements := false
-	for _, f := range lus {
-		if enClair(f.racine["cle"]) != enClair(regles.racine["cle"]) {
-			noter(f.nom, "cle", "la même que dans "+regles.nom+" : "+enClair(regles.racine["cle"]), enClair(f.racine["cle"]), "les fichiers d'un pack portent tous la même « cle »")
-		}
-		if versionDe(f.racine) != Version && f.nom != regles.nom {
-			noter(f.nom, "version", strconv.Itoa(Version), enClair(f.racine["version"]), "version %d attendue", Version)
-		}
-		for _, k := range slices.Sorted(maps.Keys(f.racine)) {
-			v := f.racine[k]
-			switch {
-			case slices.Contains(entetes, k):
-			case k == "monstres" && f.partie == PartieCreatures:
-				e.recevoirCreatures(f, v, noter)
-			case f.partie == PartieCreatures:
-				noter(f.nom, k, "« monstres » seulement, avec l'en-tête", "", "une partie « creatures » ne porte que « monstres »")
-			case k == "monstres":
-				noter(f.nom, k, "un fichier à part, « partie » : « creatures »", "", "les créatures du bestiaire vont dans un fichier à part")
-			case k != "parcours" && f.partie == PartieElements:
-				noter(f.nom, k, "« parcours » : { « elements » : […] } seulement, avec l'en-tête", "", "une partie « elements » ne porte que « parcours.elements »")
-			case k == "parcours" && v == nil: // comme absent
-			case k == "parcours":
-				parcours, ok := v.(map[string]any)
-				if !ok {
-					noter(f.nom, k, "", enClair(v), "objet attendu")
-					continue
-				}
-				for _, c := range slices.Sorted(maps.Keys(parcours)) {
-					l, ok := parcours[c].([]any)
-					switch {
-					case c == "elements" && ok:
-						morceaux = append(morceaux, morceau{f.nom, len(elements), len(elements) + len(l)})
-						elements, aElements = append(elements, l...), true
-					case c == "elements" && parcours[c] != nil:
-						noter(f.nom, "parcours.elements", "une liste [ … ]", enClair(parcours[c]), "liste attendue")
-					case c == "elements":
-					case f.partie == PartieElements:
-						noter(f.nom, "parcours."+c, "« elements » seulement ; les types vont avec les règles", "", "une partie « elements » ne porte que « parcours.elements »")
-					case source["parcours."+c] != "":
-						noter(f.nom, "parcours."+c, "une section entière dans un seul fichier", "", "section déjà présente dans %s", source["parcours."+c])
-					default:
-						if arbre["parcours"] == nil {
-							arbre["parcours"] = map[string]any{}
-						}
-						arbre["parcours"].(map[string]any)[c] = parcours[c]
-						source["parcours."+c], types = f.nom, f.nom
-					}
-				}
-				if arbre["parcours"] == nil && f.partie == PartieRegles {
-					arbre["parcours"] = map[string]any{}
-				}
-			default:
-				if deja, ok := source[k]; ok {
-					noter(f.nom, k, "une section entière dans un seul fichier", "", "section déjà présente dans %s", deja)
-					continue
-				}
-				arbre[k], source[k] = v, f.nom
-			}
-		}
-	}
-	if aElements {
-		if arbre["parcours"] == nil {
-			arbre["parcours"] = map[string]any{}
-		}
-		arbre["parcours"].(map[string]any)["elements"] = elements
-	}
-	return arbre, func(chemin string) (string, string) {
-		if reste, ok := strings.CutPrefix(chemin, "parcours.elements."); ok {
-			rang, suite, _ := strings.Cut(reste, ".")
-			i, err := strconv.Atoi(rang)
-			for _, m := range morceaux {
-				if err == nil && i >= m.debut && i < m.au {
-					ici := joindre("parcours.elements", i-m.debut)
-					if suite != "" {
-						ici += "." + suite
-					}
-					return m.fichier, ici
-				}
-			}
-		}
-		section, _, _ := strings.Cut(chemin, ".")
-		if section == "parcours" && types != "" {
-			return types, chemin
-		}
-		if f, ok := source[section]; ok {
-			return f, chemin
-		}
-		return regles.nom, chemin
-	}
 }
 
 func (e *Ensemble) recevoirCreatures(f fichierLu, v any, noter func(f, chemin, attendu, recu, format string, args ...any)) {

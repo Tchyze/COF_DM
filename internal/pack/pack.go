@@ -30,6 +30,8 @@ const (
 	texteMax     = 20_000    // caractères d'une chaîne
 	nomMax       = 100       // caractères d'un nom
 	nombreAbsMax = 1_000_000
+	// ExtrasMax : suppléments d'un jeu.
+	ExtrasMax = 100
 )
 
 // Pack est un pack système. Seuls format, version, cle et titre sont obligatoires.
@@ -75,6 +77,10 @@ type Pack struct {
 	Textes map[string]string `json:"textes,omitempty"`
 	// Listes : des choix proposés en plus sur les fiches (peuples_pnj, profils_pnj).
 	Listes map[string][]string `json:"listes,omitempty"`
+	// Bestiaire, Extras : ce que les autres fichiers du jeu apportent, hors des éléments et des monstres,
+	// rangés un par un dans l'univers.
+	Bestiaire *Bestiaire `json:"bestiaire,omitempty"`
+	Extras    []Extra    `json:"extras,omitempty"`
 }
 
 // Caracteristique : Mod est la formule de son modificateur (« valeur » : la sienne).

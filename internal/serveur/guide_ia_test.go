@@ -135,7 +135,7 @@ func TestGuideIA(t *testing.T) {
 			data, _ := json.Marshal(f)
 			l = append(l, pack.Fichier{Nom: fmt.Sprintf("%d.json", n), Data: data})
 		}
-		e, creatures := examinerPack(l)
+		e, creatures := examinerPack(l, nil)
 		for _, err := range e.Erreurs() {
 			t.Errorf("extrait %d : %s %s : %s (attendu : %s)", i+1, err.Fichier, err.Chemin, err.Msg, err.Attendu)
 		}
@@ -154,7 +154,11 @@ func TestGuideIA(t *testing.T) {
 	clesDuFormat(reflect.TypeFor[pack.Pack](), format, deja)
 	clesDuFormat(reflect.TypeFor[fiches.Monstre](), format, deja)
 	// calculé, ou propre aux feuilles de PJ : jamais dans un pack ni une créature
-	for _, k := range []string{"pack.Element.id", "fiches.Attaque.mod", "fiches.Attaque.portee", "fiches.Attaque.objet", "fiches.Attaque.bonus_dm",
+	for _, k := range []string{"pack.Element.id",
+		// posé par le serveur, ou écrit par l'export du jeu entier en un seul fichier
+		"pack.Element.recu", "fiches.Monstre.recu", "pack.Element.extra", "pack.Pack.extras", "pack.Extra.cle", "pack.Extra.nom", "pack.Extra.revision",
+		"pack.Pack.bestiaire", "pack.Bestiaire.revision",
+		"fiches.Attaque.mod", "fiches.Attaque.portee", "fiches.Attaque.objet", "fiches.Attaque.bonus_dm",
 		"fiches.Attaque.dm_total", "fiches.Attaque.dm_detail", "fiches.Attaque.bonus_temp", "fiches.Attaque.dm_temp", "fiches.Attaque.temp", "fiches.Attaque.indisponible"} {
 		if !format[k] {
 			t.Errorf("%s n'existe plus", k)

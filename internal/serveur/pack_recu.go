@@ -17,7 +17,6 @@ import (
 	"github.com/Tchyze/cof_dm/internal/fiches"
 	"github.com/Tchyze/cof_dm/internal/modele"
 	"github.com/Tchyze/cof_dm/internal/pack"
-	"github.com/Tchyze/cof_dm/internal/store"
 )
 
 // Un pack reçu, en un ou plusieurs fichiers : tout se vérifie avant d'écrire quoi que ce soit, et toutes
@@ -29,22 +28,30 @@ const tailleFichiers = 2*pack.TailleMax + 1<<20
 
 var errFichiers = errors.New(`requête illisible : {"fichiers": [{"nom": "…", "texte": "…"}]} attendu`)
 
-// fichiersDuPack : un pack tel quel, ou {"fichiers": [{"nom", "texte"}]}.
-func fichiersDuPack(corps []byte) ([]pack.Fichier, error) {
+// fichiersDuPack : un pack tel quel, ou {"fichiers": [{"nom", "texte"}], "remplacer": ["parcours:12"]} ;
+// remplacer : ce que le MJ a modifié et qui prend la version du fichier.
+func fichiersDuPack(corps []byte) (l []pack.Fichier, remplacer []string, err error) {
 	d := json.NewDecoder(bytes.NewReader(corps))
-	if t, err := d.Token(); err == nil && t == json.Delim('{') {
-		if t, err := d.Token(); err == nil && t == "fichiers" {
-			l, err := lireFichiers(d)
-			if err != nil {
-				return nil, err
-			}
-			if t, err := d.Token(); err != nil || t != json.Delim('}') {
-				return nil, errFichiers
-			}
-			return l, nil
-		}
+	if t, err := d.Token(); err != nil || t != json.Delim('{') {
+		return []pack.Fichier{{Data: corps}}, nil, nil
 	}
-	return []pack.Fichier{{Data: corps}}, nil
+	if t, err := d.Token(); err != nil || t != "fichiers" {
+		return []pack.Fichier{{Data: corps}}, nil, nil
+	}
+	if l, err = lireFichiers(d); err != nil {
+		return nil, nil, err
+	}
+	t, err := d.Token()
+	if err == nil && t == "remplacer" {
+		if d.Decode(&remplacer) != nil || len(remplacer) > pack.ElementsMax+pack.CreaturesMax {
+			return nil, nil, errFichiers
+		}
+		t, err = d.Token()
+	}
+	if err != nil || t != json.Delim('}') {
+		return nil, nil, errFichiers
+	}
+	return l, remplacer, nil
 }
 
 // lireFichiers lit la liste un fichier à la fois : jamais plus que ce qu'un pack peut en avoir.
@@ -71,9 +78,10 @@ func lireFichiers(d *json.Decoder) (l []pack.Fichier, err error) {
 	return l, nil
 }
 
-// examinerPack vérifie ensemble les fichiers d'un pack, créatures comprises.
-func examinerPack(l []pack.Fichier) (*pack.Ensemble, []*fiches.Monstre) {
-	e := pack.Examiner(l)
+// examinerPack vérifie ensemble les fichiers d'un jeu, créatures comprises. installe : le pack de l'univers, qui
+// sert quand aucun fichier ne porte de règles (nil : aucun).
+func examinerPack(l []pack.Fichier, installe *pack.Pack) (*pack.Ensemble, []*fiches.Monstre) {
+	e := pack.ExaminerAvec(l, installe)
 	var rg *combat.Regles
 	if e.Pack != nil {
 		if r, err := combat.NouvellesRegles(e.Pack); err == nil {
@@ -81,7 +89,7 @@ func examinerPack(l []pack.Fichier) (*pack.Ensemble, []*fiches.Monstre) {
 		}
 	}
 	creatures := make([]*fiches.Monstre, 0, e.Creatures())
-	refs, noms := map[string]bool{}, map[string]bool{}
+	refs := map[string]bool{}
 	for i := range e.Creatures() {
 		data, noter := e.Creature(i, reflect.TypeFor[fiches.Monstre]())
 		m, erreurs := fiches.ExaminerMonstre(data)
@@ -94,10 +102,8 @@ func examinerPack(l []pack.Fichier) (*pack.Ensemble, []*fiches.Monstre) {
 		}
 		if m.Ref != "" && refs[m.Ref] {
 			noter("ref", "une référence différente pour chaque créature", "référence « %.40s » en double", m.Ref)
-		} else if m.Ref == "" && m.Nom != "" && noms[Plier(m.Nom)] {
-			noter("nom", "un autre nom, ou une « ref » différente pour chacune", "deux créatures du même nom, sans référence")
 		}
-		refs[m.Ref], noms[Plier(m.Nom)] = true, noms[Plier(m.Nom)] || m.Ref == ""
+		refs[m.Ref], m.Recu = true, ""
 		if e.Lu != nil {
 			verifierCreature(e, rg, m, noter)
 		}
@@ -293,23 +299,4 @@ func refusPack(w http.ResponseWriter, l []*pack.Erreur, avant string) {
 		detail = majuscule(detail)
 	}
 	repondre(w, 422, map[string]any{"detail": avant + strings.TrimSuffix(detail, ".") + ".", "erreurs": l})
-}
-
-// lirePackRecu lit le corps d'un import et le vérifie ; faux : la réponse est déjà partie.
-func lirePackRecu(w http.ResponseWriter, corps []byte, avant string) (*pack.Pack, []*fiches.Monstre, bool) {
-	l, err := fichiersDuPack(corps)
-	if err != nil {
-		erreur(w, 422, avant+majuscule(err.Error())+".")
-		return nil, nil, false
-	}
-	e, creatures := examinerPack(l)
-	if len(e.Erreurs()) > 0 {
-		refusPack(w, e.Erreurs(), avant)
-		return nil, nil, false
-	}
-	if err := store.VerifierPack(e.Pack); err != nil {
-		erreur(w, 422, avant+err.Error())
-		return nil, nil, false
-	}
-	return e.Pack, creatures, true
 }

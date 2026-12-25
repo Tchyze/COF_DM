@@ -100,7 +100,21 @@ type Monstre struct {
 	Ref   string `json:"ref,omitempty"`
 	Livre string `json:"livre,omitempty"`
 	Page  int    `json:"page,omitempty"`
+	// Recu : ce qu'elle était dans le dernier fichier importé (pack.Marque), posé par le serveur seul. Sans
+	// lui, ou s'il ne dit plus la même chose, la fiche a pu être modifiée par le MJ.
+	Recu string `json:"recu,omitempty"`
 }
+
+// Ident : ce qui reconnaît une créature d'un fichier à l'autre : sa référence, sinon son nom.
+func (m *Monstre) Ident() string {
+	if m.Ref != "" {
+		return "ref:" + m.Ref
+	}
+	return "nom:" + pack.Cle(m.Nom)
+}
+
+// Empreinte de la créature, sans ce que le MJ règle même sur une fiche verrouillée.
+func (m *Monstre) Empreinte() string { return pack.Empreinte(m, "recu", "sbire") }
 
 // Jauge : une ressource d'une créature. Sans « actuel », elle est pleine.
 type Jauge struct {

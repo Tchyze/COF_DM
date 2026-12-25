@@ -24,6 +24,12 @@ func fautifs() map[string]func(p map[string]any) {
 		"formule": func(p map[string]any) {
 			p["derivees"].([]any)[0].(map[string]any)["formule"] = "v.initiative + v.defense"
 		},
+		// les fichiers d'un jeu
+		"extra sans nom":   func(p map[string]any) { p["extras"] = []any{map[string]any{"cle": "e", "nom": ""}} },
+		"extra en double":  func(p map[string]any) { p["extras"] = append(grandeListe(1, "", nil), grandeListe(1, "", nil)...) },
+		"trop d'extras":    func(p map[string]any) { p["extras"] = grandeListe(pack.ExtrasMax+1, "", nil) },
+		"clé d'extra":      func(p map[string]any) { p["extras"] = []any{map[string]any{"cle": "prototype", "nom": "E"}} },
+		"révision immense": func(p map[string]any) { p["bestiaire"] = map[string]any{"revision": strings.Repeat("a", 200)} },
 		// lot 5 : chaque nouveau chemin du format
 		"dizaines hors d100": func(p map[string]any) {
 			jet(p)["des"].([]any)[0].(map[string]any)["dizaines"] = map[string]any{"plus": "1", "garder": "bas"}

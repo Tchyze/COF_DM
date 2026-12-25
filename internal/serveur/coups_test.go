@@ -101,7 +101,7 @@ func TestCoupsBoutEnBout(t *testing.T) {
 		t.Fatalf("annulé : %s", x)
 	}
 	// le pack perd la valeur : le bestiaire et la feuille la gardent
-	ok(200, "POST", "/api/pack/import", json.RawMessage(packEssai(strings.NewReplacer(`"valeurs_arme":[{"cle":"percement","nom":"Percement","genre":"nombre"}],`, "", " - arme.percement", "").Replace(packCoups))))
+	ok(200, "POST", "/api/pack/import?confirmer=1", json.RawMessage(packEssai(strings.NewReplacer(`"valeurs_arme":[{"cle":"percement","nom":"Percement","genre":"nombre"}],`, "", " - arme.percement", "").Replace(packCoups))))
 	u := fmt.Sprintf("/api/bestiaire/%v", m["id"])
 	m = ok(200, "GET", u, nil)
 	delete(m, "id")
@@ -215,7 +215,7 @@ func TestJaugesCreature(t *testing.T) {
 	}
 	afficheurSansFuite(t, e, fuite, "voile")
 	// le pack perd la jauge : la fiche la garde, le combat ne la prend plus
-	ok(200, "POST", "/api/pack/import", json.RawMessage(packEssai(strings.NewReplacer(`,{"cle":"voile","nom":"Voile","max":"3"}`, "", `"ressources":["voile"],"afficheur":["voile"]`, `"ressources":[]`).Replace(avec))))
+	ok(200, "POST", "/api/pack/import?confirmer=1", json.RawMessage(packEssai(strings.NewReplacer(`,{"cle":"voile","nom":"Voile","max":"3"}`, "", `"ressources":["voile"],"afficheur":["voile"]`, `"ressources":[]`).Replace(avec))))
 	u := fmt.Sprintf("/api/bestiaire/%v", m["id"])
 	m = ok(200, "GET", u, nil)
 	if !strings.Contains(toJSON(m["inconnues"]), "ressource.voile") {

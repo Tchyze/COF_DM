@@ -125,7 +125,7 @@ func TestBestiaire(t *testing.T) {
 	if _, v := b.local("GET", "/api/pack/parcours", nil); len(v["elements"].([]any)) != 4 {
 		t.Fatalf("éléments perdus au réimport : %v", v)
 	}
-	if c, v := b.local("POST", "/api/pack/import", reglesEssai); c != 200 || v["bilan"].(map[string]any)["mis_a_jour"] != float64(4) {
+	if c, v := b.local("POST", "/api/pack/import", reglesEssai); c != 200 || v["bilan"].(map[string]any)["identiques"] != float64(4) {
 		t.Fatalf("retour du pack complet : %d %v", c, v)
 	}
 	// l'export de l'univers emporte bestiaire et pack, et la restauration les rend
@@ -200,7 +200,7 @@ func TestBestiaireRoles(t *testing.T) {
 	if c, v, _ := b.proxy("POST", "/api/pack/import", json.RawMessage(reglesEssai), mj); c != 200 {
 		t.Fatalf("pack : %d %v", c, v)
 	}
-	for _, u := range []string{"/api/bestiaire", "/api/bestiaire/1", "/api/bibliotheque", "/api/pack/export"} {
+	for _, u := range []string{"/api/bestiaire", "/api/bestiaire/1", "/api/bibliotheque", "/api/pack/export", "/api/pack/export/regles", "/api/pack/export/bestiaire", "/api/pack/jeu"} {
 		if c, _, _ := b.proxy("GET", u, nil, audit); c != 200 {
 			t.Fatalf("GET %s par l'auditeur : %d", u, c)
 		}
@@ -229,7 +229,7 @@ func TestBibliothequeEntreUnivers(t *testing.T) {
 	}
 	b.appel(false, "POST", "/api/bestiaire", map[string]any{"nom": "loup des brumes", "pv": 3}) // déjà là, version de cet univers
 	c, v := b.appel(false, "POST", "/api/univers/bibliotheque", map[string]any{"source": premier})
-	if c != 200 || v["monstres"].(map[string]any)["crees"] != float64(1) || v["deja_presents"] != float64(1) || v["total"].(map[string]any)["voie"] != float64(1) || v["pack"].(map[string]any)["elements"] != float64(4) {
+	if c != 200 || v["monstres"].(map[string]any)["crees"] != float64(1) || len(v["monstres"].(map[string]any)["gardes"].([]any)) != 1 || v["total"].(map[string]any)["voie"] != float64(1) || v["bilan"].(map[string]any)["elements"] != float64(4) {
 		t.Fatalf("reprise : %d %v", c, v)
 	}
 	if _, v := b.appel(false, "GET", "/api/pack", nil); v["pack"].(map[string]any)["creatures"] == nil {
