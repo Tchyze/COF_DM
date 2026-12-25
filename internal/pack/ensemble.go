@@ -18,7 +18,7 @@ import (
 // Les parties d'un pack.
 const (
 	PartieRegles    = "regles"    // les règles : toute section, et les éléments du livre de base
-	PartieElements  = "elements"  // la suite de parcours.elements
+	PartieElements  = "elements"  // la suite des éléments et de l'équipement des règles
 	PartieBestiaire = "bestiaire" // les monstres
 	PartieCreatures = "creatures" // l'ancien nom de PartieBestiaire
 	PartieExtra     = "extra"     // un supplément, que dit « extra »
@@ -68,6 +68,7 @@ type Sorte struct {
 	Fichiers int    `json:"fichiers"`
 	Elements int    `json:"elements,omitempty"`
 	Monstres int    `json:"monstres,omitempty"`
+	Objets   int    `json:"equipement,omitempty"`
 }
 
 // sorte : celle de cette partie, comptée une fois de plus.

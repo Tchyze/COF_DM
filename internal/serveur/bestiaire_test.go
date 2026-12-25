@@ -200,7 +200,7 @@ func TestBestiaireRoles(t *testing.T) {
 	if c, v, _ := b.proxy("POST", "/api/pack/import", json.RawMessage(reglesEssai), mj); c != 200 {
 		t.Fatalf("pack : %d %v", c, v)
 	}
-	for _, u := range []string{"/api/bestiaire", "/api/bestiaire/1", "/api/bibliotheque", "/api/pack/export", "/api/pack/export/regles", "/api/pack/export/bestiaire", "/api/pack/jeu"} {
+	for _, u := range []string{"/api/bestiaire", "/api/bestiaire/1", "/api/bibliotheque", "/api/pack/export", "/api/pack/export/regles", "/api/pack/export/bestiaire", "/api/pack/jeu", "/api/pack/equipement"} {
 		if c, _, _ := b.proxy("GET", u, nil, audit); c != 200 {
 			t.Fatalf("GET %s par l'auditeur : %d", u, c)
 		}

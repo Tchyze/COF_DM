@@ -17,7 +17,7 @@ La personne n'est sans doute pas informaticienne. Parle-lui du jeu, pas du JSON.
 
 1. **Survole tout le livre.** Note où sont : les caractéristiques, le jet de base, les compétences, la santé, le combat, les états, les classes ou métiers, les capacités, la progression, le repos, l'équipement, les créatures.
 2. **Réponds pour toi à cinq questions** : quels dés lance-t-on ? réussit-on en montant ou en descendant ? contre quoi (nombre fixe, valeur de la cible, jet opposé, nombre de succès) ? combien de degrés de réussite ? comment baisse la santé ? Si l'une reste sans réponse, demande.
-3. **Écris les règles, dans cet ordre** : en-tête, `caracteristiques`, `ressources`, `champs`, `competences`, `derivees`, `jets`, `tests`, `attaques`, `combat`, `progression`, `repos`, `emplacements`, `monnaies`, `feuille`. Peu de sections justes valent mieux que toutes à moitié.
+3. **Écris les règles, dans cet ordre** : en-tête, `caracteristiques`, `ressources`, `champs`, `competences`, `derivees`, `jets`, `tests`, `attaques`, `combat`, `progression`, `repos`, `emplacements`, `monnaies`, `equipement`, `feuille`. Peu de sections justes valent mieux que toutes à moitié.
 4. **Puis les éléments** (classes, peuples, voies, capacités), chapitre par chapitre.
 5. **Puis les créatures**, dans un fichier à part.
 6. **Fais les contrôles de la partie 13**, puis rends les fichiers et le compte rendu de la partie 14.
@@ -37,7 +37,7 @@ Un pack tient dans un ou plusieurs fichiers `.json`, en UTF-8. Chacun commence p
 | `partie` | si le pack a plusieurs fichiers : `regles`, `elements` ou `creatures` |
 
 - **`regles`** (ou sans `partie`) : toutes les sections. Obligatoire. Une section entière reste dans un seul fichier.
-- **`elements`** : l'en-tête et `"parcours": {"elements": [ … ]}`, rien d'autre. Plusieurs fichiers possibles : ils s'ajoutent.
+- **`elements`** : l'en-tête et `"parcours": {"elements": [ … ]}`, et au besoin `equipement`, rien d'autre. Plusieurs fichiers possibles : ils s'ajoutent.
 - **`creatures`** : l'en-tête et `"monstres": [ … ]`, rien d'autre. Plusieurs fichiers possibles. C'est la seule façon de donner des créatures avec le pack.
 
 Un petit jeu : un fichier de règles avec ses éléments, et un de créatures. Un gros : un fichier par chapitre de capacités. La personne choisit tous les fichiers **ensemble** dans l'application : tout est vérifié d'un coup, et tout entre ou rien.
@@ -46,10 +46,11 @@ Un petit jeu : un fichier de règles avec ses éléments, et un de créatures. U
 
 **Une clé** (`cle`, et tout ce qui la cite) : minuscules sans accent, chiffres et `_`, en commençant par une lettre, 40 caractères au plus (20 pour un dé, un symbole ou un groupe de dés) ; ni `constructor`, ni `prototype`. Elle est unique dans sa liste. Les noms affichés (`nom`), eux, gardent accents et majuscules : 100 caractères au plus.
 
-**Limites** : 20 fichiers et 8 Mo en tout ; 5 000 éléments, 5 000 créatures ; 2 000 formules, bonus et effets compris ; 4 Mo de textes, dont 512 Ko hors des éléments ; 20 000 caractères par texte. Une liste a 200 entrées au plus, sauf :
+**Limites** : 20 fichiers et 8 Mo en tout ; 5 000 éléments, 5 000 créatures ; 2 000 formules, bonus et effets compris ; 4 Mo de textes, dont 512 Ko hors des éléments et de l'équipement ; 20 000 caractères par texte. Une liste a 200 entrées au plus, sauf :
 
 | Liste | Au plus |
 |---|---|
+| `equipement`, règles et suppléments ensemble | 3 000 |
 | `tables`, zones d'une `localisation` | 50 |
 | `des`, `symboles` | 30 |
 | groupes de dés d'un jet | 10 |
@@ -445,7 +446,7 @@ Un jet lit `symb.x` : combien de symboles `x` sur les dés gardés (dans `relanc
 
 **`attaques[]`**, un type d'attaque (mêlée, tir, magie), pas une arme : `cle`*, `nom`*, `jet`, `bonus` (formule), `contre` (la valeur visée : `cible.v.esquive` ; obligatoire si le jet lit `defense`), `degats_plus` (ajouté aux dés de l'arme), `degats_jet` (dégâts que donne le jet lui-même : la marge…), `type_degats` (le type par défaut), `defenses` (`cle`*, `nom`*, `valeur`* : ce que la cible oppose ; le jet a une `opposition`).
 
-Les armes ne sont pas dans le pack : leurs dés se saisissent sur la feuille ou l'objet. Dis à la personne qu'elle les notera là, et ne les range nulle part ailleurs. `degats_plus` s'ajoute tout seul aux dés d'une arme de la feuille ; jamais aux `dm` d'une créature, ni aux `degats` d'une capacité (partie 11).
+Les armes, elles, vont dans `equipement` (fin de cette partie). `degats_plus` s'ajoute tout seul aux dés d'une arme de la feuille ; jamais aux `dm` d'une créature, ni aux `degats` d'une capacité (partie 11).
 
 **Ce qu'un palier fait aux dégâts** (`degats`) : `facteur`* (1 : inchangé) et `sur`* : `total` (tout), `des` (les dés de dégâts, pas leurs bonus) ou `max` (les dés à leur maximum) ; `plus` (des dés ajoutés ensuite, `"1d6"`), `relance` (`fois`* : lancer les dés de l'arme autant de fois en plus ; `"bonus": true` : ses nombres fixes aussi ; `"parts": true` : les dégâts en plus aussi).
 
@@ -483,6 +484,43 @@ Les armes ne sont pas dans le pack : leurs dés se saisissent sur la feuille ou 
     "encaissement": {"nom": "Serrer les dents", "jet": "encaisser", "valeur": "cible.carac.poigne", "si": "degats > 0", "facultatif": true, "cout": {"braise": "1"},
       "degats": "encaisse.reussi ? div(degats, 2) : degats", "echec": {"etat": "ebloui", "duree": 1}}}],
   "combat": {"reduction": "max(0, degats - max(0, cible.champ.cuirasse - arme.percant))"}
+}
+```
+
+### L'équipement : `equipement`
+
+Le catalogue d'armes, d'armures et d'objets du livre. Sur une feuille, on y choisit un objet, et sa ligne se remplit ; elle se corrige ensuite à la main. **Relève tout l'équipement du livre**, tableau par tableau, objets ordinaires compris : un objet sans chiffre n'a qu'un nom, une catégorie et un prix.
+
+| Clé | |
+|---|---|
+| `nom`* | |
+| `ref` | référence stable et unique, comme pour un élément |
+| `categorie` | un titre de liste : « Armes de mêlée », « Armures », « Voyage » ; celui du livre |
+| `prix` | clé d'une monnaie → nombre entier : `{"perle": 2, "grain": 5}` |
+| `description` | une phrase à toi, 600 caractères au plus |
+| `livre`, `page` | d'où il vient |
+| `emplacement` | où il se porte (clé d'`emplacements`) ; obligatoire avec `bonus` ou `arme` |
+| `bonus` | ce qu'il ajoute quand il est porté : `cible`* (`v.x`, `champ.x`, `carac.x`, `comp.x`, `ressource.x.max`, `resiste.<type>.<mode>`), `valeur`* (**un nombre**, de -20 à 20). 10 au plus |
+| `arme` | `type`* (la clé d'une de tes `attaques`), `dm` (ses dés seuls, sans ce qu'ajoute `degats_plus`), `mod` (bonus à l'attaque, un nombre), `bonus_dm` (nombre ajouté aux dégâts), `portee` (texte), `type_degats`, `parts`, `tables` (palier → table), `valeurs_arme` (clé → nombre, 1 ou 0 pour une case) |
+| `utilisation` | ce qu'il fait quand on s'en sert : `effet`, `conso` (`exemplaire` : il disparaît, le défaut ; `charges` ; `illimite`), et pour `charges` : `charges` (`max`*, `restantes`, `recharge` : `jour`, `repos` ou `repos:<clé>`, `"vide": true` s'il reste une fois vide) |
+
+L'`effet` d'un objet a la forme de celui d'un rang (partie 11), sauf ses `bonus` : `valeur` y est un nombre, auquel s'ajoutent le niveau (`"niveau": true`) ou le modificateur d'une caractéristique (`carac`). Un pouvoir qu'aucune clé ne décrit se résume dans `description`.
+
+```json
+{
+  "equipement": [
+    {"ref": "eq-canne", "nom": "Canne de souffleur", "categorie": "Armes", "prix": {"perle": 1, "grain": 5}, "description": "Longue et creuse ; se tient à deux mains.", "livre": "Livre inventé", "page": 30,
+     "emplacement": "deux_mains", "arme": {"type": "lame", "dm": "1d8", "mod": 0, "bonus_dm": 1, "portee": "2 m"}},
+    {"ref": "eq-eclat", "nom": "Éclat de vitrail", "categorie": "Armes", "prix": {"grain": 2}, "emplacement": "main",
+     "arme": {"type": "jet", "dm": "1d4", "mod": 1, "portee": "10 m", "parts": [{"dm": "1"}]}},
+    {"ref": "eq-tablier", "nom": "Tablier de cuir", "categorie": "Protections", "prix": {"grain": 8}, "emplacement": "corps", "bonus": [{"cible": "champ.cuirasse", "valeur": 1}]},
+    {"ref": "eq-baume", "nom": "Baume de sel", "categorie": "Remèdes", "prix": {"grain": 3},
+     "utilisation": {"effet": {"immediat": [{"cible": "sante", "formule": "1d6", "perte": false}]}, "conso": "exemplaire"}},
+    {"ref": "eq-lanterne", "nom": "Lanterne de braise", "categorie": "Voyage", "prix": {"perle": 3},
+     "utilisation": {"conso": "charges", "charges": {"max": 3, "restantes": 3, "recharge": "repos:nuit", "vide": true},
+       "effet": {"bonus": [{"cible": "comp.guet", "valeur": 2, "niveau": false}], "recurrent": {"cible": "braise", "formule": "1", "perte": true}, "duree": {"genre": "rounds", "rounds": 5}}}},
+    {"ref": "eq-corde", "nom": "Corde", "categorie": "Voyage", "prix": {"grain": 1}}
+  ]
 }
 ```
 

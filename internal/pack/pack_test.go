@@ -374,7 +374,7 @@ func TestFusion(t *testing.T) {
 	avant := p.AvecElements(slices.Clone(p.Elements()))
 	_, err = p.Fusionner(seul)
 	var refus *ErreurElements
-	if !errors.As(err, &refus) || len(refus.Elements) != 2 || !strings.Contains(refus.Elements[0], "VEILLEUR") {
+	if !errors.As(err, &refus) || len(refus.Elements) != 5 || !strings.Contains(refus.Elements[0], "VEILLEUR") {
 		t.Errorf("refus : %v", err)
 	}
 	if !reflect.DeepEqual(p, avant) {

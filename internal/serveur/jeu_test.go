@@ -77,7 +77,7 @@ func TestJeuTroisSortes(t *testing.T) {
 	b.importer(200, "", ensemble)
 	j := b.jeu()
 	if j["cle"] != "digues" || j["bestiaire"].(brut)["monstres"] != 3.0 || j["bestiaire"].(brut)["revision"] != "4" ||
-		toJSON(j["extras"]) != `[{"cle":"hautes_eaux","elements":{"guilde":1},"monstres":0,"nom":"Hautes eaux","revision":"2"}]` {
+		toJSON(j["extras"]) != `[{"cle":"hautes_eaux","elements":{"guilde":1},"equipement":0,"monstres":0,"nom":"Hautes eaux","revision":"2"}]` {
 		t.Fatalf("jeu installé : %s", toJSON(j))
 	}
 	// un autre jeu, une clé inconnue
@@ -276,5 +276,53 @@ func TestConforme(t *testing.T) {
 	if l, _ := manquesMonstre(e.Pack, b.s.store.Pack().Combat, x); len(l) > 0 || len(x.Attaques) != 1 || x.Attaques[0].Nom != "B" || len(x.Resistances) != 1 ||
 		len(x.Superieures) != 1 || len(x.Valeurs) != 1 || len(x.Ressources) != 1 || x.Attaques[0].TypeDegats != "" || !strings.Contains(x.Notes, "C") {
 		t.Fatalf("%v\n%s", l, toJSON(x))
+	}
+}
+
+// L'équipement voyage dans les fichiers des règles et des extras ; le MJ le lit en entier, un joueur jamais.
+func TestJeuEquipement(t *testing.T) {
+	b, autre := nouveau(t), nouveau(t)
+	regles := strings.Replace(reglesDigues, `"parcours":`, `"equipement":[{"ref":"e1","nom":"Longue perche","categorie":"Armes","prix":{"po":2},"emplacement":"deux_mains","arme":{"type":"perche","dm":"1d6"}}],"parcours":`, 1)
+	extra := strings.Replace(extraDigues, `"parcours":`, `"equipement":[{"nom":"Cirage","description":"Pour les bottes."}],"parcours":`, 1)
+	suite := `{` + enTeteEssai + `,"partie":"elements","equipement":[{"nom":"Corde"}]}`
+	v := b.importer(200, "", fichiersTest("r.json", regles, "x.json", extra, "s.json", suite))
+	if x := v["bilan"].(brut)["equipement"].(brut); x["nouveaux"] != 3.0 {
+		t.Fatalf("bilan : %v", x)
+	}
+	if s := toJSON(v["sortes"]); !strings.Contains(s, `"equipement":2`) || !strings.Contains(s, `"equipement":1`) {
+		t.Fatalf("sortes : %s", s)
+	}
+	if j := toJSON(b.jeu()); !strings.Contains(j, `"equipement":2`) || !strings.Contains(j, `"equipement":1`) {
+		t.Fatalf("jeu : %s", j)
+	}
+	lire := func(b *banc) []any {
+		c, v := b.local("GET", "/api/pack/equipement", nil)
+		if c != 200 {
+			t.Fatalf("catalogue : %d", c)
+		}
+		return v["objets"].([]any)
+	}
+	l := lire(b)
+	if len(l) != 3 || l[0].(brut)["ident"] != "ref:e1" || l[0].(brut)["arme"].(brut)["dm"] != "1d6" || l[2].(brut)["source"] != "Hautes eaux" || l[2].(brut)["extra"] != "hautes_eaux" {
+		t.Fatalf("catalogue : %s", toJSON(l))
+	}
+	autre.importer(200, "", fichiersTest("r.json", b.exporter("/api/pack/export/regles"), "x.json", b.exporter("/api/pack/export/extras/hautes_eaux")))
+	if x, y := toJSON(l), toJSON(lire(autre)); x != y {
+		t.Fatalf("aller-retour :\n%s\n%s", x, y)
+	}
+	// le pack des écrans n'en dit rien
+	if _, v := b.local("GET", "/api/pack", nil); strings.Contains(toJSON(v), "Longue perche") || strings.Contains(toJSON(v), "Cirage") {
+		t.Fatal("le catalogue part avec le pack")
+	}
+	// une clé inconnue se dit dans son fichier
+	v = b.importer(422, "", fichiersTest("x.json", strings.Replace(extra, `"nom":"Cirage"`, `"nom":"Cirage","prix":{"liard":1}`, 1)))
+	if _, m := erreursDe(v); m["|equipement.0.prix.liard"] == nil {
+		t.Fatalf("erreur : %v", v)
+	}
+	if c, _ := b.local("DELETE", "/api/pack/equipement?extra=hautes_eaux&ident=nom:cirage", nil); c != 200 || len(lire(b)) != 2 {
+		t.Fatalf("retrait : %d", c)
+	}
+	if c, _ := b.local("DELETE", "/api/pack/equipement?ident=nom:cirage", nil); c != 404 {
+		t.Fatalf("second retrait : %d", c)
 	}
 }

@@ -51,7 +51,7 @@ func TestAdminNeLitAucuneFiche(t *testing.T) {
 		"/api/journal", "/api/export", "/api/export/obsidian", "/api/secrets", "/api/graphe", "/api/chronologie", "/api/table",
 		"/api/combats", "/api/liens-morts", "/api/bestiaire", "/api/pack", "/api/pack/parcours", "/api/pack/parcours/1", "/api/emplacements", "/api/bestiaire/tables", "/api/fonctionnalites",
 		"/api/joueurs/comptes", "/api/joueur/pj", "/api/joueur/etat", "/api/sync/copies", "/api/conflits", "/api/univers",
-		"/api/bibliotheque", "/api/pack/export", "/api/pack/export/regles", "/api/pack/export/bestiaire", "/api/pack/export/extras/x", "/api/pack/jeu", "/api/afficheur/attente", "/api/afficheur/montre", "/api/joueur/montre/image",
+		"/api/bibliotheque", "/api/pack/export", "/api/pack/export/regles", "/api/pack/export/bestiaire", "/api/pack/export/extras/x", "/api/pack/jeu", "/api/pack/equipement", "/api/afficheur/attente", "/api/afficheur/montre", "/api/joueur/montre/image",
 		"/api/agenda", "/api/agenda/ics", "/api/agenda/conflits?date=2027-01-01", "/api/agenda/reglages", "/api/joueur/agenda", "/api/joueur/agenda/ics",
 		"/api/agenda/prochaine", "/api/joueur/agenda/prochaine",
 		"/api/sondages", "/api/joueur/sondages", "/api/joueur/fins", "/api/joueur/pj?fins=1"}

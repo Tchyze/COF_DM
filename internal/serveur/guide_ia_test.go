@@ -156,8 +156,9 @@ func TestGuideIA(t *testing.T) {
 	// calculé, ou propre aux feuilles de PJ : jamais dans un pack ni une créature
 	for _, k := range []string{"pack.Element.id",
 		// posé par le serveur, ou écrit par l'export du jeu entier en un seul fichier
-		"pack.Element.recu", "fiches.Monstre.recu", "pack.Element.extra", "pack.Pack.extras", "pack.Extra.cle", "pack.Extra.nom", "pack.Extra.revision",
+		"pack.Element.recu", "fiches.Monstre.recu", "pack.Element.extra", "pack.Pack.extras", "pack.Extra.cle", "pack.Extra.nom", "pack.Extra.revision", "pack.Extra.equipement",
 		"pack.Pack.bestiaire", "pack.Bestiaire.revision",
+		"modele.BonusEffet.par_rang", "modele.BonusEffet.formule", // d'une capacité, refusés sur un objet
 		"fiches.Attaque.mod", "fiches.Attaque.portee", "fiches.Attaque.objet", "fiches.Attaque.bonus_dm",
 		"fiches.Attaque.dm_total", "fiches.Attaque.dm_detail", "fiches.Attaque.bonus_temp", "fiches.Attaque.dm_temp", "fiches.Attaque.temp", "fiches.Attaque.indisponible"} {
 		if !format[k] {
@@ -167,7 +168,8 @@ func TestGuideIA(t *testing.T) {
 	}
 	// montrées dans le texte, pas dans un extrait : elles dépendent d'un autre
 	texte := map[string]bool{"fiches.Monstre.resistances": true, "modele.Resistance.type": true, "modele.Resistance.mode": true, "modele.Resistance.valeur": true,
-		"fiches.Monstre.pertes": true, "fiches.Attaque.type_degats": true, "fiches.Attaque.tables": true, "fiches.Attaque.valeurs_arme": true}
+		"fiches.Monstre.pertes": true, "fiches.Attaque.type_degats": true, "fiches.Attaque.tables": true, "fiches.Attaque.valeurs_arme": true,
+		"modele.ArmeObjet.type_degats": true, "modele.ArmeObjet.tables": true, "modele.ArmeObjet.valeurs_arme": true, "modele.BonusEffet.carac": true, "modele.DureeEffet.repos": true}
 	hors := regexp.MustCompile("(?s)```json\n.*?\n```").ReplaceAllString(exemples.GuideIA, "")
 	for _, k := range slices.Sorted(maps.Keys(format)) {
 		nom := k[strings.LastIndex(k, ".")+1:]

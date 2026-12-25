@@ -46,8 +46,9 @@ type Bilan struct {
 	Remplaces int      `json:"remplaces"`
 	// Absents du fichier, et gardés. Ailleurs : déjà dans l'univers par les règles, le MJ ou un autre extra ;
 	// ils y restent tels quels.
-	Absents  []Touche `json:"absents"`
-	Ailleurs []Touche `json:"ailleurs"`
+	Absents    []Touche    `json:"absents"`
+	Ailleurs   []Touche    `json:"ailleurs"`
+	Equipement BilanObjets `json:"equipement"`
 	// Problemes : liens sans cible.
 	Problemes []string `json:"problemes"`
 }
@@ -75,7 +76,7 @@ func (p *Pack) Fusionner(n *Pack) (Bilan, error) {
 // ceux de même identité (référence, sinon nom), les autres sont gardés, maison compris. Si un élément gardé
 // ne convient plus, rien n'est modifié : *ErreurElements les cite tous.
 func (p *Pack) FusionnerAvec(n *Pack, f Fusion) (Bilan, error) {
-	b := Bilan{Elements: len(n.Elements()), Gardes: []Touche{}, Absents: []Touche{}, Ailleurs: []Touche{}}
+	b := Bilan{Elements: len(n.Elements()), Gardes: []Touche{}, Absents: []Touche{}, Ailleurs: []Touche{}, Equipement: BilanObjets{Absents: []string{}}}
 	elements := slices.Clone(p.Elements())
 	parIdent, parMarque := map[string]int{}, map[string]int{}
 	for i := range elements {
@@ -156,10 +157,10 @@ func (p *Pack) FusionnerAvec(n *Pack, f Fusion) (Bilan, error) {
 			refus = append(refus, fmt.Sprintf("%s « %s » (%v)", e.Type, e.Nom, err))
 		}
 	}
-	if len(refus) > 0 {
+	q.fusionnerContenu(p, n, entiers[""], &b)
+	if refus = append(refus, q.objetsRefuses()...); len(refus) > 0 {
 		return Bilan{}, &ErreurElements{refus}
 	}
-	q.fusionnerContenu(p, n)
 	sort.SliceStable(elements, func(i, j int) bool { return Cle(elements[i].Nom) < Cle(elements[j].Nom) })
 	r := q.AvecElements(elements)
 	b.Problemes = r.Problemes()
@@ -167,8 +168,10 @@ func (p *Pack) FusionnerAvec(n *Pack, f Fusion) (Bilan, error) {
 	return b, nil
 }
 
-// fusionnerContenu : le bestiaire et les extras de p, complétés par ceux de n.
-func (q *Pack) fusionnerContenu(p, n *Pack) {
+// fusionnerContenu : l'équipement, le bestiaire et les extras de p, complétés par ceux de n. entier : n est
+// tout le fichier des règles.
+func (q *Pack) fusionnerContenu(p, n *Pack, entier bool, b *Bilan) {
+	q.Equipement = b.Equipement.fusionnerObjets(p.Equipement, n.Equipement, entier)
 	q.Bestiaire = p.Bestiaire
 	if n.Bestiaire != nil {
 		q.Bestiaire = n.Bestiaire
@@ -176,8 +179,10 @@ func (q *Pack) fusionnerContenu(p, n *Pack) {
 	q.Extras = slices.Clone(p.Extras)
 	for _, x := range n.Extras {
 		if la := q.Extra(x.Cle); la != nil {
+			x.Equipement = b.Equipement.fusionnerObjets(la.Equipement, x.Equipement, true)
 			*la = x
 		} else {
+			x.Equipement = b.Equipement.fusionnerObjets(nil, x.Equipement, true)
 			q.Extras = append(q.Extras, x)
 		}
 	}

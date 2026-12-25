@@ -86,7 +86,7 @@ type validation struct {
 
 	caracs, ressources, competences, champs, derivees, attaques, jets, types, etats, repos, groupes map[string]int
 	typesDegats, modesDegats, sauvegardes                                                           map[string]int
-	tables, reserves                                                                                map[string]int
+	tables, reserves, monnaies, places                                                              map[string]int
 	difficulte                                                                                      formules.Portee
 
 	fiche, rang, combat, attaque, jet, bonusStable, bonusLibre formules.Portee
@@ -124,6 +124,7 @@ func (p *Pack) compiler(r *releve) (*Programmes, error) {
 	v.rencontre()
 	v.parcours()
 	v.lesExtras()
+	v.catalogues()
 	if v.err != nil {
 		return nil, v.err
 	}
@@ -135,8 +136,12 @@ func (p *Pack) compiler(r *releve) (*Programmes, error) {
 func (v *validation) textes() {
 	elements := poids(reflect.ValueOf(v.p.Elements()))
 	total := poids(reflect.ValueOf(v.p).Elem())
-	if n := total - elements; n > TextesRegles {
-		v.echec("pack", "trop de texte hors des éléments de parcours : %d Ko, %d au plus", n>>10, TextesRegles>>10)
+	objets := poids(reflect.ValueOf(v.p.Equipement))
+	for _, x := range v.p.Extras {
+		objets += poids(reflect.ValueOf(x.Equipement))
+	}
+	if n := total - elements - objets; n > TextesRegles {
+		v.echec("pack", "trop de texte hors des éléments de parcours et de l'équipement : %d Ko, %d au plus", n>>10, TextesRegles>>10)
 	}
 	if total > TextesMax {
 		v.echec("pack", "trop de texte : %d Ko en tout, %d au plus", total>>10, TextesMax>>10)

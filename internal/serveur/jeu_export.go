@@ -40,6 +40,7 @@ type fichierInstalle struct {
 	Revision string         `json:"revision,omitempty"`
 	Elements map[string]int `json:"elements"`
 	Monstres int            `json:"monstres"`
+	Objets   int            `json:"equipement"`
 	// Orphelin : des éléments disent venir de cet extra, que le pack ne connaît plus.
 	Orphelin bool `json:"orphelin,omitempty"`
 }
@@ -69,7 +70,7 @@ func (s *Serveur) jeuLire(w http.ResponseWriter, r *http.Request) {
 		return n
 	}
 	out["cle"], out["titre"] = p.Cle, p.Titre
-	out["regles"] = fichierInstalle{Revision: p.Revision, Elements: compter("")}
+	out["regles"] = fichierInstalle{Revision: p.Revision, Elements: compter(""), Objets: len(p.Equipement)}
 	b := fichierInstalle{Elements: map[string]int{}, Monstres: len(monstres)}
 	if p.Bestiaire != nil {
 		b.Revision = p.Bestiaire.Revision
@@ -77,7 +78,7 @@ func (s *Serveur) jeuLire(w http.ResponseWriter, r *http.Request) {
 	out["bestiaire"] = b
 	extras := []fichierInstalle{}
 	for _, x := range p.Extras {
-		extras = append(extras, fichierInstalle{Cle: x.Cle, Nom: x.Nom, Revision: x.Revision, Elements: compter(x.Cle)})
+		extras = append(extras, fichierInstalle{Cle: x.Cle, Nom: x.Nom, Revision: x.Revision, Elements: compter(x.Cle), Objets: len(x.Equipement)})
 	}
 	for _, e := range p.Elements() {
 		if e.Extra != "" && !slices.ContainsFunc(extras, func(x fichierInstalle) bool { return x.Cle == e.Extra }) {
@@ -165,15 +166,16 @@ func fichierPack(lu store.PackLu) ([]byte, error) {
 
 // fichierDe : un fichier du jeu : l'en-tête de sa partie, puis contenu.
 type fichierDe struct {
-	Format   string         `json:"format"`
-	Version  int            `json:"version"`
-	Cle      string         `json:"cle"`
-	Titre    string         `json:"titre"`
-	Partie   string         `json:"partie"`
-	Revision string         `json:"revision,omitempty"`
-	Extra    *enTeteExtra   `json:"extra,omitempty"`
-	Parcours *pack.Parcours `json:"parcours,omitempty"`
-	Monstres []any          `json:"monstres,omitempty"`
+	Format     string                `json:"format"`
+	Version    int                   `json:"version"`
+	Cle        string                `json:"cle"`
+	Titre      string                `json:"titre"`
+	Partie     string                `json:"partie"`
+	Revision   string                `json:"revision,omitempty"`
+	Extra      *enTeteExtra          `json:"extra,omitempty"`
+	Parcours   *pack.Parcours        `json:"parcours,omitempty"`
+	Equipement []pack.ObjetCatalogue `json:"equipement,omitempty"`
+	Monstres   []any                 `json:"monstres,omitempty"`
 }
 
 type enTeteExtra struct {
@@ -204,7 +206,7 @@ func fichierExtra(p *pack.Pack, cle string) (fichierDe, bool) {
 		elements[i].Extra = "" // l'en-tête le dit
 	}
 	f := enTeteDe(p, pack.PartieExtra, x.Revision)
-	f.Extra = &enTeteExtra{x.Cle, x.Nom}
+	f.Extra, f.Equipement = &enTeteExtra{x.Cle, x.Nom}, x.Equipement
 	if len(elements) > 0 {
 		f.Parcours = &pack.Parcours{Elements: elements}
 	}

@@ -68,7 +68,9 @@ type Pack struct {
 	Feuille      *Feuille      `json:"feuille,omitempty"`
 	Emplacements []Emplacement `json:"emplacements,omitempty"`
 	Monnaies     []Monnaie     `json:"monnaies,omitempty"`
-	Combat       *Combat       `json:"combat,omitempty"`
+	// Equipement : le catalogue du livre de base ; chaque extra a le sien.
+	Equipement []ObjetCatalogue `json:"equipement,omitempty"`
+	Combat     *Combat          `json:"combat,omitempty"`
 	// ValeursArme : ce que porte une arme et que lisent les formules d'une attaque (« arme.<clé> »).
 	ValeursArme []ValeurArme `json:"valeurs_arme,omitempty"`
 	Creatures   *Creatures   `json:"creatures,omitempty"`

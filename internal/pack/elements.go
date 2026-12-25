@@ -382,9 +382,7 @@ func normaliserElement(data []byte, verifier func(*Element) error) ([]byte, erro
 // verificateur prépare une fois les tables du pack, qui n'est pas modifié, et rend la validation
 // d'un élément.
 func (p *Pack) verificateur() func(*Element) error {
-	v := &validation{p: p, trous: map[string]bool{}, prog: map[string]*formules.Formule{}}
-	v.cles()
-	v.portees()
+	v := p.validationSeule()
 	defaut := v.err
 	return func(e *Element) error {
 		if defaut != nil {
@@ -395,6 +393,14 @@ func (p *Pack) verificateur() func(*Element) error {
 		v.element("", e)
 		return v.err
 	}
+}
+
+// validationSeule : les tables du pack, prêtes à vérifier ce qui le cite.
+func (p *Pack) validationSeule() *validation {
+	v := &validation{p: p, trous: map[string]bool{}, prog: map[string]*formules.Formule{}}
+	v.cles()
+	v.portees()
+	return v
 }
 
 // LireElement lit strictement un élément seul, sans pack : ce qu'un échange ou une restauration

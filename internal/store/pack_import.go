@@ -461,3 +461,32 @@ func (s *Store) RetirerExtra(cle, auteur string) (int, error) {
 	noter(tx, "règles", 0, "", fmt.Sprintf("extra « %s » retiré (%d éléments)", nom, n), auteur)
 	return n, tx.Commit()
 }
+
+// RetirerObjet ôte un objet du catalogue des règles (extra vide) ou d'un extra ; les feuilles gardent leur
+// copie.
+func (s *Store) RetirerObjet(extra, ident, auteur string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	defer s.oublierPack()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	p, err := lirePackMeta(tx)
+	if err != nil {
+		return err
+	}
+	if p == nil {
+		return ErrIntrouvable
+	}
+	q, nom := p.RetirerObjet(extra, ident)
+	if q == nil {
+		return ErrIntrouvable
+	}
+	if err := ecrireMetaPack(tx, q); err != nil {
+		return err
+	}
+	noter(tx, "règles", 0, "", fmt.Sprintf("objet « %s » retiré du catalogue", nom), auteur)
+	return tx.Commit()
+}

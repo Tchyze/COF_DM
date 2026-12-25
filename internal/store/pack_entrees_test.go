@@ -25,9 +25,23 @@ func fautifs() map[string]func(p map[string]any) {
 			p["derivees"].([]any)[0].(map[string]any)["formule"] = "v.initiative + v.defense"
 		},
 		// les fichiers d'un jeu
-		"extra sans nom":   func(p map[string]any) { p["extras"] = []any{map[string]any{"cle": "e", "nom": ""}} },
-		"extra en double":  func(p map[string]any) { p["extras"] = append(grandeListe(1, "", nil), grandeListe(1, "", nil)...) },
-		"trop d'extras":    func(p map[string]any) { p["extras"] = grandeListe(pack.ExtrasMax+1, "", nil) },
+		"extra sans nom":  func(p map[string]any) { p["extras"] = []any{map[string]any{"cle": "e", "nom": ""}} },
+		"extra en double": func(p map[string]any) { p["extras"] = append(grandeListe(1, "", nil), grandeListe(1, "", nil)...) },
+		"trop d'extras":   func(p map[string]any) { p["extras"] = grandeListe(pack.ExtrasMax+1, "", nil) },
+		"objet sans nom":  func(p map[string]any) { p["equipement"] = []any{map[string]any{"nom": " "}} },
+		"objet inconnu": func(p map[string]any) {
+			p["equipement"] = []any{map[string]any{"nom": "O", "emplacement": "nulle_part"}}
+		},
+		"objet en double": func(p map[string]any) {
+			p["equipement"] = []any{map[string]any{"nom": "O"}, map[string]any{"nom": "o"}}
+		},
+		"trop d'objets": func(p map[string]any) {
+			l := []any{}
+			for i := range pack.EquipementMax {
+				l = append(l, map[string]any{"nom": fmt.Sprint("o", i)})
+			}
+			p["equipement"], p["extras"] = l, []any{map[string]any{"cle": "e", "nom": "E", "equipement": []any{map[string]any{"nom": "un de trop"}}}}
+		},
 		"clé d'extra":      func(p map[string]any) { p["extras"] = []any{map[string]any{"cle": "prototype", "nom": "E"}} },
 		"révision immense": func(p map[string]any) { p["bestiaire"] = map[string]any{"revision": strings.Repeat("a", 200)} },
 		// lot 5 : chaque nouveau chemin du format

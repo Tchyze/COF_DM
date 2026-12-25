@@ -15,6 +15,8 @@ type Extra struct {
 	Cle      string `json:"cle"`
 	Nom      string `json:"nom"`
 	Revision string `json:"revision,omitempty"`
+	// Equipement : son catalogue.
+	Equipement []ObjetCatalogue `json:"equipement,omitempty"`
 }
 
 func (v *validation) lesExtras() {
@@ -44,7 +46,7 @@ func (p *Pack) Extra(cle string) *Extra {
 // ReglesSeules : une copie du pack sans éléments, ni rien de ce que portent le bestiaire et les extras.
 func (p *Pack) ReglesSeules() *Pack {
 	q := p.SansElements()
-	q.Bestiaire, q.Extras = nil, nil
+	q.Equipement, q.Bestiaire, q.Extras = nil, nil, nil
 	return q
 }
 

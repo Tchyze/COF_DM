@@ -324,3 +324,10 @@ func (v *validation) jetTroue(chemin, liste string) bool {
 func (v *validation) deDouteux(cle string) bool {
 	return v.releve != nil && (v.trouee("des", len(v.p.Des)) || slices.ContainsFunc(v.p.Des, func(x des.Sorte) bool { return x.Cle == cle }))
 }
+
+// fautif : une erreur, au moins, dans cette section.
+func (r *releve) fautif(section string) bool {
+	return slices.ContainsFunc(r.liste, func(e *Erreur) bool {
+		return e.Chemin == section || strings.HasPrefix(e.Chemin, section+".")
+	})
+}
