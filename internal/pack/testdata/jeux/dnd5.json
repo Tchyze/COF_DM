@@ -15,7 +15,7 @@
   "jets": [
     {"cle": "attaque", "nom": "Attaque", "des": [{"nombre": "1", "faces": "20"}], "modificateur": "bonus + divers", "seuil": "defense",
      "paliers": [
-       {"cle": "critique", "nom": "Critique", "si": "nat >= crit", "reussite": true, "rang": 2, "degats": {"facteur": 2, "sur": "des"}},
+       {"cle": "critique", "nom": "Critique", "si": "nat >= crit", "reussite": true, "rang": 2, "degats": {"facteur": 1, "sur": "total", "relance": {"fois": 1, "parts": true}}},
        {"cle": "touche", "nom": "Touche", "si": "reussi && nat > 1", "reussite": true, "rang": 1}, {"cle": "rate", "nom": "Raté", "si": "true", "reussite": false, "rang": 0}],
      "variantes": [
        {"cle": "avantage", "nom": "Avantage", "annule": ["desavantage"], "des": [{"nombre": "2", "faces": "20", "garder": {"quoi": "haut", "nombre": "1"}}]},

@@ -15,7 +15,7 @@
      "des": [{"cle": "clair", "nombre": "1", "faces": "12"}, {"cle": "sombre", "nombre": "1", "faces": "12"}, {"nombre": "p.atouts", "faces": "6"}, {"nombre": "p.ennuis", "faces": "6", "signe": "moins"}],
      "modificateur": "bonus + divers", "seuil": "defense",
      "paliers": [
-       {"cle": "critique", "nom": "Critique", "si": "des.clair.total == des.sombre.total", "reussite": true, "rang": 3, "degats": {"facteur": 1, "sur": "max", "plus": "1d8"}, "effets": [{"ressource": "elan", "valeur": "1"}, {"ressource": "tension", "valeur": "1"}]},
+       {"cle": "critique", "nom": "Critique", "si": "des.clair.total == des.sombre.total", "reussite": true, "rang": 3, "degats": {"facteur": 1, "sur": "max", "relance": {"fois": 1}}, "effets": [{"ressource": "elan", "valeur": "1"}, {"ressource": "tension", "valeur": "1"}]},
        {"cle": "clair", "nom": "Touche, clair", "si": "reussi && des.clair.total > des.sombre.total", "reussite": true, "rang": 2, "effets": [{"ressource": "elan", "valeur": "1"}]},
        {"cle": "sombre", "nom": "Touche, sombre", "si": "reussi", "reussite": true, "rang": 1, "effets": [{"reserve": "ombres", "valeur": "1"}]},
        {"cle": "rate_clair", "nom": "Raté, clair", "si": "des.clair.total > des.sombre.total", "reussite": false, "rang": 0, "effets": [{"ressource": "elan", "valeur": "1"}]},

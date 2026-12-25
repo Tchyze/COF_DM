@@ -10,8 +10,9 @@
     {"cle": "lutte", "nom": "Lutte", "carac": "corps", "base": "20", "saisie": "points"},
     {"cle": "derobade", "nom": "Dérobade", "base": "div(carac.corps, 3)", "saisie": "points"}],
   "competences_libres": true,
+  "valeurs_arme": [{"cle": "pointe", "nom": "Transperce", "genre": "coche"}],
   "attaques": [
-    {"cle": "pointe", "nom": "Pointe", "jet": "perce", "bonus": "comp.lutte",
+    {"cle": "arme", "nom": "Arme", "jet": "frappe", "bonus": "comp.lutte",
      "defenses": [{"cle": "derobade", "nom": "Dérobade", "valeur": "cible.comp.derobade"}, {"cle": "riposte", "nom": "Riposte", "valeur": "cible.comp.lutte"}],
      "encaissement": {"nom": "Choc", "jet": "centieme", "valeur": "cible.carac.corps", "si": "degats * 2 >= cible.ressource.vie.max", "degats": "degats", "echec": {"etat": "inconscient"}}}],
   "jets": [
@@ -25,11 +26,12 @@
        {"cle": "echec", "nom": "Échec", "si": "true", "reussite": false, "rang": 0}],
      "variantes": [{"cle": "malus", "nom": "Dizaines contre lui", "des": [{"nombre": "1", "faces": "100", "dizaines": {"plus": "p.bonus", "garder": "haut"}}]}],
      "depenses": [{"cle": "veine", "nom": "Brûler de la veine", "ressource": "veine", "genre": "ajouter", "montant": {"max": "min(-marge, ressource.veine.actuel)"}, "cout": "montant", "valeur": "-montant", "si": "!reussi && nat < 98"}]},
-    {"cle": "perce", "nom": "Attaque de pointe", "parametres": [{"cle": "bonus", "nom": "Dizaines en plus", "min": 0, "max": 3}],
+    {"cle": "frappe", "nom": "Attaque", "parametres": [{"cle": "bonus", "nom": "Dizaines en plus", "min": 0, "max": 3}],
      "des": [{"nombre": "1", "faces": "100", "dizaines": {"plus": "p.bonus", "garder": "bas"}}], "seuil": "valeur + divers", "sens": "au_plus",
      "paliers": [
        {"cle": "desastre", "nom": "Désastre", "si": "nat >= 98", "reussite": false, "rang": 0, "table": "revers"},
-       {"cle": "rare", "nom": "Rare", "si": "total <= div(seuil, 6)", "reussite": true, "rang": 3, "degats": {"facteur": 1, "sur": "max", "plus": "1d6"}},
+       {"cle": "transperce", "nom": "Rare, transperce", "si": "arme.pointe && total <= div(seuil, 6)", "reussite": true, "rang": 3, "degats": {"facteur": 1, "sur": "max", "relance": {"fois": 1}}},
+       {"cle": "rare", "nom": "Rare", "si": "total <= div(seuil, 6)", "reussite": true, "rang": 3, "degats": {"facteur": 1, "sur": "max"}},
        {"cle": "nette", "nom": "Nette", "si": "total <= div(seuil, 3)", "reussite": true, "rang": 2},
        {"cle": "reussite", "nom": "Réussite", "si": "reussi", "reussite": true, "rang": 1},
        {"cle": "echec", "nom": "Échec", "si": "true", "reussite": false, "rang": 0}],

@@ -557,26 +557,26 @@ Ce que le format de la bêta 2 sait faire de chaque jeu, avant tout ajout. ✔ c
 
 | Jeu | Feuille | Jet | Combat | Repos | Aujourd'hui | Ce qui manquait (numéros du classement) | Après le lot 1, essai joué |
 |---|---|---|---|---|---|---|---|
-| D&D 5e | ✔ | ✔ | ◐ | ✔ | **◐** | 7 | ◐ critique : le résultat des dés est doublé, l'application n'en lance pas deux fois plus (28) |
-| Pathfinder 2 | ✔ | ✔ | ◐ | ✔ | **◐** | 4, 7, 15, 24 | ✔ (une arme qui ajoute son propre dé au critique : à la main, 28) |
-| Cthulhu 7 | ✔ | ✔ | ◐ | ◐ | **◐** | 3, 4, 5, 13, 15, 17 | ◐ dés de l'arme relancés au coup rare (28), arme qui change le palier (30) |
+| D&D 5e | ✔ | ✔ | ◐ | ✔ | **◐** | 7 | ✔ |
+| Pathfinder 2 | ✔ | ✔ | ◐ | ✔ | **◐** | 4, 7, 15, 24 | ✔ (une arme qui ajoute son propre dé au critique : un palier qui lit `arme.…`, pas essayé) |
+| Cthulhu 7 | ✔ | ✔ | ◐ | ◐ | **◐** | 3, 4, 5, 13, 15, 17 | ✔ |
 | Warhammer Fantasy 4 | ✔ | ✔ | ◐ | ◐ | **◐** | 3, 4, 5, 6, 13, 19, 21 | ◐ armure par zone (21) |
 | Naheulbeuk | ✔ | ✔ | ◐ | ◐ | **◐** | 5, 13, 19 | ✔ (règles à confirmer avec le livre) |
 | Savage Worlds | ✔ | ✔ | ◐ | ✔ | **◐** | 3, 4, 5, 11, 12, 15, 22, 27 | ◐ ordre des cartes saisi (27) |
-| Shadowrun | ✔ | ✔ | ◐ | ◐ | **◐** | 3, 4, 6, 7, 8, 11, 13, 17, 25 | ◐ tours en plus (25), dégâts de l'arme saisis deux fois (31), jauges de l'adversaire (29) |
-| Vampire V5 | ✔ | ◐ | ◐ | ✔ | **◐** | 3, 5, 6, 8, 9, 10 | ◐ relancer quelques dés au choix (32), jauges de l'adversaire (29) |
-| Cyberpunk RED | ✔ | ◐ | ◐ | ✔ | **◐** | 3, 4, 5, 7, 16, 17, 18, 20, 21, 26 | ◐ armure par zone (21), doubles aux dégâts (26), jauges de l'adversaire (29) |
-| Daggerheart | ✔ | ✖ | ◐ | ✔ | **✖** | 6, 8, 10, 11, 12, 14, 15, 18, 20 | ◐ dés de l'arme relancés au critique (28) ; tour mené par le MJ |
+| Shadowrun | ✔ | ✔ | ◐ | ◐ | **◐** | 3, 4, 6, 7, 8, 11, 13, 17, 25 | ◐ tours en plus (25), dégâts de l'arme saisis deux fois (31) |
+| Vampire V5 | ✔ | ◐ | ◐ | ✔ | **◐** | 3, 5, 6, 8, 9, 10 | ◐ relancer quelques dés au choix (32) |
+| Cyberpunk RED | ✔ | ◐ | ◐ | ✔ | **◐** | 3, 4, 5, 7, 16, 17, 18, 20, 21, 26 | ◐ armure par zone (21), doubles aux dégâts (26) |
+| Daggerheart | ✔ | ✖ | ◐ | ✔ | **✖** | 6, 8, 10, 11, 12, 14, 15, 18, 20 | ✔ tour mené par le MJ |
 | FATE | ✔ | ✔ | ◐ | ✔ | **◐** | 3, 8, 9, 12, 14 | ◐ une seule taille de séquelle proposée (33) ; tour mené par le MJ |
 | Blades in the Dark | ✔ | ✔ | ◐ | ◐ | **◐** | 3, 6, 11, 13, 14 | ◐ pas d'adversaire chiffré : sa vie sert d'horloge (projet 24) |
-| Genesys | ✔ | ✖ | ✖ | ✔ | **✖** | 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16 | ✔ tour mené par le MJ, symboles en trop dépensés à la main, jauges de l'adversaire (29) |
+| Genesys | ✔ | ✖ | ✖ | ✔ | **✖** | 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16 | ✔ tour mené par le MJ, symboles en trop dépensés à la main |
 | Star Wars FFG | ✔ | ✖ | ✖ | ✔ | **✖** | 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16 | ✔ comme Genesys |
 | L'Anneau Unique | ✔ | ◐ | ◐ | ✔ | **◐** | 3, 4, 9, 10, 11, 12 | ✔ |
 | La Légende des Cinq Anneaux | ✔ | ✖ | ✖ | ✔ | **✖** | 3, 4, 5, 6, 7, 9, 10, 11, 23 | ✔ dépense des symboles gardés à la main |
 
 - **Avant la bêta 3**, douze jeux se jouaient avec contournements, quatre étaient impossibles (Daggerheart, Genesys, Star Wars FFG, La Légende des Cinq Anneaux). Aucun n'était couvert sans rien corriger à la main.
 - Les manques 1 et 2 touchent tous les jeux et ne sont pas répétés dans la colonne « Ce qui manque ».
-- **Après le lot 1** : plus aucun jeu impossible. Six sont couverts (Pathfinder 2, Naheulbeuk, Genesys, Star Wars FFG, L'Anneau Unique, La Légende des Cinq Anneaux) et dix gardent un contournement, moins que prévu pour D&D 5e, Cthulhu, Vampire, Daggerheart et FATE, que l'on croyait couverts. Restent hors de ce compte la création guidée (2, lot 3) et l'expérience dépensée (3, reportée en 1.9).
+- **Après le lot 1** : plus aucun jeu impossible. Neuf sont couverts (D&D 5e, Pathfinder 2, Cthulhu, Naheulbeuk, Daggerheart, Genesys, Star Wars FFG, L'Anneau Unique, La Légende des Cinq Anneaux) et sept gardent un contournement (Warhammer, Savage Worlds, Shadowrun, Vampire, Cyberpunk RED, FATE, Blades in the Dark). D&D 5e, Cthulhu et Daggerheart le sont grâce aux ajouts 28 et 30, demandés par le MJ après les premiers essais. Restent hors de ce compte la création guidée (2, lot 3) et l'expérience dépensée (3, reportée en 1.9).
 - **Ce que ces essais prouvent, et pas plus** : seize packs inventés, réduits au strict nécessaire (`internal/pack/testdata/jeux/`), importés sans avertissement puis joués par un seul parcours (`TestJeux`, `internal/serveur/jeux_test.go` : feuille, test, combat, repos) aux dés choisis. Ils montrent que la **mécanique** s'écrit et se calcule, avec des chiffres inventés ; ni qu'un vrai livre s'y transcrit en entier, ni que nos souvenirs de ses règles sont justes.
 - **Ce qui est vérifié** : la forme des jets, par des essais jetables sur le moteur (dé qui explose et meilleur de deux dés, meilleur dé avec double, dés à −1 / 0 / +1, paires, quatre degrés, dé soustrait), et les refus de l'import (test sans seuil, réduction qui lit le palier, repos à dé direct). **Ce qui ne l'est pas** : les règles des autres jeux sont citées de mémoire : **à confirmer avec le livre**.
 - **Deux jeux vérifiés en ligne, en partie** (24 décembre 2026, rien n'en est copié ici). *D&D 5e*, dans son SRD : avantage et désavantage, dés de dégâts doublés au critique, résistance, initiative lancée, repos court qui dépense un ou plusieurs dés, repos long qui n'en rend qu'une partie, jet de survie sans caractéristique. *Naheulbeuk*, dans son guide du débutant et son écran de combat : jet sous la caractéristique, attaque puis parade, critique et maladresse aux deux bouts du dé, critique qui ignore l'armure, armure abîmée, tables de critiques et de maladresses. **À confirmer avec le livre** pour Naheulbeuk : le repos et l'encaissement ordinaire des dégâts.
@@ -614,16 +614,16 @@ Ce que le format de la bêta 2 sait faire de chaque jeu, avant tout ajout. ✔ c
 | 26 | Dégâts qui lisent leurs propres dés (doubles) | 1 | à la main | reste au MJ ; `degats.plus` et la table se lancent à la main |
 | 27 | Initiative tirée aux cartes | 1 | ordre saisi | hors du schéma |
 
-**Manques nouveaux, trouvés en jouant les packs d'essai** (étape E). Notés, pas codés : le format ne change pas sans le MJ.
+**Manques nouveaux, trouvés en jouant les packs d'essai** (étape E). 28, 29 et 30 sont codés, à la demande du MJ ; 31, 32 et 33 sont reportés en 1.9.
 
-| # | Manque | Jeux | Aujourd'hui |
+| # | Manque | Jeux | État |
 |---|---|---|---|
-| 28 | Critique qui relance les dés de l'arme elle-même | D&D 5e, Cthulhu, Daggerheart, et certaines armes de Pathfinder 2 | `degats.plus` est une notation fixe, la même pour toutes les armes ; `facteur` multiplie le résultat des dés déjà lancés : même moyenne, autre répartition. Sinon, vrais dés et total saisi |
-| 29 | Jauges d'un monstre autres que la vie | Shadowrun, Vampire, Cyberpunk, Genesys, Star Wars FFG | le bestiaire n'en range pas : le MJ les pose dans le combat, à chaque combat. Une attaque qui vise une jauge absente est refusée en le disant ; un effet sur elle est ignoré, et le journal le dit |
-| 30 | Un jet qui lit `arme.<clé>` | Cthulhu | refusé à l'import dans les formules d'un jet (modificateur, seuil, paliers) : un type d'attaque et un jet par sorte d'arme. Les dégâts, la réduction, la jauge visée, l'encaissement et les effets la lisent |
-| 31 | Jauge visée selon les dégâts **avant** l'encaissement | Shadowrun | `ressource_si` lit ce qui reste après l'encaissement. Contournement joué : les dégâts de l'arme saisis aussi en valeur d'arme, et `arme.force + ecart` |
-| 32 | Relancer une partie des dés, au choix | Vampire | une dépense relance tout le jet |
-| 33 | Encaissement à plusieurs choix (payer peu ou beaucoup) | FATE | un seul par type d'attaque : le prendre ou non ; le MJ corrige le montant |
+| 28 | Critique qui relance les dés de l'arme elle-même | D&D 5e, Cthulhu, Daggerheart, et certaines armes de Pathfinder 2 | **codé** : `degats.relance`. `facteur` garde son sens : il multiplie le résultat des dés déjà lancés |
+| 29 | Jauges d'un monstre autres que la vie | Shadowrun, Vampire, Cyberpunk, Genesys, Star Wars FFG | **codé** : `ressources` d'un monstre, reprises au lancement du combat. Sans elles, une attaque qui vise une jauge absente est refusée en le disant ; un effet sur elle est ignoré, et le journal le dit |
+| 30 | Un jet qui lit `arme.<clé>` | Cthulhu | **codé** pour le jet d'une attaque ; ailleurs, refusé à l'import |
+| 31 | Jauge visée selon les dégâts **avant** l'encaissement | Shadowrun | 1.9. `ressource_si` lit ce qui reste après l'encaissement. Contournement joué : les dégâts de l'arme saisis aussi en valeur d'arme, et `arme.force + ecart` |
+| 32 | Relancer une partie des dés, au choix | Vampire | 1.9. Une dépense relance tout le jet |
+| 33 | Encaissement à plusieurs choix (payer peu ou beaucoup) | FATE | 1.9. Un seul par type d'attaque : le prendre ou non ; le MJ corrige le montant |
 
 Déjà possible, contrairement à ce qu'on pouvait croire : le dé de caractéristique avec dé joker qui explose, la réserve dont on garde le meilleur dé avec un double qui compte, les quatre degrés décalés par le dé naturel, les paires qui valent plus (`marge` lit `combien`), les seuils de blessure (`combat.reduction` rend un nombre de cases).
 
@@ -643,7 +643,8 @@ Déjà possible, contrairement à ce qu'on pouvait croire : le dé de caractéri
 
 - Ordre d'un coup : dés et palier, dés en plus, modes, réduction, encaissement, puis jauge visée et effets, sur ce qui reste.
 - L'encaissement et les valeurs d'arme d'un adversaire ne partent ni chez les joueurs ni sur l'afficheur.
-- Les formules d'un jet ne lisent pas `arme.…` (manque 30).
+- Les formules du jet d'une attaque lisent `arme.…` ; partout ailleurs, l'import les refuse.
+- Un monstre range ses jauges par clé du pack, `ressources` : `{"<clé>": {"actuel", "max"}}` (`actuel` absent : pleine). Le combat les prend au lancement ; une clé que le pack n'a pas est refusée, la vie aussi (elle a ses PV). Elles ne partent ni chez les joueurs ni sur l'afficheur. Un monstre qui n'en a pas se comporte comme avant.
 - Un test ou une perte hors combat ne lance pas d'initiative.
 
 **Symboles et dés** (`symboles`, `des`, à la racine du pack). Une face porte `valeur`, `symboles` (combien de chaque), les deux, ou rien ; `fois` répète une face. `icone` : un nom d'une liste fermée de dessins neutres fournis par l'application (jamais d'image ni de SVG du pack) ; un nom hors de la liste est refusé avec la liste.

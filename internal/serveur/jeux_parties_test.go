@@ -5,8 +5,8 @@ package serveur
 var partiesJeux = []partieJeu{
 	{
 		jeu:     "cthulhu",
-		feuille: `{"carac":{"corps":60,"nerf":50},"ressources":{"veine":{"actuel":30,"max":40}},"competences":{"guet":{"points":35},"lutte":{"points":40}},"attaques":[{"nom":"Canne-épée","type":"pointe","dm":"1d8"}]}`,
-		bete:    `{"nom":"Chose des quais","nc":1,"pv":16,"valeurs":{"carac.corps":60,"comp.derobade":30,"comp.lutte":45},"attaques":[{"nom":"Crochet","type":"pointe","bonus":45,"dm":"1d6+4"}]}`,
+		feuille: `{"carac":{"corps":60,"nerf":50},"ressources":{"veine":{"actuel":30,"max":40}},"competences":{"guet":{"points":35},"lutte":{"points":40}},"attaques":[{"nom":"Canne-épée","type":"arme","dm":"1d8","valeurs_arme":{"pointe":1}},{"nom":"Rame","type":"arme","dm":"1d3"}]}`,
+		bete:    `{"nom":"Chose des quais","nc":1,"pv":16,"valeurs":{"carac.corps":60,"comp.derobade":30,"comp.lutte":45},"attaques":[{"nom":"Crochet","type":"arme","bonus":45,"dm":"1d6+4"}]}`,
 		etapes: []etapeJeu{
 			{quoi: "GET /api/entites/#pj/feuille", attend: `{"valeurs":{"ressource.vie.max":15,"comp.guet":50,"comp.lutte":60,"comp.derobade":20}}`},
 			{quoi: "POST /api/tests", corps: `{"test":"competence","pj":#pj,"competence":"guet"}`, des: []int{54}, attend: `{"test":{"palier":"Échec","reussi":false}}`},
@@ -15,10 +15,13 @@ var partiesJeux = []partieJeu{
 			// 12 sous 45 : nette, contre une simple réussite ; 3 + 4 = 7, moins de la moitié de la vie : pas de choc
 			{quoi: "attaque", corps: `{"att":"$bete","cible":"$pj","attaque":0,"defense":"riposte","act":"G"}`, des: []int{12, 55, 3}, attend: `{"resultat":{"verdict":"crit","final":7,"encaissement":null}}`},
 			{quoi: "appliquer_dm", corps: `{"valeur":7}`, attend: `{"pj":{"pv":8}}`},
-			// 9 sous 60 : rare, l'arme au maximum et 1d6 de plus ; le choc est raté
-			{quoi: "attaque", corps: `{"att":"$pj","cible":"$bete","attaque":0,"defense":"derobade"}`, des: []int{9, 80, 4}, attend: `{"resultat":{"final":12,"dm_plus_total":4,"encaissement":{"nom":"Choc"}}}`},
+			// 9 sous 60 : rare ; une arme qui ne transperce pas fait son maximum, sans rien lancer
+			{quoi: "attaque", corps: `{"att":"$pj","cible":"$bete","attaque":1,"defense":"derobade","act":"G"}`, des: []int{9, 80}, attend: `{"resultat":{"palier":"Rare","final":3}}`},
+			{quoi: "appliquer_dm", corps: `{"valeur":3}`, attend: `{"bete":{"pv":13}}`},
+			// le même jet avec la canne-épée : son maximum, plus son d8 relancé ; le choc est raté
+			{quoi: "attaque", corps: `{"att":"$pj","cible":"$bete","attaque":0,"defense":"derobade"}`, des: []int{9, 80, 4}, attend: `{"resultat":{"palier":"Rare, transperce","final":12,"encaissement":{"nom":"Choc"}}}`},
 			{quoi: "encaisser", des: []int{70}},
-			{quoi: "appliquer_dm", corps: `{"valeur":12}`, attend: `{"bete":{"pv":4,"etats":{"Inconscient":true}}}`},
+			{quoi: "appliquer_dm", corps: `{"valeur":12}`, attend: `{"bete":{"pv":1,"etats":{"Inconscient":true}}}`},
 			// un premier d6 vérifie que le montant se lance
 			{quoi: "perte", corps: `{"cle":"effroi","id":"$pj","montants":{"reussite":"1","echec":"1d6"}}`, des: []int{1, 80, 5}, attend: `{"pj":{"ressources":{"raison":{"actuel":45}}}}`},
 			{quoi: "terminer"},
@@ -29,11 +32,10 @@ var partiesJeux = []partieJeu{
 	{
 		jeu:     "naheulbeuk",
 		feuille: `{"carac":{"force":14,"cran":10},"champs":{"attaque":9,"parade":11},"ressources":{"vie":{"max":25},"armure":{"max":2}},"competences":{"ruse":{"coche":true}},"attaques":[{"nom":"Hachoir","type":"tranche","dm":"1d6"},{"nom":"Rouleau","type":"assomme","dm":"1d6"}]}`,
-		bete:    `{"nom":"Chose de la cave","nc":1,"pv":20,"valeurs":{"champ.parade":8,"carac.cran":4},"attaques":[{"nom":"Griffe","type":"tranche","bonus":10,"dm":"1d6"}]}`,
+		bete:    `{"nom":"Chose de la cave","nc":1,"pv":20,"ressources":{"armure":{"actuel":3,"max":3}},"valeurs":{"champ.parade":8,"carac.cran":4},"attaques":[{"nom":"Griffe","type":"tranche","bonus":10,"dm":"1d6"}]}`,
 		etapes: []etapeJeu{
 			{quoi: "POST /api/tests", corps: `{"test":"talent","pj":#pj,"competence":"ruse"}`, des: []int{10}, attend: `{"test":{"palier":"Réussite"}}`},
 			{quoi: "combat"},
-			{quoi: "modifier", corps: `{"id":"$bete","champs":{"ressources":{"armure":{"actuel":3,"max":3}}}}`},
 			{quoi: "attaque", corps: `{"att":"$pj","cible":"$bete","attaque":0,"defense":"parade","act":"G"}`, des: []int{6, 12, 5}, attend: `{"resultat":{"final":4}}`},
 			{quoi: "appliquer_dm", corps: `{"valeur":4}`, attend: `{"bete":{"pv":16}}`},
 			// critique : la parade ordinaire ne suffit pas, l'armure ne compte pas et s'abîme ; la table est celle du type d'arme
@@ -52,15 +54,15 @@ var partiesJeux = []partieJeu{
 	},
 	{
 		jeu:     "dnd5",
-		feuille: `{"carac":{"force":16,"agilite":13},"champs":{"de_vie":"d8"},"ressources":{"vie":{"max":20}},"competences":{"escalade":{"points":2}},"attaques":[{"nom":"Serpe","type":"contact","dm":"1d8"}]}`,
+		feuille: `{"carac":{"force":16,"agilite":13},"champs":{"de_vie":"d8"},"ressources":{"vie":{"max":20}},"competences":{"escalade":{"points":2}},"attaques":[{"nom":"Serpe","type":"contact","dm":"1d8","parts":[{"dm":"1d6","type_degats":"braise"}]}]}`,
 		bete:    `{"nom":"Chose du talus","nc":1,"pv":30,"valeurs":{"v.defense":12,"mod.agilite":0},"resistances":[{"type":"coupe","mode":"resiste"}],"attaques":[{"nom":"Souffle","type":"souffle","bonus":0,"dm":"2d6","type_degats":"braise","zone":{"cibles_max":3,"sauvegarde":"esquive","difficulte":"13","si_reussie":"resiste"}}]}`,
 		etapes: []etapeJeu{
 			{quoi: "GET /api/entites/#pj/feuille", attend: `{"valeurs":{"v.defense":12,"v.contact":4,"comp.escalade":4}}`},
 			{quoi: "POST /api/tests", corps: `{"test":"competence","pj":#pj,"competence":"escalade","difficulte":12}`, des: []int{8}, attend: `{"prive":{"vue":{"reussi":true,"total":12}}}`},
 			{quoi: "combat", des: []int{10, 15}, attend: `{"pj":{"init":{"total":11}},"bete":{"init":{"total":15}},"ordre":["$bete","$pj"]}`},
-			// (5 × 2 + 2) ÷ 2 : le critique double le résultat des dés, il n'en lance pas d'autres
-			{quoi: "attaque", corps: `{"att":"$pj","cible":"$bete","attaque":0,"variantes":["avantage"],"act":"G"}`, des: []int{7, 20, 5}, attend: `{"resultat":{"final":6}}`},
-			{quoi: "appliquer_dm", corps: `{"valeur":6}`, attend: `{"bete":{"pv":24}}`},
+			// le critique relance les dés de l'arme et ceux de la braise, pas le bonus : (5 + 3 + 2) ÷ 2, puis 2 + 4
+			{quoi: "attaque", corps: `{"att":"$pj","cible":"$bete","attaque":0,"variantes":["avantage"],"act":"G"}`, des: []int{7, 20, 5, 3, 2, 4}, attend: `{"resultat":{"final":11}}`},
+			{quoi: "appliquer_dm", corps: `{"valeur":11}`, attend: `{"bete":{"pv":19}}`},
 			{quoi: "attaque", corps: `{"att":"$bete","cibles":["$pj"],"attaque":0,"act":"G"}`, des: []int{14, 6, 5}},
 			{quoi: "appliquer_dm", attend: `{"pj":{"pv":15}}`},
 			{quoi: "terminer"},
@@ -95,11 +97,10 @@ var partiesJeux = []partieJeu{
 	{
 		jeu:     "genesys",
 		feuille: `{"carac":{"muscle":3,"doigte":2},"champs":{"carapace":1},"competences":{"lame":{"points":2}},"attaques":[{"nom":"Faux","type":"lame","dm":"6","valeurs_arme":{"perce":1}},{"nom":"Filet","type":"etourdir","dm":"5"}]}`,
-		bete:    `{"nom":"Chose des serres","nc":1,"pv":12,"valeurs":{"carac.muscle":2,"carac.doigte":1,"champ.carapace":3},"attaques":[{"nom":"Pinces","type":"lame","bonus":2,"dm":"5"}]}`,
+		bete:    `{"nom":"Chose des serres","nc":1,"pv":12,"ressources":{"plaies":{"actuel":0,"max":10},"tension":{"actuel":8,"max":8}},"valeurs":{"carac.muscle":2,"carac.doigte":1,"champ.carapace":3},"attaques":[{"nom":"Pinces","type":"lame","bonus":2,"dm":"5"}]}`,
 		etapes: []etapeJeu{
 			{quoi: "POST /api/tests", corps: `{"test":"competence","pj":#pj,"competence":"serrure"}`, des: []int{3, 6, 1, 5}, attend: `{"test":{"palier":"Réussite"}}`},
 			{quoi: "combat", des: []int{3, 5, 1}, attend: `{"pj":{"pv":12,"init":{"total":11}},"bete":{"init":{"total":0}}}`},
-			{quoi: "modifier", corps: `{"id":"$bete","champs":{"ressources":{"plaies":{"actuel":0,"max":10},"tension":{"actuel":8,"max":8}}}}`},
 			{quoi: "attaque", corps: `{"att":"$pj","cible":"$bete","attaque":0,"act":"G"}`, des: []int{6, 6, 5, 3, 1}, attend: `{"resultat":{"final":3,"palier":"Prodige","table":{"cle":"plaies"}}}`},
 			{quoi: "appliquer_dm", corps: `{"valeur":3}`, attend: `{"bete":{"pv":9,"ressources":{"plaies":{"actuel":1}}}}`},
 			{quoi: "table", corps: `{"cle":"plaies","id":"$bete","att":"$pj"}`, des: []int{40}, attend: `{"tirage":{"total":50}}`},
@@ -115,14 +116,13 @@ var partiesJeux = []partieJeu{
 	{
 		jeu:     "vampire",
 		feuille: `{"carac":{"vigueur":3,"aplomb":2},"ressources":{"fringale":{"actuel":2}},"competences":{"bagarre":{"points":2},"ruse":{"points":3}},"attaques":[{"nom":"Griffes","type":"poings","dm":"1"},{"nom":"Torche","type":"feu","dm":"1","valeurs_arme":{"grave":1}}]}`,
-		bete:    `{"nom":"Chose des égouts","nc":1,"pv":8,"valeurs":{"carac.vigueur":2,"comp.bagarre":1},"attaques":[{"nom":"Morsure","type":"poings","bonus":3,"dm":"2"}]}`,
+		bete:    `{"nom":"Chose des égouts","nc":1,"pv":8,"ressources":{"graves":{"actuel":6,"max":6}},"valeurs":{"carac.vigueur":2,"comp.bagarre":1},"attaques":[{"nom":"Morsure","type":"poings","bonus":3,"dm":"2"}]}`,
 		etapes: []etapeJeu{
 			{quoi: "POST /api/tests", corps: `{"test":"sang","pj":#pj,"carac":"vigueur"}`, des: []int{3}, attend: `{"test":{"palier":"La fringale monte"}}`},
 			{quoi: "POST /api/tests/1/effets"},
 			{quoi: "GET /api/entites/#pj/feuille", attend: `{"ressources":{"fringale":{"actuel":3}}}`},
 			{quoi: "POST /api/tests", corps: `{"test":"competence","pj":#pj,"competence":"ruse","carac":"aplomb","difficulte":3}`, des: []int{10, 4, 10, 8, 2}, attend: `{"prive":{"vue":{"palier":"Réussite"}}}`},
 			{quoi: "combat", attend: `{"pj":{"pv":7}}`},
-			{quoi: "modifier", corps: `{"id":"$bete","champs":{"ressources":{"graves":{"actuel":6,"max":6}}}}`},
 			{quoi: "attaque", corps: `{"att":"$pj","cible":"$bete","attaque":0,"defense":"bagarre","act":"G"}`, des: []int{10, 3, 10, 2, 7, 7, 2, 3}, attend: `{"resultat":{"final":3,"palier":"Critique rouge"}}`},
 			{quoi: "appliquer_dm", corps: `{"valeur":3}`, attend: `{"bete":{"pv":5}}`},
 			{quoi: "attaque", corps: `{"att":"$pj","cible":"$bete","attaque":1,"defense":"bagarre","act":"G"}`, des: []int{7, 8, 2, 2, 2, 1, 1, 1}, attend: `{"resultat":{"final":3}}`},
@@ -176,13 +176,12 @@ var partiesJeux = []partieJeu{
 	{
 		jeu:     "shadowrun",
 		feuille: `{"carac":{"corps":3,"reflexes":4,"esprit":3},"champs":{"blindage":5},"competences":{"tir":{"points":2},"magie":{"points":3}},"attaques":[{"nom":"Fusil","type":"tir","dm":"6","valeurs_arme":{"force":6,"perce":2}},{"nom":"Balle molle","type":"tir","dm":"1","valeurs_arme":{"force":1}}]}`,
-		bete:    `{"nom":"Chose de la tour","nc":1,"pv":9,"valeurs":{"carac.corps":4,"carac.reflexes":3,"carac.esprit":2,"champ.blindage":6},"attaques":[{"nom":"Rafale","type":"tir","bonus":5,"dm":"4"}]}`,
+		bete:    `{"nom":"Chose de la tour","nc":1,"pv":9,"ressources":{"torpeur":{"actuel":8,"max":8}},"valeurs":{"carac.corps":4,"carac.reflexes":3,"carac.esprit":2,"champ.blindage":6},"attaques":[{"nom":"Rafale","type":"tir","bonus":5,"dm":"4"}]}`,
 		etapes: []etapeJeu{
 			{quoi: "POST /api/tests", corps: `{"test":"competence","pj":#pj,"competence":"magie","difficulte":1,"parametres":{"contrecoup":4}}`, des: []int{5, 6, 1, 2, 3, 4}, attend: `{"prive":{"vue":{"palier":"Réussite","total":2}}}`},
 			{quoi: "POST /api/tests/1/effets"},
 			{quoi: "GET /api/entites/#pj/feuille", attend: `{"ressources":{"torpeur":{"actuel":6}}}`},
 			{quoi: "combat", des: []int{4, 2}, attend: `{"pj":{"init":{"total":11}},"bete":{"init":{"total":7}}}`},
-			{quoi: "modifier", corps: `{"id":"$bete","champs":{"ressources":{"torpeur":{"actuel":8,"max":8}}}}`},
 			{quoi: "attaque", corps: `{"att":"$pj","cible":"$bete","attaque":0,"act":"G","defense":"esquive"}`, des: []int{5, 6, 5, 1, 2, 3, 5, 1, 2, 2, 3}, attend: `{"resultat":{"final":8,"encaissement":{"nom":"Encaisser"}}}`},
 			// 8 dépasse le blindage percé : le coup reste physique, même encaissé jusqu'à 4
 			{quoi: "encaisser", des: []int{5, 5, 6, 6, 2, 2, 3, 3}, attend: `{"resultat":{"final":4}}`},
@@ -201,11 +200,10 @@ var partiesJeux = []partieJeu{
 	{
 		jeu:     "cyberpunk_red",
 		feuille: `{"carac":{"reflexes":6,"corps":5},"ressources":{"gilet":{"max":7}},"competences":{"tir":{"points":4},"esquive":{"points":2}},"attaques":[{"nom":"Pétoire","type":"tir","dm":"3d6"},{"nom":"Rasoir","type":"melee","dm":"2d6","valeurs_arme":{"lame":1}}]}`,
-		bete:    `{"nom":"Chose du tunnel","nc":1,"pv":25,"valeurs":{"comp.esquive":8,"carac.reflexes":5},"attaques":[{"nom":"Cloueuse","type":"tir","bonus":9,"dm":"2d6"}]}`,
+		bete:    `{"nom":"Chose du tunnel","nc":1,"pv":25,"ressources":{"gilet":{"actuel":7,"max":7}},"valeurs":{"comp.esquive":8,"carac.reflexes":5},"attaques":[{"nom":"Cloueuse","type":"tir","bonus":9,"dm":"2d6"}]}`,
 		etapes: []etapeJeu{
 			{quoi: "POST /api/tests", corps: `{"test":"competence","pj":#pj,"competence":"esquive","difficulte":15}`, des: []int{1, 4}, attend: `{"prive":{"vue":{"total":5,"reussi":false}}}`},
 			{quoi: "combat", des: []int{5, 5}, attend: `{"pj":{"pv":32,"init":{"total":11}}}`},
-			{quoi: "modifier", corps: `{"id":"$bete","champs":{"ressources":{"gilet":{"actuel":7,"max":7}}}}`},
 			{quoi: "attaque", corps: `{"att":"$pj","cible":"$bete","attaque":0,"act":"G","parametres":{"distance":16}}`, des: []int{3}, attend: `{"resultat":{"verdict":"miss","total":13}}`},
 			{quoi: "depense", corps: `{"cle":"chance","montant":3}`, des: []int{6, 6, 4}, attend: `{"resultat":{"total":16,"final":9}}`},
 			{quoi: "appliquer_dm", corps: `{"valeur":9}`, attend: `{"bete":{"pv":16,"ressources":{"gilet":{"actuel":6}}},"pj":{"ressources":{"chance":{"actuel":3}}}}`},
@@ -231,7 +229,7 @@ var partiesJeux = []partieJeu{
 			{quoi: "combat", attend: `{"pj":{"ressources":{"elan":{"actuel":1}}}}`},
 			{quoi: "attaque", corps: `{"att":"$pj","cible":"$bete","attaque":0,"act":"G"}`, des: []int{5, 8, 7}, attend: `{"resultat":{"palier":"Touche, sombre","final":2}}`},
 			{quoi: "appliquer_dm", corps: `{"valeur":2}`, attend: `{"bete":{"pv":6},"reserves":{"ombres":1}}`},
-			{quoi: "attaque", corps: `{"att":"$pj","cible":"$bete","attaque":0,"act":"G"}`, des: []int{6, 6, 3}, attend: `{"resultat":{"palier":"Critique","brut":13,"final":3}}`},
+			{quoi: "attaque", corps: `{"att":"$pj","cible":"$bete","attaque":0,"act":"G"}`, des: []int{6, 6, 9}, attend: `{"resultat":{"palier":"Critique","brut":19,"final":3}}`},
 			{quoi: "appliquer_dm", corps: `{"valeur":3}`, attend: `{"bete":{"pv":3},"pj":{"ressources":{"elan":{"actuel":2}}}}`},
 			{quoi: "attaque", corps: `{"att":"$bete","cible":"$pj","attaque":0,"act":"G"}`, des: []int{12, 6, 6}, attend: `{"resultat":{"final":3}}`},
 			{quoi: "encaisser", attend: `{"resultat":{"final":2}}`},

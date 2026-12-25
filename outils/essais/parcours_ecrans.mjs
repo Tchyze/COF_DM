@@ -1768,7 +1768,7 @@ async function desPack(ctx) {
 }
 
 // ---------------------------------------------------------------- 13. ce qu'un pack ajoute autour d'un coup
-/** « Brumes », avec valeurs d'arme lues, dés en plus, encaissement, issues par palier, initiative lancée, repos et niveau à plusieurs dés. */
+/** « Brumes », avec valeurs d'arme lues, dés en plus, dés de l'arme relancés, jauges d'une créature, encaissement, issues par palier, initiative lancée, repos et niveau à plusieurs dés. */
 function packCoups() {
   const b = JSON.parse(readFileSync(join(RACINE, "internal", "pack", "testdata", "brumes.json"), "utf8"));
   const issue = (cle, nom, si, reussite, rang) => ({ cle, nom, si, reussite, rang });
@@ -1777,7 +1777,7 @@ function packCoups() {
       paliers: [issue("tenu", "Tenu", "reussi", true, 1), issue("cede", "Cède", "true", false, 0)] },
     { cle: "plonge", nom: "Plonge", des: [{ nombre: "1", faces: "20" }], seuil: "difficulte", sens: "au_moins",
       paliers: [issue("parfait", "Parfait", "marge >= 5", true, 2), issue("passe", "Passé", "reussi", true, 1), issue("noye", "Noyé", "true", false, 0)] });
-  b.jets.find(j => j.cle === "attaque").paliers.find(y => y.cle === "critique").degats = { facteur: 1, sur: "max", plus: "1d6!" };
+  b.jets.find(j => j.cle === "attaque").paliers.find(y => y.cle === "critique").degats = { facteur: 1, sur: "max", plus: "1d6!", relance: { fois: 1, parts: true } };
   Object.assign(b.attaques[0], { encaissement: { nom: "Tenir bon", jet: "tenir", valeur: "0", facultatif: true, si: "degats > 0", degats: "encaisse.reussi ? div(degats, 2) : degats", echec: { etat: "sonne", duree: 1 } },
     effets: [{ qui: "cible", ressource: "sang_froid", valeur: "-1", si: "subis > 0" }] });
   Object.assign(b.combat, { initiative_jet: { jet: "eveil" }, reduction: "max(0, degats - max(0, cible.champ.resistance - arme.percement))",
@@ -1835,6 +1835,10 @@ async function coups(ctx) {
   await p.saisir("#b-form .bst-atk [data-k=bonus]", "40");
   await p.saisir("#b-form .bst-atk [data-k=dm]", "2d4+8");
   await poser("#b-form .bst-atk [data-dg-valeur=percement]", "4242");
+  await p.eval(`document.querySelector("#b-form .bst-jauges").open=true`);
+  await poser("#b-form [data-jauge=sang_froid] [data-j=max]", "4343");
+  await voir("#b-form .bst-jauges");
+  await ctx.etape("bestiaire-jauges");
   await p.cliquer("#b-form [data-z=oui]");
   await poser("#b-form [data-z=sauvegarde]", "plonger");
   await p.saisir("#b-form [data-z=difficulte]", "12");
@@ -1848,6 +1852,7 @@ async function coups(ctx) {
   await p.attendre(`/^#\\/bestiaire\\/\\d+/.test(location.hash)`, 8000, "monstre créé");
   const mid = +(await p.eval(`location.hash.split("/").pop()`)), m = await app.api("GET", `/api/bestiaire/${mid}`);
   ctx.verifier(m.attaques[0].valeurs_arme?.percement === 4242 && JSON.stringify(Object.entries(m.attaques[0].zone.si_palier).sort()) === '[["parfait","aucun"],["passe","moitie"]]', "monstre mal enregistré : " + JSON.stringify(m.attaques[0]));
+  ctx.verifier(m.ressources?.sang_froid?.max === 4343, "jauges du monstre mal enregistrées : " + JSON.stringify(m.ressources));
 
   // le combat aux vrais dés : initiative, dés en plus, encaissement
   const cid = (await app.api("POST", "/api/combats", { nom: "Au gué", pj: [pj.id] }, 201)).combat.id, uc = `/api/combats/${cid}`;
@@ -1869,6 +1874,7 @@ async function coups(ctx) {
   await p.saisir("#aNat", "20");
   await p.eval(`document.querySelector("#bAtk").click()`);
   await p.attendre(`document.querySelectorAll("#result .rPart").length===2`, 8000, "les dés en plus se saisissent à part");
+  await p.attendre(`document.querySelector("#result .rPart").closest("label").textContent.includes("(dés au maximum), plus 1d6")`, 8000, "les dés à relancer sont dits"); // les dés de l'arme : au maximum, puis relancés une fois
   await ctx.etape("des-en-plus");
   await p.eval(`document.querySelectorAll("#result .rPart").forEach((i,k)=>{i.value=[6,9][k]})`);
   await p.eval(`document.querySelector("#result [data-a=applyDes]").click()`);
@@ -1883,6 +1889,8 @@ async function coups(ctx) {
   await ctx.etape("encaisse");
   await p.eval(`document.querySelector("#result [data-a=applyDm]").click()`);
   await dit("#result", "7 DM appliqués");
+  const oc = (await app.api("GET", uc)), froid = Object.values(oc.etat?.cbts || oc.cbts).find(c => c.id === ombre).ressources?.sang_froid;
+  ctx.verifier(froid?.actuel === 4342 && froid.max === 4343, "la jauge du bestiaire n'est pas suivie en combat : " + JSON.stringify(froid));
 
   // dés de l'application : la zone de l'adversaire, chaque cible encaisse, puis « Appliquer à tous »
   await des("tous");
@@ -1907,7 +1915,7 @@ async function coups(ctx) {
     await p.attendreSel(pret, 10000);
     await pause(800);
     const html = await p.eval("document.documentElement.outerHTML");
-    for (const x of ["4242", "Tenir bon", "ncaiss", "En plus"]) ctx.verifier(!html.includes(x), `« ${x} » est sur la page « ${nom} »`);
+    for (const x of ["4242", "4342", "4343", "Tenir bon", "ncaiss", "En plus"]) ctx.verifier(!html.includes(x), `« ${x} » est sur la page « ${nom} »`);
     await ctx.etape(nom);
   }
 }
