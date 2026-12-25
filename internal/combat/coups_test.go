@@ -249,14 +249,14 @@ func TestJetLitArme(t *testing.T) {
 		arme   map[string]int
 		de     int
 		palier string
-	}{{nil, 4, "Touche"}, {nil, 3, "rate"}, {map[string]int{"percement": 3}, 2, "Touche"}, {map[string]int{"legere": 1}, 4, "Fort"}, {map[string]int{"legere": 1}, 3, "rate"}} {
+	}{{nil, 4, "Touche"}, {nil, 3, ""}, {map[string]int{"percement": 3}, 2, "Touche"}, {map[string]int{"legere": 1}, 4, "Fort"}, {map[string]int{"legere": 1}, 3, ""}} {
 		desZone(t, c.de, 6, 10)
 		st, a, o := sceneCoups(rg, fiches.Attaque{Dm: "1d8", ValeursArme: c.arme})
 		faire(t, st, porter(a, o, nil))
 		if r := st.Resultat; r.Palier != c.palier {
 			t.Fatalf("%+v : %s", c, mustJSON(r))
 		}
-		if c.palier == "rate" {
+		if c.palier == "" {
 			continue
 		}
 		faire(t, st, Action{Type: "encaisser"})
