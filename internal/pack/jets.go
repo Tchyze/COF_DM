@@ -62,7 +62,7 @@ func (v *validation) unJet(ou string, j *Jet) {
 	if len(j.Des) == 0 {
 		v.echec(ou+".des", "au moins un groupe de dés")
 	}
-	seuil := j.Seuil != ""
+	seuil := j.Seuil != "" || v.decoule(ou+".seuil")
 	noms := v.desDuJet(ou, j)
 	portee := v.parametres(ou, j, noms)
 	s := portee(seuil)
@@ -297,17 +297,23 @@ func (v *validation) parametres(ou string, j *Jet, noms nomsDes) func(seuil bool
 
 // corpsJet vérifie ce qu'un jet et ses variantes ont en commun.
 func (v *validation) corpsJet(ou string, s porteesJet, seuil bool, des []De, garder *Garder, vaut, modificateur, valeurSeuil, marge string, paliers []Palier) {
-	v.taille(ou+".des", len(des), 10)
+	if v.taille(ou+".des", len(des), 10); len(des) > 0 && v.trouee(ou+".des", len(des)) {
+		v.trous[ou+".des"] = true
+	}
 	muets := false // un de ces dés ne donne pas de nombre
 	for i, d := range des {
 		o := joindre(ou+".des", i)
 		v.obligatoire(o+".nombre", d.Nombre)
 		v.nombre(o+".nombre", d.Nombre, s.avant)
 		sorte := v.jeu.Sorte(d.De)
-		if d.De == "" {
+		if d.De == "" && v.decoule(o+".de") {
+			// déjà dit
+		} else if d.De == "" {
 			v.obligatoire(o+".faces", d.Faces)
+		} else if sorte == nil && v.deDouteux(d.De) {
+			// déclaré, mais en faute
 		} else if sorte == nil {
-			v.echec(o+".de", "dé « %.40s » inconnu ; ceux du pack : %s", d.De, cmp.Or(strings.Join(v.jeu.Cles(), ", "), "aucun"))
+			v.attendre(o+".de", "l'une de : "+cmp.Or(citer(v.jeu.Cles()), "aucune ; un dé ordinaire s'écrit avec « faces »"), "dé « %.40s » inconnu ; ceux du pack : %s", d.De, cmp.Or(strings.Join(v.jeu.Cles(), ", "), "aucun"))
 		} else if d.Faces != "" {
 			v.echec(o+".faces", "« faces » ou « de », pas les deux")
 		}

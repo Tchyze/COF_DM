@@ -9,6 +9,7 @@ import (
 	"maps"
 	"math"
 	"reflect"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,10 +18,17 @@ import (
 
 // Erreur situe un refus dans le pack (« derivees.2.formule »).
 type Erreur struct {
-	Chemin string
-	Msg    string
+	// Fichier : celui où elle se trouve, quand le pack en a plusieurs.
+	Fichier string `json:"fichier,omitempty"`
+	Chemin  string `json:"chemin,omitempty"`
+	Msg     string `json:"message"`
+	// Attendu, Recu : ce qui convient à cet endroit, ce qui y a été lu ; vides quand le message suffit.
+	Attendu string `json:"attendu,omitempty"`
+	Recu    string `json:"recu,omitempty"`
+	// Aussi : les autres endroits où la même erreur se répète.
+	Aussi []string `json:"aussi,omitempty"`
 	// NonJouable : le pack est bien formé, mais l'application ne sait pas encore le jouer.
-	NonJouable bool
+	NonJouable bool `json:"-"`
 }
 
 func (e *Erreur) Error() string {
@@ -124,29 +132,54 @@ func (p *Pack) Exporter() ([]byte, error) {
 // puis le décode en valeurs génériques. Un caractère invisible est refusé ; avec nettoyer, il est retiré,
 // et le texte rendu est celui, propre, qui reste à décoder.
 func generique(data []byte, nettoyer bool) (any, []byte, error) {
+	r := nouveauReleve(1)
+	valeurs := 0
+	v, data, err := arbreLu(data, nettoyer, r, &valeurs)
+	if err == nil {
+		err = r.premiere()
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	return v, data, nil
+}
+
+var reValeurs = regexp.MustCompile(`^monstres\.\d+\.valeurs$`)
+
+// valeurDeCreature : « v.x » : les valeurs d'une créature portent le nom qu'elles ont dans une formule. Un
+// pack rangé n'a pas de créatures.
+func valeurDeCreature(chemin, cle string) bool {
+	genre, x, ok := strings.Cut(cle, ".")
+	return ok && nomDeChamp(genre) && nomDeChamp(x) && reValeurs.MatchString(chemin)
+}
+
+// arbreLu : generique, avec tout ce qui ne va pas dans r. valeurs compte celles déjà lues. L'erreur rendue
+// est celle qui empêche de lire la suite.
+func arbreLu(data []byte, nettoyer bool, r *releve, valeurs *int) (any, []byte, error) {
 	if !utf8.Valid(data) {
 		return nil, nil, errors.New("fichier mal encodé (UTF-8 attendu)")
 	}
-	retires := false
+	changes := false
 	d := json.NewDecoder(bytes.NewReader(data))
 	d.UseNumber()
-	n := 0
 	var lire func(chemin string, niveau int) (any, error)
 	lire = func(chemin string, niveau int) (any, error) {
 		t, err := d.Token()
 		if err != nil {
-			return nil, erreur(chemin, "JSON illisible")
+			return nil, illisible(data, d, err, chemin)
 		}
-		if n++; n > valeursMax {
+		if *valeurs++; *valeurs > valeursMax {
 			return nil, erreur(chemin, "trop de valeurs dans le fichier")
 		}
 		if s, ok := t.(string); ok && utf8.RuneCountInString(s) > texteMax {
-			return nil, erreur(chemin, "texte trop long (%d caractères au plus)", texteMax)
+			r.noter(&Erreur{Chemin: chemin, Msg: fmt.Sprintf("texte trop long (%d caractères au plus)", texteMax)}, false)
+			return s, nil
 		} else if ok {
-			if propre, r, vu := trier(s); vu && !nettoyer {
-				return nil, erreur(chemin, "caractère invisible U+%04X : à retirer du texte", r)
-			} else if vu {
-				retires = true
+			if propre, x, vu := trier(s); vu {
+				if !nettoyer {
+					r.noter(&Erreur{Chemin: chemin, Msg: fmt.Sprintf("caractère invisible U+%04X : à retirer du texte", x), Recu: couper(propre, recuMax)}, false)
+				}
+				changes = true
 				return propre, nil
 			}
 		}
@@ -164,7 +197,7 @@ func generique(data []byte, nettoyer bool) (any, []byte, error) {
 		} else {
 			liste = []any{}
 		}
-		for d.More() {
+		for d.More() && !(r.plein && r.max == 1) {
 			if objet == nil {
 				v, err := lire(joindre(chemin, len(liste)), niveau+1)
 				if err != nil {
@@ -176,22 +209,32 @@ func generique(data []byte, nettoyer bool) (any, []byte, error) {
 			t, err := d.Token()
 			cle, ok := t.(string)
 			if err != nil || !ok {
-				return nil, erreur(chemin, "JSON illisible")
+				return nil, illisible(data, d, err, chemin)
 			}
-			if !nomDeChamp(cle) {
-				return nil, erreur(chemin, "champ %.40q : minuscules, chiffres et « _ » seulement (« constructor » et « prototype » sont réservés)", cle)
+			ou, garder := joindre(chemin, cle), true
+			if !nomDeChamp(cle) && !valeurDeCreature(chemin, cle) {
+				r.noter(&Erreur{Chemin: chemin, Msg: fmt.Sprintf("champ %.40q : minuscules, chiffres et « _ » seulement (« constructor » et « prototype » sont réservés)", cle), Recu: cle}, true)
+				cle = strings.ToLower(cle)
+				ou = joindre(chemin, cle)
+				_, vu := objet[cle]
+				garder, changes = nomDeChamp(cle) && !vu, true
+			} else if _, vu := objet[cle]; vu {
+				r.noter(&Erreur{Chemin: ou, Msg: "champ en double"}, false)
+				changes = true
 			}
-			if _, vu := objet[cle]; vu {
-				return nil, erreur(joindre(chemin, cle), "champ en double")
-			}
-			v, err := lire(joindre(chemin, cle), niveau+1)
+			v, err := lire(ou, niveau+1)
 			if err != nil {
 				return nil, err
 			}
-			objet[cle] = v
+			if garder {
+				objet[cle] = v
+			}
+		}
+		if r.plein && r.max == 1 {
+			return nil, r.premiere()
 		}
 		if _, err := d.Token(); err != nil {
-			return nil, erreur(chemin, "JSON illisible")
+			return nil, illisible(data, d, err, chemin)
 		}
 		if objet != nil {
 			return objet, nil
@@ -205,12 +248,40 @@ func generique(data []byte, nettoyer bool) (any, []byte, error) {
 	if _, err := d.Token(); err != io.EOF {
 		return nil, nil, errors.New("JSON illisible : du texte suit la fin du fichier")
 	}
-	if retires {
+	if changes {
 		if data, err = json.Marshal(v); err != nil {
 			return nil, nil, err
 		}
 	}
 	return v, data, nil
+}
+
+// illisible dit où le JSON ne se lit plus, avec la ligne en cause.
+func illisible(data []byte, d *json.Decoder, err error, chemin string) error {
+	e := &Erreur{Chemin: chemin, Msg: "JSON illisible"}
+	ici := int(d.InputOffset())
+	var s *json.SyntaxError
+	if errors.As(err, &s) && int(s.Offset) > 0 {
+		ici = int(s.Offset) - 1
+	}
+	ici = min(max(ici, 0), len(data))
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || ici >= len(bytes.TrimSpace(data)) {
+		e.Msg = "JSON illisible : le fichier s'arrête avant la fin (il a été coupé ?)"
+		e.Attendu = "le fichier entier, toutes ses accolades et ses crochets refermés ; trop long, il se découpe en plusieurs fichiers"
+		ici = len(data)
+	} else {
+		e.Attendu = "du JSON strict : une virgule entre deux valeurs et jamais après la dernière, des guillemets droits doubles, ni commentaire, ni texte autour"
+	}
+	ligne := bytes.Count(data[:ici], []byte("\n")) + 1
+	debut := bytes.LastIndexByte(data[:ici], '\n') + 1
+	fin := len(data)
+	if i := bytes.IndexByte(data[ici:], '\n'); i >= 0 {
+		fin = ici + i
+	}
+	colonne := utf8.RuneCount(data[debut:ici]) + 1
+	e.Msg += fmt.Sprintf(" (ligne %d, colonne %d)", ligne, colonne)
+	e.Recu = strings.TrimSpace(strings.ToValidUTF8(string(data[max(debut, ici-80):min(fin, ici+80)]), ""))
+	return e
 }
 
 // clesReservees : des noms que tout objet JavaScript porte déjà ; un écran les confondrait avec une clé
@@ -233,7 +304,9 @@ func nomDeChamp(s string) bool {
 
 // decoder vérifie la forme de brut contre le type de cible, avec le chemin de l'erreur, puis décode.
 func decoder(data []byte, brut, cible any, chemin string) error {
-	if err := forme(brut, reflect.TypeOf(cible).Elem(), chemin); err != nil {
+	r := nouveauReleve(1)
+	r.forme(brut, reflect.TypeOf(cible).Elem(), chemin)
+	if err := r.premiere(); err != nil {
 		return err
 	}
 	if err := json.Unmarshal(data, cible); err != nil {
@@ -242,81 +315,112 @@ func decoder(data []byte, brut, cible any, chemin string) error {
 	return nil
 }
 
-func forme(v any, t reflect.Type, chemin string) error {
-	if v == nil {
+// forme compare v au type attendu et rend ce qui s'en décode : v quand tout va, sinon v corrigé quand le
+// sens est clair (un nombre écrit en texte), ou nil. La faute est notée dans tous les cas : la correction
+// ne sert qu'à vérifier la suite.
+func (r *releve) forme(v any, t reflect.Type, chemin string) any {
+	if v == nil || r.plein {
+		return v
+	}
+	refus := func(attendu, format string, args ...any) any {
+		r.refuser(chemin, v, attendu, format, args...)
 		return nil
+	}
+	corrige := func(x any, attendu, format string, args ...any) any {
+		r.noter(&Erreur{Chemin: chemin, Msg: fmt.Sprintf(format, args...), Attendu: attendu, Recu: enClair(v)}, false)
+		return x
 	}
 	switch t.Kind() {
 	case reflect.Pointer:
-		return forme(v, t.Elem(), chemin)
+		return r.forme(v, t.Elem(), chemin)
 	case reflect.Interface:
 		switch v.(type) {
 		case string, bool, json.Number:
-			return nil
+			return v
 		}
-		return erreur(chemin, "nombre, texte ou booléen attendu")
+		return refus("", "nombre, texte ou booléen attendu")
 	case reflect.Struct:
 		objet, ok := v.(map[string]any)
 		if !ok {
-			return erreur(chemin, "objet attendu")
+			return refus("un objet { … } avec : "+citer(champsDe(t)), "objet attendu")
 		}
 		champs := map[string]reflect.Type{}
 		for i := range t.NumField() {
-			f := t.Field(i)
-			nom, _, _ := strings.Cut(f.Tag.Get("json"), ",")
-			champs[nom] = f.Type
+			champs[nomJSON(t.Field(i))] = t.Field(i).Type
 		}
 		for _, k := range slices.Sorted(maps.Keys(objet)) {
 			ft, ok := champs[k]
 			if !ok {
-				return erreur(joindre(chemin, k), "champ inconnu")
+				r.noter(&Erreur{Chemin: joindre(chemin, k), Msg: "champ inconnu", Attendu: "l'un de ces champs : " + citer(champsDe(t)), Recu: enClair(objet[k])}, false)
+				delete(objet, k)
+				continue
 			}
-			if err := forme(objet[k], ft, joindre(chemin, k)); err != nil {
-				return err
-			}
+			objet[k] = r.forme(objet[k], ft, joindre(chemin, k))
 		}
 	case reflect.Map:
 		objet, ok := v.(map[string]any)
 		if !ok {
-			return erreur(chemin, "objet attendu")
+			return refus("un objet { \"clé\": valeur }", "objet attendu")
 		}
 		for _, k := range slices.Sorted(maps.Keys(objet)) {
-			if err := forme(objet[k], t.Elem(), joindre(chemin, k)); err != nil {
-				return err
-			}
+			objet[k] = r.forme(objet[k], t.Elem(), joindre(chemin, k))
 		}
 	case reflect.Slice:
 		liste, ok := v.([]any)
 		if !ok {
-			return erreur(chemin, "liste attendue")
+			return refus("une liste [ … ], même pour un seul élément", "liste attendue")
 		}
 		for i, x := range liste {
-			if err := forme(x, t.Elem(), joindre(chemin, i)); err != nil {
-				return err
-			}
+			liste[i] = r.forme(x, t.Elem(), joindre(chemin, i))
 		}
 	case reflect.String:
-		if _, ok := v.(string); !ok {
-			return erreur(chemin, "texte attendu")
+		switch x := v.(type) {
+		case string:
+		case json.Number:
+			return corrige(string(x), "le même entre guillemets : \""+string(x)+"\"", "texte attendu")
+		case bool:
+			return corrige(strconv.FormatBool(x), "le même entre guillemets", "texte attendu")
+		default:
+			return refus("", "texte attendu")
 		}
 	case reflect.Bool:
 		if _, ok := v.(bool); !ok {
-			return erreur(chemin, "booléen attendu")
+			return refus("true ou false, sans guillemets", "booléen attendu")
 		}
 	case reflect.Int, reflect.Int64:
 		n, ok := v.(json.Number)
 		i, err := strconv.ParseInt(string(n), 10, 64)
-		if !ok || err != nil || i < -nombreAbsMax || i > nombreAbsMax {
-			return erreur(chemin, "nombre entier attendu, entre ±%d", nombreAbsMax)
+		if ok && err == nil && i >= -nombreAbsMax && i <= nombreAbsMax {
+			return v
 		}
+		s, _ := v.(string)
+		if i, err := strconv.Atoi(strings.TrimSpace(s)); err == nil && i >= -nombreAbsMax && i <= nombreAbsMax {
+			return corrige(json.Number(strconv.Itoa(i)), "le même sans guillemets : "+strconv.Itoa(i), "nombre entier attendu, entre ±%d", nombreAbsMax)
+		}
+		return refus("", "nombre entier attendu, entre ±%d", nombreAbsMax)
 	case reflect.Float64:
 		n, ok := v.(json.Number)
 		x, err := n.Float64()
 		if !ok || err != nil || math.Abs(x) > nombreAbsMax {
-			return erreur(chemin, "nombre attendu, entre ±%d", nombreAbsMax)
+			return refus("", "nombre attendu, entre ±%d", nombreAbsMax)
 		}
 	default:
-		return erreur(chemin, "champ non permis")
+		return refus("", "champ non permis")
 	}
-	return nil
+	return v
+}
+
+func nomJSON(f reflect.StructField) string {
+	nom, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+	return nom
+}
+
+// champsDe : ceux d'une structure du format, dans leur ordre.
+func champsDe(t reflect.Type) (l []string) {
+	for i := range t.NumField() {
+		if n := nomJSON(t.Field(i)); n != "" && n != "-" {
+			l = append(l, n)
+		}
+	}
+	return l
 }

@@ -7,6 +7,8 @@ Un **pack** est un fichier JSON qui décrit un jeu : ses caractéristiques, ses 
 - `veilleurs.json` (enquête) : réussites nette et éclatante par fractions de la valeur, dés d'aide et d'entrave, défense opposée au rang puis à la marge, et une jauge, le calme, que l'effroi fait baisser ;
 - `compagnie.json` (mercenaires) : degrés de réussite par dizaines, trois défenses au choix, dégâts qui grandissent avec l'écart, zone touchée, protection différente quand il n'y a pas eu de jet.
 
+**Le faire écrire par une IA** : donnez-lui [`GUIDE-IA.md`](GUIDE-IA.md) et votre livre de règles, rien d'autre. Elle rend un ou plusieurs fichiers, et la liste de ce que le livre ne dit pas et des chiffres à relire. L'application donne aussi ce guide (Paramètres → Bestiaire et règles). Import refusé : « Copier pour l'IA », et collez-lui le texte.
+
 **L'essayer** : à la création d'un univers, « Importer un pack » ; ou, dans un univers existant, Paramètres → Bestiaire et règles → « Importer un pack système ». Activez ensuite les feuilles de personnage dans Paramètres → Fonctionnalités, si elles ne le sont pas.
 
 **Droits** : les textes et les tables d'un livre appartiennent à son éditeur. Gardez pour vous un pack qui en reprend, et n'en proposez pas dans ce dépôt : il n'accepte que des packs inventés.
@@ -30,7 +32,7 @@ Seuls `format`, `version`, `cle` et `titre` sont obligatoires. Ce pack-ci a déj
 }
 ```
 
-Ajoutez une section à la fois et réimportez : un import refusé ne change rien et dit où est l'erreur (`derivees.0.formule : nom inconnu…`). Réimporter met à jour sans doublon et garde les éléments maison. Ne changez plus `cle` une fois des feuilles remplies : c'est l'identité du système.
+Ajoutez une section à la fois et réimportez : un import refusé ne change rien et dit toutes les erreurs d'un coup, chacune avec son endroit (`derivees.0.formule`). Réimporter met à jour sans doublon et garde les éléments maison. Ne changez plus `cle` une fois des feuilles remplies : c'est l'identité du système.
 
 ## Les sections
 

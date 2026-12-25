@@ -1,6 +1,7 @@
 package pack
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -37,6 +38,34 @@ func refus(chemin, format string, args ...any) error {
 
 // Voies : les éléments des types qui ne remplissent aucun champ de la fiche.
 func (p *Pack) Voies() ([]Voie, error) {
+	var premiere error
+	l := p.voies(func(_ int, e *Element) string { return e.Type + " « " + e.Nom + " »" },
+		func(ou string, rang int) string { return joindre(ou+", rang", rang+1) },
+		func(err error) {
+			if premiere == nil {
+				premiere = err
+			}
+		})
+	if premiere != nil {
+		return nil, premiere
+	}
+	return l, nil
+}
+
+// verifierVoies note dans r ce que Voies refuserait.
+func (p *Pack) verifierVoies(r *releve) {
+	p.voies(func(n int, _ *Element) string { return joindre("parcours.elements", n) },
+		func(ou string, rang int) string { return joindre(ou+".rangs", rang) },
+		func(err error) {
+			var e *Erreur
+			if errors.As(err, &e) && !r.sous(e.Chemin) {
+				r.noter(e, false)
+			}
+		})
+}
+
+// voies : ou et rang nomment un élément et un de ses rangs ; echec reçoit chaque refus.
+func (p *Pack) voies(ou func(int, *Element) string, rang func(string, int) string, echec func(error)) []Voie {
 	champs := map[string]string{}
 	if p.Parcours != nil {
 		for _, t := range p.Parcours.Types {
@@ -45,15 +74,16 @@ func (p *Pack) Voies() ([]Voie, error) {
 	}
 	out := []Voie{}
 	for n, e := range p.Elements() {
-		ou := e.Type + " « " + e.Nom + " »"
+		ici := ou(n, &e)
 		champ, connu := champs[e.Type]
 		if !connu {
-			return nil, refus(ou, "type de parcours inconnu")
+			echec(refus(ici, "type de parcours inconnu"))
+			continue
 		}
 		if champ != "" {
 			for i, r := range e.Rangs {
 				if len(r.Bonus) > 0 || r.Action != nil || r.Utilisations != nil || r.Effet != nil {
-					return nil, refus(joindre(ou+", rang", i+1), "seules les voies ont des capacités qui agissent")
+					echec(refus(rang(ici, i), "seules les voies ont des capacités qui agissent"))
 				}
 			}
 			continue
@@ -61,23 +91,23 @@ func (p *Pack) Voies() ([]Voie, error) {
 		v := Voie{ID: e.ID, Ref: e.Ref, Nom: e.Nom, Type: e.Type, Element: n, Rangs: make([]Capacite, len(e.Rangs))}
 		for i, r := range e.Rangs {
 			c := Capacite{Nom: r.Nom, Texte: r.Texte, Limitee: r.Limitee, Sort: r.Sort, Utilisations: r.Utilisations}
-			o := joindre(ou+", rang", i+1)
+			o := rang(ici, i)
 			var err error
 			if r.Action != nil {
 				if c.Action, err = p.actionDe(o+".action", *r.Action); err != nil {
-					return nil, err
+					echec(err)
 				}
 			}
 			if r.Effet != nil {
 				if c.Effet, err = effetDe(o+".effet", r.Effet); err != nil {
-					return nil, err
+					echec(err)
 				}
 			}
 			v.Rangs[i] = c
 		}
 		out = append(out, v)
 	}
-	return out, nil
+	return out
 }
 
 func (p *Pack) actionDe(ou string, a Action) (*Action, error) {

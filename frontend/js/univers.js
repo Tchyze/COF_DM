@@ -6,6 +6,8 @@ import { actif } from "./schema.js";
 import { $, esc, api, toast, choisirUniversOnglet, dialogue, taille } from "./ui.js";
 import { ouvrirPanneau } from "./connexion.js";
 import { dialogueObsidian } from "./fichier.js";
+import { lireFichiers } from "./pour-ia.js";
+import { montrerRefus } from "./pack-recu.js";
 
 const GESTION = "/api/univers/gestion";
 
@@ -30,7 +32,7 @@ async function ouvrir(chemin) {
 
 async function creer(corps, refus = m => toast(m, true)) {
   try { await api("POST", "/api/univers/nouveau", corps); recharger(); }
-  catch (e) { refus(e.message); }
+  catch (e) { refus(e.message, e); }
 }
 
 async function dialogueOuvrir(etat) {
@@ -52,23 +54,26 @@ function dialogueNouveau(etat) {
     <label class="champ"><span>Nom de l'univers</span><input id="u-nom" autocomplete="off" maxlength="80"></label>
     <fieldset class="u-systeme"><legend>Système de jeu</legend>
       <label class="t-coche"><input type="radio" name="u-sys" value="libre" checked> <span><b>Mode libre</b> <small>le monde, les campagnes et les dés, sans feuille chiffrée</small></span></label>
-      <label class="t-coche"><input type="radio" name="u-sys" value="pack"> <span><b>Importer un pack</b> <small>les règles d'un jeu, dans un fichier JSON</small></span></label>
-      <input type="file" id="u-pack" accept="application/json,.json" aria-label="Fichier du pack" hidden>
-      <p class="hint">Un pack s'importe aussi plus tard, dans Paramètres → Bestiaire et règles.</p></fieldset>
-    <p class="alerte" id="u-err" role="alert" hidden></p>
+      <label class="t-coche"><input type="radio" name="u-sys" value="pack"> <span><b>Importer un pack</b> <small>les règles d'un jeu, dans un ou plusieurs fichiers JSON</small></span></label>
+      <input type="file" id="u-pack" accept="application/json,.json" aria-label="Fichiers du pack" multiple hidden>
+      <p class="hint">Un pack s'importe aussi plus tard, dans Paramètres → Bestiaire et règles. Une IA peut l'écrire : donnez-lui votre livre et le <a href="guide-ia.md" download="GUIDE-IA.md">guide pour une IA</a>.</p></fieldset>
+    <div class="alerte" id="u-err" role="alert" hidden></div>
     <p class="hint">Créé dans <code>${esc(etat.dossier)}</code>${etat.parcourir ? ", ou à l'emplacement de votre choix" : ""}.</p>
     <div class="ligne"><button class="primary" id="u-creer">Créer</button>${etat.parcourir ? `<button id="u-ou">Choisir l'emplacement…</button>` : ""}<button class="ghost" id="u-annuler">Annuler</button></div>`, { piege: true });
   const champ = $("#u-nom", voile);
   $("#u-annuler", voile).onclick = fermer;
   const fichier = $("#u-pack", voile), erreur = $("#u-err", voile);
-  const dire = texte => { erreur.textContent = texte; erreur.hidden = !texte; };
+  const dire = (texte, err) => {
+    if (err?.data?.erreurs) { montrerRefus(erreur, err, "Aucun univers n'a été créé."); return; }
+    erreur.textContent = texte; erreur.hidden = !texte;
+  };
   voile.querySelectorAll("[name=u-sys]").forEach(x => { x.onchange = () => { fichier.hidden = x.value !== "pack"; dire(""); }; });
   // le système choisi, joint à la création ; un pack refusé ne crée rien et sa raison reste à l'écran
   const systeme = async () => {
     if ($("[name=u-sys]:checked", voile).value === "libre") return { libre: true };
     if (!fichier.files[0]) { dire("Choisissez le fichier du pack."); return null; }
-    try { return { pack: JSON.parse(await fichier.files[0].text()) }; }
-    catch { dire("Ce fichier n'est pas un JSON valide."); return null; }
+    try { return { fichiers: await lireFichiers(fichier.files) }; }
+    catch (e) { dire(e.message); return null; }
   };
   const lancer = async corps => {
     dire("");

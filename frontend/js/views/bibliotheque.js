@@ -3,6 +3,8 @@
 import { oublierPack } from "../regles.js";
 import { chargerSchema } from "../schema.js";
 import { $, esc, api, toast, armer, lien, dialogue } from "../ui.js";
+import { lireFichiers } from "../pour-ia.js";
+import { montrerRefus, boutonIA, brancherIA } from "../pack-recu.js";
 
 /** Lit un fichier JSON choisi par l'utilisateur ; null (avec un message) s'il est illisible. */
 async function lireJSON(input) {
@@ -87,13 +89,15 @@ export async function panneauBibliotheque(box, { peutReprendre }) {
     <div class="ligne"><a href="#/voies"><button>✎ ${lecture ? "Consulter" : "Modifier"} les voies, profils et peuples</button></a></div>
     ${lecture ? "" : `
     <div class="ligne">
-      <button id="bib-pack">⬆ Importer un pack système (JSON)…</button><input type="file" id="bib-pack-f" accept="application/json,.json" hidden>
+      <button id="bib-pack">⬆ Importer un pack système (JSON)…</button><input type="file" id="bib-pack-f" accept="application/json,.json" multiple hidden>
       <select id="bib-etiquette" style="width:auto;max-width:100%" aria-label="Étiquette des éléments importés" title="Étiquette des éléments importés : une simple marque pour trier, rien n'est verrouillé">
         <option value="">Étiquette du fichier</option><option value="officielle">Tout en officielle</option><option value="maison">Tout en maison</option>
       </select>
       ${pack || P.erreur ? `<a href="${lien("/api/pack/export")}" download><button>⬇ Exporter le pack</button></a>
       <button class="danger" id="bib-vider">Retirer le pack</button>` : ""}
     </div>
+    <p class="hint">Un pack en plusieurs fichiers ? Choisissez-les tous ensemble : ils se vérifient d'un coup, et tout entre ou rien. Les créatures d'un tel pack vont au bestiaire.
+      Une IA peut écrire le pack de votre jeu : donnez-lui votre livre et le <a href="guide-ia.md" download="GUIDE-IA.md">guide pour une IA</a> (un fichier à télécharger).</p>
     <h3 style="margin-top:14px">D'un univers à l'autre</h3>
     <p class="hint">Reprend le bestiaire et le pack système d'un autre univers. Un pack d'un autre système remplace le vôtre, après confirmation ; sinon rien n'est retiré : les fiches officielles déjà présentes sont mises à jour, un monstre maison du même nom n'est pas ajouté deux fois.</p>
     ${autres.length ? `<div class="ligne"><select id="bib-source" aria-label="Univers">${autres.map(x => `<option value="${esc(x.chemin || x.id)}">${esc(x.nom)}</option>`).join("")}</select><button id="bib-reprendre">Reprendre depuis cet univers</button></div>` : ""}
@@ -117,18 +121,23 @@ export async function panneauBibliotheque(box, { peutReprendre }) {
 
   $("#bib-pack", box).onclick = () => $("#bib-pack-f", box).click();
   $("#bib-pack-f", box).onchange = async e => {
-    const contenu = await lireJSON(e.target);
-    if (!contenu) return;
+    const choisis = [...e.target.files];
+    e.target.value = "";
+    if (!choisis.length) return;
     try {
+      const contenu = { fichiers: await lireFichiers(choisis) };
       const etiquette = $("#bib-etiquette", box).value;
       const d = await avecConfirmation("POST", `/api/pack/import${etiquette ? `?etiquette=${etiquette}` : ""}`, contenu);
       if (!d) return;
       const t = (await api("GET", "/api/pack")).pack?.parcours?.types || [];
       const n = d.bilan;
-      dire(`Pack système importé : « ${esc(d.titre || d.cle)} » (système « ${esc(d.cle)} »).<br>` +
+      const aVoir = [...(n.problemes || []), ...(d.manque || []).map(m => m.texte)].map(message => ({ message }));
+      await dire(`Pack système importé : « ${esc(d.titre || d.cle)} » (système « ${esc(d.cle)} »).<br>` +
         (Object.keys(d.total || {}).length ? `Éléments : ${compte(d.total, t)} (${n.nouveaux} nouveaux, ${n.mis_a_jour} mis à jour).` : "Aucun élément de parcours.") +
-        problemes(n) + (d.manque?.length ? `<br>Il manque à ce pack :<br>${d.manque.map(m => esc(m.texte)).join("<br>")}` : ""));
-    } catch (err) { refus(err); }
+        (d.monstres ? `<br>Bestiaire : ${d.monstres.crees} ajouté${d.monstres.crees > 1 ? "s" : ""}, ${d.monstres.mis_a_jour} mis à jour${d.monstres.deja_presents ? `, ${d.monstres.deja_presents} déjà là (même nom, sans référence)` : ""}.` : "") +
+        problemes(n) + (d.manque?.length ? `<br>Il manque à ce pack :<br>${d.manque.map(m => esc(m.texte)).join("<br>")}` : "") + (aVoir.length ? boutonIA() : ""));
+      if (aVoir.length) brancherIA($("#bib-msg", box), aVoir);
+    } catch (err) { montrerRefus($("#bib-msg", box), err, "Rien n'a changé dans votre univers."); toast("Import refusé.", true); }
   };
   const vider = $("#bib-vider", box);
   if (vider) armer(vider, "Confirmer", async () => {

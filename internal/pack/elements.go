@@ -190,8 +190,9 @@ func (v *validation) element(ou string, e *Element) {
 	v.court(joindre(ou, "ref"), e.Ref)
 	v.court(joindre(ou, "livre"), e.Livre)
 	rangMax := RangsMax
-	if j, ok := v.types[e.Type]; !ok {
-		v.echec(joindre(ou, "type"), "type de parcours « %.40s » inconnu(e)", e.Type)
+	if j, ok := v.types[e.Type]; !ok && aTrou(v.types) {
+	} else if !ok {
+		v.attendre(joindre(ou, "type"), clesDe(v.types), "type de parcours « %.40s » inconnu(e)", e.Type)
 	} else if n := v.p.Parcours.Types[j].RangMax; n > 0 {
 		rangMax = n
 	}
@@ -224,8 +225,8 @@ func (v *validation) element(ou string, e *Element) {
 		c := joindre(joindre(ou, "champs"), k)
 		if j, ok := v.champs[k]; ok {
 			v.valeurChamp(c, v.p.Champs[j], e.Champs[k])
-		} else {
-			v.echec(c, "champ inconnu de la feuille")
+		} else if v.inconnu(v.champs, k) {
+			v.attendre(c, clesDe(v.champs), "champ inconnu de la feuille")
 		}
 	}
 	v.taille(joindre(ou, "modificateurs"), len(e.Modificateurs), ClesMax)
@@ -331,9 +332,9 @@ func (v *validation) des(ou, f string) {
 		return
 	}
 	if err := v.jeu.Verifier(f, des.Table); err != nil {
-		v.echec(ou, "%v", err)
+		v.echecDes(ou, err)
 	} else if _, err := v.jeu.Lancer(f); err != nil {
-		v.echec(ou, "%v", err)
+		v.echecDes(ou, err)
 	}
 }
 
@@ -370,7 +371,7 @@ func normaliserElement(data []byte, verifier func(*Element) error) ([]byte, erro
 // verificateur prépare une fois les tables du pack, qui n'est pas modifié, et rend la validation
 // d'un élément.
 func (p *Pack) verificateur() func(*Element) error {
-	v := &validation{p: p, prog: map[string]*formules.Formule{}}
+	v := &validation{p: p, trous: map[string]bool{}, prog: map[string]*formules.Formule{}}
 	v.cles()
 	v.portees()
 	defaut := v.err

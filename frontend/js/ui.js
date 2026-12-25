@@ -67,6 +67,18 @@ export async function api(method, path, body) {
   return data;
 }
 
+/** Copie un texte ; faux si le navigateur le refuse. */
+export async function copier(texte) {
+  try { await navigator.clipboard.writeText(texte); return true; }
+  catch {
+    const ta = document.createElement("textarea");
+    ta.value = texte; ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.append(ta); ta.select();
+    let ok = false; try { ok = document.execCommand("copy"); } catch { /* rien */ }
+    ta.remove(); return ok;
+  }
+}
+
 /** Bouton à double clic : le premier arme, le second confirme. */
 export function armer(btn, labelConfirm, action) {
   btn.addEventListener("click", () => {

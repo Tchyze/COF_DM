@@ -2,7 +2,7 @@
 // serveur fait foi : chaque action part en POST, l'état revient par la réponse et par le WebSocket.
 // Tout ce qui est du jeu (dés, attaques, valeurs, ressources, états, dépenses) vient de « combat » dans
 // GET /api/pack ; sans pack, l'application en donne une version minimale.
-import { $, $$, esc, api, toast, armer, lien, dialogue } from "../ui.js";
+import { $, $$, esc, api, toast, armer, lien, dialogue, copier } from "../ui.js";
 import { editeurEffet, texteActif, texteDuree } from "../effets.js";
 import { poserRegles, propre, caracsMonstre, profilMonstre, nomAttaque, typesDegats, nomType, lireMonnaies } from "../regles.js";
 import { texteDm, texteRelance, texteResistances, texteValeurs } from "../degats.js";
@@ -33,17 +33,6 @@ function patch(el, html) {
     if (i.type === "checkbox") i.checked = v; else if (i.tagName !== "SELECT") i.value = v;
   }
   if (focus) { const f = el.querySelector("#" + CSS.escape(focus)); if (f) f.focus(); }
-}
-
-async function copier(texte) {
-  try { await navigator.clipboard.writeText(texte); return true; }
-  catch {
-    const ta = document.createElement("textarea");
-    ta.value = texte; ta.style.position = "fixed"; ta.style.opacity = "0";
-    document.body.append(ta); ta.select();
-    let ok = false; try { ok = document.execCommand("copy"); } catch { /* rien */ }
-    ta.remove(); return ok;
-  }
 }
 
 /** Lance un combat et dit ce qui n'a pas pu y entrer. Renvoie son résumé. */

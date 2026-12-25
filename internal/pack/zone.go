@@ -29,7 +29,7 @@ func (v *validation) zone(ou string, z *modele.Zone) {
 // Difficultes : de quoi compiler la difficulté d'une zone contre ce pack, comme à l'import. La fonction
 // rendue peut servir à plusieurs goroutines. p doit être un pack validé.
 func (p *Pack) Difficultes() func(string) (*formules.Formule, error) {
-	v := &validation{p: p, prog: map[string]*formules.Formule{}}
+	v := &validation{p: p, trous: map[string]bool{}, prog: map[string]*formules.Formule{}}
 	v.cles()
 	v.portees()
 	portee := v.difficulte

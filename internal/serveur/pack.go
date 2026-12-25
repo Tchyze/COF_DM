@@ -275,9 +275,10 @@ func erreurPack(w http.ResponseWriter, err error) {
 }
 
 // packImporter : ?etiquette=officielle|maison donne cette étiquette à tous les éléments du fichier ;
-// sans elle, chacun garde la sienne. ?confirmer=1 accepte de changer de système.
+// sans elle, chacun garde la sienne. ?confirmer=1 accepte de changer de système. Un fichier, ou plusieurs
+// (fichiersDuPack) : tout entre, ou rien.
 func (s *Serveur) packImporter(w http.ResponseWriter, r *http.Request) {
-	corps, err := lireCorps(r, pack.TailleMax)
+	corps, err := lireCorps(r, tailleFichiers)
 	if err != nil {
 		erreurStore(w, err)
 		return
@@ -287,9 +288,8 @@ func (s *Serveur) packImporter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer libere()
-	n, err := pack.Lire(corps)
-	if err != nil {
-		erreur(w, 422, majuscule(err.Error())+".")
+	n, creatures, ok := lirePackRecu(w, corps, "")
+	if !ok {
 		return
 	}
 	if e := r.URL.Query().Get("etiquette"); e != "" {
@@ -298,7 +298,7 @@ func (s *Serveur) packImporter(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	bilan, err := s.store.ImporterPack(n, confirme(r), auteurDe(r))
+	bilan, recues, err := s.store.ImporterEnsemble(n, creatures, confirme(r), auteurDe(r))
 	if err != nil {
 		erreurPack(w, err)
 		return
@@ -309,7 +309,11 @@ func (s *Serveur) packImporter(w http.ResponseWriter, r *http.Request) {
 	if manque == nil {
 		manque = []manqueDuPack{}
 	}
-	repondre(w, 200, map[string]any{"bilan": bilan, "cle": n.Cle, "titre": n.Titre, "total": totalElements(lu.Pack), "manque": manque})
+	out := map[string]any{"bilan": bilan, "cle": n.Cle, "titre": n.Titre, "total": totalElements(lu.Pack), "manque": manque}
+	if len(creatures) > 0 {
+		out["monstres"] = recues
+	}
+	repondre(w, 200, out)
 }
 
 // packVider retire le pack : les fiches et les feuilles gardent leurs valeurs, leurs champs se

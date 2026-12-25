@@ -301,6 +301,13 @@ func TestPackFautifParUnivers(t *testing.T) {
 	for nom, changer := range fautifs() {
 		t.Run(nom, func(t *testing.T) {
 			p := packFautif(t, changer)
+			// l'import le refuse, seul ou avec d'autres fichiers
+			suite := pack.Fichier{Nom: "suite.json", Data: []byte(`{"format":"cof-dm-pack","version":1,"cle":"essai","titre":"Essai","partie":"elements"}`)}
+			for _, l := range [][]pack.Fichier{{{Nom: "regles.json", Data: []byte(p)}}, {{Nom: "regles.json", Data: []byte(p)}, suite}} {
+				if e := pack.Examiner(l); e.Pack != nil || len(e.Erreurs()) == 0 {
+					t.Errorf("pack fautif accepté à l'import (%d fichiers)", len(l))
+				}
+			}
 			// fichier .cofdm ouvert tel quel : il s'ouvre, sans rien calculer de ce pack
 			chemin := filepath.Join(t.TempDir(), "piege.cofdm")
 			s, err := Ouvrir(chemin)

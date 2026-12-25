@@ -688,6 +688,13 @@ a.version-app[href]:hover{color:var(--muted)}
 .u-systeme{border:1px solid var(--line);border-radius:var(--r);padding:8px 12px;margin:0;display:flex;flex-direction:column;gap:8px;min-width:0}
 .u-systeme small{display:block;color:var(--muted)}
 .u-systeme .hint{margin:0}
+/* un pack refusé : ses erreurs, et le texte à coller à l'IA quand le presse-papiers refuse */
+.pack-erreurs{margin-top:8px}
+.pack-erreurs summary{cursor:pointer}
+.pack-erreurs ul{margin:8px 0 0;padding-left:18px;max-height:40vh;overflow:auto}
+.pack-erreurs li{margin-bottom:8px;overflow-wrap:anywhere}
+.pack-erreurs code{white-space:normal;overflow-wrap:anywhere}
+.pack-copie{width:100%;margin-top:8px}
 
 /* la mise en page du pack : onglets, puis des colonnes qui s'empilent quand la feuille est étroite */
 .fp-onglets{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
