@@ -34,6 +34,7 @@ func (st *Etat) lus(a, t *Combattant, plus map[string]any) map[string]any {
 	for _, k := range entrees {
 		m[k] = 0
 	}
+	st.rg.Pack.LireArme(nil, m) // hors d'une attaque (un pack rangé peut en lire), les valeurs par défaut
 	for k, v := range st.effectives(a) {
 		m[k], m["att."+k] = v, v
 	}

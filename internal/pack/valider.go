@@ -338,7 +338,7 @@ func (v *validation) portees() {
 	// La difficulté d'une zone ne lit que l'attaquant.
 	v.difficulte = maps.Clone(v.combat)
 	maps.DeleteFunc(v.difficulte, func(k string, _ formules.Type) bool { return strings.HasPrefix(k, "cible.") })
-	v.jet = maps.Clone(v.combat)
+	v.jet = maps.Clone(v.attaque) // « arme.… » : donnée par une attaque seule (JamaisFournies)
 	for _, k := range entrees {
 		v.jet[k] = formules.Nombre
 	}

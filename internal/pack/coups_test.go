@@ -33,6 +33,7 @@ func TestCoupsImport(t *testing.T) {
 	palier := func(degats m) func(m) {
 		return func(p m) { p["jets"].([]any)[0].(m)["paliers"].([]any)[0].(m)["degats"] = degats }
 	}
+	jet := func(i int, cle string, v any) func(m) { return func(p m) { p["jets"].([]any)[i].(m)[cle] = v } }
 	repos := func(v any) func(m) { return func(p m) { p["repos"].([]any)[0].(m)["de"] = v } }
 	tenir := func(plus m) m {
 		x := m{"nom": "Tenir bon", "jet": "sous20", "valeur": "cible.carac.vigueur", "si": "degats > 0", "degats": "encaisse.reussi ? 0 : degats"}
@@ -45,6 +46,15 @@ func TestCoupsImport(t *testing.T) {
 		change func(m)
 		dit    string // vide : accepté
 	}{
+		"jet, valeur d'arme":  {jet(0, "modificateur", "bonus + arme.percement"), ""},
+		"jet, coche d'arme":   {jet(0, "seuil", "arme.legere ? defense - 2 : defense"), ""},
+		"jet, arme inconnue":  {jet(0, "modificateur", "bonus + arme.autre"), "arme.autre"},
+		"jet, coche mal lue":  {jet(0, "modificateur", "bonus + arme.legere"), "jets.0.modificateur"},
+		"test, valeur d'arme": {jet(1, "seuil", "valeur + arme.percement"), "« arme.percement », que rien ne donne à un test"},
+		"défense, valeur d'arme": {func(p m) {
+			jet(2, "seuil", "valeur + arme.percement")(p)
+			p["attaques"].([]any)[1].(m)["defenses"] = []any{m{"cle": "esquive", "nom": "Esquive", "valeur": "cible.carac.vigueur"}}
+		}, "que rien ne donne à la défense opposée"},
 		"relance":              {palier(m{"facteur": 1, "sur": "max", "relance": m{"fois": 2, "bonus": true, "parts": true}}), ""},
 		"relance, fois":        {palier(m{"facteur": 1, "sur": "max", "relance": m{"bonus": true}}), "degats.relance.fois"},
 		"relance, trop":        {palier(m{"facteur": 1, "sur": "max", "relance": m{"fois": 11}}), "degats.relance.fois"},

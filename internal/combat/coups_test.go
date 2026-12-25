@@ -218,6 +218,70 @@ func TestPalierRelanceZone(t *testing.T) {
 	}
 }
 
+// Le jet d'une attaque lit son arme : modificateur, palier et dépense, relus tels quels après elle ; sans rien
+// de dit sur l'arme, les valeurs par défaut.
+func TestJetLitArme(t *testing.T) {
+	propre := reglesCoups(func(p *pack.Pack, a *pack.Attaque) {
+		j := &p.Jets[len(p.Jets)-2]
+		j.Modificateur = "arme.percement"
+		j.Paliers[0].Si, j.Paliers[0].Degats = "reussi && arme.legere", nil
+		j.Depenses[0].Valeur = "arme.percement * 2"
+		encaisseJet(a)
+	})
+	// un pack rangé dont l'encaissement lit une arme, refusé à l'import, se joue avec la valeur par défaut
+	range_ := *propre.Pack
+	range_.Jets = slices.Clone(range_.Jets)
+	range_.Jets[len(range_.Jets)-1].Modificateur = "valeur + arme.percement"
+	brut, _ := json.Marshal(range_)
+	if _, err := pack.Lire(brut); err == nil || !strings.Contains(err.Error(), "un encaissement") {
+		t.Fatalf("import : %v", err)
+	}
+	lu, err := pack.LireRange(brut)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rg, err := NouvellesRegles(lu)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// défense 5 ; percement 1 par défaut : 4 + 1 touche, 3 + 1 non
+	for _, c := range []struct {
+		arme   map[string]int
+		de     int
+		palier string
+	}{{nil, 4, "Touche"}, {nil, 3, "rate"}, {map[string]int{"percement": 3}, 2, "Touche"}, {map[string]int{"legere": 1}, 4, "Fort"}, {map[string]int{"legere": 1}, 3, "rate"}} {
+		desZone(t, c.de, 6, 10)
+		st, a, o := sceneCoups(rg, fiches.Attaque{Dm: "1d8", ValeursArme: c.arme})
+		faire(t, st, porter(a, o, nil))
+		if r := st.Resultat; r.Palier != c.palier {
+			t.Fatalf("%+v : %s", c, mustJSON(r))
+		}
+		if c.palier == "rate" {
+			continue
+		}
+		faire(t, st, Action{Type: "encaisser"})
+		if e := st.Resultat.Encaissement; e.Lance == nil || e.Lance.Jet.Modificateur != 3 { // 2 de champ.rd, 1 par défaut
+			t.Fatalf("encaissement : %s", mustJSON(e))
+		}
+	}
+	// 1 + 2 = 3 rate ; la dépense ajoute 2 × 2, après un passage par le JSON du combat rangé
+	desZone(t, 1, 6)
+	st, a, o := sceneCoups(rg, fiches.Attaque{Dm: "1d8", ValeursArme: map[string]int{"percement": 2, "legere": 1}})
+	faire(t, st, porter(a, o, nil))
+	if st.Resultat.Verdict != "miss" {
+		t.Fatal(mustJSON(st.Resultat))
+	}
+	relu := &Etat{}
+	if err := json.Unmarshal([]byte(mustJSON(st)), relu); err != nil {
+		t.Fatal(err)
+	}
+	relu.Regler(rg)
+	faire(t, relu, Action{Type: "depense", Cle: "plus"})
+	if relu.Resultat.Palier != "Fort" {
+		t.Fatal(mustJSON(relu.Resultat))
+	}
+}
+
 // La jauge visée reçoit les dégâts à la place de la vie ; qui ne l'a pas refuse l'attaque.
 func TestJaugeVisee(t *testing.T) {
 	rg := reglesCoups(func(_ *pack.Pack, a *pack.Attaque) { a.Ressource = "blindage" })

@@ -755,7 +755,7 @@ Majuscules et accents sont ignorés. La clé d'un dé ou d'un symbole commence p
 // un palier : {"cle": "eclat", "si": "nat == 7", "reussite": true, "rang": 3, "degats": {"facteur": 1, "sur": "max", "plus": "1d6!"}}
 ```
 
-**Valeurs d'arme** (`valeurs_arme`) : nombres ou cases à cocher, saisis sur l'attaque d'un monstre, l'arme d'une feuille ou l'objet, et lus sous `arme.<clé>` par les formules d'une attaque : dégâts du jet, réduction, jauge visée, encaissement, effets (pas par celles du jet lui-même, manque 30).
+**Valeurs d'arme** (`valeurs_arme`) : nombres ou cases à cocher, saisis sur l'attaque d'un monstre, l'arme d'une feuille ou l'objet, et lus sous `arme.<clé>` par les formules d'une attaque : dégâts du jet, réduction, jauge visée, encaissement, effets, et par celles de son jet (dés, modificateur, seuil, paliers, `vaut`, dépenses, et le modificateur qu'un état y ajoute). Le jet d'un test, d'une défense, d'un encaissement, d'une initiative, d'une sauvegarde ou d'une perte n'a pas d'arme : une formule qui y lit `arme.…` est refusée à l'import (écrire un jet à part) ; un pack déjà rangé garde ses résultats, avec la valeur par défaut, et le MJ est averti.
 
 ```jsonc
 "valeurs_arme": [{"cle": "percement", "nom": "Percement", "genre": "nombre", "defaut": 0}, {"cle": "legere", "nom": "Légère", "genre": "coche"}]
