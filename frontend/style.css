@@ -695,6 +695,20 @@ a.version-app[href]:hover{color:var(--muted)}
 .pack-erreurs li{margin-bottom:8px;overflow-wrap:anywhere}
 .pack-erreurs code{white-space:normal;overflow-wrap:anywhere}
 .pack-copie{width:100%;margin-top:8px}
+.jeu-fichiers{list-style:none;margin:0;padding:0}
+.jeu-fichiers > li{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.jeu-quoi{flex:1 1 200px;min-width:0;display:flex;flex-direction:column;overflow-wrap:anywhere}
+.jeu-notes{flex:1 0 100%;min-width:0;overflow-wrap:anywhere}
+.jeu-notes .alerte + .alerte{margin-top:6px}
+.boite-jeu li,.boite-jeu .t-coche,.jeu-casse,#bib-msg,#bib-reprise{overflow-wrap:anywhere}
+.boite-jeu ul,.jeu-casse ul{margin:4px 0;padding-left:1.2em}
+.boite-jeu p{margin:0}
+.boite-jeu summary{cursor:pointer}
+.jeu-casse{border-left-color:var(--mort)}
+.jeu-gardes{border:1px solid var(--line2);border-radius:8px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.jeu-unparun{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.jeu-pied{position:sticky;bottom:-18px;margin-bottom:-18px;padding:10px 0 18px;background:var(--surface)}
+.jeu-pied > button{flex:1 1 140px}
 
 /* la mise en page du pack : onglets, puis des colonnes qui s'empilent quand la feuille est étroite */
 .fp-onglets{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}

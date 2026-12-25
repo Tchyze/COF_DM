@@ -13,7 +13,15 @@ const uneErreur = e => `<li>${e.fichier ? `<b>${esc(e.fichier)}</b> ` : ""}${e.c
 export function montrerRefus(box, err, rien) {
   const l = err.data?.erreurs || [];
   box.hidden = false;
-  if (!l.length) { box.textContent = err.message; return; }
+  if (!l.length) {
+    // ce que l'univers garde et que les règles reçues n'acceptent plus
+    const e = err.data?.elements || [];
+    if (!e.length) { box.textContent = err.message; return; }
+    box.innerHTML = `<p><b>Import refusé.</b> ${esc(rien)}</p><p>${esc(err.message)}</p>
+      <details class="pack-erreurs" open><summary>${e.length} élément${e.length > 1 ? "s" : ""} en cause</summary>
+        <ul>${e.slice(0, VUES).map(x => `<li>${esc(x)}</li>`).join("")}</ul>${e.length > VUES ? `<p class="hint">Les ${VUES} premiers sur ${e.length}.</p>` : ""}</details>`;
+    return;
+  }
   const n = l.length >= 200 ? "au moins 200 erreurs" : l.length > 1 ? `${l.length} erreurs` : "une erreur";
   box.innerHTML = `<p><b>Pack refusé : ${n}.</b> ${esc(rien)}</p>
     <p>Une IA a écrit ce pack ? Copiez les erreurs, collez-les dans votre conversation avec elle, puis importez les fichiers qu'elle corrige.</p>
@@ -26,10 +34,10 @@ export function montrerRefus(box, err, rien) {
 export const boutonIA = () => `<div class="ligne"><button type="button" data-ia>📋 Copier pour l'IA</button></div>`;
 
 /** Branche « Copier pour l'IA » ; sans presse-papiers, le texte s'affiche, prêt à sélectionner. */
-export function brancherIA(box, erreurs) {
+export function brancherIA(box, erreurs, accepte = false) {
   const b = $("[data-ia]", box);
   if (b) b.onclick = async () => {
-    const texte = texteErreurs(erreurs);
+    const texte = texteErreurs(erreurs, accepte);
     if (await copier(texte)) { toast("Copié : collez-le dans la conversation avec l'IA."); return; }
     let z = $("textarea.pack-copie", box);
     if (!z) {

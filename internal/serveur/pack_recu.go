@@ -23,8 +23,9 @@ import (
 // les erreurs se rendent d'un coup.
 
 // tailleFichiers : une requête {"fichiers": […]}. Le texte d'un fichier y est échappé, au pire deux fois
-// plus long ; le total des fichiers, lui, se compte une fois lus.
-const tailleFichiers = 2*pack.TailleMax + 1<<20
+// plus long, et une bibliothèque a son bestiaire en plus de son pack ; le total des fichiers d'un pack, lui, se
+// compte une fois lus.
+const tailleFichiers = 4*pack.TailleMax + 1<<20
 
 var errFichiers = errors.New(`requête illisible : {"fichiers": [{"nom": "…", "texte": "…"}]} attendu`)
 

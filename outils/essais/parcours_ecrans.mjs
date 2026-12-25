@@ -1258,7 +1258,7 @@ async function depensesDeZone(ctx) {
   sans.combat.modes_degats = sans.combat.modes_degats.filter(m => m.cle !== "tenace");
   for (const el of sans.parcours.elements) for (const r of el.rangs || []) delete r.action?.zone;
   const texte = JSON.stringify(sans, (k, v) => (v === "tenace" ? "amorti" : v));
-  await app.api("POST", "/api/pack/import", JSON.parse(texte));
+  await app.api("POST", "/api/pack/import?confirmer=1", JSON.parse(texte)); // le bestiaire perd ce dont il se sert
   await ctx.aller(`/#/bestiaire/${bete.id}`);
   await p.eval("location.reload()");
   await pause(700); // la page d'avant ne doit pas répondre à sa place
@@ -1631,7 +1631,7 @@ async function packIA(ctx) {
     await p.send("Page.addScriptToEvaluateOnNewDocument", { source: `Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async t=>{if(window.__refus)throw new Error("non");window.__copie=t}}})` });
     // à la création d'un univers
     ctx.attend(/\/api\/univers\/nouveau$/, 422);
-    ctx.attend(/\/api\/pack\/import$/, 422);
+    ctx.attend(/\/api\/pack\/import/, 422);
     await ctx.aller("/");
     await p.eval("location.reload()");
     await p.attendreSel("#fichier");
@@ -1673,16 +1673,139 @@ async function packIA(ctx) {
     await p.eval(`document.querySelector("#bib-msg").scrollIntoView({block:"center"})`);
     await ctx.etape("import-refuse");
     await p.joindre("#bib-pack-f", [ecrire("regles.json", regles), ecrire("creatures.json", creatures)]);
-    await p.attendre(`/Pack système importé/.test(document.querySelector("#bib-msg")?.textContent)`, 8000, "l'import réussi");
+    await p.attendreSel(".boite-jeu [data-oui]");
+    await ctx.etape("apercu");
+    await p.cliquer(".boite-jeu [data-oui]");
+    await p.attendre(`/Import terminé/.test(document.querySelector("#bib-msg")?.textContent)`, 8000, "l'import réussi");
     const bilan = await p.eval(`document.querySelector("#bib-msg").textContent`);
-    ctx.verifier(/Bestiaire : 0 ajouté, 1 mis à jour/.test(bilan), "bilan des créatures : " + bilan);
+    ctx.verifier(/Bestiaire : 0 ajouté, 0 mis à jour, 1 identique/.test(bilan), "bilan des créatures : " + bilan);
     await p.eval(`document.querySelector("#bib-msg").scrollIntoView({block:"center"})`);
     await ctx.etape("import-reussi");
     // un JSON coupé : une seule erreur, qui le dit
     await p.joindre("#bib-pack-f", [ecrire("coupe.json", JSON.stringify(regles).slice(0, 900))]);
     await p.attendre(`/coupé/.test(document.querySelector("#bib-msg")?.textContent)`, 8000, "le fichier coupé");
     await ctx.etape("fichier-coupe");
+    await troisSortes(ctx, ecrire);
   } finally { rmSync(dossier, { recursive: true, force: true }); }
+}
+
+/** Règles, bestiaire et extra d'un jeu : aperçu, choix sur ce qui a été modifié, jeu installé, retrait. */
+async function troisSortes(ctx, ecrire) {
+  const { app } = ctx, p = ctx.page;
+  const tete = { format: "cof-dm-pack", version: 1, cle: "digues", titre: "Digues" };
+  const regles = { ...tete, partie: "regles",
+    caracteristiques: [{ cle: "aplomb", nom: "Aplomb" }],
+    ressources: [{ cle: "seve", nom: "Sève", role: "vie", max_saisi: true }],
+    derivees: [{ cle: "parade", nom: "Parade", formule: "7 + carac.aplomb" }],
+    jets: [{ cle: "assaut", des: [{ nombre: "1", faces: "12" }], modificateur: "bonus", seuil: "defense",
+      paliers: [{ cle: "net", si: "reussi", reussite: true, rang: 1 }, { cle: "nul", si: "true", reussite: false, rang: 0 }] }],
+    attaques: [{ cle: "perche", nom: "Perche", jet: "assaut", bonus: "carac.aplomb", contre: "cible.v.parade" }],
+    combat: { initiative: "carac.aplomb", types_degats: [{ cle: "eau", nom: "Eau" }] },
+    parcours: { types: [{ cle: "guilde", nom: "Guilde" }], elements: [{ type: "guilde", ref: "g-vanne", nom: "Vannier" }] } };
+  const suite = { ...tete, partie: "elements", parcours: { elements: [{ type: "guilde", ref: "g-pompe", nom: "Pompier" }] } };
+  const extra = { ...tete, partie: "extra", revision: "2", extra: { cle: "hautes_eaux", nom: "Hautes eaux" },
+    parcours: { elements: [{ type: "guilde", ref: "x-ecluse", nom: "Éclusier" }] } };
+  const bete = (nom, pv, plus) => ({ nom, ref: "c-" + pv, pv, ...plus });
+  const bestiaire = { ...tete, partie: "bestiaire", revision: "4", monstres: [
+    bete("Loutre grise à la très longue queue rayée des marais du levant", 9, { valeurs: { "v.parade": 8 }, attaques: [{ nom: "Dents", type: "perche", bonus: 2, dm: "1d4", type_degats: "eau" }] }),
+    ...Array.from({ length: 7 }, (_, i) => bete("Héron " + (i + 1), 20 + i))] };
+  const fichiers = () => [ecrire("regles.json", regles), ecrire("suite.json", suite), ecrire("hautes-eaux.json", extra), ecrire("betes.json", bestiaire)];
+  const attendreImport = () => p.attendre(`/Import terminé/.test(document.querySelector("#bib-msg")?.textContent)`, 8000, "l'import terminé");
+  const voir = sel => p.eval(`document.querySelector(${JSON.stringify(sel)}).scrollIntoView({block:"start"})`);
+  const texte = sel => p.eval(`document.querySelector(${JSON.stringify(sel)}).textContent`);
+
+  await app.api("POST", "/api/univers/nouveau", { nom: "Digues " + ctx.largeur, libre: true });
+  await app.api("PUT", "/api/fonctionnalites", { feuilles: true });
+  await ctx.aller("/#/parametres/biblio");
+  await p.eval("location.reload()");
+  await p.attendreSel("#bib-pack");
+  await ctx.etape("jeu-vide");
+  // l'essai n'écrit rien ; Échap renonce
+  await p.joindre("#bib-pack-f", fichiers());
+  await p.attendreSel(".boite-jeu [data-oui]");
+  const vu = await texte(".boite-jeu");
+  ctx.verifier(["Règles : 2 éléments", "(en 2 morceaux)", "Extra « Hautes eaux » : 1 élément", "Bestiaire : 8 monstres"].every(x => vu.includes(x)), "aperçu incomplet : " + vu);
+  await ctx.etape("apercu-trois-sortes");
+  await p.eval(`document.querySelector(".boite-jeu [data-non]").dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))`);
+  await p.attendre(`!document.querySelector(".boite-jeu")`, 4000, "l'aperçu fermé");
+  ctx.verifier((await app.api("GET", "/api/bestiaire")).length === 0, "un import annulé a écrit");
+  await p.joindre("#bib-pack-f", fichiers());
+  await p.attendreSel(".boite-jeu [data-oui]");
+  await p.cliquer(".boite-jeu [data-oui]");
+  await attendreImport();
+  ctx.verifier(await p.eval(`!!document.querySelector("#bib-msg a[href*='/api/pack/export/regles']")`), "pas de fichier unique des règles");
+  await voir("#bib-msg");
+  await ctx.etape("importes");
+  await voir(".jeu-fichiers");
+  await ctx.etape("jeu-installe");
+
+  // ce que le MJ a modifié : gardé, sauf choix ligne par ligne ou en bloc
+  const monstres = await app.api("GET", "/api/bestiaire");
+  for (const m of monstres.filter(m => m.nom.startsWith("Héron"))) await app.api("PUT", `/api/bestiaire/${m.id}`, { ...m, pv: m.pv + 100 });
+  await p.joindre("#bib-pack-f", fichiers());
+  await p.attendreSel(".boite-jeu .jeu-gardes");
+  await p.eval(`document.querySelector(".jeu-unparun").closest("details").open=true;document.querySelector(".jeu-unparun input").click()`);
+  ctx.verifier(/1 sur 7/.test(await texte(".boite-jeu [data-pris]")), "le choix d'une ligne n'est pas dit");
+  await p.eval(`document.querySelector(".jeu-gardes").scrollIntoView({block:"start"})`);
+  await ctx.etape("modifies");
+  await p.cliquer(".boite-jeu [data-oui]");
+  await attendreImport();
+  const apres = await app.api("GET", "/api/bestiaire");
+  ctx.verifier(apres.filter(m => m.pv >= 100).length === 6, "une seule créature devait reprendre la version du fichier");
+
+  // des règles qui n'ont plus ce dont le bestiaire se sert : dit, et à confirmer
+  regles.combat.types_degats = [{ cle: "sel", nom: "Sel" }];
+  await p.joindre("#bib-pack-f", [ecrire("regles.json", regles), ecrire("suite.json", suite)]);
+  await p.attendreSel(".boite-jeu .jeu-casse");
+  ctx.verifier(/Loutre/.test(await texte(".boite-jeu .jeu-casse")) && /Importer quand même/.test(await texte(".boite-jeu [data-oui]")), "ce qui casserait n'est pas dit");
+  await ctx.etape("casse");
+  await p.cliquer(".boite-jeu [data-oui]");
+  await attendreImport();
+  await p.attendre(`/Avant d'exporter/.test(document.querySelector(".jeu-fichiers")?.textContent)`, 8000, "le bestiaire hors des règles");
+  await p.eval(`document.querySelector(".jeu-fichiers details").open=true`);
+  await voir(".jeu-fichiers");
+  await ctx.etape("hors-regles");
+
+  // un extra dont un PJ se sert ne se retire pas
+  const pj = await app.api("POST", "/api/entites", { type: "pj", nom: "Sève-Vive", data: { statut: "actif", niveau: 1 } }, 201);
+  await app.api("PUT", `/api/entites/${pj.id}/feuille`, { voies: [{ nom: "Éclusier", ref: "x-ecluse", rang: 1 }] });
+  ctx.attend(/\/api\/pack\/extras\//, 409);
+  const retirer = () => p.eval(`(()=>{const b=document.querySelector("[data-extra] [data-retirer]");b.click();b.click()})()`);
+  await retirer();
+  await p.attendre(`/Sève-Vive/.test(document.querySelector("[data-extra] [data-refus]")?.textContent)`, 8000, "le refus qui nomme le PJ");
+  await voir("[data-extra]");
+  await ctx.etape("extra-utilise");
+  await app.api("PUT", `/api/entites/${pj.id}/feuille`, { voies: [] });
+  await retirer();
+  await p.attendre(`!document.querySelector("[data-extra]")`, 8000, "l'extra retiré");
+
+  // la bibliothèque exportée et une ancienne liste de monstres passent par le même bouton
+  const biblio = await app.api("GET", "/api/bibliotheque");
+  for (const [nom, contenu] of [["biblio.json", biblio], ["anciens.json", [{ nom: "Butor", pv: 3, valeurs: {} }]]]) {
+    await p.joindre("#bib-pack-f", [ecrire(nom, contenu)]);
+    await p.attendreSel(".boite-jeu [data-oui]");
+    await p.cliquer(".boite-jeu [data-oui]");
+    await p.attendre(`!document.querySelector(".boite-jeu")`, 4000, "l'aperçu fermé");
+    await attendreImport();
+  }
+  ctx.verifier((await app.api("GET", "/api/bestiaire")).some(m => m.nom === "Butor"), "l'ancienne liste de monstres n'est pas entrée");
+  // la reprise d'un autre univers, d'un autre jeu : à confirmer
+  ctx.attend(/\/api\/univers\/bibliotheque$/, 409);
+  await p.eval(`(()=>{const s=document.querySelector("#bib-source");s.value=[...s.options].find(o=>o.textContent==="Verriers ${ctx.largeur}").value;document.querySelector("#bib-reprendre").click()})()`);
+  await p.attendreSel(".voile [data-oui]");
+  await ctx.etape("reprise-a-confirmer");
+  await p.cliquer(".voile [data-oui]");
+  await p.attendre(`/Import terminé/.test(document.querySelector("#bib-reprise")?.textContent)`, 8000, "la reprise");
+  await voir("#bib-reprise");
+  await ctx.etape("reprise");
+
+  // un auditeur lit, sans bouton d'écriture
+  await p.eval(`window.cofAcces={...(window.cofAcces||{}),lecture_seule:true};location.hash="#/parametres"`);
+  await p.attendre(`!document.querySelector("#bib-pack")`, 4000, "l'écran quitté");
+  await p.eval(`location.hash="#/parametres/biblio"`);
+  await p.attendreSel(".jeu-fichiers");
+  ctx.verifier(await p.eval(`!document.querySelector("#bib-pack,#bib-vider,[data-retirer],#bib-reprendre")`), "un auditeur voit des boutons d'écriture");
+  await ctx.etape("auditeur");
 }
 
 // ---------------------------------------------------------------- 12. dés, tests, tables et réserves du pack

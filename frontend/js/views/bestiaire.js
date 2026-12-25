@@ -73,6 +73,7 @@ export async function mount(el, arg) {
         ${lecture ? "" : `<details><summary>Importer des monstres</summary>
           <div class="colonne" style="gap:8px;margin-top:8px">
             <p class="hint">Fichier JSON : un tableau de fiches, ou un objet <code>{"monstres": [...]}</code>. Une fiche dont la référence (<code>ref</code>) existe déjà est mise à jour ; les autres sont ajoutées. Les monstres maison ne sont jamais modifiés.</p>
+            <p class="hint">Le bestiaire d'un jeu s'importe dans <a href="#/parametres/biblio">Paramètres</a>.</p>
             <input type="file" id="b-fichier" accept=".json,application/json">
             <div><button id="b-importer">Importer</button></div>
             <p class="hint" id="b-import-msg" role="status"></p>

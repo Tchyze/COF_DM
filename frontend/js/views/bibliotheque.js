@@ -1,52 +1,11 @@
-// Paramètres → Bestiaire et règles : le pack système de l'univers (règles, profils, peuples, voies)
-// et la reprise de la bibliothèque (bestiaire et pack) d'un autre univers.
+// Paramètres → Bestiaire et règles : le jeu de l'univers (règles, bestiaire, extras), son import et ses
+// fichiers, et la reprise de la bibliothèque d'un autre univers.
 import { oublierPack } from "../regles.js";
 import { chargerSchema } from "../schema.js";
-import { $, esc, api, toast, armer, lien, dialogue } from "../ui.js";
+import { $, $$, esc, api, toast, armer, lien } from "../ui.js";
 import { lireFichiers } from "../pour-ia.js";
-import { montrerRefus, boutonIA, brancherIA } from "../pack-recu.js";
-
-/** Lit un fichier JSON choisi par l'utilisateur ; null (avec un message) s'il est illisible. */
-async function lireJSON(input) {
-  const fichier = input.files[0];
-  input.value = "";
-  if (!fichier) return null;
-  try { return JSON.parse(await fichier.text()); }
-  catch { toast("Ce fichier n'est pas un JSON valide.", true); return null; }
-}
-
-const bilanMonstres = m => `${m.crees} monstre${m.crees > 1 ? "s" : ""} ajouté${m.crees > 1 ? "s" : ""}, ${m.mis_a_jour} mis à jour${m.rejets.length ? `, ${m.rejets.length} rejeté${m.rejets.length > 1 ? "s" : ""}` : ""}`;
-
-/** Dialogue d'un changement qui demande confirmation ; true si le MJ confirme. */
-function confirmer(message, suite = "") {
-  return new Promise(repondre => {
-    const { voile, fermer } = dialogue("Confirmer", `<p>${esc(message)}</p>${suite ? `<p>${esc(suite)}</p>` : ""}
-      <div class="ligne"><button type="button" class="danger" data-oui>Confirmer</button><button type="button" data-non>Annuler</button></div>`, { piege: true, bloque: true });
-    const clore = v => { fermer(); repondre(v); };
-    $("[data-oui]", voile).onclick = () => clore(true);
-    $("[data-non]", voile).onclick = () => clore(false);
-    voile.addEventListener("keydown", e => { if (e.key === "Escape") clore(false); });
-  });
-}
-
-/** api(), qui demande au MJ de confirmer un 409 « confirmer » puis recommence ; null s'il renonce. */
-async function avecConfirmation(methode, url, corps, suite) {
-  try { return await api(methode, url, corps); }
-  catch (e) {
-    if (e.status !== 409 || !e.data?.confirmer) throw e;
-    if (!await confirmer(e.message, suite)) return null;
-    return api(methode, url + (url.includes("?") ? "&" : "?") + "confirmer=1", corps);
-  }
-}
-
-/** « 12 voies, 3 profils » : les éléments par type, avec les noms que le pack leur donne. */
-function compte(total, types) {
-  return Object.entries(total || {}).map(([cle, n]) => {
-    const t = types.find(x => x.cle === cle);
-    const nom = (n > 1 && t?.pluriel) || t?.nom || cle;
-    return n > 1 && !t?.pluriel ? `${esc(nom.toLowerCase())} : ${n}` : `${n} ${esc(nom.toLowerCase())}`;
-  }).join(", ");
-}
+import { montrerRefus } from "../pack-recu.js";
+import { importerJeu, montrerResultat, avecConfirmation, compte, pluriel } from "../jeu-import.js";
 
 const manques = l => l?.length ? `<div class="alerte fp-regles-manquent"><b>Feuille de personnage incomplète</b> : les feuilles de PJ le signalent.<ul>${l.map(m => `<li>${esc(m.texte)}</li>`).join("")}</ul></div>` : "";
 
@@ -55,11 +14,41 @@ export const avertissementsPack = l => l?.length ? `<div class="alerte pack-aver
     Rien ne change pour vos parties : ces formules donnent les mêmes résultats qu'avant. Mais elles lisent une valeur que l'application ne leur donne pas, et ce fichier de pack sera refusé si vous l'importez de nouveau.
     <details><summary>Voir ${l.length > 1 ? "les formules" : "la formule"} et comment ${l.length > 1 ? "les" : "la"} corriger</summary><ul>${l.map(t => `<li style="overflow-wrap:anywhere">${esc(t)}</li>`).join("")}</ul></details></div>` : "";
 
+/** Un bouton de téléchargement d'un fichier du jeu. */
+const exporter = (url, texte = "⬇ Exporter", nom = "") => `<a href="${esc(lien(url))}" download><button type="button"${nom ? ` aria-label="${esc(nom)}"` : ""}>${texte}</button></a>`;
+
+/** Une ligne du jeu installé. contenu, notes, actions : du HTML. */
+const ligneFichier = ({ titre, contenu = "", notes = "", actions = "", attrs = "" }) => `<li ${attrs}>
+    <div class="jeu-quoi"><b>${titre}</b>${contenu ? `<span class="hint">${contenu}</span>` : ""}</div>
+    ${actions ? `<div class="ligne">${actions}</div>` : ""}
+    ${notes ? `<div class="jeu-notes">${notes}</div>` : ""}</li>`;
+
+const revision = r => r ? `révision ${esc(r)}` : "";
+const joindre = (...l) => l.filter(Boolean).join(", ");
+
+function lignesDuJeu(jeu, types, lecture) {
+  const vide = n => compte(n, types) || "aucun élément";
+  const lignes = [];
+  if (jeu.regles) lignes.push(ligneFichier({ titre: "Règles", contenu: joindre(vide(jeu.regles.elements), revision(jeu.regles.revision)),
+    actions: exporter("/api/pack/export/regles", "⬇ Exporter", "Exporter les règles") }));
+  const hors = jeu.hors_regles || [];
+  lignes.push(ligneFichier({ titre: "Bestiaire",
+    contenu: joindre(`<a href="#/bestiaire">${pluriel(jeu.bestiaire.monstres, "monstre")}</a>`, revision(jeu.bestiaire.revision)),
+    actions: jeu.regles ? exporter("/api/pack/export/bestiaire", "⬇ Exporter", "Exporter le bestiaire") : "",
+    notes: jeu.regles && hors.length ? `<div class="alerte">Avant d'exporter : ${pluriel(hors.length, "monstre cite", "monstres citent")} des valeurs que les règles n'ont plus. L'export laisse ces valeurs de côté.
+      <details><summary>Voir ${hors.length > 1 ? "les monstres" : "le monstre"}</summary><ul>${hors.slice(0, 50).map(n => `<li>${esc(n)}</li>`).join("")}</ul>${hors.length > 50 ? `<p class="hint">… et ${hors.length - 50} de plus.</p>` : ""}</details></div>` : "" }));
+  for (const x of jeu.extras) lignes.push(ligneFichier({ titre: `Extra « ${esc(x.nom || x.cle)} »`, contenu: joindre(vide(x.elements), revision(x.revision)),
+    attrs: `data-extra="${esc(x.cle)}"`,
+    actions: exporter(`/api/pack/export/extras/${encodeURIComponent(x.cle)}`, "⬇ Exporter", `Exporter l'extra ${x.nom || x.cle}`) +
+      (lecture ? "" : `<button type="button" class="danger" data-retirer aria-label="Retirer l'extra ${esc(x.nom || x.cle)}">Retirer</button>`),
+    notes: (x.orphelin ? `<div class="alerte">Les règles de cet extra sont incomplètes : elles ne le décrivent plus. Réimportez son fichier, ou retirez-le.</div>` : "") + `<div class="alerte" data-refus role="alert" hidden></div>` }));
+  return `<ul class="jeu-fichiers">${lignes.join("")}</ul>`;
+}
+
 export async function panneauBibliotheque(box, { peutReprendre }) {
   const lecture = !!window.cofAcces?.lecture_seule;
-  const [P, monstres] = await Promise.all([api("GET", "/api/pack"), api("GET", "/api/bestiaire")]);
+  const [P, jeu] = await Promise.all([api("GET", "/api/pack"), api("GET", "/api/pack/jeu")]);
   const pack = P.pack, listes = P.listes || {}, types = pack?.parcours?.types || [];
-  const elements = compte(P.total, types);
   const nbListes = Object.values(listes).reduce((n, l) => n + (l?.length || 0), 0);
   // ce que le pack apporte, partie par partie : il ne crée aucune fiche, on ne le voit qu'ici
   const partie = (presente, nom) => `<li>${presente ? "✔" : "✗"} ${nom}</li>`;
@@ -77,67 +66,69 @@ export async function panneauBibliotheque(box, { peutReprendre }) {
     if (u) autres = [...(u.recents || []), ...(u.autres || [])].filter(x => x.present);
   }
   box.innerHTML = `<h3>Bestiaire et règles</h3>
-    <p class="hint">Rangés dans cet univers : <b>${monstres.length}</b> monstre${monstres.length > 1 ? "s" : ""} (<a href="#/bestiaire">bestiaire</a>)${elements ? ` ; ${elements}` : ""}.
-      Le contenu des livres n'est pas fourni avec l'application : il s'importe depuis vos fichiers.</p>
-    <p class="hint"><b>Pack système</b> : ${pack ? `« ${esc(pack.titre || pack.cle)} » (système « ${esc(pack.cle)} »). Il règle le fonctionnement de l'application :`
-      : "aucun, l'univers est en <b>mode libre</b>. Le monde, les campagnes, les séances et les dés marchent. Les feuilles n'ont ni chiffre ni calcul ; peuples, profils, tailles et catégories se saisissent librement ; le combat est minimal ; le créateur de monstre et la difficulté des rencontres ne sont pas proposés."}</p>
-    ${P.erreur ? `<div class="alerte">${esc(P.erreur)}</div>` : ""}
-    ${pack ? parties : ""}
-    ${manques(P.manque)}
-    ${avertissementsPack(P.avertissements)}
-    <p class="hint">Le pack ne crée aucune fiche : la liste <a href="#/t/regle">Règles</a> du menu contient des fiches d'aide-mémoire, qui s'importent par « Importer des fiches », sur cette page. Les monstres s'importent depuis le <a href="#/bestiaire">bestiaire</a>.</p>
-    <div class="ligne"><a href="#/voies"><button>✎ ${lecture ? "Consulter" : "Modifier"} les voies, profils et peuples</button></a></div>
+    <p class="hint">Un jeu tient en trois sortes de fichiers : les <b>règles</b> (un seul, obligatoire), le <b>bestiaire</b> (un seul) et des <b>extras</b> (autant que vous voulez).
+      Choisis ensemble, leur ordre ne compte pas. Un à la fois, commencez par les règles. Le contenu des livres n'est pas fourni avec l'application.</p>
     ${lecture ? "" : `
     <div class="ligne">
-      <button id="bib-pack">⬆ Importer un pack système (JSON)…</button><input type="file" id="bib-pack-f" accept="application/json,.json" multiple hidden>
+      <button id="bib-pack">⬆ Importer…</button><input type="file" id="bib-pack-f" accept="application/json,.json" multiple hidden>
       <select id="bib-etiquette" style="width:auto;max-width:100%" aria-label="Étiquette des éléments importés" title="Étiquette des éléments importés : une simple marque pour trier, rien n'est verrouillé">
         <option value="">Étiquette du fichier</option><option value="officielle">Tout en officielle</option><option value="maison">Tout en maison</option>
       </select>
-      ${pack || P.erreur ? `<a href="${lien("/api/pack/export")}" download><button>⬇ Exporter le pack</button></a>
-      <button class="danger" id="bib-vider">Retirer le pack</button>` : ""}
     </div>
-    <p class="hint">Un pack en plusieurs fichiers ? Choisissez-les tous ensemble : ils se vérifient d'un coup, et tout entre ou rien. Les créatures d'un tel pack vont au bestiaire.
-      Une IA peut écrire le pack de votre jeu : donnez-lui votre livre et le <a href="guide-ia.md" download="GUIDE-IA.md">guide pour une IA</a> (un fichier à télécharger).</p>
+    <p class="hint">Un aperçu s'affiche d'abord : rien n'est écrit sans votre accord. Ce bouton reconnaît aussi une bibliothèque exportée et une ancienne liste de monstres (un seul fichier).
+      Une IA peut écrire les fichiers de votre jeu : donnez-lui votre livre et le <a href="guide-ia.md" download="GUIDE-IA.md">guide pour une IA</a>.</p>`}
+    <div id="bib-msg" class="alerte" role="status" hidden></div>
+
+    <h3 style="margin-top:14px">Jeu installé</h3>
+    <p class="hint">${pack ? `« <b>${esc(pack.titre || pack.cle)}</b> » (système « ${esc(pack.cle)} »). Il règle le fonctionnement de l'application.`
+      : "Aucun jeu : l'univers est en <b>mode libre</b>. Le monde, les campagnes, les séances et les dés marchent. Les feuilles n'ont ni chiffre ni calcul ; peuples, profils, tailles et catégories se saisissent librement ; le combat est minimal ; le créateur de monstre et la difficulté des rencontres ne sont pas proposés."}</p>
+    ${P.erreur ? `<div class="alerte">${esc(P.erreur)}</div>` : ""}
+    ${manques(P.manque)}
+    ${avertissementsPack(P.avertissements)}
+    ${lignesDuJeu(jeu, types, lecture)}
+    ${pack ? `<details><summary>Ce que les règles activent</summary>${parties}</details>` : ""}
+    <p class="hint">Un jeu ne crée aucune fiche : la liste <a href="#/t/regle">Règles</a> du menu contient des fiches d'aide-mémoire, qui s'importent par « Importer des fiches », sur cette page.</p>
+    <div class="ligne"><a href="#/voies"><button type="button">✎ ${lecture ? "Consulter" : "Modifier"} les voies, profils et peuples</button></a>
+      ${!lecture && (pack || P.erreur) ? `<button type="button" class="danger" id="bib-vider">Retirer le pack</button>` : ""}</div>
+
     <h3 style="margin-top:14px">D'un univers à l'autre</h3>
-    <p class="hint">Reprend le bestiaire et le pack système d'un autre univers. Un pack d'un autre système remplace le vôtre, après confirmation ; sinon rien n'est retiré : les fiches officielles déjà présentes sont mises à jour, un monstre maison du même nom n'est pas ajouté deux fois.</p>
-    ${autres.length ? `<div class="ligne"><select id="bib-source" aria-label="Univers">${autres.map(x => `<option value="${esc(x.chemin || x.id)}">${esc(x.nom)}</option>`).join("")}</select><button id="bib-reprendre">Reprendre depuis cet univers</button></div>` : ""}
-    <div class="ligne">
-      <a href="${lien("/api/bibliotheque")}" download><button>⬇ Exporter la bibliothèque</button></a>
-      <button id="bib-imp">⬆ Importer une bibliothèque…</button><input type="file" id="bib-imp-f" accept="application/json,.json" hidden>
-    </div>`}
-    <div id="bib-msg" class="alerte" hidden></div>`;
+    <div class="ligne">${exporter("/api/bibliotheque", "⬇ Exporter la bibliothèque")}</div>
+    <p class="hint">Tout en un fichier : règles, bestiaire et extras de cet univers, pour les reprendre dans un autre.</p>
+    ${lecture || !autres.length ? "" : `
+    <p class="hint">Vous pouvez aussi les reprendre directement d'un autre univers. Un jeu d'un autre système remplace le vôtre, après confirmation ; sinon rien n'est retiré.</p>
+    <div class="ligne"><select id="bib-source" aria-label="Univers">${autres.map(x => `<option value="${esc(x.chemin || x.id)}">${esc(x.nom)}</option>`).join("")}</select><button id="bib-reprendre">Reprendre depuis cet univers</button></div>
+    <div id="bib-reprise" class="alerte" role="status" hidden></div>`}`;
   if (lecture) return;
   const maj = async () => { oublierPack(); await chargerSchema().catch(() => {}); return panneauBibliotheque(box, { peutReprendre }); };
-  const dire = async html => { await maj(); const m = $("#bib-msg", box); m.hidden = false; m.innerHTML = html; };
-  const problemes = b => b?.problemes?.length ? `<br>${b.problemes.length} problème${b.problemes.length > 1 ? "s" : ""} :<br>${b.problemes.slice(0, 10).map(esc).join("<br>")}` : "";
-  // les noms des types viennent du pack reçu : l'univers n'en avait peut-être pas avant la reprise
-  const recu = async d => {
-    const t = d.pack ? (await api("GET", "/api/pack")).pack?.parcours?.types || [] : [];
-    return `${esc(bilanMonstres(d.monstres))}${d.deja_presents ? `, ${d.deja_presents} déjà présent${d.deja_presents > 1 ? "s" : ""}` : ""}.` +
-    (d.pack ? ` Pack système repris${d.total && Object.keys(d.total).length ? ` : ${compte(d.total, t)}` : ""}.${problemes(d.pack)}` : "");
+  // les noms des types viennent du pack reçu : l'univers n'en avait peut-être pas avant
+  const resultat = async (id, d) => {
+    await maj();
+    const t = (await api("GET", "/api/pack")).pack?.parcours?.types || [];
+    const m = $(id, box) || $("#bib-msg", box);
+    montrerResultat(m, d, t);
+    m.scrollIntoView({ block: "nearest" });
   };
-  // un refus reste à l'écran : il donne le chemin de l'erreur dans le fichier
-  const refus = err => { const m = $("#bib-msg", box); m.hidden = false; m.textContent = err.message; toast("Import refusé.", true); };
+  const refus = (id, err) => {
+    montrerRefus($(id, box), err, "Rien n'a changé dans votre univers.");
+    $(id, box).scrollIntoView({ block: "nearest" });
+    toast("Import refusé.", true);
+  };
 
-  $("#bib-pack", box).onclick = () => $("#bib-pack-f", box).click();
+  const choisir = $("#bib-pack", box);
+  choisir.onclick = () => $("#bib-pack-f", box).click();
   $("#bib-pack-f", box).onchange = async e => {
     const choisis = [...e.target.files];
     e.target.value = "";
     if (!choisis.length) return;
+    const msg = $("#bib-msg", box);
+    msg.hidden = false; msg.textContent = "Vérification en cours…";
+    choisir.disabled = true;
     try {
-      const contenu = { fichiers: await lireFichiers(choisis) };
-      const etiquette = $("#bib-etiquette", box).value;
-      const d = await avecConfirmation("POST", `/api/pack/import${etiquette ? `?etiquette=${etiquette}` : ""}`, contenu);
-      if (!d) return;
-      const t = (await api("GET", "/api/pack")).pack?.parcours?.types || [];
-      const n = d.bilan;
-      const aVoir = [...(n.problemes || []), ...(d.manque || []).map(m => m.texte)].map(message => ({ message }));
-      await dire(`Pack système importé : « ${esc(d.titre || d.cle)} » (système « ${esc(d.cle)} »).<br>` +
-        (Object.keys(d.total || {}).length ? `Éléments : ${compte(d.total, t)} (${n.nouveaux} nouveaux, ${n.mis_a_jour} mis à jour).` : "Aucun élément de parcours.") +
-        (d.monstres ? `<br>Bestiaire : ${d.monstres.crees} ajouté${d.monstres.crees > 1 ? "s" : ""}, ${d.monstres.mis_a_jour} mis à jour${d.monstres.deja_presents ? `, ${d.monstres.deja_presents} déjà là (même nom, sans référence)` : ""}.` : "") +
-        problemes(n) + (d.manque?.length ? `<br>Il manque à ce pack :<br>${d.manque.map(m => esc(m.texte)).join("<br>")}` : "") + (aVoir.length ? boutonIA() : ""));
-      if (aVoir.length) brancherIA($("#bib-msg", box), aVoir);
-    } catch (err) { montrerRefus($("#bib-msg", box), err, "Rien n'a changé dans votre univers."); toast("Import refusé.", true); }
+      const d = await importerJeu(await lireFichiers(choisis), { etiquette: $("#bib-etiquette", box).value, types, extras: jeu.extras });
+      if (d) await resultat("#bib-msg", d);
+      else { msg.textContent = "Import annulé : rien n'a changé."; }
+    } catch (err) { refus("#bib-msg", err); }
+    finally { choisir.disabled = false; }
   };
   const vider = $("#bib-vider", box);
   if (vider) armer(vider, "Confirmer", async () => {
@@ -145,18 +136,24 @@ export async function panneauBibliotheque(box, { peutReprendre }) {
       "Sans le pack, les chiffres des feuilles restent ceux qui sont rangés : ils ne se calculent ni ne se saisissent. Tout revient en réimportant le pack.")) { toast("Pack système retiré."); maj(); } }
     catch (err) { toast(err.message, true); }
   });
-  $("#bib-imp", box).onclick = () => $("#bib-imp-f", box).click();
-  $("#bib-imp-f", box).onchange = async e => {
-    const contenu = await lireJSON(e.target);
-    if (!contenu) return;
-    try { const d = await avecConfirmation("POST", "/api/bibliotheque", contenu); if (d) dire(await recu(d)); }
-    catch (err) { refus(err); }
-  };
+  $$("[data-extra]", box).forEach(li => armer($("[data-retirer]", li), "Confirmer le retrait", async () => {
+    try {
+      const d = await api("DELETE", `/api/pack/extras/${encodeURIComponent(li.dataset.extra)}`);
+      toast(`Extra retiré : ${pluriel(d.elements, "élément")}.`);
+      await maj();
+    } catch (err) {
+      const par = err.data?.utilise_par;
+      const m = $("[data-refus]", li);
+      if (!par) { toast(err.message, true); return; }
+      m.hidden = false;
+      m.innerHTML = `<p>${esc(err.message)}</p><ul>${par.slice(0, 30).map(u => `<li><b>${esc(u.nom)}</b> : ${u.elements.map(esc).join(", ")}</li>`).join("")}</ul>${par.length > 30 ? `<p class="hint">… et ${par.length - 30} de plus.</p>` : ""}`;
+    }
+  }));
   const reprendre = $("#bib-reprendre", box);
   if (reprendre) reprendre.onclick = async () => {
     try {
       const d = await avecConfirmation("POST", "/api/univers/bibliotheque", window.cofAcces?.serveur ? { univers: $("#bib-source", box).value } : { source: $("#bib-source", box).value });
-      if (d) dire(await recu(d));
-    } catch (err) { refus(err); }
+      if (d) await resultat("#bib-reprise", d);
+    } catch (err) { refus("#bib-reprise", err); }
   };
 }
