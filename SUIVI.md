@@ -205,7 +205,7 @@ Connu, non corrigé :
 |---|---|---|---|---|
 | 1A | `feat/des-du-pack`, sur `feat/monnaies-pack` | dés et symboles du pack, tests, tables (étapes A à C) | 24 | codé, PR ouverte vers `feat/monnaies-pack`, à essayer |
 | 1B | `feat/combat-du-pack` | dégâts, encaissement, initiative, seize packs d'essai (étapes D et E) | 25 | codé, PR 104 vers `feat/des-du-pack`, à essayer |
-| 2 | `feat/pack-par-ia` | guide pour une IA, toutes les erreurs d'un coup, plusieurs fichiers | 25 | à faire |
+| 2 | `feat/pack-par-ia` | guide pour une IA, toutes les erreurs d'un coup, plusieurs fichiers | 25 | codé, PR vers `feat/combat-du-pack`, à essayer |
 | 3 | `feat/creation-pj` | assistant de création de PJ (27) | 26 | à faire |
 
 `versionDonnees` reste à 11 : que des ajouts, aucune reprise.
@@ -220,7 +220,7 @@ Connu, non corrigé :
 
 - **Test lancé par un joueur** : il ne touche jamais un combat en cours ; une difficulté ou un réglage du MJ n'est montré que si le MJ l'a rendu public ; limite de fréquence, comme les dés. La nouvelle écriture va dans `CLAUDE.md` et `docs/API.md`, avec son test de non-fuite.
 - **Réserve commune** : une valeur par univers, remise à zéro d'un geste par le MJ.
-- **Lot 1 en deux PR empilées** : 1A « dés et tests » (étapes A à C), 1B « combat » (étapes D et E). Modèles 24 et 25, puis 26 pour le lot 3.
+- **Lot 1 en deux PR empilées** : 1A « dés et tests » (étapes A à C), 1B « combat » (étapes D et E). Modèles 24 et 25, puis 26 pour le lot 2 et 27 pour le lot 3.
 - **Notation** : une clé de dé ou de symbole commence par une lettre ; toute écriture ambiguë est refusée, avec un exemple correct.
 - **Valeur jamais fournie** : une formule qui en lit une est refusée à l'import, jamais comptée 0. Si un pack accepté en bêta 2 devenait refusé, s'arrêter et expliquer.
 - **Règles** : vérifier Naheulbeuk (naheulbeuk.com) et D&D 5e (SRD) si le réseau le permet, sans rien en copier ; les autres jeux « à confirmer avec le livre ». Fait en partie le 24 décembre 2026 (accès ouvert par le MJ ; détail dans l'ADR). La table d'un critique dépend du type d'arme dans Naheulbeuk : `attaques[].tables`, et `tables` sur une arme.
@@ -283,7 +283,74 @@ Connu, non corrigé :
 - Tablette d'un joueur et afficheur pendant ces combats : rien de l'encaissement, des valeurs d'arme ni des jauges d'un adversaire.
 - Bureau relié au serveur : les mêmes gestes, le combat tournant sur le serveur.
 
-**Pour reprendre** : le lot 2 (`feat/pack-par-ia`, sur `feat/combat-du-pack`), à la demande du MJ. Consignes de la bêta 3 : arrêt au premier chiffre COF qui bouge ; aucune clé d'un jeu dans le code ; écrans utilisables par quelqu'un qui ne connaît rien à l'informatique ; à chaque lot, tests, parcours d'écran, docs, relecteur, CI verte, et la liste des essais du MJ à jour.
+**Lot 2, ce qui existe** (`feat/pack-par-ia`, sur `feat/combat-du-pack` ; modèle 26, `versionDonnees` 11 inchangé, références COF inchangées ; ADR, « Tel que codé (lot 2) » et « Les fichiers d'un jeu ») :
+
+- **Import** : toutes les erreurs d'un coup (200 au plus), chacune avec son fichier, son endroit, ce qui a été lu et ce qui est attendu ; plusieurs fichiers vérifiés ensemble, créatures comprises (elles vont au bestiaire) : tout entre, ou rien. Aux Paramètres et à la création d'un univers.
+- **« Copier pour l'IA »** sous un import refusé : un texte prêt à coller ; sans presse-papiers, il s'affiche.
+- **`exemples/GUIDE-IA.md`** : à donner seul avec le livre ; l'application le donne aussi à télécharger (Paramètres → Bestiaire et règles, et fenêtre « Nouvel univers »). `TestGuideIA` importe chaque extrait et vérifie que toute clé du format y est montrée et expliquée.
+- Défaut trouvé et corrigé en écrivant le guide : l'import en plusieurs fichiers refusait les valeurs d'une créature (`v.esquive`).
+
+**Les fichiers d'un jeu, décisions du MJ (24 décembre 2026)** :
+
+- Trois sortes de fichiers, qui citent la même `cle` : **règles** (un), **bestiaire** (un), **extras** (autant qu'on veut, un par supplément). Règles et bestiaire suffisent pour jouer. Dans un extra, jamais de monstre ni de règle nouvelle.
+- Un seul bouton « Importer… », avec un aperçu avant d'écrire. Réimporter ajoute et met à jour, et ne supprime **rien** ; ce que le MJ a modifié est compté, gardé, et il choisit. Ce que de nouvelles règles casseraient est listé avant d'écrire.
+- Un fichier peut venir en morceaux ; l'écran propose ensuite le fichier unique. Un export par fichier, réimportable tel quel.
+- **Équipement** : un catalogue dans les règles et les extras ; sur la feuille, une copie modifiable, que le catalogue ne change plus. La saisie libre reste.
+- **Exemples de contrôle** dans chaque fichier, rejoués par le vrai moteur ; « livre » ou « calculé » ; un écart n'empêche jamais d'importer.
+- **« À jouer à la main »** dans chaque fichier : ce que le format ne décrit pas. Écran des règles et combat, MJ seul.
+
+Choix faits en codant, à confirmer par le MJ :
+
+- Le sélecteur d'équipement est sur la feuille **du MJ** seulement, pas chez les joueurs ; l'objet choisi arrive non porté.
+- Le catalogue ne se modifie pas dans l'application (on réimporte), mais un objet s'en retire. L'équipement n'empêche pas de retirer un extra, puisque les feuilles en ont une copie.
+- L'export du bestiaire donne tous les monstres de l'univers, les vôtres compris ; ce que les règles n'ont pas en est retiré, et l'écran le dit avant.
+- « Exporter le pack » a disparu au profit d'un export par fichier et de la bibliothèque.
+- Les comptes annoncés par un fichier (`attendus`) se vérifient à l'import seulement.
+
+**Épreuve du guide** : à chaque tour, un agent neuf reçoit le guide et un livre inventé de 24 pages, avec des pièges (chiffre absent, deux chiffres contraires, règles que le format ne sait pas écrire, dé à symboles). L'import passe par la vraie application.
+
+| Tour | Agent | Allers-retours avec les erreurs | Ce qui en ressort |
+|---|---|---|---|
+| 1 | le plus capable | 0 : accepté au premier import | pièges tous signalés ; un combat joué avec ce pack tombe juste. 23 remarques sur le guide, la plupart suivies |
+| 2 | plus modeste | 1 (2 erreurs) | la première correction **retirait une règle** au lieu de la récrire : consigne ajoutée au guide |
+| 3 | plus modeste | 0 | pièges signalés, règle gardée ; trois règles laissées en texte alors que le format sait les écrire : guide précisé |
+| 4, trois sortes de fichiers | le plus capable | 0 | un livre et un supplément inventés (règle nouvelle, créatures, type de dégâts qui traverse l'armure) : règles, bestiaire et extra acceptés ensemble, chaque chose dans son fichier, 19 exemples sur 19 justes, 5 règles à la main. 21 remarques ; les utiles sont dans le guide, dont une erreur de l'exemple (« deux mains » ne prenait qu'une main) |
+
+Les précisions des tours 3 et 4 n'ont pas été rejouées par un agent. À retenir : un pack accepté n'est pas forcément complet ; le compte rendu de l'IA se lit.
+
+Les 36 parcours d'écran passent (18 parcours, deux largeurs) (1300 et 390 px). Relecteur passé. Corrigés, avec un test : une clé géante dans un fichier pouvait saturer la mémoire d'un serveur (`TestPackCleGeante`) ; une section à `null` était refusée par l'import seul ; quelques erreurs en cachaient d'autres sans rapport (`TestExaminerErreursIndependantes`, `TestPackCreaturesReglesFautives`) ; un fichier coupé juste après une virgule n'était pas dit coupé (`TestExaminerCoupe`) ; limites des listes fausses dans le guide.
+
+Non essayé : un vrai livre scanné, et une IA autre que Claude.
+
+Levé : un type de dégâts qui ignore l'armure s'écrit en faisant de l'armure une résistance aux autres types (trouvé par l'agent du tour 4, désormais dans le guide).
+
+**Relecture des fichiers d'un jeu** (25 décembre 2026), neuf défauts corrigés, chacun avec un test :
+
+- les exemples de contrôle d'un gros jeu pouvaient occuper un serveur plusieurs minutes : recherche par index, 20 secondes au plus (`TestControleBorne`, qui vérifie aussi qu'une panne du moteur n'empêche pas l'import) ;
+- « ce qui casserait » oubliait un monstre modifié par le MJ et gardé (`TestJeuCasseMonstreGarde`), et sur une feuille les attaques saisies, résistances, bourse, emplacements, valeurs d'arme, tables, effets et recharges (`TestJeuCassePartout`) ;
+- l'ancien import du Bestiaire écrasait en silence un monstre modifié : l'écran renvoie à « Importer… », la route garde la version du MJ ; exporter puis réimporter ne fait plus oublier qu'une fiche est modifiée (`TestJeuModifieApresExport`) ;
+- un bestiaire sans `format` perdait ses exemples sans un mot (`TestJeuSansFormat`) ; le jeu entier importé avec un bestiaire perdait les siens (`TestJeuEntierEtBestiaire`) ; un extra dont il ne reste que les éléments rendait l'export non réimportable (`TestJeuExtraOrphelin`).
+
+Seconde relecture, limitée à ces corrections : rien de bloquant ; quatre détails corrigés, dont un bestiaire en morceaux importé avec le jeu entier, refusé à tort.
+
+Connu, non corrigé : une fiche modifiée par le MJ, exportée puis importée dans un **autre** univers, y passe pour la version du fichier ; si un PJ prend un élément d'un extra à l'instant même où le MJ retire cet extra, le retrait passe (la feuille garde sa copie, sans lien) ; deux postes hors connexion qui importent chacun un extra se mettent en conflit à la synchronisation (le MJ choisit).
+
+**À essayer par le MJ (lot 2)** :
+
+- Paramètres → Bestiaire et règles : télécharger le guide, le donner à une IA avec un livre à soi, importer ses fichiers ensemble, dans un univers neuf. Combien d'allers-retours ? Le compte rendu dit-il bien ce que le livre ne dit pas, et les chiffres à relire sont-ils les bons ?
+- Import refusé : le message se comprend-il sans rien connaître au JSON ? « Copier pour l'IA », puis coller dans la conversation.
+- « Nouvel univers » avec un pack fautif : rien n'est créé ; puis avec les bons fichiers : le pack et le bestiaire y sont.
+- Réimporter les mêmes fichiers dans un univers qui a des feuilles : rien en double.
+- Un univers COF : réimporter son pack comme avant, en un seul fichier ; mêmes chiffres.
+- Le même import sur le serveur, et sur la tablette.
+- **Trois fichiers** : importer règles et bestiaire, puis un extra seul. L'aperçu dit-il clairement ce qui va se passer ? Un extra sans les règles : refus compréhensible ?
+- **Réimport** : modifier un monstre et une voie, réimporter ; ils sont comptés « gardés », et le choix de les remplacer se comprend.
+- **Retirer un extra** dont un PJ se sert : l'écran nomme le PJ. Exporter chaque fichier et le réimporter dans un univers neuf.
+- **Équipement** : sur une feuille, choisir une arme et une armure dans la liste ; attaque, dégâts et défense suivent. Le changer sur la feuille, puis réimporter : la feuille ne bouge pas.
+- **Exemples de contrôle** : un écart se lit-il (attendu, obtenu, page) ? « Copier les écarts pour l'IA » donne-t-il une correction juste ? « Revérifier » après de nouvelles règles.
+- **À jouer à la main** : les règles laissées de côté par l'IA sont-elles bien là, dans l'écran des règles et pendant un combat ? Rien chez les joueurs ni sur l'afficheur.
+
+**Pour reprendre** : le lot 3 (`feat/creation-pj`, sur `feat/pack-par-ia`), à la demande du MJ. Consignes de la bêta 3 : arrêt au premier chiffre COF qui bouge ; aucune clé d'un jeu dans le code ; écrans utilisables par quelqu'un qui ne connaît rien à l'informatique ; à chaque lot, tests, parcours d'écran, docs, relecteur, CI verte, et la liste des essais du MJ à jour.
 
 ### Lot 5 : état et reprise (24 décembre 2026)
 

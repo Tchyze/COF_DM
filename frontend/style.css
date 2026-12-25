@@ -688,6 +688,56 @@ a.version-app[href]:hover{color:var(--muted)}
 .u-systeme{border:1px solid var(--line);border-radius:var(--r);padding:8px 12px;margin:0;display:flex;flex-direction:column;gap:8px;min-width:0}
 .u-systeme small{display:block;color:var(--muted)}
 .u-systeme .hint{margin:0}
+/* un pack refusé : ses erreurs, et le texte à coller à l'IA quand le presse-papiers refuse */
+.pack-erreurs{margin-top:8px}
+.pack-erreurs summary{cursor:pointer}
+.pack-erreurs ul{margin:8px 0 0;padding-left:18px;max-height:40vh;overflow:auto}
+.pack-erreurs li{margin-bottom:8px;overflow-wrap:anywhere}
+.pack-erreurs code{white-space:normal;overflow-wrap:anywhere}
+.pack-copie{width:100%;margin-top:8px}
+.jeu-fichiers{list-style:none;margin:0;padding:0}
+.jeu-fichiers > li{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.jeu-quoi{flex:1 1 200px;min-width:0;display:flex;flex-direction:column;overflow-wrap:anywhere}
+.jeu-notes{flex:1 0 100%;min-width:0;overflow-wrap:anywhere}
+.jeu-notes .alerte + .alerte{margin-top:6px}
+.boite-jeu li,.boite-jeu .t-coche,.jeu-casse,#bib-msg,#bib-reprise{overflow-wrap:anywhere}
+.boite-jeu ul,.jeu-casse ul{margin:4px 0;padding-left:1.2em}
+.boite-jeu p{margin:0}
+.boite-jeu summary{cursor:pointer}
+.jeu-casse{border-left-color:var(--mort)}
+.jeu-gardes{border:1px solid var(--line2);border-radius:8px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.jeu-unparun{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.jeu-pied{position:sticky;bottom:-18px;margin-bottom:-18px;padding:10px 0 18px;background:var(--surface)}
+.jeu-pied > button{flex:1 1 140px}
+.ctl{display:flex;flex-direction:column;gap:8px;min-width:0;overflow-wrap:anywhere}
+.ctl p,.ctl h4{margin:0}
+.ctl ul{margin:0;padding-left:1.2em}
+.ctl .ctl-liste{list-style:none;padding:0}
+.ctl-liste > li{border-top:1px solid var(--line);padding:8px 0;display:flex;flex-direction:column;gap:6px}
+.ctl-tete{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
+.ctl summary{cursor:pointer}
+.ctl-table{width:100%;border-collapse:collapse;font-size:.85rem}
+.ctl-table th,.ctl-table td{border:1px solid var(--line2);padding:4px 6px;text-align:left;vertical-align:top;font-weight:400}
+.ctl-table thead th{color:var(--muted)}
+#bib-controle{min-width:0}
+.alm{display:flex;flex-direction:column;gap:8px;min-width:0;overflow-wrap:anywhere}
+.alm ul{list-style:none;margin:0;padding:0}
+.alm li{border-top:1px solid var(--line);padding:8px 0}
+.alm p{margin:0}
+.alm-tete{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
+.alm-texte{white-space:pre-wrap;font-size:.9rem;margin-top:4px}
+#bib-alm > summary{cursor:pointer}
+.boite-catalogue{width:min(720px,100%)}
+.boite-catalogue .boite-corps{flex:1;min-height:0;overflow:hidden}
+.boite-catalogue .boite-corps > *{flex:none}
+.boite-catalogue .cat-liste{flex:1 1 auto;min-height:120px;overflow:auto;display:flex;flex-direction:column;gap:6px}
+.cat-filtres > input{flex:1 1 200px;min-width:0}
+.cat-filtres > select{width:auto;max-width:100%}
+.cat-liste .cat-ligne{display:flex;flex-direction:column;align-items:stretch;gap:2px;text-align:left;padding:8px 10px;flex:none;white-space:normal;overflow-wrap:anywhere;font-weight:400}
+.cat-liste div.cat-ligne{flex-direction:row;align-items:flex-start;gap:10px;border-top:1px solid var(--line)}
+.cat-corps{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.cat-dit{margin:0;font-size:.85rem;color:var(--gold);overflow-wrap:anywhere}
+.cat-dit:empty{display:none}
 
 /* la mise en page du pack : onglets, puis des colonnes qui s'empilent quand la feuille est étroite */
 .fp-onglets{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}

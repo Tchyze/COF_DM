@@ -1,6 +1,8 @@
 package pack
 
 import (
+	"errors"
+	"fmt"
 	"maps"
 	"math"
 	"reflect"
@@ -62,10 +64,19 @@ func (p *Programmes) chemins(debuts ...string) []string {
 	return l
 }
 
-// validation garde la première erreur ; la suite ne coûte alors presque rien.
+// validation garde la première erreur ; la suite ne coûte alors presque rien. Avec un relevé, elle y note
+// toutes les erreurs, et err ne se pose que lorsqu'il est plein.
 type validation struct {
-	p     *Pack
-	err   error
+	p      *Pack
+	err    error
+	releve *releve
+	// ce qu'une autre erreur empêche de connaître : sections, dés, champs au genre inconnu
+	trous                  map[string]bool
+	jeuFautif              bool
+	douteux                []string
+	armes, groupesCreature map[string]int
+	tropDeFormules         bool
+
 	prog  map[string]*formules.Formule
 	jeu   *des.Jeu
 	nb    int
@@ -75,7 +86,7 @@ type validation struct {
 
 	caracs, ressources, competences, champs, derivees, attaques, jets, types, etats, repos, groupes map[string]int
 	typesDegats, modesDegats, sauvegardes                                                           map[string]int
-	tables, reserves                                                                                map[string]int
+	tables, reserves, monnaies, places                                                              map[string]int
 	difficulte                                                                                      formules.Portee
 
 	fiche, rang, combat, attaque, jet, bonusStable, bonusLibre formules.Portee
@@ -83,15 +94,12 @@ type validation struct {
 	sansSeuil, avecSeuil                                       porteesJet
 }
 
-func (v *validation) echec(chemin, format string, args ...any) {
-	if v.err == nil {
-		v.err = erreur(chemin, format, args...)
-	}
-}
-
 // Compiler valide le pack, le normalise (valeurs par défaut) et compile toutes ses formules.
-func (p *Pack) Compiler() (*Programmes, error) {
-	v := &validation{p: p, prog: map[string]*formules.Formule{}, sans: map[string]*formules.Formule{},
+func (p *Pack) Compiler() (*Programmes, error) { return p.compiler(nil) }
+
+// compiler : Compiler ; avec r, toutes les erreurs y vont, et les formules justes sont rendues quand même.
+func (p *Pack) compiler(r *releve) (*Programmes, error) {
+	v := &validation{p: p, releve: r, trous: map[string]bool{}, prog: map[string]*formules.Formule{}, sans: map[string]*formules.Formule{},
 		autre: map[string][]*formules.Formule{}}
 	v.entete()
 	v.textes()
@@ -115,6 +123,10 @@ func (p *Pack) Compiler() (*Programmes, error) {
 	v.creatures()
 	v.rencontre()
 	v.parcours()
+	v.lesExtras()
+	v.catalogues()
+	v.lesExemples()
+	v.lesALaMain()
 	if v.err != nil {
 		return nil, v.err
 	}
@@ -126,8 +138,15 @@ func (p *Pack) Compiler() (*Programmes, error) {
 func (v *validation) textes() {
 	elements := poids(reflect.ValueOf(v.p.Elements()))
 	total := poids(reflect.ValueOf(v.p).Elem())
-	if n := total - elements; n > TextesRegles {
-		v.echec("pack", "trop de texte hors des éléments de parcours : %d Ko, %d au plus", n>>10, TextesRegles>>10)
+	objets := poids(reflect.ValueOf(v.p.Equipement))
+	for _, x := range v.p.Extras {
+		objets += poids(reflect.ValueOf(x.Equipement))
+	}
+	for _, x := range v.p.Porteurs() {
+		objets += poids(reflect.ValueOf(x.Exemples)) + poids(reflect.ValueOf(x.ALaMain))
+	}
+	if n := total - elements - objets; n > TextesRegles {
+		v.echec("pack", "trop de texte hors des éléments de parcours, de l'équipement, des exemples et de « a_la_main » : %d Ko, %d au plus", n>>10, TextesRegles>>10)
 	}
 	if total > TextesMax {
 		v.echec("pack", "trop de texte : %d Ko en tout, %d au plus", total>>10, TextesMax>>10)
@@ -226,18 +245,26 @@ func (v *validation) section(chemin string, n int, cle func(int) string) map[str
 		}
 		out[k] = i
 	}
+	if _, sansCle := out[""]; v.releve != nil && (sansCle || n > ClesMax || v.trouee(chemin, n)) {
+		out[trou], v.trous[chemin] = -1, true
+	}
 	return out
 }
 
 func (v *validation) choix(chemin, s string, permis ...string) {
 	if !slices.Contains(permis, s) {
-		v.echec(chemin, "valeur « %.40s » inconnue (%s)", s, strings.Join(slices.DeleteFunc(slices.Clone(permis), func(x string) bool { return x == "" }), ", "))
+		l := strings.Join(slices.DeleteFunc(slices.Clone(permis), func(x string) bool { return x == "" }), ", ")
+		attendu := "l'une de : " + l
+		if slices.Contains(permis, "") {
+			attendu += " (ou rien)"
+		}
+		v.attendre(chemin, attendu, "valeur « %.40s » inconnue (%s)", s, l)
 	}
 }
 
 func (v *validation) connu(chemin, cle string, table map[string]int, quoi string) {
-	if _, ok := table[cle]; !ok {
-		v.echec(chemin, "%s « %.40s » inconnu(e)", quoi, cle)
+	if v.inconnu(table, cle) {
+		v.attendre(chemin, clesDe(table), "%s « %.40s » inconnu(e)", quoi, cle)
 	}
 }
 
@@ -249,7 +276,15 @@ func (v *validation) cles() {
 	for i := range p.Des {
 		p.Des[i].Nom = strings.TrimSpace(p.Des[i].Nom)
 	}
-	v.jeu = des.NouveauJeu(p.Symboles, p.Des, v.echec)
+	sansSymbole := v.releve != nil && (v.trouee("symboles", len(p.Symboles)) || slices.ContainsFunc(p.Symboles, func(x des.Symbole) bool { return x.Cle == "" }))
+	v.jeu = des.NouveauJeu(p.Symboles, p.Des, func(chemin, format string, a ...any) {
+		v.jeuFautif = true
+		if sansSymbole && strings.HasSuffix(chemin, ".symboles") && strings.HasPrefix(format, "symbole ") {
+			return // un symbole n'a pas pu être lu : c'est peut-être lui
+		}
+		v.echec(chemin, format, a...)
+	})
+	v.jeuFautif = v.jeuFautif || v.trouee("symboles", len(p.Symboles)) || v.trouee("des", len(p.Des))
 	v.caracs = v.section("caracteristiques", len(p.Caracteristiques), func(i int) string { return p.Caracteristiques[i].Cle })
 	v.ressources = v.section("ressources", len(p.Ressources), func(i int) string { return p.Ressources[i].Cle })
 	v.competences = v.section("competences", len(p.Competences), func(i int) string { return p.Competences[i].Cle })
@@ -267,6 +302,13 @@ func (v *validation) cles() {
 	}
 	v.repos = v.section("repos", len(p.Repos), func(i int) string { return p.Repos[i].Cle })
 	v.types, v.etats = map[string]int{}, map[string]int{}
+	if v.releve != nil && v.releve.retire("parcours") {
+		v.types[trou] = -1
+	}
+	if v.releve != nil && v.releve.retire("combat") {
+		illisible := map[string]int{trou: -1}
+		v.etats, v.typesDegats, v.modesDegats, v.sauvegardes, v.reserves = illisible, illisible, illisible, illisible, illisible
+	}
 	if x := p.Parcours; x != nil {
 		v.types = v.section("parcours.types", len(x.Types), func(i int) string { return x.Types[i].Cle })
 	}
@@ -277,6 +319,9 @@ func (v *validation) cles() {
 		v.sauvegardes = map[string]int{} // les doublons et les clés se disent avec les sauvegardes
 		for i, s := range x.Sauvegardes {
 			v.sauvegardes[s.Cle] = i
+		}
+		if _, sansCle := v.sauvegardes[""]; v.releve != nil && (sansCle || v.trouee("combat.sauvegardes", len(x.Sauvegardes))) {
+			v.sauvegardes[trou] = -1
 		}
 	}
 }
@@ -312,6 +357,7 @@ func (v *validation) portees() {
 		if !ok {
 			v.echec(joindre(joindre("champs", i), "genre"), "genre « %.40s » inconnu (nombre, texte, choix, de, coche, carac)", c.Genre)
 			t = formules.Texte
+			v.douteux = append(v.douteux, "champ."+c.Cle)
 		}
 		base["champ."+c.Cle], libre["champ."+c.Cle] = t, t
 	}
@@ -356,26 +402,104 @@ func (v *validation) portees() {
 // formule compile celle du chemin (vide : rien). Un type nul accepte un nombre ou un booléen ;
 // combien n'est permis que dans le classement d'un jet.
 func (v *validation) compiler(chemin, texte string, portee formules.Portee, t formules.Type, combien bool) *formules.Formule {
-	if texte == "" || v.err != nil {
+	if texte == "" || v.err != nil || v.decoule(chemin) {
 		return nil
 	}
 	if v.nb++; v.nb > FormulesMax {
-		v.echec(chemin, "trop de formules (%d au plus par pack)", FormulesMax)
+		if !v.tropDeFormules {
+			v.tropDeFormules = true
+			v.echec(chemin, "trop de formules (%d au plus par pack)", FormulesMax)
+		}
 		return nil
 	}
 	f, err := formules.Compiler(texte, portee)
 	switch {
 	case err != nil:
-		v.echec(chemin, "%v", err)
+		v.formuleFausse(chemin, texte, portee, err)
 	case t != 0 && f.Type() != t:
-		v.echec(chemin, "la formule doit donner un %s, pas un %s", t, f.Type())
+		if !v.litDouteux(texte) {
+			v.attendre(chemin, "une formule qui donne un "+t.String(), "la formule doit donner un %s, pas un %s", t, f.Type())
+		}
 	case !combien && reCombien.MatchString(texte):
-		v.echec(chemin, "« combien » ne s'emploie que dans la marge, les paliers et les dépenses d'un jet")
+		v.echec(chemin, "« combien » ne s'emploie que dans les résultats, le compte, la marge, les paliers et les dépenses d'un jet")
 	default:
 		v.prog[chemin] = f
 		return f
 	}
 	return nil
+}
+
+// formuleFausse : l'erreur d'une formule ; dans un relevé, chacun de ses noms inconnus.
+func (v *validation) formuleFausse(chemin, texte string, portee formules.Portee, err error) {
+	if v.releve == nil {
+		v.echec(chemin, "%v", err)
+		return
+	}
+	lue := portee
+	if v.litDouteux(texte) { // un champ au genre inconnu : les autres noms se vérifient quand même
+		lue = maps.Clone(portee)
+		for _, t := range []formules.Type{formules.Nombre, formules.Texte, formules.Booleen} {
+			for _, n := range v.douteux {
+				for _, avant := range []string{"", "att.", "cible."} {
+					lue[avant+n] = t
+				}
+			}
+			var nom formules.NomInconnu
+			if _, err = formules.Compiler(texte, lue); err == nil || errors.As(err, &nom) {
+				break
+			}
+			err = nil
+		}
+		if err == nil {
+			return
+		}
+	}
+	premier := true
+	for range 10 {
+		var nom formules.NomInconnu
+		if !errors.As(err, &nom) {
+			break
+		}
+		if !v.nomDouteux(chemin, string(nom)) {
+			v.signaler(&Erreur{Chemin: chemin, Msg: fmt.Sprintf("la formule « %s » lit un %v", couper(texte, recuMax), err), Attendu: nomsPermis(string(nom), portee), Recu: string(nom)}, !premier)
+		}
+		if premier {
+			lue, premier = maps.Clone(lue), false
+		}
+		if _, vu := lue[string(nom)]; vu {
+			return
+		}
+		lue[string(nom)] = formules.Nombre
+		if _, err = formules.Compiler(texte, lue); err == nil {
+			return
+		}
+	}
+	if premier { // les autres fautes ne sont peut-être que la suite d'un nom inconnu
+		v.echec(chemin, "%v", err)
+	}
+}
+
+// citeNom : le nom entier figure dans la formule (« champ.q » n'est pas dans « champ.qualite »).
+func citeNom(texte, nom string) bool {
+	suite := func(c byte) bool {
+		return c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+	}
+	for depuis := 0; ; {
+		i := strings.Index(texte[depuis:], nom)
+		if i < 0 {
+			return false
+		}
+		i += depuis
+		fin := i + len(nom)
+		if (i == 0 || !suite(texte[i-1])) && (fin == len(texte) || !suite(texte[fin])) {
+			return true
+		}
+		depuis = i + 1
+	}
+}
+
+func (v *validation) litDouteux(texte string) bool {
+	return slices.ContainsFunc(v.douteux, func(n string) bool { return citeNom(texte, n) })
 }
 
 func (v *validation) nombre(chemin, texte string, portee formules.Portee) *formules.Formule {
@@ -620,7 +744,7 @@ func (v *validation) attaquesEtJets() {
 		v.nombre(ou+".contre", a.Contre, v.attaque)
 		v.attaqueNeuve(ou, a)
 		v.typeDegats(ou+".type_degats", a.TypeDegats)
-		if len(a.Tables) > 0 {
+		if _, ok := v.jets[a.Jet]; len(a.Tables) > 0 && (ok || a.Jet == "" || v.releve == nil) {
 			paliers := p.PaliersDe(a.Jet)
 			for _, k := range slices.Sorted(maps.Keys(a.Tables)) {
 				if !slices.Contains(paliers, k) {
@@ -650,19 +774,20 @@ func (v *validation) attaqueNeuve(ou string, a *Attaque) {
 	if a.Jet == "" {
 		aJet = false
 	}
+	inconnu := !aJet && v.releve != nil && (a.Jet != "" || v.decoule(ou+".jet")) // déjà dit : rien à en conclure
 	if a.DegatsJet != "" {
-		if !aJet {
+		if !aJet && !inconnu {
 			v.echec(ou+".degats_jet", "l'attaque n'a pas de jet")
 		}
 	}
-	seuil := aJet && v.p.Jets[j].Seuil != ""
+	seuil := inconnu || aJet && v.aSeuil(j)
 	v.duCoup(ou+".degats_jet", a.DegatsJet, seuil, nil, formules.Nombre)
 	v.touche(ou, a, seuil)
 	v.taille(ou+".defenses", len(a.Defenses), ClesMax)
 	if len(a.Defenses) == 0 {
 		return
 	}
-	if !aJet || v.p.Jets[j].Opposition == nil {
+	if !inconnu && (!aJet || v.p.Jets[j].Opposition == nil) {
 		v.echec(ou+".defenses", "le jet de l'attaque doit avoir une « opposition »")
 	}
 	v.section(ou+".defenses", len(a.Defenses), func(i int) string { return a.Defenses[i].Cle })
@@ -672,6 +797,11 @@ func (v *validation) attaqueNeuve(ou string, a *Attaque) {
 		v.obligatoire(o+".valeur", d.Valeur)
 		v.nombre(o+".valeur", d.Valeur, v.attaque)
 	}
+}
+
+// aSeuil : le jet n en a un, même illisible.
+func (v *validation) aSeuil(n int) bool {
+	return v.p.Jets[n].Seuil != "" || v.decoule(joindre("jets", n)+".seuil")
 }
 
 // lit : une formule du jet n lit ce nom.
@@ -745,7 +875,7 @@ func (v *validation) cible(ou, c string) string {
 	case "groupe":
 		v.connu(ou, cle, v.groupes, "groupe de cibles")
 	case "champ":
-		if j, ok := v.champs[cle]; !ok || v.p.Champs[j].Genre != "nombre" {
+		if j, ok := v.champs[cle]; (!ok || v.p.Champs[j].Genre != "nombre") && !v.champDouteux(cle) {
 			v.echec(ou, "champ de genre nombre attendu")
 		}
 	case "ressource":
@@ -760,10 +890,19 @@ func (v *validation) cible(ou, c string) string {
 	return genre
 }
 
+// champDouteux : ce champ, ou son genre, n'a pas pu être lu.
+func (v *validation) champDouteux(cle string) bool {
+	_, ok := v.champs[cle]
+	return !ok && aTrou(v.champs) || slices.Contains(v.douteux, "champ."+cle)
+}
+
 // champDe : « champ.<cle> » désignant un champ de genre « de ».
 func (v *validation) champDe(chemin, ref string) {
 	cle, ok := strings.CutPrefix(ref, "champ.")
 	j, connu := v.champs[cle]
+	if v.champDouteux(cle) {
+		return
+	}
 	if !ok || !connu || v.p.Champs[j].Genre != "de" {
 		v.echec(chemin, "« champ.<clé> » désignant un champ de genre « de » attendu, ou des dés (« 2d6 »)")
 	} else if v.p.Champs[j].MJ {
@@ -786,7 +925,7 @@ func (v *validation) progression() {
 			cle, ok := strings.CutPrefix(g.Cible, "ressource.")
 			cle, ok2 := strings.CutSuffix(cle, ".max")
 			j, connu := v.ressources[cle]
-			if !ok || !ok2 || !connu || p.Ressources[j].Max != "" {
+			if !ok || !ok2 || !connu && !aTrou(v.ressources) || connu && p.Ressources[j].Max != "" {
 				v.echec(ou+".cible", "« ressource.<clé>.max » d'une ressource au maximum saisi attendu")
 			}
 			portee := v.fiche
@@ -879,6 +1018,9 @@ func (v *validation) bloc(ou string, b Bloc) {
 		"attaques": v.attaques, "competences": v.competences, "champs": v.champs,
 	}
 	table, aCles := listes[b.Bloc]
+	if v.decoule(ou + ".bloc") {
+		return
+	}
 	switch {
 	case aCles:
 		v.taille(ou+".cles", len(b.Cles), ClesMax)
@@ -896,7 +1038,7 @@ func (v *validation) bloc(ou string, b Bloc) {
 		v.echec(ou+".type", "réservé au bloc « parcours »")
 	}
 	if b.Bloc == "texte" {
-		if j, ok := v.champs[b.Champ]; !ok || v.p.Champs[j].Genre != "texte" {
+		if j, ok := v.champs[b.Champ]; (!ok || v.p.Champs[j].Genre != "texte") && !v.champDouteux(b.Champ) {
 			v.echec(ou+".champ", "champ de genre texte attendu")
 		}
 	} else if b.Champ != "" {
@@ -957,7 +1099,7 @@ func (v *validation) combats() {
 	if t := c.Test; t != nil {
 		v.connu("combat.test.jet", t.Jet, v.jets, "jet")
 		if j, ok := v.jets[t.Jet]; ok {
-			if v.p.Jets[j].Seuil == "" {
+			if !v.aSeuil(j) {
 				v.echec("combat.test.jet", "un jet qui a un seuil est attendu")
 			}
 			if v.lit(j, "defense") {
@@ -1058,7 +1200,7 @@ func (v *validation) sauvegardesEtPertes(c *Combat) {
 		v.connu(ou+".jet", x.Jet, v.jets, "jet")
 		v.nombre(ou+".bonus", x.Bonus, v.fiche)
 		if j, ok := v.jets[x.Jet]; ok {
-			if v.p.Jets[j].Seuil == "" {
+			if !v.aSeuil(j) {
 				v.echec(ou+".jet", "un jet qui a un seuil est attendu (la difficulté)")
 			}
 			if v.lit(j, "defense") {

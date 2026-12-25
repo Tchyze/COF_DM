@@ -23,6 +23,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Tchyze/cof_dm/exemples"
 	"github.com/Tchyze/cof_dm/internal/comptes"
 	"github.com/Tchyze/cof_dm/internal/modele"
 	"github.com/Tchyze/cof_dm/internal/store"
@@ -342,6 +343,13 @@ func servirInterface(frontend fs.FS, surServeur bool, w http.ResponseWriter, r *
 	}
 	if r.URL.Path != "/" && strings.HasSuffix(r.URL.Path, "/") { // les dossiers de l'interface ne se listent pas
 		http.NotFound(w, r)
+		return
+	}
+	if r.URL.Path == "/guide-ia.md" { // le guide pour écrire un pack, celui de cette version
+		w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
+		w.Header().Set("Content-Disposition", `attachment; filename="GUIDE-IA.md"`)
+		w.Header().Set("Cache-Control", "no-cache")
+		_, _ = io.WriteString(w, exemples.GuideIA)
 		return
 	}
 	if strings.HasSuffix(r.URL.Path, ".webmanifest") { // une extension que le système ne connaît pas toujours

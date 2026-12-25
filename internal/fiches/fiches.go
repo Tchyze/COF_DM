@@ -100,7 +100,21 @@ type Monstre struct {
 	Ref   string `json:"ref,omitempty"`
 	Livre string `json:"livre,omitempty"`
 	Page  int    `json:"page,omitempty"`
+	// Recu : ce qu'elle était dans le dernier fichier importé (pack.Marque), posé par le serveur seul. Sans
+	// lui, ou s'il ne dit plus la même chose, la fiche a pu être modifiée par le MJ.
+	Recu string `json:"recu,omitempty"`
 }
+
+// Ident : ce qui reconnaît une créature d'un fichier à l'autre : sa référence, sinon son nom.
+func (m *Monstre) Ident() string {
+	if m.Ref != "" {
+		return "ref:" + m.Ref
+	}
+	return "nom:" + pack.Cle(m.Nom)
+}
+
+// Empreinte de la créature, sans ce que le MJ règle même sur une fiche verrouillée.
+func (m *Monstre) Empreinte() string { return pack.Empreinte(m, "recu", "sbire") }
 
 // Jauge : une ressource d'une créature. Sans « actuel », elle est pleine.
 type Jauge struct {
@@ -128,16 +142,17 @@ const jaugeMax = 9999
 
 // validerRessources : la forme seulement ; les clés se vérifient contre le pack à la saisie. Une jauge
 // vide (maximum 0) ne se garde pas.
-func (m *Monstre) validerRessources() error {
+func (m *Monstre) validerRessources(echec func(error)) {
 	if len(m.Ressources) > pack.ClesMax {
-		return invalide("ressources : %d au plus.", pack.ClesMax)
+		echec(invalide("ressources : %d au plus.", pack.ClesMax))
+		return
 	}
 	for k, j := range m.Ressources {
 		if !modele.CleValide(k) {
-			return invalide("ressources : « %.40s » n'est pas la clé d'une ressource du pack.", k)
+			echec(invalide("ressources : « %.40s » n'est pas la clé d'une ressource du pack.", k))
 		}
 		if j.Max < 0 || j.Max > jaugeMax || j.Actuel < 0 || j.Actuel > j.Max {
-			return invalide("ressources.%s : un maximum de 0 à %d, et une valeur actuelle de 0 à ce maximum.", k, jaugeMax)
+			echec(invalide("ressources.%s : un maximum de 0 à %d, et une valeur actuelle de 0 à ce maximum.", k, jaugeMax))
 		}
 		if j.Max == 0 {
 			delete(m.Ressources, k)
@@ -146,7 +161,6 @@ func (m *Monstre) validerRessources() error {
 	if len(m.Ressources) == 0 {
 		m.Ressources = nil
 	}
-	return nil
 }
 
 // Verrouillee : une fiche officielle importée ne se modifie pas, on la duplique.
@@ -155,30 +169,31 @@ func (m *Monstre) Verrouillee() bool { return m.Source == "officiel" && m.Ref !=
 // genresValeur : les sortes de valeurs d'une formule que porte un monstre.
 var genresValeur = []string{"carac", "mod", "comp", "v", "champ"}
 
-func (m *Monstre) valider() error {
+// valider met la fiche en ordre ; echec reçoit chacune de ses fautes.
+func (m *Monstre) valider(echec func(error)) {
 	m.Nom = strings.TrimSpace(m.Nom)
 	if m.Nom == "" {
-		return invalide("nom : Le nom est obligatoire.")
+		echec(invalide("nom : Le nom est obligatoire."))
 	}
 	if len([]rune(m.Nom)) > 120 {
-		return invalide("nom : 120 caractères au maximum.")
+		echec(invalide("nom : 120 caractères au maximum."))
 	}
 	if m.Pv < 1 {
-		return invalide("pv : au moins 1.")
+		echec(invalide("pv : au moins 1."))
 	}
 	if m.Crit < 0 || m.Crit == 1 || m.Crit > 1000 {
-		return invalide("crit : au moins 2, ou 0 (seul le maximum du dé).")
+		echec(invalide("crit : au moins 2, ou 0 (seul le maximum du dé)."))
 	}
 	if m.Valeurs == nil {
 		m.Valeurs = Table{}
 	}
 	if len(m.Valeurs) > pack.ClesMax {
-		return invalide("valeurs : %d au plus.", pack.ClesMax)
+		echec(invalide("valeurs : %d au plus.", pack.ClesMax))
 	}
 	for k := range m.Valeurs {
 		genre, cle, _ := strings.Cut(k, ".")
 		if !slices.Contains(genresValeur, genre) || !modele.CleValide(cle) {
-			return invalide("valeurs : « %.40s » n'est pas le nom d'une valeur du pack (« v.… », « champ.… », « mod.… »).", k)
+			echec(invalide("valeurs : « %.40s » n'est pas le nom d'une valeur du pack (« v.… », « champ.… », « mod.… »).", k))
 		}
 	}
 	if m.Attaques == nil {
@@ -187,52 +202,72 @@ func (m *Monstre) valider() error {
 	for i := range m.Attaques {
 		a := &m.Attaques[i]
 		if !modele.CleValide(a.Type) {
-			return invalide("attaques.%d.type : la clé d'un type d'attaque du pack est attendue (une fiche d'avant le pack système se convertit avec outils/convertir_pack.py).", i)
+			echec(invalide("attaques.%d.type : la clé d'un type d'attaque du pack est attendue (une fiche d'avant le pack système se convertit avec outils/convertir_pack.py).", i))
 		}
 		if strings.TrimSpace(a.Nom) == "" {
 			a.Nom = "Attaque"
 		}
 		if err := modele.VerifierParts(a.TypeDegats, a.Parts); err != nil {
-			return invalide("attaques.%d.%v.", i, err)
+			echec(invalide("attaques.%d.%v.", i, err))
 		}
 		if err := modele.VerifierTables(a.Tables); err != nil {
-			return invalide("attaques.%d.%v.", i, err)
+			echec(invalide("attaques.%d.%v.", i, err))
 		}
 		if err := modele.VerifierValeursArme(a.ValeursArme); err != nil {
-			return invalide("attaques.%d.%v.", i, err)
+			echec(invalide("attaques.%d.%v.", i, err))
 		}
 		if e := a.Zone.Verifier(); e != nil {
-			return invalide("attaques.%d.zone.%v.", i, e)
+			echec(invalide("attaques.%d.zone.%v.", i, e))
 		}
 	}
 	if err := modele.VerifierResistances(m.Resistances); err != nil {
-		return invalide("%v.", err)
+		echec(invalide("%v.", err))
 	}
 	if len(m.Resistances) == 0 {
 		m.Resistances = nil
 	}
-	if err := m.validerRessources(); err != nil {
-		return err
+	m.validerRessources(echec)
+	m.validerPertes(echec)
+	if m.Source != "officiel" && m.Source != "maison" {
+		echec(invalide("source : officiel ou maison."))
 	}
-	return m.validerPertes()
+	if m.Nc < 0 {
+		echec(invalide("nc : ne peut pas être négatif."))
+	}
+	if m.Tags == nil {
+		m.Tags = []string{}
+	}
+	sup := []string{}
+	for i, c := range m.Superieures {
+		if !modele.CleValide(c) {
+			echec(invalide("superieures.%d : « %.40s » n'est pas la clé d'une caractéristique.", i, c))
+		}
+		if !slices.Contains(sup, c) {
+			sup = append(sup, c)
+		}
+	}
+	m.Superieures = sup
+	m.Ref = strings.TrimSpace(m.Ref)
 }
 
 // validerPertes : la forme seulement ; les clés se vérifient contre le pack à la saisie. Un montant vide
 // ne se garde pas.
-func (m *Monstre) validerPertes() error {
+func (m *Monstre) validerPertes(echec func(error)) {
 	if len(m.Pertes) > pack.ClesMax {
-		return invalide("pertes : %d au plus.", pack.ClesMax)
+		echec(invalide("pertes : %d au plus.", pack.ClesMax))
+		return
 	}
 	for k, montants := range m.Pertes {
 		if !modele.CleValide(k) || len(montants) > pack.ClesMax {
-			return invalide("pertes : « %.40s » n'est pas une perte du pack.", k)
+			echec(invalide("pertes : « %.40s » n'est pas une perte du pack.", k))
+			continue
 		}
 		for p, f := range montants {
 			if !modele.CleValide(p) {
-				return invalide("pertes.%s : « %.40s » n'est pas la clé d'un palier.", k, p)
+				echec(invalide("pertes.%s : « %.40s » n'est pas la clé d'un palier.", k, p))
 			}
 			if f = strings.TrimSpace(f); len([]rune(f)) > 40 {
-				return invalide("pertes.%s.%s : 40 caractères au plus.", k, p)
+				echec(invalide("pertes.%s.%s : 40 caractères au plus.", k, p))
 			}
 			if montants[p] = f; f == "" {
 				delete(montants, p)
@@ -245,38 +280,26 @@ func (m *Monstre) validerPertes() error {
 	if len(m.Pertes) == 0 {
 		m.Pertes = nil
 	}
-	return nil
 }
 
+// NormaliserMonstre lit une fiche et la met en ordre ; l'erreur est la première.
 func NormaliserMonstre(raw []byte) (*Monstre, error) {
+	m, erreurs := ExaminerMonstre(raw)
+	if len(erreurs) > 0 {
+		return nil, erreurs[0]
+	}
+	return m, nil
+}
+
+// ExaminerMonstre : NormaliserMonstre, avec toutes les erreurs de la fiche.
+func ExaminerMonstre(raw []byte) (*Monstre, []error) {
 	m := &Monstre{Pv: 1, Source: "maison", Tags: []string{}}
 	if err := decoder(raw, m); err != nil {
-		return nil, err
+		return nil, []error{err}
 	}
-	if err := m.valider(); err != nil {
-		return nil, err
-	}
-	if m.Source != "officiel" && m.Source != "maison" {
-		return nil, invalide("source : officiel ou maison.")
-	}
-	if m.Nc < 0 {
-		return nil, invalide("nc : ne peut pas être négatif.")
-	}
-	if m.Tags == nil {
-		m.Tags = []string{}
-	}
-	sup := []string{}
-	for _, c := range m.Superieures {
-		if !modele.CleValide(c) {
-			return nil, invalide("superieures : « %.40s » n'est pas la clé d'une caractéristique.", c)
-		}
-		if !slices.Contains(sup, c) {
-			sup = append(sup, c)
-		}
-	}
-	m.Superieures = sup
-	m.Ref = strings.TrimSpace(m.Ref)
-	return m, nil
+	var erreurs []error
+	m.valider(func(err error) { erreurs = append(erreurs, err) })
+	return m, erreurs
 }
 
 // ---------------------------------------------------------------- générique

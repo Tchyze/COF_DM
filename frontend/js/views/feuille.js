@@ -13,6 +13,7 @@ import { casesVariantes, champsMontants, direAnnulees, lireMontants, variantesCo
 import { touchee, ligneSomme } from "../valeurs-choix.js";
 import { lireParcours } from "../parcours.js";
 import { disposer } from "../blocs.js";
+import { ouvrirCatalogue, ligneDuCatalogue, texteChiffres } from "../catalogue.js";
 import { poserRegles, propre, court, nomCible, cibles, deriveeAttaque, terme, niveauN, niveauEn, lirePack, reglesCombat, estResistance, montantBonus, poserMonnaies, monnaiesEnVigueur, textePieces, texteTotal } from "../regles.js";
 import { texteDm, texteResistances, texteValeurs, champsDegats, lireDegats, poserDegats, champsResistances, lireResistances, selectBonus } from "../degats.js";
 
@@ -701,9 +702,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
   const inventaire = () => F.inventaire || [];
   const emplacements = () => F.emplacements || [];
   const nomEmplacement = c => emplacements().find(e => e.cle === c)?.nom || c;
-  const nomArme = t => R().attaques?.find(a => a.cle === t)?.nom || t;
-  const chiffres = o => [...(o.bonus || []).map(b => `${nomCible(b.cible, R())}${montantBonus(b.cible, b.valeur)}`),
-    o.arme && `${nomArme(o.arme.type)}${o.arme.dm || o.arme.parts?.length ? ` ${texteDm(o.arme.dm, o.arme, o.arme.type, R())}` : ""}${o.arme.mod ? ` ${signe(o.arme.mod)}` : ""}${o.arme.bonus_dm ? `, DM ${signe(o.arme.bonus_dm)}` : ""}${o.arme.portee ? ` · ${o.arme.portee}` : ""}${texteValeurs(o.arme, R()) ? ` · ${texteValeurs(o.arme, R())}` : ""}`].filter(Boolean).join(", ");
+  const chiffres = o => texteChiffres(o, R());
   function inventaireHTML() {
     // ce qui est porté d'abord, dans l'ordre des emplacements ; puis le reste, dans l'ordre saisi
     const rang = o => (o.porte ? 0 : 1) * 1000 + Math.max(0, emplacements().findIndex(e => e.cle === o.emplacement));
@@ -892,6 +891,7 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
         <p class="hint">Un objet porté occupe son emplacement (un seul casque, une seule armure…).${joueur ? " Ses chiffres (bonus, arme) sont ceux du MJ." : " Ses bonus et son arme ne comptent que s'il est porté."}</p>
         <div class="colonne" style="gap:6px" id="fp-inv"></div>
         <div class="ligne"><button type="button" class="petit" id="fp-objet">＋ Objet</button>
+          ${joueur ? "" : `<button type="button" class="petit" id="fp-catalogue" hidden>＋ Du catalogue…</button>`}
           ${joueur ? "" : `<div id="fp-objet-monde" style="flex:1;min-width:220px" title="Une fiche « Objet » : le PJ en devient le détenteur"></div>`}</div>
         <h3>Bourse</h3>
         <div id="fp-bourse"></div>
@@ -982,7 +982,9 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
       </div>`;
     inv.innerHTML = (f.inventaire || []).map(ligneObjet).join("");
     // l'utilisation d'une ligne libre (potion, parchemin…), saisie par le MJ
-    const monterUtil = l => { const z = $("[data-util-objet]", l); if (z && !l.util) l.util = editeurUtilisation(z, (f.inventaire || []).find(o => String(o.id) === l.dataset.id)?.utilisation); };
+    // une ligne neuve porte son objet de départ (l.depart) ; les autres, celui de la feuille
+    const origineLigne = l => l.depart || (f.inventaire || []).find(o => String(o.id) === l.dataset.id);
+    const monterUtil = l => { const z = $("[data-util-objet]", l); if (z && !l.util) l.util = editeurUtilisation(z, origineLigne(l)?.utilisation); };
     $$(".fp-inv-ed", inv).forEach(monterUtil);
     inv.onchange = e => { if (e.target.dataset.a === "arme") e.target.closest(".fp-inv-arme").classList.toggle("on", e.target.checked); };
     inv.onclick = e => {
@@ -991,7 +993,20 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
       else if (t.closest("[data-retirer-bonus]")) t.closest(".fp-inv-bonus").remove();
       else if (t.closest("[data-ajout-bonus]")) t.closest("[data-ajout-bonus]").insertAdjacentHTML("beforebegin", ligneBonus({ cible: ajoutables[0]?.[0], valeur: 1 }));
     };
-    $("#fp-objet", box).onclick = () => { inv.insertAdjacentHTML("beforeend", ligneObjet({ nom: "", quantite: 1 })); monterUtil($$(".fp-inv-ed", inv).at(-1)); $(".fp-inv-ed:last-child [data-o=nom]", inv).focus(); };
+    const ajouterLigne = o => {
+      inv.insertAdjacentHTML("beforeend", ligneObjet(o));
+      const l = inv.lastElementChild;
+      l.depart = o;
+      monterUtil(l);
+      return l;
+    };
+    $("#fp-objet", box).onclick = () => $("[data-o=nom]", ajouterLigne({ nom: "", quantite: 1 })).focus();
+    // le catalogue du jeu : le MJ seul (la route est fermée aux joueurs), et s'il n'est pas vide
+    const duCatalogue = $("#fp-catalogue", box);
+    if (duCatalogue) {
+      api("GET", "/api/pack/jeu").then(j => { duCatalogue.hidden = !((j.regles?.equipement || 0) + j.extras.reduce((n, x) => n + (x.equipement || 0), 0)); }, () => {});
+      duCatalogue.onclick = () => ouvrirCatalogue({ ajouter: o => ajouterLigne(ligneDuCatalogue(o)) }).catch(e => toast(e.message, true));
+    }
     // un objet du monde : choisi parmi les fiches « Objet » ; ses chiffres arrivent à l'enregistrement
     const zoneMonde = $("#fp-objet-monde", box);
     const armerMonde = () => { // un sélecteur vide, refait après chaque choix
@@ -1012,12 +1027,12 @@ export async function panneauFeuille(box, fiche, { peutEcrire, joueur, apres, fi
     if (zoneMonde) armerMonde();
     const lireInventaire = () => $$(".fp-inv-ed", inv).map(l => {
       const v = k => $(`[data-o=${k}]`, l), a = k => $(`[data-a=${k}]`, l);
-      const ancien = (f.inventaire || []).find(o => String(o.id) === l.dataset.id) || {};
+      const ancien = origineLigne(l) || {};
       const o = { ...ancien, id: +l.dataset.id || 0, fiche: +l.dataset.fiche || undefined, nom: v("nom").value.trim(), quantite: Math.max(1, +v("quantite").value || 1),
         emplacement: v("emplacement").value, porte: v("porte").checked, notes: v("notes").value.trim() };
       if (!joueur && !o.fiche) {
         o.bonus = $$(".fp-inv-bonus", l).map(b => ({ cible: $("[data-b=cible]", b).value, valeur: +$("[data-b=valeur]", b).value || 0 })).filter(b => b.cible && (b.valeur || estResistance(b.cible)));
-        o.arme = a("arme").checked ? { type_degats: ancien.arme?.type_degats, parts: ancien.arme?.parts, type: a("type").value, dm: a("dm").value.trim(), mod: +a("mod").value || 0, bonus_dm: +a("bonus_dm").value || 0, portee: a("portee").value.trim() } : undefined;
+        o.arme = a("arme").checked ? { type_degats: ancien.arme?.type_degats, parts: ancien.arme?.parts, tables: ancien.arme?.tables, valeurs_arme: ancien.arme?.valeurs_arme, type: a("type").value, dm: a("dm").value.trim(), mod: +a("mod").value || 0, bonus_dm: +a("bonus_dm").value || 0, portee: a("portee").value.trim() } : undefined;
         if (o.arme) poserDegats(o.arme, lireDegats(l));
         o.utilisation = l.util?.valeur() || undefined;
       }

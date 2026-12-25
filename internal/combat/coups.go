@@ -91,7 +91,7 @@ func (st *Etat) lancerPlus(r *Resultat) error {
 	if r.DmPlus == "" {
 		return nil
 	}
-	j, err := lancerDm(st.rg.jeu(), r.DmPlus, dosage{facteur: 1}, De)
+	j, err := lancerDm(st.rg.jeu(), r.DmPlus, dosage{facteur: 1}, st.de(De))
 	if err != nil {
 		return err
 	}

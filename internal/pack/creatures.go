@@ -173,13 +173,16 @@ func (v *validation) creatures() {
 		_, b := v.ressources[k]
 		_, d := v.derivees[k]
 		_, e := v.champs[k]
-		if !a && !b && !d && !e {
+		if !a && !b && !d && !e && !aTrou(v.caracs) && !aTrou(v.ressources) && !aTrou(v.derivees) && !aTrou(v.champs) {
 			v.echec(ou, "« %.40s » n'est ni une caractéristique, ni une ressource, ni une valeur dérivée, ni un champ", k)
 		}
 		if _, vu := champs[k]; vu {
 			v.echec(ou, "en double")
 		}
 		champs[k] = i
+	}
+	if v.trouee("creatures.champs", len(c.Champs)) {
+		champs[trou] = -1
 	}
 	champ := func(ou, cible string) {
 		v.cible(ou, cible)
@@ -236,6 +239,7 @@ func (v *validation) creatures() {
 		}
 	}
 	groupes := v.section("creatures.groupes", len(c.Groupes), func(i int) string { return c.Groupes[i].Cle })
+	v.groupesCreature = groupes
 	if v.err != nil {
 		return
 	}

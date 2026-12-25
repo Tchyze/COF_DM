@@ -131,11 +131,10 @@ func (s *Serveur) nouveauJour(w http.ResponseWriter, r *http.Request) {
 
 // capacitesActives : les capacités de la bibliothèque atteintes par le PJ qui ont une action en
 // combat ou des utilisations comptées, avec ce qui en a déjà servi (sur la feuille).
-func (s *Serveur) capacitesActives(f *fiches.Feuille) []combat.CapaciteActive {
+func capacitesActives(ref []pack.Voie, f *fiches.Feuille) []combat.CapaciteActive {
 	if len(f.Voies) == 0 {
 		return nil
 	}
-	ref := s.store.Pack().Voies
 	var out []combat.CapaciteActive
 	for _, v := range f.Voies {
 		lib := voieLiee(ref, v)
@@ -235,7 +234,7 @@ func (s *Serveur) vueFeuille(e store.Entite, f fiches.Feuille, modifie float64, 
 	}
 	// les capacités atteintes dont les utilisations se comptent, avec ce qui en a servi
 	comptees := []combat.CapaciteActive{}
-	for _, a := range s.capacitesActives(&f) {
+	for _, a := range capacitesActives(s.store.Pack().Voies, &f) {
 		if a.Fois > 0 {
 			a.Action, a.Texte = nil, ""
 			comptees = append(comptees, a)

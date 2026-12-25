@@ -51,7 +51,9 @@ type DeSorti struct {
 func Lancer(formule string) (Resultat, error) { return (*Jeu)(nil).Lancer(formule) }
 
 // Lancer lit la formule et lance ses dés, à la table.
-func (j *Jeu) Lancer(formule string) (Resultat, error) {
+func (j *Jeu) Lancer(formule string) (Resultat, error) { return j.lancer(formule, De) }
+
+func (j *Jeu) lancer(formule string, de func(int) int) (Resultat, error) {
 	l, err := j.Lire(formule, Table)
 	if err != nil {
 		return Resultat{}, err
@@ -77,7 +79,7 @@ func (j *Jeu) Lancer(formule string) (Resultat, error) {
 			}
 			r.SansTotal = true
 		}
-		tires := t.tirer(De, false)
+		tires := t.tirer(de, false)
 		r.Total += signe * somme(tires)
 		if t.Sorte != nil {
 			r.noter(t, tires, signe)
@@ -116,11 +118,14 @@ func (r *Resultat) noter(t Terme, l []Tire, signe int) {
 }
 
 // Nombre : Lancer, là où il faut un nombre ; un dé qui n'en donne pas est refusé.
-func (j *Jeu) Nombre(formule string) (Resultat, error) {
+func (j *Jeu) Nombre(formule string) (Resultat, error) { return j.NombreDe(formule, De) }
+
+// NombreDe : Nombre, les faces tirées par de.
+func (j *Jeu) NombreDe(formule string, de func(int) int) (Resultat, error) {
 	if err := j.Verifier(formule, Table); err != nil {
 		return Resultat{}, err
 	}
-	return j.Lancer(formule)
+	return j.lancer(formule, de)
 }
 
 // LancerDegats : les dégâts d'un coup, les faces tirées par de. facteur (1 ou moins : rien) multiplie le

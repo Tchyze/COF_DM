@@ -20,7 +20,6 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/Tchyze/cof_dm/internal/comptes"
-	"github.com/Tchyze/cof_dm/internal/pack"
 	"github.com/Tchyze/cof_dm/internal/reglages"
 	"github.com/Tchyze/cof_dm/internal/store"
 )
@@ -762,26 +761,27 @@ func (a *Application) routeNouveau(w http.ResponseWriter, r *http.Request) {
 		Nom    string `json:"nom"`
 		Chemin string `json:"chemin"`
 		// Le système : un pack importé d'emblée, ou le mode libre (aucun pack, les dés activés)
-		Pack  json.RawMessage `json:"pack"`
-		Libre bool            `json:"libre"`
+		Pack json.RawMessage `json:"pack"`
+		// ou, en un ou plusieurs fichiers : [{"nom", "texte"}]
+		Fichiers json.RawMessage `json:"fichiers"`
+		Libre    bool            `json:"libre"`
 	}
-	if err := lireJSONMax(r, &in, pack.TailleMax+1<<20); err != nil {
+	if err := lireJSONMax(r, &in, tailleFichiers); err != nil {
 		erreurStore(w, err)
 		return
 	}
 	// le pack est lu avant de créer quoi que ce soit : refusé, il ne laisse pas d'univers vide
-	var p *pack.Pack
+	var recu *jeuRecu
+	if len(in.Fichiers) > 0 && string(in.Fichiers) != "null" {
+		in.Pack = slices.Concat([]byte(`{"fichiers":`), in.Fichiers, []byte("}"))
+	}
 	if len(in.Pack) > 0 && string(in.Pack) != "null" {
 		if in.Libre {
 			erreur(w, 422, "Mode libre ou pack système : choisissez l'un des deux.")
 			return
 		}
-		var err error
-		if p, err = pack.Lire(in.Pack); err == nil {
-			err = store.VerifierPack(p)
-		}
-		if err != nil {
-			erreur(w, 422, "Pack système refusé, aucun univers créé : "+strings.TrimSuffix(err.Error(), ".")+".")
+		var ok bool
+		if recu, ok = lireJeuRecu(w, in.Pack, nil, "Pack système refusé, aucun univers créé : "); !ok {
 			return
 		}
 	}
@@ -810,25 +810,35 @@ func (a *Application) routeNouveau(w http.ResponseWriter, r *http.Request) {
 	}
 	a.choisi()
 	o.st.Noter("univers", "univers créé", auteurDe(r))
-	if err := choisirSysteme(o.st, p, in.Libre, auteurDe(r)); err != nil {
-		erreurStore(w, err)
+	if err := choisirSysteme(o.st, recu, in.Libre, auteurDe(r)); err != nil { // une panne : le pack était vérifié
+		log.Printf("univers neuf, système de jeu : %v", err)
+		erreur(w, 500, "L'univers est créé et ouvert, mais son système de jeu n'a pas pu y être rangé : importez le pack dans Paramètres → Bestiaire et règles, ou supprimez cet univers et recommencez.")
 		return
+	}
+	if recu != nil && len(recu.rejets) > 0 {
+		var noms []string
+		for _, x := range recu.rejets[:min(len(recu.rejets), 10)] {
+			noms = append(noms, fmt.Sprintf("%s (%s)", x.Nom, x.Motif))
+		}
+		a.Avertir(fmt.Sprintf("L'univers est créé, mais %d monstre(s) du fichier n'ont pas pu y entrer : %s.", len(recu.rejets), strings.Join(noms, " ; ")))
 	}
 	a.etat(w, r)
 }
 
 // choisirSysteme : ce que le MJ a choisi à la création. Mode libre : pas de pack, donc rien à ranger ;
 // les dés sont activés. Avec un pack : il est importé, et les feuilles activées s'il en décrit une.
-func choisirSysteme(st *store.Store, p *pack.Pack, libre bool, auteur string) error {
+func choisirSysteme(st *store.Store, recu *jeuRecu, libre bool, auteur string) error {
 	choix := map[string]bool{}
 	if libre {
 		choix["des"] = true
 	}
-	if p != nil {
-		if _, err := st.ImporterPack(p, false, auteur); err != nil {
+	if recu != nil {
+		im := recu.importer()
+		im.Auteur = auteur
+		if _, err := st.Importer(im); err != nil {
 			return err
 		}
-		if p.AUneFeuille() {
+		if recu.pack != nil && recu.pack.AUneFeuille() {
 			choix["feuilles"] = true
 		}
 	}
@@ -1060,7 +1070,7 @@ func (a *Application) bibliothequeSurServeur(w http.ResponseWriter, r *http.Requ
 		erreurStore(w, err)
 		return
 	}
-	out, err := cible.srv.recevoirBibliotheque(b, confirme(r), auteurDe(r))
+	out, err := cible.srv.recevoirBibliotheque(r.Context(), b, confirme(r), auteurDe(r))
 	if err != nil {
 		erreurPack(w, err)
 		return
@@ -1155,7 +1165,7 @@ func (a *Application) routeBibliotheque(w http.ResponseWriter, r *http.Request) 
 		erreurStore(w, err)
 		return
 	}
-	out, err := cible.srv.recevoirBibliotheque(b, confirme(r), auteurDe(r))
+	out, err := cible.srv.recevoirBibliotheque(r.Context(), b, confirme(r), auteurDe(r))
 	if err != nil {
 		erreurPack(w, err)
 		return

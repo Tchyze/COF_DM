@@ -494,9 +494,12 @@ func (s *Serveur) ficheCombat(kind string, id int64) (*combat.FicheCombat, error
 // capacités atteintes et des effets actifs : les valeurs et les ressources que lisent les règles du
 // combat, et de quoi faire un test de chaque caractéristique.
 func (s *Serveur) ficheDePJ(e store.Entite, fe *fiches.Feuille) combat.FicheCombat {
-	lu := s.store.Pack()
+	return ficheDeFeuille(s.store.Pack(), e.ID, e.Nom, niveauDe(e), fe)
+}
+
+func ficheDeFeuille(lu store.PackLu, id int64, nom string, niveau int, fe *fiches.Feuille) combat.FicheCombat {
 	rg := lu.Combat
-	valeurs, textes := map[string]int{"niveau": niveauDe(e)}, map[string]any{}
+	valeurs, textes := map[string]int{"niveau": niveau}, map[string]any{}
 	for k, v := range fe.Valeurs {
 		if strings.HasPrefix(k, "mod.") || strings.HasPrefix(k, "carac.") || slices.Contains(rg.Lues(), k) {
 			valeurs[k] = v
@@ -530,9 +533,9 @@ func (s *Serveur) ficheDePJ(e store.Entite, fe *fiches.Feuille) combat.FicheComb
 	if len(aSaisir) > 0 {
 		inconnues = fe.Manques()
 	}
-	return combat.FicheCombat{ID: e.ID, Nom: e.Nom, ASaisir: aSaisir, Inconnues: inconnues, Pv: fe.MaxDe(rg.Vie()), PvActuel: fe.Ressources[rg.Vie()].Actuel, Crit: fe.Crit, BonusCrit: fe.Valeurs[fiches.CleBonusCrit],
+	return combat.FicheCombat{ID: id, Nom: nom, ASaisir: aSaisir, Inconnues: inconnues, Pv: fe.MaxDe(rg.Vie()), PvActuel: fe.Ressources[rg.Vie()].Actuel, Crit: fe.Crit, BonusCrit: fe.Valeurs[fiches.CleBonusCrit],
 		Valeurs: valeurs, Textes: textes, Ressources: ressources, Attaques: attaquesCombat(fe), Resistances: fe.ResistancesEffectives, Capacites: fe.Capacites,
-		Voies: capacitesAcquises(fe.Voies), Actives: s.capacitesActives(fe), Effets: fe.EffetsActifs}
+		Voies: capacitesAcquises(fe.Voies), Actives: capacitesActives(lu.Voies, fe), Effets: fe.EffetsActifs}
 }
 
 // nomsASaisir : ce que le pack demande et que cette feuille n'a pas, en toutes lettres.

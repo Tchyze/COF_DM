@@ -17,3 +17,8 @@ func ClesMonnaies(m []Monnaie) []string {
 	}
 	return l
 }
+
+// monnaiesParDefaut : celles de LesMonnaies sans pack. Le validateur, dont dépend Minimal, ne peut pas l'appeler.
+var monnaiesParDefaut []Monnaie
+
+func init() { monnaiesParDefaut = Minimal().Monnaies }

@@ -283,6 +283,15 @@ type Etat struct {
 	source      string                 // auteur des dégâts en cours d'application
 	rg          *Regles                // règles de l'univers
 	saisie      bool                   // les jets des effets récurrents se saisissent (voir SaisirDes)
+	// Tireur donne les dés des dégâts à la place du hasard (exemples de contrôle d'un pack).
+	Tireur func(faces int) int `json:"-"`
+}
+
+func (st *Etat) de(hasard func(int) int) func(int) int {
+	if st.Tireur != nil {
+		return st.Tireur
+	}
+	return hasard
 }
 
 // Regler donne au combat les règles de l'univers. À appeler après chaque relecture : elles ne sont
@@ -1461,7 +1470,7 @@ func (st *Etat) capacite(p Action) error {
 	// les formules d'abord : une formule refusée ne doit rien dépenser
 	var rdm, rsoin des.Resultat
 	if dm != "" && !typee {
-		if rdm, err = lancerOuNombre(st.rg.jeu(), dm); err != nil {
+		if rdm, err = tirerOuNombre(st.rg.jeu(), dm, st.de(des.De)); err != nil {
 			return ErrAction("Dégâts : " + err.Error())
 		}
 	}
@@ -1477,7 +1486,7 @@ func (st *Etat) capacite(p Action) error {
 		res := st.resistances(t)
 		subis = 0
 		for i := range l {
-			r, err := lancerOuNombre(st.rg.jeu(), l[i].Dm)
+			r, err := tirerOuNombre(st.rg.jeu(), l[i].Dm, st.de(des.De))
 			if err != nil {
 				return ErrAction("Dégâts : " + err.Error())
 			}
@@ -1521,13 +1530,17 @@ func (st *Etat) capacite(p Action) error {
 
 // lancerOuNombre : une formule de dés, ou un simple nombre (« 5 » : 5 PV rendus).
 func lancerOuNombre(jeu *des.Jeu, f string) (des.Resultat, error) {
+	return tirerOuNombre(jeu, f, des.De)
+}
+
+func tirerOuNombre(jeu *des.Jeu, f string, de func(int) int) (des.Resultat, error) {
 	if n, err := strconv.Atoi(strings.TrimSpace(f)); err == nil && n >= 0 {
 		if n > formules.ResultatMax {
 			return des.Resultat{}, ErrAction("ce nombre est trop grand.")
 		}
 		return des.Resultat{Formule: f, Total: n, Detail: strconv.Itoa(n)}, nil
 	}
-	return jeu.Nombre(f)
+	return jeu.NombreDe(f, de)
 }
 
 // usage : une capacité à usage limité (« une fois par combat ») est marquée utilisée, ou rendue.

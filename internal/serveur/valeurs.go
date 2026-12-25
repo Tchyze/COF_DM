@@ -26,7 +26,19 @@ var champFiche = map[string]string{"origine": "peuple", "metier": "profil"}
 // que désigne la fiche du PJ.
 func (s *Serveur) apportsDe(e store.Entite, voies []fiches.Voie) fiches.Apports {
 	lu := s.store.Pack()
-	tus := s.cachesDe(lu.Pack)
+	var portes []pack.Element
+	if lu.Pack != nil {
+		for _, x := range lu.Pack.Elements() {
+			if len(x.Champs) > 0 && designeParFiche(lu.Pack, x, e) {
+				portes = append(portes, x)
+			}
+		}
+	}
+	return apportsDans(lu, s.cachesDe(lu.Pack), voies, portes)
+}
+
+// apportsDans : les mêmes, d'un pack lu ; portes : les éléments que le PJ a en plus de ses voies.
+func apportsDans(lu store.PackLu, tus caches, voies []fiches.Voie, portes []pack.Element) fiches.Apports {
 	var a fiches.Apports
 	for _, v := range voies {
 		lib := voieLiee(lu.Voies, v)
@@ -41,14 +53,12 @@ func (s *Serveur) apportsDe(e store.Entite, voies []fiches.Voie) fiches.Apports 
 			}
 		}
 	}
-	if lu.Pack != nil {
-		for _, x := range lu.Pack.Elements() {
-			if len(x.Champs) > 0 && designeParFiche(lu.Pack, x, e) {
-				if a.Champs == nil {
-					a.Champs = map[string]any{}
-				}
-				maps.Copy(a.Champs, x.Champs)
+	for _, x := range portes {
+		if len(x.Champs) > 0 {
+			if a.Champs == nil {
+				a.Champs = map[string]any{}
 			}
+			maps.Copy(a.Champs, x.Champs)
 		}
 	}
 	return a
@@ -193,7 +203,7 @@ func reglesDeFeuille(p *pack.Pack) *pack.Pack {
 	if p == nil {
 		return nil
 	}
-	x := *p.SansElements()
+	x := *p.ReglesSeules()
 	x.Combat, x.Creatures, x.Rencontre, x.Jets, x.Listes = degatsDuPack(p, false), nil, nil, nil, nil
 	return &x
 }

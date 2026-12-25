@@ -536,3 +536,10 @@
 .combat .result .choix-des{margin:6px 0}
 .combat #tForm,.combat #tFormOpp{display:flex;flex-direction:column;gap:8px}
 .combat #tForm [data-reglages],.combat #tFormOpp [data-reglages]{align-items:flex-end}
+/* « À jouer à la main » : une ligne sous les colonnes ; ouverte, elle défile chez elle */
+.combat .alm-combat{flex:0 0 auto;min-height:0;margin-top:8px;border-top:1px solid var(--line);padding-top:4px}
+.combat .alm-corps{max-height:min(34cqh,300px);overflow:auto;overscroll-behavior:contain;padding:6px 2px 0}
+.combat .alm-combat input[type=search]{width:100%}
+@container hote (max-height:520px){
+  .combat .alm-corps{max-height:26cqh}
+}

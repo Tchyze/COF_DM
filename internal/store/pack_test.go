@@ -78,7 +78,7 @@ func TestPackImport(t *testing.T) {
 			n.Parcours.Elements[i].Description = "Une lueur."
 		}
 	}
-	if b, err = s.ImporterPack(n, false, "test"); err != nil || b.Nouveaux != 0 || b.MisAJour != 4 {
+	if b, err = s.ImporterPack(n, false, "test"); err != nil || b.Nouveaux != 0 || b.MisAJour != 1 || b.Identiques != 3 || len(b.Absents) != 1 {
 		t.Fatalf("second import : %+v %v", b, err)
 	}
 	if c := compter(t, s); c["voie"] != 3 || c["metier"] != 1 || c["gens"] != 1 {

@@ -46,6 +46,15 @@ func TestPackAvertiImport(t *testing.T) {
 	}
 }
 
+// Un défaut des règles déjà installées n'empêche pas d'importer un extra juste.
+func TestPackAvertiExtra(t *testing.T) {
+	p, err := pack.LireRange([]byte(packJamaisFourni(t)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	examiner(t, p, extraEssai("ile", ""))
+}
+
 func TestPackAvertiOuverture(t *testing.T) {
 	chemin := filepath.Join(t.TempDir(), "monde.cofdm")
 	s, err := Ouvrir(chemin)

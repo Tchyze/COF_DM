@@ -65,7 +65,7 @@ func (p *Pack) LireArme(arme map[string]int, m map[string]any) {
 func (v *validation) lesValeursArme() {
 	l := v.p.ValeursArme
 	v.taille("valeurs_arme", len(l), valeursArmeMax)
-	v.section("valeurs_arme", len(l), func(i int) string { return l[i].Cle })
+	v.armes = v.section("valeurs_arme", len(l), func(i int) string { return l[i].Cle })
 	for i := range l {
 		x, ou := &l[i], joindre("valeurs_arme", i)
 		v.nom(ou+".nom", &x.Nom)
@@ -100,7 +100,7 @@ func (v *validation) avecArme(p formules.Portee) formules.Portee {
 // duCoup compile une formule qui lit le jet d'une attaque : rang_jet, total, et marge et ecart quand son
 // jet a un seuil. plus : ce qu'elle lit de plus.
 func (v *validation) duCoup(chemin, texte string, seuil bool, plus formules.Portee, t formules.Type) {
-	if texte == "" {
+	if texte == "" || v.decoule(chemin) {
 		return
 	}
 	portee := maps.Clone(v.attaque)
@@ -201,7 +201,7 @@ func (v *validation) jetsDuCoup() {
 func (v *validation) reductionDuCoup(c *Combat) {
 	seuil := true
 	for _, a := range v.p.Attaques {
-		if j, ok := v.jets[a.Jet]; a.Jet != "" && ok && v.p.Jets[j].Seuil == "" {
+		if j, ok := v.jets[a.Jet]; a.Jet != "" && ok && !v.aSeuil(j) {
 			seuil = false
 		}
 	}
@@ -223,7 +223,7 @@ func (v *validation) degatsPlus(chemin, texte string) {
 		return
 	}
 	if err := v.jeu.Verifier(texte, des.Degats); err != nil {
-		v.echec(chemin, "%v", err)
+		v.echecDes(chemin, texte, err)
 	}
 }
 
@@ -232,6 +232,9 @@ func (v *validation) siPalier(ou string, z *modele.Zone) {
 	i, ok := v.sauvegardes[z.Sauvegarde]
 	if !ok {
 		return
+	}
+	if _, ok := v.jets[v.p.Combat.Sauvegardes[i].Jet]; !ok && v.releve != nil {
+		return // déjà dit
 	}
 	paliers := v.p.PaliersDe(v.p.Combat.Sauvegardes[i].Jet)
 	for _, k := range slices.Sorted(maps.Keys(z.SiPalier)) {

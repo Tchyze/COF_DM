@@ -108,6 +108,11 @@ type valeur struct {
 
 type noeud func(*Contexte) (valeur, error)
 
+// NomInconnu : une formule lit un nom que sa portée n'a pas.
+type NomInconnu string
+
+func (n NomInconnu) Error() string { return "nom inconnu « " + string(n) + " »" }
+
 // Compiler vérifie et compile une formule. L'erreur, en français, ne cite pas
 // l'emplacement dans le pack : à l'appelant de le faire.
 func Compiler(texte string, portee Portee) (f *Formule, err error) {
@@ -216,7 +221,7 @@ func analyser(texte string) (ast.Node, error) {
 	case strings.Contains(e.Message, "maximum allowed nodes"):
 		return nil, fmt.Errorf("formule trop complexe (%d nœuds au plus)", NoeudsMax)
 	case strings.HasPrefix(e.Message, "unknown name "):
-		return nil, fmt.Errorf("nom inconnu « %s »", strings.TrimPrefix(e.Message, "unknown name "))
+		return nil, NomInconnu(strings.TrimPrefix(e.Message, "unknown name "))
 	}
 	return nil, fmt.Errorf("syntaxe invalide (colonne %d)", e.Column+1)
 }
@@ -308,7 +313,7 @@ func (i Inconnue) MarshalJSON() ([]byte, error) {
 func (c *compilateur) nom(nom string) (noeud, Type, error) {
 	t, ok := c.portee[nom]
 	if !ok {
-		return nil, 0, fmt.Errorf("nom inconnu « %s »", nom)
+		return nil, 0, NomInconnu(nom)
 	}
 	if t != Nombre && t != Texte && t != Booleen {
 		return nil, 0, fmt.Errorf("« %s » : type inconnu dans la portée", nom)

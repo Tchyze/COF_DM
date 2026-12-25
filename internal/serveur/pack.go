@@ -25,6 +25,17 @@ func (s *Serveur) routesPack() {
 	m := s.mux
 	m.HandleFunc("GET /api/pack", s.packLire)
 	m.HandleFunc("GET /api/pack/export", s.packExporter)
+	m.HandleFunc("GET /api/pack/export/regles", s.reglesExporter)
+	m.HandleFunc("GET /api/pack/export/bestiaire", s.bestiaireExporter)
+	m.HandleFunc("GET /api/pack/export/extras/{cle}", s.extraExporter)
+	m.HandleFunc("GET /api/pack/jeu", s.jeuLire)
+	m.HandleFunc("DELETE /api/pack/extras/{cle}", s.extraRetirer)
+	m.HandleFunc("GET /api/pack/equipement", s.equipementLire)
+	m.HandleFunc("DELETE /api/pack/equipement", s.equipementRetirer)
+	m.HandleFunc("GET /api/pack/controle", s.packControler)
+	m.HandleFunc("DELETE /api/pack/exemples", s.exempleRetirer)
+	m.HandleFunc("GET /api/pack/a-la-main", s.aLaMainLire)
+	m.HandleFunc("DELETE /api/pack/a-la-main", s.aLaMainRetirer)
 	m.HandleFunc("POST /api/pack/import", s.packImporter)
 	m.HandleFunc("DELETE /api/pack", s.packVider)
 	m.HandleFunc("GET /api/pack/parcours", s.parcoursLister)
@@ -206,7 +217,7 @@ func (s *Serveur) packLire(w http.ResponseWriter, r *http.Request) {
 	lu := s.store.Pack()
 	var p *pack.Pack
 	if lu.Pack != nil {
-		p = lu.Pack.SansElements()
+		p = lu.Pack.Leger()
 	}
 	manque := manquesPack(lu)
 	if manque == nil {
@@ -229,34 +240,6 @@ func (s *Serveur) packJoueur(w http.ResponseWriter, r *http.Request) {
 	repondre(w, 200, map[string]any{"pack": s.filtre(lu.Pack).vue, "etats": s.etatsDesPJ(r), "monnaies": lu.Pack.LesMonnaies()})
 }
 
-// fichierPack : le pack entier en un fichier, sans les identifiants de l'univers ; nil sans pack.
-func fichierPack(lu store.PackLu) ([]byte, error) {
-	if lu.Pack == nil {
-		return nil, lu.Err
-	}
-	elements := slices.Clone(lu.Pack.Elements())
-	for i := range elements {
-		elements[i].ID = 0
-	}
-	return lu.Pack.AvecElements(elements).Exporter()
-}
-
-func (s *Serveur) packExporter(w http.ResponseWriter, r *http.Request) {
-	data, err := fichierPack(s.store.Pack())
-	if err != nil {
-		erreur(w, 422, majuscule(err.Error())+".")
-		return
-	}
-	if data == nil {
-		erreur(w, 404, "Aucun pack système dans cet univers.")
-		return
-	}
-	enTetes(w)
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Content-Disposition", `attachment; filename="pack-cof-dm.json"`)
-	_, _ = w.Write(data)
-}
-
 // confirme : la requête confirme un changement de système.
 func confirme(r *http.Request) bool {
 	ok, _ := strconv.ParseBool(r.URL.Query().Get("confirmer"))
@@ -267,49 +250,18 @@ func confirme(r *http.Request) bool {
 func erreurPack(w http.ResponseWriter, err error) {
 	var c *store.ErrChangementSysteme
 	var retrait *store.ErrRetraitPack
-	if errors.As(err, &c) || errors.As(err, &retrait) {
+	var casse *store.ErrCasse
+	var refus *store.ErrElementsRefuses
+	switch {
+	case errors.As(err, &casse):
+		repondre(w, 409, map[string]any{"detail": err.Error(), "confirmer": true, "casse": casse.Casse})
+	case errors.As(err, &c) || errors.As(err, &retrait):
 		repondre(w, 409, map[string]any{"detail": err.Error(), "confirmer": true})
-		return
-	}
-	erreurStore(w, err)
-}
-
-// packImporter : ?etiquette=officielle|maison donne cette étiquette à tous les éléments du fichier ;
-// sans elle, chacun garde la sienne. ?confirmer=1 accepte de changer de système.
-func (s *Serveur) packImporter(w http.ResponseWriter, r *http.Request) {
-	corps, err := lireCorps(r, pack.TailleMax)
-	if err != nil {
+	case errors.As(err, &refus):
+		repondre(w, 422, map[string]any{"detail": err.Error() + msgElementsRefuses, "elements": refus.Elements})
+	default:
 		erreurStore(w, err)
-		return
 	}
-	libere, ok := s.placeLourde(w)
-	if !ok {
-		return
-	}
-	defer libere()
-	n, err := pack.Lire(corps)
-	if err != nil {
-		erreur(w, 422, majuscule(err.Error())+".")
-		return
-	}
-	if e := r.URL.Query().Get("etiquette"); e != "" {
-		if err := n.Etiqueter(e); err != nil {
-			erreur(w, 422, majuscule(err.Error())+".")
-			return
-		}
-	}
-	bilan, err := s.store.ImporterPack(n, confirme(r), auteurDe(r))
-	if err != nil {
-		erreurPack(w, err)
-		return
-	}
-	s.salles.packChange()
-	lu := s.store.Pack()
-	manque := manquesPack(lu)
-	if manque == nil {
-		manque = []manqueDuPack{}
-	}
-	repondre(w, 200, map[string]any{"bilan": bilan, "cle": n.Cle, "titre": n.Titre, "total": totalElements(lu.Pack), "manque": manque})
 }
 
 // packVider retire le pack : les fiches et les feuilles gardent leurs valeurs, leurs champs se

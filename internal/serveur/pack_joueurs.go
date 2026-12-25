@@ -361,6 +361,9 @@ func (c caches) element(e pack.Element) pack.Element {
 	if err != nil || json.Unmarshal(data, &x) != nil {
 		return pack.Element{ID: e.ID, Type: e.Type, Nom: e.Nom}
 	}
+	if c.joueurs {
+		x.Extra, x.Recu = "", "" // d'où vient un élément ne regarde que le MJ
+	}
 	maps.DeleteFunc(x.Champs, func(k string, _ any) bool { return c.tue("champ." + k) })
 	bonus := func(l []pack.Bonus) []pack.Bonus {
 		return slices.DeleteFunc(l, func(b pack.Bonus) bool {

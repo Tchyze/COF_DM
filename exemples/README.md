@@ -1,4 +1,4 @@
-# Écrire son pack système
+# Écrire les fichiers d'un jeu
 
 Un **pack** est un fichier JSON qui décrit un jeu : ses caractéristiques, ses calculs, ses jets, ses classes, l'allure de sa feuille. COF DM ne contient aucune règle ; sans pack, un univers est en **mode libre** (le monde, les campagnes, les dés, sans feuille chiffrée).
 
@@ -7,9 +7,23 @@ Un **pack** est un fichier JSON qui décrit un jeu : ses caractéristiques, ses 
 - `veilleurs.json` (enquête) : réussites nette et éclatante par fractions de la valeur, dés d'aide et d'entrave, défense opposée au rang puis à la marge, et une jauge, le calme, que l'effroi fait baisser ;
 - `compagnie.json` (mercenaires) : degrés de réussite par dizaines, trois défenses au choix, dégâts qui grandissent avec l'écart, zone touchée, protection différente quand il n'y a pas eu de jet.
 
-**L'essayer** : à la création d'un univers, « Importer un pack » ; ou, dans un univers existant, Paramètres → Bestiaire et règles → « Importer un pack système ». Activez ensuite les feuilles de personnage dans Paramètres → Fonctionnalités, si elles ne le sont pas.
+**Le faire écrire par une IA** : donnez-lui [`GUIDE-IA.md`](GUIDE-IA.md) et votre livre de règles, rien d'autre. Elle rend les fichiers du jeu, et la liste de ce que le livre ne dit pas et des chiffres à relire. L'application donne aussi ce guide (Paramètres → Bestiaire et règles). Import refusé : « Copier pour l'IA », et collez-lui le texte.
+
+**L'essayer** : à la création d'un univers, « Importer un pack » ; ou, dans un univers existant, Paramètres → Bestiaire et règles → « Importer… ». Activez ensuite les feuilles de personnage dans Paramètres → Fonctionnalités, si elles ne le sont pas.
 
 **Droits** : les textes et les tables d'un livre appartiennent à son éditeur. Gardez pour vous un pack qui en reprend, et n'en proposez pas dans ce dépôt : il n'accepte que des packs inventés.
+
+## Les trois sortes de fichiers
+
+Tous citent la même `cle`, et disent leur sorte dans `partie`.
+
+| `partie` | Combien | Ce qu'il porte |
+|---|---|---|
+| `regles` (ou absente) | un par jeu | les règles ; les classes, sorts et l'équipement du livre de base |
+| `bestiaire` | un par jeu | les monstres (`monstres`), écrits avec les clés des règles |
+| `extra` | autant qu'on veut | les éléments et l'équipement d'un supplément, avec `"extra": {"cle": "…", "nom": "…"}` ; ni monstre, ni règle nouvelle |
+
+Les deux premiers suffisent pour jouer. Chacun peut porter `exemples` (des cas au résultat connu, rejoués à l'import : « attendu / obtenu ») et `a_la_main` (les règles que le format ne décrit pas). Un exemple complet de chaque est dans [`GUIDE-IA.md`](GUIDE-IA.md), parties 6 et 13.
 
 ## Commencer petit
 
@@ -30,7 +44,7 @@ Seuls `format`, `version`, `cle` et `titre` sont obligatoires. Ce pack-ci a déj
 }
 ```
 
-Ajoutez une section à la fois et réimportez : un import refusé ne change rien et dit où est l'erreur (`derivees.0.formule : nom inconnu…`). Réimporter met à jour sans doublon et garde les éléments maison. Ne changez plus `cle` une fois des feuilles remplies : c'est l'identité du système.
+Ajoutez une section à la fois et réimportez : un import refusé ne change rien et dit toutes les erreurs d'un coup, chacune avec son endroit (`derivees.0.formule`). Réimporter met à jour sans doublon et garde les éléments maison. Ne changez plus `cle` une fois des feuilles remplies : c'est l'identité du système.
 
 ## Les sections
 
@@ -49,6 +63,7 @@ Ajoutez une section à la fois et réimportez : un import refusé ne change rien
 | `feuille` | la mise en page | trois onglets |
 | `combat` | initiative, actions, états, ressources suivies, sauvegardes, pertes | six états, dont l'avantage ; six sauvegardes |
 | `combat.types_degats`, `combat.modes_degats` | types de dégâts et ce qu'une résistance leur fait | quatre types ; amorti, tenace, fragile, insensible |
+| `equipement` | le catalogue d'armes, d'armures et d'objets, copié sur la feuille quand on y choisit | voir le guide, partie 9 |
 | `emplacements`, `listes`, `creatures`, `rencontre` | où se portent les objets, choix proposés, créateur de monstre, difficulté | les deux premières |
 
 ## Les monnaies
@@ -118,6 +133,6 @@ Du texte : `+ - * /`, comparaisons, `&&`, `||`, `!`, `condition ? a : b`, et `mi
 - Le test du combat porte sur une caractéristique ; pour une compétence, ajoutez la différence dans « divers », ou déclarez une sauvegarde.
 - La zone touchée est donnée pour information : l'application ne retire rien par membre et ne connaît pas d'armure par zone.
 
-Ce qu'un pack ne peut pas dépasser : 8 Mo ; 4 Mo de textes, dont 512 Ko hors des éléments de parcours ; 5 000 éléments ; niveau 100. Les caractères invisibles (souvent collés depuis un PDF) sont refusés, avec l'endroit où ils se trouvent.
+Ce qu'un pack ne peut pas dépasser : 8 Mo ; 4 Mo de textes, dont 512 Ko hors des éléments, de l'équipement, des exemples et de `a_la_main` ; 5 000 éléments, 3 000 objets ; niveau 100. Les caractères invisibles (souvent collés depuis un PDF) sont refusés, avec l'endroit où ils se trouvent.
 
 Le détail du format et des jets est dans [`docs/adr/0001-pack-systeme.md`](../docs/adr/0001-pack-systeme.md).

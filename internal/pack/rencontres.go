@@ -56,26 +56,34 @@ type AlerteRencontre struct {
 	Texte string  `json:"texte"`
 }
 
-// normaliser met la partie en ordre ; les erreurs citent leur chemin.
+// normaliser met la partie en ordre et rend sa première erreur.
 func (x *Rencontres) normaliser() error {
+	v := &validation{}
+	x.mettreEnOrdre(v)
+	return v.err
+}
+
+// mettreEnOrdre : normaliser, chaque erreur notée dans v avec son chemin.
+func (x *Rencontres) mettreEnOrdre(v *validation) {
 	if len(x.Points) > ClesMax || len(x.Conditions) > 30 || len(x.Verdicts) > 30 || len(x.Alertes) > 30 {
-		return erreur("rencontre", "trop de lignes")
+		v.echec("rencontre", "trop de lignes")
+		return
 	}
 	sort.SliceStable(x.Points, func(i, j int) bool { return x.Points[i].Nc < x.Points[j].Nc })
 	for i, p := range x.Points {
 		if p.Nc < 0 || p.Points < 0 || (i > 0 && (p.Nc == x.Points[i-1].Nc || p.Points < x.Points[i-1].Points)) {
-			return erreur("rencontre.points", "NC distincts et points croissants attendus")
+			v.echec("rencontre.points", "NC distincts et points croissants attendus")
 		}
 	}
 	if x.PointsAuDela < 0 || x.GroupeReference < 0 || x.GroupeReference > 50 {
-		return erreur("rencontre", "points_au_dela et groupe_reference positifs attendus")
+		v.echec("rencontre", "points_au_dela et groupe_reference positifs attendus")
 	}
 	vues := map[string]bool{}
 	for i := range x.Conditions {
 		c := &x.Conditions[i]
 		c.Cle, c.Libelle = strings.TrimSpace(c.Cle), strings.TrimSpace(c.Libelle)
 		if !cleValide(c.Cle) || vues[c.Cle] {
-			return erreur(joindre("rencontre.conditions", i)+".cle", "clé absente, mal formée ou en double")
+			v.echec(joindre("rencontre.conditions", i)+".cle", "clé absente, mal formée ou en double")
 		}
 		vues[c.Cle] = true
 		if c.Libelle == "" {
@@ -83,20 +91,19 @@ func (x *Rencontres) normaliser() error {
 		}
 	}
 	for i := range x.Verdicts {
-		v := &x.Verdicts[i]
-		if v.Cle = strings.TrimSpace(v.Cle); !cleValide(v.Cle) {
-			return erreur(joindre("rencontre.verdicts", i)+".cle", "clé absente ou mal formée")
+		y := &x.Verdicts[i]
+		if y.Cle = strings.TrimSpace(y.Cle); !cleValide(y.Cle) {
+			v.echec(joindre("rencontre.verdicts", i)+".cle", "clé absente ou mal formée")
 		}
-		if v.Ton != "" && v.Ton != "ok" && v.Ton != "warn" && v.Ton != "danger" {
-			return erreur(joindre("rencontre.verdicts", i)+".ton", "ok, warn ou danger")
+		if y.Ton != "" && y.Ton != "ok" && y.Ton != "warn" && y.Ton != "danger" {
+			v.echec(joindre("rencontre.verdicts", i)+".ton", "ok, warn ou danger")
 		}
 	}
 	for i, a := range x.Alertes {
 		if (a.Quand != "nc" && a.Quand != "ecart_nc") || strings.TrimSpace(a.Texte) == "" {
-			return erreur(joindre("rencontre.alertes", i), "« quand » vaut nc ou ecart_nc, avec un texte")
+			v.echec(joindre("rencontre.alertes", i), "« quand » vaut nc ou ecart_nc, avec un texte")
 		}
 	}
-	return nil
 }
 
 // PointsDe : points d'une créature selon son NC (la ligne la plus proche ; au-delà de la table,
@@ -236,7 +243,7 @@ func (x *Rencontres) Evaluer(d DemandeRencontre) Evaluation {
 
 func (v *validation) rencontre() {
 	if x := v.p.Rencontre; x != nil && v.err == nil {
-		v.err = x.normaliser()
+		x.mettreEnOrdre(v)
 	}
 }
 

@@ -2,6 +2,7 @@ package pack
 
 import (
 	"maps"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -123,9 +124,9 @@ func (v *validation) lesTables() {
 		t, ou := &v.p.Tables[i], joindre("tables", i)
 		v.nom(ou+".nom", &t.Nom)
 		if err := v.jeu.Verifier(t.Des, des.Table); err != nil {
-			v.echec(ou+".des", "%v", err)
+			v.echecDes(ou+".des", t.Des, err)
 		} else if _, err := v.jeu.Lancer(t.Des); err != nil {
-			v.echec(ou+".des", "%v", err)
+			v.echecDes(ou+".des", t.Des, err)
 		}
 		v.nombre(ou+".modificateur", t.Modificateur, v.combat)
 		if len(t.Lignes) == 0 {
@@ -134,6 +135,9 @@ func (v *validation) lesTables() {
 		v.taille(ou+".lignes", len(t.Lignes), ClesMax)
 		if v.err != nil {
 			return
+		}
+		if len(t.Lignes) > ClesMax {
+			continue
 		}
 		v.plages(ou+".lignes", t.Lignes)
 		for k := range t.Lignes {
@@ -151,37 +155,67 @@ func (v *validation) lesTables() {
 			}
 			if l.Degats != "" {
 				if err := v.jeu.Verifier(l.Degats, des.Degats); err != nil {
-					v.echec(o+".degats", "%v", err)
+					v.echecDes(o+".degats", l.Degats, err)
 				}
 			}
 			v.effets(o+".effets", l.Effets, portee, false)
 			v.table(o+".table", l.Table)
 		}
 	}
+	if v.trous["tables"] {
+		return
+	}
+	fautives := map[int]bool{}
 	for i := range v.p.Tables {
-		if v.err == nil {
-			v.renvois(i, i, nil)
+		if v.err == nil && !fautives[i] {
+			v.renvois(i, i, nil, fautives)
 		}
 	}
 }
 
-// renvois refuse une table qui revient sur elle-même, ou plus de RenvoisMax à la suite.
-func (v *validation) renvois(depart, i int, suite []int) {
-	if slices.Contains(suite, i) {
+var reDeDuPack = regexp.MustCompile(`(^|[^a-z0-9_.])\d*d[a-z]`)
+
+// echecDes : une formule de dés illisible ; quand elle cite un dé du pack et que ces dés sont eux-mêmes en
+// faute, elle n'apprend rien.
+func (v *validation) echecDes(chemin, texte string, err error) {
+	if v.releve == nil || !v.jeuFautif || !reDeDuPack.MatchString(texte) {
+		v.echec(chemin, "%v", err)
+	}
+}
+
+// renvois refuse une table qui revient sur elle-même, ou plus de RenvoisMax à la suite. fautives : les
+// tables d'une suite déjà refusée. Faux : la suite est refusée.
+func (v *validation) renvois(depart, i int, suite []int, fautives map[int]bool) bool {
+	refuser := func(l []int) bool {
+		for _, x := range l {
+			fautives[x] = true
+		}
+		return false
+	}
+	switch {
+	case fautives[i]:
+		return refuser(suite)
+	case slices.Contains(suite, i):
 		v.echec(joindre("tables", depart), "les renvois tournent en rond : %s", v.chemin(append(suite, i)))
-	} else if suite = append(slices.Clone(suite), i); len(suite) > RenvoisMax+1 {
+		return refuser(suite)
+	}
+	if suite = append(slices.Clone(suite), i); len(suite) > RenvoisMax+1 {
 		v.echec(joindre("tables", depart), "%d renvois à la suite au plus : %s", RenvoisMax, v.chemin(suite))
+		return refuser(suite)
 	}
 	vues := map[string]bool{}
 	for _, l := range v.p.Tables[i].Lignes {
 		if v.err != nil {
-			return
+			return false
 		}
-		if l.Table != "" && !vues[l.Table] {
+		if n, ok := v.tables[l.Table]; ok && l.Table != "" && !vues[l.Table] {
 			vues[l.Table] = true
-			v.renvois(depart, v.tables[l.Table], suite)
+			if !v.renvois(depart, n, suite, fautives) {
+				return false
+			}
 		}
 	}
+	return true
 }
 
 func (v *validation) chemin(l []int) string {

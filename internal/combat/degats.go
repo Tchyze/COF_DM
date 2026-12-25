@@ -199,7 +199,7 @@ func (st *Etat) lancerParts(l []PartSubie, cible *Combattant, d *pack.Degats, pl
 		x := &l[i]
 		brut, detail := 0, "0"
 		if strings.TrimSpace(x.Dm) != "" {
-			j, err := lancerDm(st.rg.jeu(), x.Dm, doser(d, x.Principale), De)
+			j, err := lancerDm(st.rg.jeu(), x.Dm, doser(d, x.Principale), st.de(De))
 			if err != nil {
 				return 0, err
 			}

@@ -64,11 +64,18 @@ func (e *ErrChangementSysteme) Error() string {
 func (s *Store) Pack() PackLu {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.packLu != nil {
-		return *s.packLu
+	if s.packLu == nil {
+		lu := preparerPack(assembler(s.db))
+		s.packLu = &lu
 	}
+	return *s.packLu
+}
+
+// PackPrepare : un pack assemblé, tel que Pack le rendrait une fois rangé.
+func PackPrepare(p *pack.Pack) PackLu { return preparerPack(p, nil) }
+
+func preparerPack(p *pack.Pack, err error) PackLu {
 	lu := PackLu{}
-	p, err := assembler(s.db)
 	if err == nil && p != nil {
 		lu.Pack = p
 		if lu.Voies, err = p.Voies(); err == nil {
@@ -90,7 +97,6 @@ func (s *Store) Pack() PackLu {
 	if lu.Combat == nil {
 		lu.Combat, _ = combat.NouvellesRegles(nil)
 	}
-	s.packLu = &lu
 	return lu
 }
 
@@ -253,140 +259,6 @@ func systemeUtilise(q execer) (bool, error) {
 	return false, rows.Err()
 }
 
-// ImporterPack réimporte un pack déjà lu (pack.Lire) : les règles deviennent les siennes, ses
-// éléments remplacent ceux de même identité et les autres sont gardés. D'un autre système (autre
-// « cle »), tout est remplacé, éléments compris : sans confirmer, c'est refusé
-// (ErrChangementSysteme) dès que l'univers a de quoi s'en servir. auteur vide : rien au journal.
-func (s *Store) ImporterPack(n *pack.Pack, confirmer bool, auteur string) (pack.Bilan, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	defer s.oublierPack()
-	var bilan pack.Bilan
-	tx, err := s.db.Begin()
-	if err != nil {
-		return bilan, err
-	}
-	defer func() { _ = tx.Rollback() }()
-	// un pack rangé illisible ne doit pas empêcher d'en importer un sain
-	actuel, err := lirePackMeta(tx)
-	var illisible *pack.Erreur
-	if err != nil && !errors.As(err, &illisible) {
-		return bilan, err
-	}
-	base := pack.Vide()
-	switch {
-	case illisible != nil && err != nil:
-		var elements int
-		if err := tx.QueryRow(`SELECT COUNT(*) FROM documents WHERE coll=?`, CollParcours).Scan(&elements); err != nil {
-			return bilan, err
-		}
-		utilise, err := systemeUtilise(tx)
-		if err != nil {
-			return bilan, err
-		}
-		cle, err := cleRangee(tx)
-		if err != nil {
-			return bilan, err
-		}
-		if cle != n.Cle {
-			if err := verifierAssemble(n); err != nil {
-				return bilan, err
-			}
-		}
-		if (utilise || elements > 0) && !confirmer {
-			return bilan, &ErrChangementSysteme{Nouveau: n.Cle, Illisible: true}
-		}
-		if cle == n.Cle {
-			l, err := lireElements(tx)
-			if err != nil {
-				return bilan, err
-			}
-			base = base.AvecElements(l)
-		}
-	case actuel != nil && actuel.Cle != n.Cle:
-		if err := verifierAssemble(n); err != nil { // refusé avant de demander quoi que ce soit
-			return bilan, err
-		}
-		utilise, err := systemeUtilise(tx)
-		if err != nil {
-			return bilan, err
-		}
-		if utilise && !confirmer {
-			return bilan, &ErrChangementSysteme{Ancien: actuel.Cle, Nouveau: n.Cle}
-		}
-	case actuel != nil:
-		elements, err := lireElements(tx)
-		if err != nil {
-			return bilan, err
-		}
-		base = actuel.AvecElements(elements)
-	}
-	recu := slices.Clone(n.Elements())
-	for i := range recu {
-		recu[i].ID = 0
-	}
-	if bilan, err = base.Fusionner(n.AvecElements(recu)); err != nil {
-		return bilan, invalide("%s", majusculeInitiale(err.Error()))
-	}
-	if err := verifierAssemble(base); err != nil {
-		return pack.Bilan{}, err
-	}
-	anciens := map[int64]string{}
-	rows, err := tx.Query(`SELECT id, data FROM documents WHERE coll=?`, CollParcours)
-	if err != nil {
-		return bilan, err
-	}
-	for rows.Next() {
-		var id int64
-		var data string
-		if err := rows.Scan(&id, &data); err != nil {
-			rows.Close()
-			return bilan, err
-		}
-		anciens[id] = data
-	}
-	rows.Close()
-	now := maintenant()
-	for _, e := range base.Elements() {
-		id := e.ID
-		e.ID = 0
-		b, err := json.Marshal(e)
-		if err != nil {
-			return bilan, err
-		}
-		if avant, ok := anciens[id]; ok {
-			delete(anciens, id)
-			if avant != string(b) {
-				if _, err := tx.Exec(`UPDATE documents SET data=?, modifie=? WHERE id=?`, string(b), now, id); err != nil {
-					return bilan, err
-				}
-			}
-			continue
-		}
-		if id, err = prochainID(tx, "documents"); err != nil {
-			return bilan, err
-		}
-		if _, err := tx.Exec(`INSERT INTO documents (id, coll, data, cree, modifie) VALUES (?,?,?,?,?)`, id, CollParcours, string(b), now, now); err != nil {
-			return bilan, err
-		}
-	}
-	for id := range anciens {
-		if _, err := tx.Exec(`DELETE FROM documents WHERE id=?`, id); err != nil {
-			return bilan, err
-		}
-	}
-	if err := ecrireMetaPack(tx, base); err != nil {
-		return bilan, err
-	}
-	if auteur != "" {
-		noter(tx, "règles", 0, "", fmt.Sprintf("pack « %s » importé : %d éléments nouveaux, %d mis à jour", base.Titre, bilan.Nouveaux, bilan.MisAJour), auteur)
-	}
-	if bilan.Problemes == nil {
-		bilan.Problemes = []string{}
-	}
-	return bilan, tx.Commit()
-}
-
 // ViderPack retire le pack et ses éléments (les fiches et les feuilles gardent leurs valeurs).
 func (s *Store) ViderPack(confirmer bool, auteur string) error {
 	s.mu.Lock()
@@ -441,8 +313,8 @@ func verifierUnique(elements []pack.Element, x pack.Element) error {
 }
 
 // preparerElement valide un élément reçu contre le pack de l'univers et le renvoie tel qu'il se
-// range.
-func preparerElement(p *pack.Pack, data []byte) (pack.Element, []byte, error) {
+// range ; avant : ce qu'il était (vide : il est nouveau).
+func preparerElement(p *pack.Pack, avant pack.Element, data []byte) (pack.Element, []byte, error) {
 	var e pack.Element
 	if p == nil {
 		return e, nil, invalide("Aucun pack système : importez-en un avant d'ajouter des éléments.")
@@ -451,7 +323,13 @@ func preparerElement(p *pack.Pack, data []byte) (pack.Element, []byte, error) {
 	if err != nil {
 		return e, nil, invalide("%s", majusculeInitiale(err.Error()))
 	}
-	return e, norm, json.Unmarshal(norm, &e)
+	if err := json.Unmarshal(norm, &e); err != nil {
+		return e, nil, err
+	}
+	// d'où il vient ne se saisit pas
+	e.Extra, e.Recu = avant.Extra, avant.Recu
+	norm, err = json.Marshal(e)
+	return e, norm, err
 }
 
 // CreerElement ajoute un élément de parcours.
@@ -468,7 +346,7 @@ func (s *Store) CreerElement(data []byte, auteur string) (int64, []byte, error) 
 	if err != nil {
 		return 0, nil, err
 	}
-	e, norm, err := preparerElement(p, data)
+	e, norm, err := preparerElement(p, pack.Element{}, data)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -514,12 +392,12 @@ func (s *Store) ModifierElement(id int64, data []byte, auteur string) ([]byte, e
 	if err != nil {
 		return nil, err
 	}
-	e, norm, err := preparerElement(p, data)
-	if err != nil {
-		return nil, err
-	}
 	var avant pack.Element
 	if err := json.Unmarshal(doc.Data, &avant); err != nil {
+		return nil, err
+	}
+	e, norm, err := preparerElement(p, avant, data)
+	if err != nil {
 		return nil, err
 	}
 	if e.Type != avant.Type {

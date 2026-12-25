@@ -24,6 +24,60 @@ func fautifs() map[string]func(p map[string]any) {
 		"formule": func(p map[string]any) {
 			p["derivees"].([]any)[0].(map[string]any)["formule"] = "v.initiative + v.defense"
 		},
+		// les fichiers d'un jeu
+		"extra sans nom":  func(p map[string]any) { p["extras"] = []any{map[string]any{"cle": "e", "nom": ""}} },
+		"extra en double": func(p map[string]any) { p["extras"] = append(grandeListe(1, "", nil), grandeListe(1, "", nil)...) },
+		"trop d'extras":   func(p map[string]any) { p["extras"] = grandeListe(pack.ExtrasMax+1, "", nil) },
+		"objet sans nom":  func(p map[string]any) { p["equipement"] = []any{map[string]any{"nom": " "}} },
+		"objet inconnu": func(p map[string]any) {
+			p["equipement"] = []any{map[string]any{"nom": "O", "emplacement": "nulle_part"}}
+		},
+		"objet en double": func(p map[string]any) {
+			p["equipement"] = []any{map[string]any{"nom": "O"}, map[string]any{"nom": "o"}}
+		},
+		"trop d'objets": func(p map[string]any) {
+			l := []any{}
+			for i := range pack.EquipementMax {
+				l = append(l, map[string]any{"nom": fmt.Sprint("o", i)})
+			}
+			p["equipement"], p["extras"] = l, []any{map[string]any{"cle": "e", "nom": "E", "equipement": []any{map[string]any{"nom": "un de trop"}}}}
+		},
+		"exemple sans genre": func(p map[string]any) { p["exemples"] = []any{exemple("A", nil)} },
+		"exemple en double":  func(p map[string]any) { p["exemples"] = []any{exemple("A", "jet"), exemple("a", "jet")} },
+		"exemple sans PJ": func(p map[string]any) {
+			p["bestiaire"] = map[string]any{"exemples": []any{exemple("A", "pj")}}
+		},
+		"attendu mal nommé": func(p map[string]any) {
+			x := exemple("A", "jet")
+			x["attendu"] = map[string]any{"constructor": 1}
+			p["extras"] = []any{map[string]any{"cle": "e", "nom": "E", "exemples": []any{x}}}
+		},
+		"trop d'exemples": func(p map[string]any) {
+			l := []any{}
+			for i := range pack.ExemplesMax {
+				l = append(l, exemple(fmt.Sprint("x", i), "jet"))
+			}
+			p["exemples"], p["bestiaire"] = l, map[string]any{"exemples": []any{exemple("un de trop", "jet")}}
+		},
+		"règle à la main en double": func(p map[string]any) {
+			x := map[string]any{"titre": "T", "texte": "x"}
+			p["bestiaire"] = map[string]any{"a_la_main": []any{x, x}}
+		},
+		"règle à la main sans texte": func(p map[string]any) {
+			p["extras"] = []any{map[string]any{"cle": "e", "nom": "E", "a_la_main": []any{map[string]any{"titre": "T"}}}}
+		},
+		"règle à la main trop longue": func(p map[string]any) {
+			p["a_la_main"] = []any{map[string]any{"titre": "T", "texte": strings.Repeat("x", 2001)}}
+		},
+		"trop de règles à la main": func(p map[string]any) {
+			l := []any{}
+			for i := range pack.ALaMainMax + 1 {
+				l = append(l, map[string]any{"titre": fmt.Sprint("t", i), "texte": "x"})
+			}
+			p["a_la_main"] = l
+		},
+		"clé d'extra":      func(p map[string]any) { p["extras"] = []any{map[string]any{"cle": "prototype", "nom": "E"}} },
+		"révision immense": func(p map[string]any) { p["bestiaire"] = map[string]any{"revision": strings.Repeat("a", 200)} },
 		// lot 5 : chaque nouveau chemin du format
 		"dizaines hors d100": func(p map[string]any) {
 			jet(p)["des"].([]any)[0].(map[string]any)["dizaines"] = map[string]any{"plus": "1", "garder": "bas"}
@@ -301,6 +355,13 @@ func TestPackFautifParUnivers(t *testing.T) {
 	for nom, changer := range fautifs() {
 		t.Run(nom, func(t *testing.T) {
 			p := packFautif(t, changer)
+			// l'import le refuse, seul ou avec d'autres fichiers
+			suite := pack.Fichier{Nom: "suite.json", Data: []byte(`{"format":"cof-dm-pack","version":1,"cle":"essai","titre":"Essai","partie":"elements"}`)}
+			for _, l := range [][]pack.Fichier{{{Nom: "regles.json", Data: []byte(p)}}, {{Nom: "regles.json", Data: []byte(p)}, suite}} {
+				if e := pack.Examiner(l); e.Pack != nil || len(e.Erreurs()) == 0 {
+					t.Errorf("pack fautif accepté à l'import (%d fichiers)", len(l))
+				}
+			}
 			// fichier .cofdm ouvert tel quel : il s'ouvre, sans rien calculer de ce pack
 			chemin := filepath.Join(t.TempDir(), "piege.cofdm")
 			s, err := Ouvrir(chemin)
@@ -417,4 +478,8 @@ func TestPacksFautifsRaison(t *testing.T) {
 			t.Errorf("%s : %v", nom, err)
 		}
 	}
+}
+
+func exemple(nom string, genre any) map[string]any {
+	return map[string]any{"nom": nom, "genre": genre, "origine": "livre", "attendu": map[string]any{"total": 1}}
 }
