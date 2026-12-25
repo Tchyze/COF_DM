@@ -39,6 +39,8 @@ type EtatImport struct {
 	Avant, Apres *pack.Pack
 	Monstres     []Document
 	Feuilles     []FeuilleRangee
+	// Recus : les monstres que l'import vient de ranger, tels que ses fichiers les donnent.
+	Recus map[int64]bool
 }
 
 // FeuilleRangee : la feuille d'un PJ, telle qu'elle est rangée.
@@ -68,6 +70,7 @@ type BilanCreatures struct {
 	Gardes     []pack.Touche `json:"gardes"`
 	Remplaces  int           `json:"remplaces"`
 	Absents    []pack.Touche `json:"absents"`
+	recus      map[int64]bool
 }
 
 // ErrCasse : de nouvelles règles n'ont plus ce dont l'univers se sert ; pas encore confirmé.
@@ -134,7 +137,7 @@ func (s *Store) Importer(im Import) (BilanImport, error) {
 		}
 	}
 	if im.Controler != nil && !im.SansRegles && avant != nil && apres != nil && avant.Cle == apres.Cle {
-		etat := EtatImport{Avant: avant, Apres: apres}
+		etat := EtatImport{Avant: avant, Apres: apres, Recus: b.Monstres.recus}
 		if etat.Monstres, err = lireDocs(tx, "monstres"); err != nil {
 			return b, err
 		}
@@ -193,7 +196,7 @@ func lireFeuilles(q execer) ([]FeuilleRangee, error) {
 // nom, ou ce qu'un import précédent avait apporté sous ce nom) sont mises à jour, la case « disparaît en
 // tombant » du MJ gardée ; celles que le MJ a modifiées ne le sont qu'à sa demande.
 func rangerCreatures(tx execer, im Import) (b BilanCreatures, err error) {
-	b.Gardes, b.Absents = []pack.Touche{}, []pack.Touche{}
+	b.Gardes, b.Absents, b.recus = []pack.Touche{}, []pack.Touche{}, map[int64]bool{}
 	if len(im.Creatures) == 0 && !im.Entier {
 		return b, nil
 	}
@@ -252,7 +255,9 @@ func rangerCreatures(tx execer, im Import) (b BilanCreatures, err error) {
 			switch {
 			case rangee == empreinte:
 				b.Identiques++
-				if la.m.Recu == x.Recu {
+				b.recus[la.id] = true
+				// la version du MJ, exportée puis reprise, reste la sienne : l'ancienne marque le dit encore
+				if la.m.Recu != "" || la.m.Source == pack.Maison {
 					continue
 				}
 			case modifie && (im.Remplacer == nil || !im.Remplacer("monstres", la.id)):
@@ -260,6 +265,7 @@ func rangerCreatures(tx execer, im Import) (b BilanCreatures, err error) {
 				continue
 			default:
 				b.MisesAJour++
+				b.recus[la.id] = true
 				if modifie {
 					b.Remplaces++
 				}
@@ -282,6 +288,7 @@ func rangerCreatures(tx execer, im Import) (b BilanCreatures, err error) {
 		if _, err := tx.Exec(`INSERT INTO documents (id, coll, data, cree, modifie) VALUES (?,'monstres',?,?,?)`, id, string(data), now, now); err != nil {
 			return b, err
 		}
+		b.recus[id] = true
 		b.Creees++
 	}
 	if im.Entier {

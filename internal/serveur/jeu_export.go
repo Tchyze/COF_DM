@@ -164,7 +164,14 @@ func fichierPack(lu store.PackLu) ([]byte, error) {
 	if lu.Pack == nil {
 		return nil, lu.Err
 	}
-	return lu.Pack.AvecElements(sansMarques(lu.Pack.Elements())).Exporter()
+	p := lu.Pack.AvecElements(sansMarques(lu.Pack.Elements()))
+	p.Extras = slices.Clone(p.Extras)
+	for _, e := range p.Elements() { // un extra que le pack ne connaît plus : sans son nom, le fichier serait refusé
+		if e.Extra != "" && p.Extra(e.Extra) == nil {
+			p.Extras = append(p.Extras, pack.Extra{Cle: e.Extra, Nom: e.Extra})
+		}
+	}
+	return p.Exporter()
 }
 
 // fichierDe : un fichier du jeu : l'en-tête de sa partie, puis contenu.

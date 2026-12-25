@@ -34,7 +34,7 @@ func nouveauMonnaies(t *testing.T, b *banc) *bancMonnaies {
 
 func (m *bancMonnaies) importer(surcharge string) {
 	m.t.Helper()
-	if c, v := m.local("POST", "/api/pack/import", json.RawMessage(packEssai(surcharge))); c != 200 {
+	if c, v := m.local("POST", "/api/pack/import?confirmer=1", json.RawMessage(packEssai(surcharge))); c != 200 {
 		m.t.Fatalf("pack : %d %v", c, v)
 	}
 }

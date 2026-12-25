@@ -1,6 +1,7 @@
 package serveur
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/Tchyze/cof_dm/internal/fiches"
+	"github.com/Tchyze/cof_dm/internal/modele"
 	"github.com/Tchyze/cof_dm/internal/pack"
 	"github.com/Tchyze/cof_dm/internal/store"
 )
@@ -103,6 +105,12 @@ func jeuSansFormat(l []pack.Fichier) (*jeuRecu, error) {
 			continue
 		}
 		biblio := x.Format == formatBiblio
+		// un bestiaire de jeu sans son « format » : le lire comme une ancienne liste en perdrait le reste en silence
+		var cles map[string]json.RawMessage
+		_ = json.Unmarshal(data, &cles)
+		if !biblio && slices.ContainsFunc([]string{"partie", "cle", "extra", "exemples", "a_la_main", "attendus"}, func(c string) bool { return cles[c] != nil }) {
+			continue
+		}
 		if !biblio && liste == nil && (x.Format != "" || x.Monstres == nil) {
 			continue
 		}
@@ -186,23 +194,19 @@ func jeuDeBibliotheque(b Bibliotheque) (*jeuRecu, error) {
 }
 
 // recevoirBibliotheque ajoute la bibliothèque d'un univers à celui-ci, comme un import de ses fichiers.
-func (s *Serveur) recevoirBibliotheque(b Bibliotheque, confirmer bool, auteur string) (map[string]any, error) {
+func (s *Serveur) recevoirBibliotheque(ctx context.Context, b Bibliotheque, confirmer bool, auteur string) (map[string]any, error) {
 	j, err := jeuDeBibliotheque(b)
 	if err != nil {
 		return nil, err
 	}
 	im := j.importer()
 	im.Confirmer, im.Auteur = confirmer, auteur
-	return s.importerJeu(j, im)
+	return s.importerJeu(ctx, j, im)
 }
 
 // importerJeu range ce qui est reçu et dit ce qui a changé (ou ce qui changerait, à l'essai).
-func (s *Serveur) importerJeu(j *jeuRecu, im store.Import) (map[string]any, error) {
-	recues := map[string]bool{}
-	for _, m := range j.creatures {
-		recues[m.Ident()] = true
-	}
-	im.Controler = func(e store.EtatImport) []string { return casseParRegles(e, recues) }
+func (s *Serveur) importerJeu(ctx context.Context, j *jeuRecu, im store.Import) (map[string]any, error) {
+	im.Controler = casseParRegles
 	b, err := s.store.Importer(im)
 	if err != nil {
 		return nil, err
@@ -235,7 +239,7 @@ func (s *Serveur) importerJeu(j *jeuRecu, im store.Import) (map[string]any, erro
 		out["monstres"], out["rejets"] = b.Monstres, rejets
 	}
 	if b.Pack.Pack != nil && len(sortes) > 0 {
-		out["controle"] = controleRecu(b, sortes)
+		out["controle"] = controleRecu(ctx, b, sortes)
 	}
 	return out, nil
 }
@@ -273,7 +277,7 @@ func (s *Serveur) packImporter(w http.ResponseWriter, r *http.Request) {
 	if q.Get("modifies") == "remplacer" {
 		im.Remplacer = func(string, int64) bool { return true }
 	}
-	out, err := s.importerJeu(j, im)
+	out, err := s.importerJeu(r.Context(), j, im)
 	if err != nil {
 		erreurPack(w, err)
 		return
@@ -294,8 +298,8 @@ func manquesMonstre(p *pack.Pack, rg rgCombat, m *fiches.Monstre) (l []string, c
 }
 
 // casseParRegles : ce que l'univers garde et que les nouvelles règles n'ont plus, sauf ce qui manquait déjà.
-// recues : les monstres du même import, vérifiés avec lui.
-func casseParRegles(e store.EtatImport, recues map[string]bool) []string {
+// Les monstres pris du même import ont été vérifiés avec lui ; ceux que le MJ garde, non.
+func casseParRegles(e store.EtatImport) []string {
 	out := []string{}
 	ajouter := func(qui string, avant, apres []string) {
 		neufs := slices.DeleteFunc(apres, func(x string) bool { return slices.Contains(avant, x) })
@@ -307,7 +311,7 @@ func casseParRegles(e store.EtatImport, recues map[string]bool) []string {
 	avant, apres := store.PackPrepare(e.Avant), store.PackPrepare(e.Apres)
 	for _, d := range e.Monstres {
 		var m fiches.Monstre
-		if json.Unmarshal(d.Data, &m) != nil || recues[m.Ident()] {
+		if json.Unmarshal(d.Data, &m) != nil || e.Recus[d.ID] {
 			continue
 		}
 		a, _ := manquesMonstre(e.Avant, avant.Combat, &m)
@@ -352,6 +356,32 @@ func clesDeFeuille(p *pack.Pack) map[string]string {
 	for _, x := range p.Attaques {
 		out["attaque."+x.Cle] = x.Nom
 	}
+	for _, x := range p.Groupes {
+		out["groupe."+x.Cle] = x.Nom
+	}
+	for _, x := range p.LesMonnaies() {
+		out["monnaie."+x.Cle] = x.Nom
+	}
+	for _, x := range p.LesEmplacements() {
+		out["emplacement."+x.Cle] = x.Nom
+	}
+	for _, x := range p.ValeursArme {
+		out["arme."+x.Cle] = x.Nom
+	}
+	for _, x := range p.Tables {
+		out["table."+x.Cle] = x.Nom
+	}
+	for _, x := range p.Repos {
+		out["repos."+x.Cle] = x.Nom
+	}
+	if c := p.Combat; c != nil {
+		for _, x := range c.TypesDegats {
+			out["type."+x.Cle] = x.Nom
+		}
+		for _, x := range c.ModesDegats {
+			out["mode."+x.Cle] = x.Nom
+		}
+	}
 	return out
 }
 
@@ -378,12 +408,69 @@ func clesSaisies(f *fiches.Feuille) (l []string) {
 			l = append(l, "v."+k)
 		}
 	}
+	arme := func(attaque, degats string, parts []modele.PartDegats, tables map[string]string, valeurs map[string]int) {
+		l = append(l, "attaque."+attaque, "type."+degats)
+		for _, x := range parts {
+			l = append(l, "type."+x.TypeDegats)
+		}
+		l = append(l, prefixer("table.", slices.Collect(maps.Values(tables)))...)
+		l = append(l, prefixer("arme.", slices.Collect(maps.Keys(valeurs)))...)
+	}
+	cible := func(c string) {
+		if x, ok := strings.CutPrefix(c, "resiste."); ok {
+			t, m, _ := strings.Cut(x, ".")
+			l = append(l, "type."+t, "mode."+m)
+			return
+		}
+		if x, ok := strings.CutPrefix(c, "degats."); ok {
+			c = "attaque." + x
+		}
+		l = append(l, strings.TrimSuffix(c, ".max"))
+	}
+	for _, x := range f.Attaques {
+		arme(x.Type, x.TypeDegats, x.Parts, x.Tables, x.ValeursArme)
+	}
+	for _, x := range f.Resistances {
+		l = append(l, "type."+x.Type, "mode."+x.Mode)
+	}
+	for k, n := range f.Bourse {
+		if n != 0 {
+			l = append(l, "monnaie."+k)
+		}
+	}
+	for _, x := range f.EffetsActifs {
+		for _, b := range x.Bonus {
+			cible(b.Cible)
+		}
+		if x.Recurrent != nil {
+			cible("ressource." + x.Recurrent.Cible)
+		}
+		l = append(l, "repos."+x.Duree.Repos)
+	}
 	for _, o := range f.Inventaire {
-		if o.Arme != nil {
-			l = append(l, "attaque."+o.Arme.Type)
+		if o.Porte {
+			l = append(l, "emplacement."+o.Emplacement)
+		}
+		if a := o.Arme; a != nil {
+			arme(a.Type, a.TypeDegats, a.Parts, a.Tables, a.ValeursArme)
 		}
 		for _, b := range o.Bonus {
-			l = append(l, b.Cible)
+			cible(b.Cible)
+		}
+		if u := o.Utilisation; u != nil {
+			if u.Charges != nil {
+				if c, ok := strings.CutPrefix(u.Charges.Recharge, "repos:"); ok {
+					l = append(l, "repos."+c)
+				}
+			}
+			if e := u.Effet; e != nil {
+				for _, x := range e.Immediat {
+					l = append(l, "ressource."+x.Cible)
+				}
+				for _, b := range e.Bonus {
+					cible(b.Cible)
+				}
+			}
 		}
 	}
 	return l

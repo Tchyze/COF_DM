@@ -1,15 +1,19 @@
 package serveur
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"maps"
 	"math"
 	"net/http"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Tchyze/cof_dm/internal/combat"
 	"github.com/Tchyze/cof_dm/internal/fiches"
@@ -59,19 +63,30 @@ type controleJeu struct {
 	SansExemple []pack.Porteur    `json:"sans_exemple"`
 }
 
-// controler rejoue tous les exemples du jeu.
-func controler(lu store.PackLu, monstres []*fiches.Monstre) controleJeu {
+// dureeControle : au-delà, les exemples restants ne se rejouent pas. Sur un serveur, un contrôle occupe la place
+// des traitements lourds.
+var dureeControle = 20 * time.Second
+
+// controler rejoue tous les exemples du jeu ; ctx fini : plus personne n'attend la suite.
+func controler(ctx context.Context, lu store.PackLu, monstres []*fiches.Monstre) controleJeu {
 	out := controleJeu{Exemples: []resultatExemple{}, Comptes: []compteAttendu{}, SansExemple: []pack.Porteur{}}
 	if lu.Pack == nil || lu.Regles == nil {
 		return out
 	}
-	k := &controle{lu: lu, monstres: monstres}
+	k, fin := nouveauControle(lu, monstres), time.Now().Add(dureeControle)
 	for _, f := range lu.Pack.Porteurs() {
 		if len(f.Exemples) == 0 && (f.Sorte != pack.PartieBestiaire || len(monstres) > 0) {
 			out.SansExemple = append(out.SansExemple, f)
 		}
 		for i := range f.Exemples {
-			out.Exemples = append(out.Exemples, k.exemple(f, &f.Exemples[i]))
+			x := &f.Exemples[i]
+			if ctx.Err() != nil || time.Now().After(fin) {
+				r := nouveauResultat(f, x)
+				r.Erreur = "Pas rejoué : le contrôle de ce jeu prend trop de temps. Retirez des exemples, ou allégez-les."
+				out.Exemples = append(out.Exemples, r)
+				continue
+			}
+			out.Exemples = append(out.Exemples, k.exemple(f, x))
 		}
 	}
 	return out
@@ -112,7 +127,7 @@ func comptesDe(p *pack.Pack, sortes []pack.Sorte) []compteAttendu {
 
 // controleRecu : tous les exemples du jeu après un import (ou son essai), et ce que ses fichiers disaient
 // porter. Seuls les fichiers reçus sont signalés sans exemple.
-func controleRecu(b store.BilanImport, sortes []pack.Sorte) controleJeu {
+func controleRecu(ctx context.Context, b store.BilanImport, sortes []pack.Sorte) controleJeu {
 	var monstres []*fiches.Monstre
 	for _, d := range b.Bestiaire {
 		m := &fiches.Monstre{}
@@ -120,7 +135,7 @@ func controleRecu(b store.BilanImport, sortes []pack.Sorte) controleJeu {
 			monstres = append(monstres, m)
 		}
 	}
-	out := controler(b.Pack, monstres)
+	out := controler(ctx, b.Pack, monstres)
 	out.Comptes, out.SansExemple = comptesDe(b.Pack.Pack, sortes), []pack.Porteur{}
 	porteurs := b.Pack.Pack.Porteurs()
 	for _, s := range sortes {
@@ -161,7 +176,7 @@ func (s *Serveur) packControler(w http.ResponseWriter, r *http.Request) {
 		erreurStore(w, err)
 		return
 	}
-	repondre(w, 200, controler(s.store.Pack(), monstres))
+	repondre(w, 200, controler(r.Context(), s.store.Pack(), monstres))
 }
 
 // exempleRetirer : ?sorte=regles|bestiaire|extra&extra=&nom= ; un exemple gardé d'un ancien fichier.
@@ -182,6 +197,75 @@ func (s *Serveur) exempleRetirer(w http.ResponseWriter, r *http.Request) {
 type controle struct {
 	lu       store.PackLu
 	monstres []*fiches.Monstre
+	// par référence, et par nom : leurs places, dans l'ordre du pack (un même nom peut revenir)
+	elements, objets, betes index
+	catalogue               []*pack.ObjetCatalogue
+	voies                   index
+}
+
+// index : où se trouve ce qui porte une référence ou un nom.
+type index struct{ ref, nom map[string][]int }
+
+func indexer(n int, de func(int) (ref, nom string)) index {
+	x := index{map[string][]int{}, map[string][]int{}}
+	for i := range n {
+		ref, nom := de(i)
+		if ref != "" {
+			x.ref[ref] = append(x.ref[ref], i)
+		}
+		x.nom[pack.Cle(nom)] = append(x.nom[pack.Cle(nom)], i)
+	}
+	return x
+}
+
+// chercher : la première place dont la référence ou le nom est d, et que garde accepte ; -1 : aucune.
+func (x index) chercher(d string, garde func(int) bool) int {
+	la := -1
+	for _, l := range [][]int{x.ref[d], x.nom[pack.Cle(d)]} {
+		if i := slices.IndexFunc(l, garde); i >= 0 && (la < 0 || l[i] < la) {
+			la = l[i]
+		}
+	}
+	return la
+}
+
+func tout(int) bool { return true }
+
+func nouveauControle(lu store.PackLu, monstres []*fiches.Monstre) *controle {
+	k := &controle{lu: lu, monstres: monstres}
+	l := lu.Pack.Elements()
+	k.elements = indexer(len(l), func(i int) (string, string) { return l[i].Ref, l[i].Nom })
+	k.voies = indexer(len(lu.Voies), func(i int) (string, string) { return lu.Voies[i].Ref, lu.Voies[i].Nom })
+	for i := range lu.Pack.Equipement {
+		k.catalogue = append(k.catalogue, &lu.Pack.Equipement[i])
+	}
+	for _, x := range lu.Pack.Extras {
+		for i := range x.Equipement {
+			k.catalogue = append(k.catalogue, &x.Equipement[i])
+		}
+	}
+	k.objets = indexer(len(k.catalogue), func(i int) (string, string) { return k.catalogue[i].Ref, k.catalogue[i].Nom })
+	k.betes = indexer(len(monstres), func(i int) (string, string) { return monstres[i].Ref, monstres[i].Nom })
+	return k
+}
+
+// reduit : le pack lu, dont la bibliothèque ne garde que ces voies ; les parcourir toutes pour chaque exemple
+// coûterait trop.
+func (k *controle) reduit(voies []fiches.Voie) store.PackLu {
+	lu := k.lu
+	lu.Voies = []pack.Voie{}
+	for _, v := range voies {
+		i := -1
+		if v.Ref != "" && len(k.voies.ref[v.Ref]) > 0 {
+			i = k.voies.ref[v.Ref][0]
+		} else if l := k.voies.nom[pack.Cle(v.Nom)]; len(l) > 0 {
+			i = l[0]
+		}
+		if i >= 0 {
+			lu.Voies = append(lu.Voies, k.lu.Voies[i])
+		}
+	}
+	return lu
 }
 
 func impossible(format string, a ...any) error { return combat.ErrAction(fmt.Sprintf(format, a...)) }
@@ -205,8 +289,20 @@ type mesures struct {
 	nom     func(cle string) string
 }
 
+func nouveauResultat(f pack.Porteur, x *pack.Exemple) resultatExemple {
+	return resultatExemple{Fichier: f, Nom: x.Nom, Genre: x.Genre, Origine: x.Origine, Livre: x.Livre, Page: x.Page, Ecarts: []ecartExemple{}}
+}
+
 func (k *controle) exemple(f pack.Porteur, x *pack.Exemple) (r resultatExemple) {
-	r = resultatExemple{Fichier: f, Nom: x.Nom, Genre: x.Genre, Origine: x.Origine, Livre: x.Livre, Page: x.Page, Ecarts: []ecartExemple{}}
+	r = nouveauResultat(f, x)
+	// une erreur imprévue du moteur ne doit pas empêcher d'importer un jeu
+	defer func() {
+		if e := recover(); e != nil {
+			log.Printf("panique sur un exemple de contrôle : %v\n%s", e, debug.Stack())
+			r = nouveauResultat(f, x)
+			r.Erreur = "Erreur interne de l'application sur cet exemple : signalez-la."
+		}
+	}()
 	var m mesures
 	var err error
 	switch x.Genre {
@@ -292,7 +388,7 @@ func nombreDe(v any) (float64, bool) {
 func (k *controle) pj(x *pack.PJExemple, libre *fiches.Attaque) (*fiches.Feuille, int, error) {
 	niveau := max(1, x.Niveau)
 	var voies []fiches.Voie
-	portes := map[string]bool{}
+	portes := map[int]bool{}
 	types := map[string]bool{}
 	if p := k.lu.Pack.Parcours; p != nil {
 		for _, t := range p.Types {
@@ -300,12 +396,12 @@ func (k *controle) pj(x *pack.PJExemple, libre *fiches.Attaque) (*fiches.Feuille
 		}
 	}
 	for _, d := range x.Parcours {
-		e, err := k.element(d)
+		i, e, err := k.element(d)
 		if err != nil {
 			return nil, 0, err
 		}
 		if !types[e.Type] {
-			portes[e.Ident()] = true
+			portes[i] = true
 			continue
 		}
 		v := fiches.Voie{Nom: e.Nom, Ref: e.Ref, Origine: k.origine(e), Rang: d.Rang}
@@ -372,8 +468,13 @@ func (k *controle) pj(x *pack.PJExemple, libre *fiches.Attaque) (*fiches.Feuille
 	return f, niveau, err
 }
 
-func (k *controle) apports(voies []fiches.Voie, portes map[string]bool) fiches.Apports {
-	return apportsDans(k.lu, caches{}, voies, func(e pack.Element) bool { return portes[e.Ident()] })
+// apports : portes, les places des éléments que le PJ a par sa fiche.
+func (k *controle) apports(voies []fiches.Voie, portes map[int]bool) fiches.Apports {
+	var l []pack.Element
+	for _, i := range slices.Sorted(maps.Keys(portes)) {
+		l = append(l, k.lu.Pack.Elements()[i])
+	}
+	return apportsDans(k.reduit(voies), caches{}, voies, l)
 }
 
 // clesConnues : une faute de frappe dans une clé ne passe pas pour un écart.
@@ -416,19 +517,19 @@ func (k *controle) clesConnues(x *pack.PJExemple) error {
 	return nil
 }
 
-func (k *controle) element(d pack.ElementExemple) (*pack.Element, error) {
+func (k *controle) element(d pack.ElementExemple) (int, *pack.Element, error) {
 	l := k.lu.Pack.Elements()
+	duType := func(i int) bool { return d.Type == "" || l[i].Type == d.Type }
+	if i := k.elements.chercher(d.Element, duType); i >= 0 {
+		return i, &l[i], nil
+	}
 	var noms []string
 	for i := range l {
-		if d.Type != "" && l[i].Type != d.Type {
-			continue
+		if duType(i) {
+			noms = append(noms, l[i].Nom)
 		}
-		if l[i].Ref != "" && l[i].Ref == d.Element || pack.Cle(l[i].Nom) == pack.Cle(d.Element) {
-			return &l[i], nil
-		}
-		noms = append(noms, l[i].Nom)
 	}
-	return nil, impossible("Élément « %s » introuvable ; %s.", d.Element, unDe(noms))
+	return 0, nil, impossible("Élément « %s » introuvable ; %s.", d.Element, unDe(noms))
 }
 
 // origine : celle qu'aurait cette voie posée par l'écran de la feuille.
@@ -449,28 +550,22 @@ func (k *controle) origine(e *pack.Element) string {
 }
 
 func (k *controle) objet(nom string) (*pack.ObjetCatalogue, error) {
-	var noms []string
-	listes := [][]pack.ObjetCatalogue{k.lu.Pack.Equipement}
-	for _, x := range k.lu.Pack.Extras {
-		listes = append(listes, x.Equipement)
+	if i := k.objets.chercher(nom, tout); i >= 0 {
+		return k.catalogue[i], nil
 	}
-	for _, l := range listes {
-		for i := range l {
-			if l[i].Ref != "" && l[i].Ref == nom || pack.Cle(l[i].Nom) == pack.Cle(nom) {
-				return &l[i], nil
-			}
-			noms = append(noms, l[i].Nom)
-		}
+	var noms []string
+	for _, x := range k.catalogue {
+		noms = append(noms, x.Nom)
 	}
 	return nil, impossible("Objet « %s » introuvable dans « equipement » ; %s.", nom, unDe(noms))
 }
 
 func (k *controle) monstre(nom string) (*fiches.Monstre, error) {
+	if i := k.betes.chercher(nom, tout); i >= 0 {
+		return k.monstres[i], nil
+	}
 	var noms []string
 	for _, m := range k.monstres {
-		if m.Ref != "" && m.Ref == nom || pack.Cle(m.Nom) == pack.Cle(nom) {
-			return m, nil
-		}
 		noms = append(noms, m.Nom)
 	}
 	return nil, impossible("Monstre « %s » introuvable au bestiaire ; %s.", nom, unDe(noms))
@@ -590,7 +685,7 @@ func (k *controle) niveau(x *pack.Exemple) (mesures, error) {
 		choix.Vie, choix.Des = &x.Des[0], nil
 	}
 	for _, d := range x.Rangs {
-		e, err := k.element(d)
+		_, e, err := k.element(d)
 		if err != nil {
 			return mesures{}, err
 		}
@@ -603,10 +698,10 @@ func (k *controle) niveau(x *pack.Exemple) (mesures, error) {
 	if _, err := f.Monter(niveau+1, choix, k.lu.Regles, 0); err != nil {
 		return mesures{}, err
 	}
-	portes := map[string]bool{}
+	portes := map[int]bool{}
 	for _, d := range x.PJ.Parcours {
-		if e, err := k.element(d); err == nil {
-			portes[e.Ident()] = true
+		if i, _, err := k.element(d); err == nil {
+			portes[i] = true
 		}
 	}
 	f.PrendreApports(k.apports(f.Voies, portes))
@@ -624,7 +719,7 @@ func (k *controle) combattant(id string, x *pack.PJExemple, monstre string, c *p
 		if err != nil {
 			return nil, err
 		}
-		f, kind = ficheDeFeuille(k.lu, 1, "le PJ", niveau, fe), "pj"
+		f, kind = ficheDeFeuille(k.reduit(fe.Voies), 1, "le PJ", niveau, fe), "pj"
 		f.Nom = "le PJ"
 	case monstre != "":
 		m, err := k.monstre(monstre)

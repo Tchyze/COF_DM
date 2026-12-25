@@ -815,6 +815,13 @@ func (a *Application) routeNouveau(w http.ResponseWriter, r *http.Request) {
 		erreur(w, 500, "L'univers est créé et ouvert, mais son système de jeu n'a pas pu y être rangé : importez le pack dans Paramètres → Bestiaire et règles, ou supprimez cet univers et recommencez.")
 		return
 	}
+	if recu != nil && len(recu.rejets) > 0 {
+		var noms []string
+		for _, x := range recu.rejets[:min(len(recu.rejets), 10)] {
+			noms = append(noms, fmt.Sprintf("%s (%s)", x.Nom, x.Motif))
+		}
+		a.Avertir(fmt.Sprintf("L'univers est créé, mais %d monstre(s) du fichier n'ont pas pu y entrer : %s.", len(recu.rejets), strings.Join(noms, " ; ")))
+	}
 	a.etat(w, r)
 }
 
@@ -1063,7 +1070,7 @@ func (a *Application) bibliothequeSurServeur(w http.ResponseWriter, r *http.Requ
 		erreurStore(w, err)
 		return
 	}
-	out, err := cible.srv.recevoirBibliotheque(b, confirme(r), auteurDe(r))
+	out, err := cible.srv.recevoirBibliotheque(r.Context(), b, confirme(r), auteurDe(r))
 	if err != nil {
 		erreurPack(w, err)
 		return
@@ -1158,7 +1165,7 @@ func (a *Application) routeBibliotheque(w http.ResponseWriter, r *http.Request) 
 		erreurStore(w, err)
 		return
 	}
-	out, err := cible.srv.recevoirBibliotheque(b, confirme(r), auteurDe(r))
+	out, err := cible.srv.recevoirBibliotheque(r.Context(), b, confirme(r), auteurDe(r))
 	if err != nil {
 		erreurPack(w, err)
 		return

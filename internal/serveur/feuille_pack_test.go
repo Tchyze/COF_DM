@@ -202,7 +202,7 @@ func TestFeuilleChampMJSansFuite(t *testing.T) {
 		"effet": map[string]any{"bonus": bonus(1), "duree": map[string]any{"genre": "main"}}}, mj); c != 200 {
 		t.Fatalf("effet : %d %v", c, v)
 	}
-	if c, v, _ := b.proxy("POST", "/api/pack/import", json.RawMessage(regles), mj); c != 200 {
+	if c, v, _ := b.proxy("POST", "/api/pack/import?confirmer=1", json.RawMessage(regles), mj); c != 200 {
 		t.Fatalf("pack sans la monnaie : %d %v", c, v)
 	}
 	// le MJ, lui, voit tout

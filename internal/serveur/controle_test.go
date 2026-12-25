@@ -1,13 +1,16 @@
 package serveur
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Tchyze/cof_dm/internal/combat"
 	"github.com/Tchyze/cof_dm/internal/des"
+	"github.com/Tchyze/cof_dm/internal/pack"
 )
 
 // Les exemples de contrôle, rejoués par le moteur sur le pack inventé des Lanternes. Les résultats attendus sont
@@ -173,5 +176,48 @@ func TestControleImpossible(t *testing.T) {
 	v = nouveau(t).importer(200, "", fichiersTest("r.json", reglesDigues))
 	if s := toJSON(v["controle"].(brut)["sans_exemple"]); s != `[{"sorte":"regles"}]` {
 		t.Errorf("sans exemple : %s", s)
+	}
+}
+
+// Un contrôle reste court et ne fait jamais tomber un import : ni la taille du jeu, ni un moteur en panne.
+func TestControleBorne(t *testing.T) {
+	b := nouveau(t)
+	var elements, parcours, exemples []string
+	for i := range 4000 {
+		elements = append(elements, fmt.Sprintf(`{"type":"savoir_faire","nom":"Voie %d","rangs":[{"nom":"Rang","texte":"x"}]}`, i))
+	}
+	for i := range 100 {
+		parcours = append(parcours, fmt.Sprintf(`{"element":"Voie %d","rang":1}`, 3999-i))
+	}
+	for i := range 200 {
+		exemples = append(exemples, fmt.Sprintf(`{"nom":"n%d","genre":"pj","origine":"calcule","pj":{"parcours":[%s]},"attendu":{"niveau":1}}`, i, strings.Join(parcours, ",")))
+	}
+	extra := `{"format":"cof-dm-pack","version":1,"cle":"lanternes","titre":"Lanternes","partie":"extra","extra":{"cle":"gros","nom":"Gros"},"parcours":{"elements":[` +
+		strings.Join(elements, ",") + `]},"exemples":[` + strings.Join(exemples, ",") + `]}`
+	b.importer(200, "", fichiersTest("r.json", reglesLanternes(t, `"exemples":[]`), "x.json", extra))
+	debut := time.Now()
+	c := controler(t.Context(), b.s.store.Pack(), nil)
+	t.Log("durée :", time.Since(debut))
+	if d := time.Since(debut); d > 8*time.Second || len(c.Exemples) != 200 {
+		t.Errorf("%d exemples en %v", len(c.Exemples), d)
+	}
+	fini, arreter := context.WithCancel(t.Context())
+	arreter()
+	avant := dureeControle
+	defer func() { dureeControle = avant }()
+	juger := func(quoi string, c controleJeu) {
+		for _, x := range c.Exemples {
+			if x.OK || !strings.HasPrefix(x.Erreur, "Pas rejoué") {
+				t.Fatalf("%s : %+v", quoi, x)
+			}
+		}
+	}
+	juger("requête finie", controler(fini, b.s.store.Pack(), nil))
+	dureeControle = 0
+	juger("temps écoulé", controler(t.Context(), b.s.store.Pack(), nil))
+
+	x := pack.Exemple{Nom: "panne", Genre: pack.ExemplePJ, PJ: &pack.PJExemple{}}
+	if r := (&controle{}).exemple(pack.Porteur{}, &x); r.OK || !strings.HasPrefix(r.Erreur, "Erreur interne") || r.Nom != "panne" {
+		t.Errorf("moteur en panne : %+v", r)
 	}
 }

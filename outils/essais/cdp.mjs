@@ -91,6 +91,13 @@ export class Page {
     if (r.errorText) throw new Error(`navigation vers ${url} : ${r.errorText}`);
     await fin.catch(() => {});
   }
+  /** Recharge la page et attend la nouvelle : sans cela, un clic tomberait sur l'ancienne. */
+  async recharger() {
+    const fin = this.evenement("Page.loadEventFired", 15000);
+    fin.catch(() => {});
+    await this.eval("location.reload()");
+    await fin;
+  }
   evenement(nom, ms = 10000) {
     return new Promise((ok, ko) => {
       const t = setTimeout(() => { this.ecouteurs = this.ecouteurs.filter(x => x !== f); ko(new Error("attente de " + nom)); }, ms);

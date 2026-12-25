@@ -9,6 +9,7 @@ import (
 
 	"github.com/Tchyze/cof_dm/internal/fiches"
 	"github.com/Tchyze/cof_dm/internal/pack"
+	"github.com/Tchyze/cof_dm/internal/store"
 )
 
 // Les trois sortes de fichiers d'un jeu : import, essai, choix du MJ, retrait, export. Tout est inventé.
@@ -351,5 +352,154 @@ func TestJeuEquipementCopie(t *testing.T) {
 	}
 	if c, _ := b.local("DELETE", "/api/pack/equipement?ident=nom:longue+perche", nil); c != 200 || inventaire() != avant {
 		t.Fatalf("retrait : %d", c)
+	}
+}
+
+// Tout ce que porte une feuille et que les règles n'ont plus se dit, une fois chacun.
+func TestJeuCassePartout(t *testing.T) {
+	b := nouveau(t)
+	plus := `"valeurs_arme":[{"cle":"poids","nom":"Poids","genre":"nombre","defaut":1}],"tables":[{"cle":"chocs","nom":"Chocs","des":"1d6","lignes":[{"de":1,"a":6,"texte":"Rien."}]}]`
+	b.importer(200, "", reglesLanternes(t, plus))
+	pj := b.fiche("pj", "Mèche-Vive", brut{})
+	bonus := func(c string) any { return []any{brut{"cible": c, "valeur": 1}} }
+	c, v := b.local("PUT", fmt.Sprintf("/api/entites/%v/feuille", pj), brut{
+		"bourse":      brut{"meche": 3},
+		"attaques":    []any{brut{"nom": "Croc", "type": "flamme", "dm": "1d6", "type_degats": "choc", "valeurs_arme": brut{"poids": 2}, "tables": brut{"critique": "chocs"}}},
+		"resistances": []any{brut{"type": "suie", "mode": "fragile"}},
+		"inventaire": []any{brut{"nom": "Charme", "porte": true, "emplacement": "breloque", "bonus": bonus("resiste.braise.tenace"),
+			"utilisation": brut{"conso": "charges", "charges": brut{"restantes": 1, "max": 1, "recharge": "repos:nuit"}}}}})
+	if c != 200 {
+		t.Fatalf("feuille : %d %v", c, v)
+	}
+	u := fmt.Sprintf("/api/feuilles/%v/effets", pj)
+	if c, v := b.local("POST", u, brut{"origine": "Voile", "effet": brut{"bonus": bonus("degats.jet"), "duree": brut{"genre": "repos", "repos": "pause"}}}); c != 200 {
+		t.Fatalf("effet : %d %v", c, v)
+	}
+	var avant pack.Pack
+	_ = json.Unmarshal([]byte(b.exporter("/api/pack/export")), &avant)
+	vide := avant
+	vide.Attaques, vide.ValeursArme, vide.Monnaies, vide.Emplacements, vide.Repos, vide.Combat, vide.Tables = nil, nil, nil, nil, nil, nil, nil
+	f, _, err := b.s.store.LireFeuille(int64(pj))
+	if err != nil {
+		t.Fatal(err)
+	}
+	feuilles := []store.FeuilleRangee{{Nom: "Mèche-Vive", Data: f}}
+	l := strings.Join(casseParRegles(store.EtatImport{Avant: &avant, Apres: &vide, Feuilles: feuilles}), "\n")
+	for _, nom := range []string{"Flamme", "Choc", "Chocs", "Poids", "Mèche tressée", "Suie", "Fragile", "Breloque", "Braise", "Tenace", "Nuit complète", "Jet et tir", "Pause"} {
+		if strings.Count(l, "« "+nom+" »") != 1 {
+			t.Errorf("« %s » n'est pas dit une fois : %s", nom, l)
+		}
+	}
+}
+
+// Un monstre que le MJ garde n'est pas vérifié avec le bestiaire reçu : ce qu'il perd se dit.
+func TestJeuCasseMonstreGarde(t *testing.T) {
+	b := nouveau(t)
+	b.importer(200, "", fichiersTest("r.json", reglesDigues, "b.json", strings.Replace(bestiaireDigues, `"source":"officiel",`, "", 1)))
+	loutre := b.monstreNomme("Loutre grise")
+	loutre["pv"] = 90
+	if c, v := b.local("PUT", fmt.Sprintf("/api/bestiaire/%v", loutre["id"]), loutre); c != 200 {
+		t.Fatalf("modifier : %d %v", c, v)
+	}
+	r := remplacer(t, reglesDigues, `{"cle":"eau","nom":"Eau"}`, `{"cle":"boue","nom":"Boue"}`)
+	neufs := fichiersTest("r.json", r, "b.json", strings.NewReplacer(`"type_degats":"eau"`, `"type_degats":"boue"`, `"source":"officiel",`, "").Replace(bestiaireDigues))
+	if v := b.importer(409, "", neufs); len(v["casse"].([]any)) != 1 || !strings.Contains(toJSON(v["casse"]), "Loutre grise") {
+		t.Fatalf("monstre gardé : %s", toJSON(v))
+	}
+	neufs["remplacer"] = []string{fmt.Sprintf("monstres:%v", loutre["id"])}
+	if v := b.importer(200, "", neufs); len(v["casse"].([]any)) != 0 {
+		t.Fatalf("monstre remplacé : %s", toJSON(v))
+	}
+}
+
+func (b *banc) monstreNomme(nom string) brut {
+	b.t.Helper()
+	var l []brut
+	_, v := b.local("GET", "/api/bestiaire", nil)
+	_ = json.Unmarshal([]byte(v["_liste"].(string)), &l)
+	i := slices.IndexFunc(l, func(m brut) bool { return m["nom"] == nom })
+	if i < 0 {
+		b.t.Fatalf("« %s » n'est pas au bestiaire", nom)
+	}
+	return l[i]
+}
+
+// Ce que le MJ a modifié le reste après un export repris tel quel, et par l'ancienne route du bestiaire.
+func TestJeuModifieApresExport(t *testing.T) {
+	b := nouveau(t)
+	sans := strings.Replace(bestiaireDigues, `"source":"officiel",`, "", 1)
+	tout := fichiersTest("r.json", reglesDigues, "x.json", extraDigues, "b.json", sans)
+	b.importer(200, "", tout)
+	loutre := b.monstreNomme("Loutre grise")
+	loutre["pv"] = 90
+	b.local("PUT", fmt.Sprintf("/api/bestiaire/%v", loutre["id"]), loutre)
+	_, v := b.local("GET", "/api/pack/parcours", nil)
+	e := v["elements"].([]any)[slices.IndexFunc(v["elements"].([]any), func(x any) bool { return x.(brut)["nom"] == "Éclusier" })].(brut)
+	e["description"] = "Le mien."
+	b.local("PUT", fmt.Sprintf("/api/pack/parcours/%v", e["id"]), e)
+	b.importer(200, "", fichiersTest("b.json", b.exporter("/api/pack/export/bestiaire"), "x.json", b.exporter("/api/pack/export/extras/hautes_eaux")))
+	if v := b.importer(200, "?essai=1", tout); len(v["bilan"].(brut)["gardes"].([]any)) != 1 || len(v["monstres"].(brut)["gardes"].([]any)) != 1 {
+		t.Fatalf("après un export repris : %s", toJSON(v))
+	}
+	var x brut
+	_ = json.Unmarshal([]byte(sans), &x)
+	c, v := b.local("POST", "/api/bestiaire/import", brut{"monstres": x["monstres"]})
+	if c != 200 || len(v["gardes"].([]any)) != 1 || b.monstreNomme("Loutre grise")["pv"] != 90.0 {
+		t.Fatalf("route du bestiaire : %d %s", c, toJSON(v))
+	}
+}
+
+// Un bestiaire de jeu sans « format » n'est pas une ancienne liste : le reste s'y perdrait sans un mot.
+func TestJeuSansFormat(t *testing.T) {
+	b := nouveau(t)
+	b.importer(200, "", reglesDigues)
+	v := b.importer(422, "", fichiersTest("b.json", strings.Replace(bestiaireDigues, `"format":"cof-dm-pack",`, "", 1)))
+	if !strings.Contains(toJSON(v), "format") || b.jeu()["bestiaire"].(brut)["monstres"] != 0.0 {
+		t.Fatalf("bestiaire sans format : %s", toJSON(v))
+	}
+}
+
+// Le jeu entier et un bestiaire ensemble : leurs exemples et leurs règles à la main se suivent.
+func TestJeuEntierEtBestiaire(t *testing.T) {
+	porte := func(n string) string {
+		return strings.Replace(bestiaireDigues, `"revision":"4"`, `"exemples":[{"nom":"`+n+`","genre":"attaque","origine":"calcule","monstre":"Héron","des":[3],"attendu":{"total":3}}],"a_la_main":[{"titre":"`+n+`","texte":"Au choix."}]`, 1)
+	}
+	b, neuf := nouveau(t), nouveau(t)
+	b.importer(200, "", fichiersTest("r.json", reglesDigues, "b.json", porte("Un")))
+	entier := b.exporter("/api/pack/export")
+	neuf.importer(200, "", fichiersTest("r.json", entier, "b.json", porte("Deux")))
+	j := neuf.jeu()["bestiaire"].(brut)
+	if j["exemples"] != 2.0 || j["a_la_main"] != 2.0 {
+		t.Fatalf("jeu entier et bestiaire : %s", toJSON(j))
+	}
+	// le même des deux côtés : une seule fois
+	neuf = nouveau(t)
+	neuf.importer(200, "", fichiersTest("r.json", entier, "b.json", porte("Un")))
+	if j := neuf.jeu()["bestiaire"].(brut); j["exemples"] != 1.0 || j["a_la_main"] != 1.0 {
+		t.Fatalf("le même deux fois : %s", toJSON(j))
+	}
+}
+
+// Des éléments d'un extra que le pack ne connaît plus : l'export le nomme par sa clé et se réimporte.
+func TestJeuExtraOrphelin(t *testing.T) {
+	b := nouveau(t)
+	b.importer(200, "", fichiersTest("r.json", reglesDigues, "x.json", extraDigues))
+	if err := b.s.store.ChangerPack(func(p *pack.Pack) *pack.Pack { q := *p; q.Extras = nil; return &q }, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	neuf := nouveau(t)
+	neuf.importer(200, "", b.exporter("/api/pack/export"))
+	if x := toJSON(neuf.jeu()["extras"]); !strings.Contains(x, `"nom":"hautes_eaux"`) {
+		t.Fatalf("extra orphelin : %s", x)
+	}
+}
+
+// Un univers créé avec une liste dont un monstre ne se lit pas : il existe, et le MJ sait ce qui manque.
+func TestJeuNouvelUniversRejets(t *testing.T) {
+	b := nouvelleAppli(t, t.TempDir())
+	c, v := b.local("POST", "/api/univers/nouveau", brut{"nom": "Neuf", "fichiers": []any{
+		brut{"nom": "m.json", "texte": `{"monstres":[{"nom":"Loup","pv":3,"valeurs":{}},{"nom":"Vieux","pv":3}]}`}}})
+	if x, _ := v["avertissement"].(string); c != 200 || !strings.Contains(x, "Vieux") || strings.Contains(x, "Loup") {
+		t.Fatalf("univers neuf : %d %s", c, toJSON(v))
 	}
 }

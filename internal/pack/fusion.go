@@ -119,7 +119,10 @@ func (p *Pack) FusionnerAvec(n *Pack, f Fusion) (Bilan, error) {
 		recue, _ := LireMarque(la.Recu)
 		switch modifie := recue != range_; {
 		case range_ == empreinte:
-			la.Recu = e.Recu
+			// la version du MJ, exportée puis reprise, reste la sienne : l'ancienne marque le dit encore
+			if la.Recu == "" && la.Etiquette != Maison {
+				la.Recu = e.Recu
+			}
 			b.Identiques++
 		case modifie && (f.Remplacer == nil || !f.Remplacer(la)):
 			b.Gardes = append(b.Gardes, touche(la))

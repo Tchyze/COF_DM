@@ -355,67 +355,6 @@ type rejetImport struct {
 	Motif string `json:"motif"`
 }
 
-type bilanMonstres struct {
-	Crees    int           `json:"crees"`
-	MisAJour int           `json:"mis_a_jour"`
-	Rejets   []rejetImport `json:"rejets"`
-}
-
-// importerMonstres ajoute des monstres ; ceux dont la référence (« ref ») existe déjà sont mis à
-// jour, les monstres maison de l'univers ne sont jamais modifiés.
-func (s *Serveur) importerMonstres(liste []json.RawMessage) (bilanMonstres, error) {
-	res := bilanMonstres{Rejets: []rejetImport{}}
-	existants, err := s.store.ListerDocs(collMonstres)
-	if err != nil {
-		return res, err
-	}
-	parRef := map[string]int64{}
-	sbires := map[string]bool{} // la case du MJ survit à la mise à jour de la fiche officielle
-	for _, d := range existants {
-		var m fiches.Monstre
-		if json.Unmarshal(d.Data, &m) == nil && m.Ref != "" {
-			parRef[m.Ref] = d.ID
-			sbires[m.Ref] = m.Sbire
-		}
-	}
-	for i, raw := range liste {
-		var lu struct {
-			Nom     string          `json:"nom"`
-			Valeurs json.RawMessage `json:"valeurs"`
-		}
-		_ = json.Unmarshal(raw, &lu)
-		m, err := fiches.NormaliserMonstre(raw)
-		if err == nil && lu.Valeurs == nil { // une fiche d'avant le pack système perdrait ses chiffres en silence
-			err = errors.New("ce monstre n'a pas de « valeurs » : convertissez d'abord le fichier (outils/convertir_pack.py --bestiaire)")
-		}
-		if err != nil {
-			res.Rejets = append(res.Rejets, rejetImport{i + 1, lu.Nom, err.Error()})
-			continue
-		}
-		if sbires[m.Ref] {
-			m.Sbire = true
-		}
-		m.Recu = pack.Marque(m.Empreinte(), m.Ident())
-		data, _ := json.Marshal(m)
-		if id, ok := parRef[m.Ref]; ok && m.Ref != "" {
-			if _, err := s.store.MajDoc(collMonstres, id, data, m.Nom, ""); err == nil {
-				res.MisAJour++
-			}
-			continue
-		}
-		d, err := s.store.CreerDoc(collMonstres, data, m.Nom, "")
-		if err != nil {
-			res.Rejets = append(res.Rejets, rejetImport{i + 1, m.Nom, err.Error()})
-			continue
-		}
-		if m.Ref != "" {
-			parRef[m.Ref] = d.ID
-		}
-		res.Crees++
-	}
-	return res, nil
-}
-
 // bestiaireImporter : un tableau de monstres, ou un objet {"monstres": [...]}.
 func (s *Serveur) bestiaireImporter(w http.ResponseWriter, r *http.Request) {
 	corps, err := lireCorps(r, tailleImport)
@@ -434,13 +373,18 @@ func (s *Serveur) bestiaireImporter(w http.ResponseWriter, r *http.Request) {
 		}
 		liste = obj.Monstres
 	}
-	res, err := s.importerMonstres(liste)
+	// comme « Importer… » : ce que le MJ a modifié est gardé
+	j := &jeuRecu{sansRegles: true}
+	j.lireMonstres(liste)
+	im := j.importer()
+	b, err := s.store.Importer(im)
 	if err != nil {
 		erreurStore(w, err)
 		return
 	}
-	s.store.Noter("bestiaire", fmt.Sprintf("import : %d ajoutés, %d mis à jour, %d rejetés", res.Crees, res.MisAJour, len(res.Rejets)), auteurDe(r))
-	repondre(w, 200, res)
+	m, rejets := b.Monstres, slices.Concat([]rejetImport{}, j.rejets)
+	s.store.Noter("bestiaire", fmt.Sprintf("import : %d ajoutés, %d mis à jour, %d gardés tels que le MJ les a modifiés, %d rejetés", m.Creees, m.MisesAJour, len(m.Gardes), len(rejets)), auteurDe(r))
+	repondre(w, 200, map[string]any{"crees": m.Creees, "mis_a_jour": m.MisesAJour, "gardes": m.Gardes, "rejets": rejets})
 }
 
 // ---------------------------------------------------------------- créateur de monstre
@@ -535,7 +479,7 @@ func (s *Serveur) bibliothequeImporter(w http.ResponseWriter, r *http.Request) {
 		erreurStore(w, err)
 		return
 	}
-	out, err := s.recevoirBibliotheque(b, confirme(r), auteurDe(r))
+	out, err := s.recevoirBibliotheque(r.Context(), b, confirme(r), auteurDe(r))
 	if err != nil {
 		erreurPack(w, err)
 		return

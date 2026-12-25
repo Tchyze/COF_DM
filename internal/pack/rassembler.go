@@ -297,6 +297,26 @@ func (e *Ensemble) recevoirBestiaire(m *montage, f fichierLu, noter noterFn) {
 		b = map[string]any{}
 		m.arbre["bestiaire"], m.source["bestiaire"] = b, origine{f.nom, ""}
 	}
+	// le jeu exporté en un fichier les porte déjà ; ce fichier-ci passe devant, nom par nom
+	for k, nom := range map[string]string{"exemples": "nom", "a_la_main": "titre"} {
+		la, _ := b[k].([]any)
+		if len(la) == 0 || len(m.suites["bestiaire."+k]) > 0 {
+			continue
+		}
+		cle := func(x any) string {
+			o, _ := x.(map[string]any)
+			s, _ := o[nom].(string)
+			return Cle(s)
+		}
+		recus := map[string]bool{}
+		if l, ok := f.racine[k].([]any); ok {
+			for _, x := range l {
+				recus[cle(x)] = true
+			}
+		}
+		la = slices.DeleteFunc(slices.Clone(la), func(x any) bool { return recus[cle(x)] })
+		m.suivre("bestiaire."+k, la, origine{m.source[""].fichier, "bestiaire." + k})
+	}
 	if v := f.racine["revision"]; v != nil && b["revision"] == nil {
 		b["revision"], m.source["bestiaire.revision"] = v, origine{f.nom, "revision"}
 	}

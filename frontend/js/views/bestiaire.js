@@ -70,14 +70,7 @@ export async function mount(el, arg) {
         </div>
         <p class="hint" id="b-compte"></p>
         <div class="bst-liste" id="b-liste"></div>
-        ${lecture ? "" : `<details><summary>Importer des monstres</summary>
-          <div class="colonne" style="gap:8px;margin-top:8px">
-            <p class="hint">Fichier JSON : un tableau de fiches, ou un objet <code>{"monstres": [...]}</code>. Une fiche dont la référence (<code>ref</code>) existe déjà est mise à jour ; les autres sont ajoutées. Les monstres maison ne sont jamais modifiés.</p>
-            <p class="hint">Le bestiaire d'un jeu s'importe dans <a href="#/parametres/biblio">Paramètres</a>.</p>
-            <input type="file" id="b-fichier" accept=".json,application/json">
-            <div><button id="b-importer">Importer</button></div>
-            <p class="hint" id="b-import-msg" role="status"></p>
-          </div></details>`}
+        ${lecture ? "" : `<p class="hint">Pour importer des monstres : <a href="#/parametres/biblio">Paramètres → Bestiaire et règles</a>, « Importer… ». Ceux que vous avez modifiés y sont gardés.</p>`}
       </section>
       <section class="panneau" id="b-fiche"><p class="vide">Choisissez un monstre dans la liste${lecture ? "" : " ou créez-en un"}.</p></section>
     </div>`;
@@ -266,22 +259,6 @@ export async function mount(el, arg) {
       armer($("#b-suppr", fiche), "Confirmer la suppression", () => supprimer(f));
     } else form.nom.focus();
   }
-
-  // ---------------------------------------------------------------- import
-  const importer = $("#b-importer", el);
-  if (importer) importer.onclick = async () => {
-    const fichier = $("#b-fichier", el).files[0], msg = $("#b-import-msg", el);
-    if (!fichier) { toast("Choisissez d'abord un fichier.", true); return; }
-    let contenu;
-    try { contenu = JSON.parse(await fichier.text()); } catch { toast("Ce fichier n'est pas un JSON valide.", true); return; }
-    msg.textContent = "Import en cours…";
-    try {
-      const d = await api("POST", "/api/bestiaire/import", contenu);
-      msg.innerHTML = `${d.crees} ajouté${d.crees > 1 ? "s" : ""}, ${d.mis_a_jour} mis à jour${d.rejets.length ? `, ${d.rejets.length} rejeté${d.rejets.length > 1 ? "s" : ""} :<br>` + d.rejets.slice(0, 10).map(x => `ligne ${esc(x.ligne)} ${esc(x.nom || "")} : ${esc(x.motif)}`).join("<br>") : "."}`;
-      toast("Import terminé.");
-      await charger();
-    } catch (e) { msg.textContent = ""; toast(e.message, true); }
-  };
 
   const nouveau = $("#b-nouveau", el);
   if (nouveau) nouveau.onclick = () => { ouvrir(vide(), true); aller(); };

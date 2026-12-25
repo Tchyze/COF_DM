@@ -231,7 +231,7 @@ async function libre(ctx) {
   await app.api("PUT", `/api/entites/${pj.id}/feuille`, g);
   await app.api("DELETE", "/api/pack?confirmer=1");
   await ctx.aller(`/#/f/${pj.id}`);
-  await p.eval("location.reload()");
+  await p.recharger();
   await p.attendre(`document.querySelector("#vue h1")?.textContent.includes("Orpheline")&&document.body.innerText.includes("Pas de pack système")`, 8000, "l'écran dit qu'il n'y a pas de pack");
   await ctx.etape("sans-pack");
 }
@@ -707,7 +707,7 @@ async function degats(ctx) {
     await app.api("POST", "/api/univers/nouveau", { nom: `Bonus ${suite} ${ctx.largeur}`, pack });
     const o = await app.api("POST", "/api/entites", { type: "objet", nom: "Manteau", data: {} }, 201);
     await ctx.aller(`/#/f/${o.id}`);
-    await p.eval("location.reload()");
+    await p.recharger();
     await pause(400);
     await p.cliquerTexte("#vue button", "Modifier");
     await p.attendre(`document.querySelector("[data-ajout-bonus]:not([hidden])")`, 8000, "les bonus d'un objet");
@@ -793,7 +793,7 @@ async function zone(ctx) {
   const voulu = JSON.stringify({ cibles_max: 3, difficulte: "12", sauvegarde: "souffle", si_reussie: "tenace" });
   const zoneDe = async () => { const z = (await app.api("GET", `/api/bestiaire/${mid}`)).attaques[0].zone; return JSON.stringify(z && Object.fromEntries(Object.entries(z).sort())); };
   ctx.verifier(await zoneDe() === voulu, "zone du monstre mal enregistrée : " + await zoneDe());
-  await p.eval("location.reload()");
+  await p.recharger();
   await pause(700); // la page d'avant ne doit pas répondre à sa place
   await p.attendreSel("#b-form [data-z=max]");
   ctx.verifier(await p.eval(`["max","sauvegarde","difficulte","si","jet","degats"].map(k=>document.querySelector("#b-form [data-z="+k+"]").value).join("|")`) === "3|souffle|12|tenace||", "la zone relue est fausse");
@@ -817,7 +817,7 @@ async function zone(ctx) {
   await p.eval(`document.querySelector("#v-form button[type=submit]").click()`);
   await pause(800);
   ctx.verifier(sansDefaut(await brasier()) === avant, `la zone du Brasier a changé : ${avant} -> ${sansDefaut(await brasier())}`);
-  await p.eval("location.reload()");
+  await p.recharger();
   await pause(700); // la page d'avant ne doit pas répondre à sa place
   await p.cliquerTexte("#v-liste [data-id]", "Parler aux flammes");
   await p.attendre(`document.querySelector(".v-rang[data-r='3'] [data-z=max]")?.value==="4"&&document.querySelector(".v-rang[data-r='3'] [data-z=oui]").checked`, 8000, "la zone du Brasier relue");
@@ -1260,7 +1260,7 @@ async function depensesDeZone(ctx) {
   const texte = JSON.stringify(sans, (k, v) => (v === "tenace" ? "amorti" : v));
   await app.api("POST", "/api/pack/import?confirmer=1", JSON.parse(texte)); // le bestiaire perd ce dont il se sert
   await ctx.aller(`/#/bestiaire/${bete.id}`);
-  await p.eval("location.reload()");
+  await p.recharger();
   await pause(700); // la page d'avant ne doit pas répondre à sa place
   await p.attendreSel("#b-form [data-z=sauvegarde]");
   ctx.verifier(await p.eval(`["sauvegarde","si"].map(k=>document.querySelector("#b-form [data-z="+k+"]").selectedOptions[0].textContent).join("|")`) === "souffle (inconnu)|tenace (inconnu)", "les clés disparues ne sont pas dites");
@@ -1496,7 +1496,7 @@ async function aSaisir(ctx) {
   const vue = () => p.eval(`document.querySelector("#vue").innerText`);
   const fiche = async () => {
     await ctx.aller(`/#/f/${pj.id}`);
-    await p.eval("location.reload()");
+    await p.recharger();
     await pause(500);
     await p.attendreSel("#fp-modifier");
   };
@@ -1633,7 +1633,7 @@ async function packIA(ctx) {
     ctx.attend(/\/api\/univers\/nouveau$/, 422);
     ctx.attend(/\/api\/pack\/import/, 422);
     await ctx.aller("/");
-    await p.eval("location.reload()");
+    await p.recharger();
     await p.attendreSel("#fichier");
     await ctx.menu();
     await p.cliquer("#fichier");
@@ -1717,7 +1717,7 @@ async function troisSortes(ctx, ecrire) {
   await app.api("POST", "/api/univers/nouveau", { nom: "Digues " + ctx.largeur, libre: true });
   await app.api("PUT", "/api/fonctionnalites", { feuilles: true });
   await ctx.aller("/#/parametres/biblio");
-  await p.eval("location.reload()");
+  await p.recharger();
   await p.attendreSel("#bib-pack");
   await ctx.etape("jeu-vide");
   // l'essai n'écrit rien ; Échap renonce
@@ -1836,7 +1836,7 @@ async function desPack(ctx) {
   // un pack déjà rangé qu'il faudrait corriger : le MJ est averti (réponse de l'API complétée ici)
   const { identifier } = await p.send("Page.addScriptToEvaluateOnNewDocument", { source: `const f0=window.fetch;window.fetch=async(u,o)=>{const r=await f0(u,o);if(!String(u).endsWith("/api/pack"))return r;const d=await r.json();d.avertissements=["jets.0.modificateur : « difficulte » n'est pas fourni ici."];return new Response(JSON.stringify(d),{status:200,headers:{"Content-Type":"application/json"}})}` });
   await ctx.aller("/#/");
-  await p.eval("location.reload()");
+  await p.recharger();
   await p.attendreSel(".pack-avertis");
   await ctx.etape("pack-averti");
   await p.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
@@ -2021,14 +2021,14 @@ async function coups(ctx) {
 
   // le bestiaire : valeurs de l'arme d'un monstre, issues d'une zone par palier
   await ctx.aller("/#/bestiaire");
-  await p.eval("location.reload()");
+  await p.recharger();
   await p.cliquer("#b-nouveau");
   await p.attendreSel("#b-form .bst-atk [data-z=oui]");
   await p.saisir("#b-form [name=nom]", "Ombre du gué");
   await p.saisir("#b-form [name=pv]", "40");
   await p.saisir("#b-form .bst-atk [data-k=nom]", "Remous");
   await p.saisir("#b-form .bst-atk [data-k=bonus]", "40");
-  await p.saisir("#b-form .bst-atk [data-k=dm]", "2d4+8");
+  await p.saisir("#b-form .bst-atk [data-k=dm]", "2d4"); // un critique ne met pas Ael à terre
   await poser("#b-form .bst-atk [data-dg-valeur=percement]", "4242");
   await p.eval(`document.querySelector("#b-form .bst-jauges").open=true`);
   await poser("#b-form [data-jauge=sang_froid] [data-j=max]", "4343");
@@ -2222,7 +2222,7 @@ async function equipement(ctx) {
     await app.api("POST", "/api/univers/nouveau", { nom: "Équipement " + ctx.largeur, libre: true });
     await app.api("PUT", "/api/fonctionnalites", { feuilles: true });
     await ctx.aller("/#/parametres/biblio");
-    await p.eval("location.reload()");
+    await p.recharger();
     await p.attendreSel("#bib-pack");
     const apercu = await importer("apercu");
     ctx.verifier(/112 objets/.test(apercu) && /Équipement : 113 ajoutés/.test(apercu), "l'aperçu ne compte pas les objets : " + apercu);
@@ -2322,7 +2322,7 @@ async function controle(ctx) {
     await app.api("POST", "/api/univers/nouveau", { nom: "Contrôle " + ctx.largeur, libre: true });
     await p.send("Page.addScriptToEvaluateOnNewDocument", { source: `Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async t=>{window.__copie=t}}})` });
     await ctx.aller("/#/parametres/biblio");
-    await p.eval("location.reload()");
+    await p.recharger();
     await p.attendreSel("#bib-pack");
     await p.joindre("#bib-pack-f", fichiers);
     await p.attendreSel(".boite-jeu .ctl");
@@ -2393,7 +2393,7 @@ async function aLaMain(ctx) {
     // un combat sans pack : rien à ajouter
     const vide = (await app.api("POST", "/api/combats", { nom: "Sans jeu" }, 201)).combat.id;
     await ctx.aller(`/#/combat/${vide}`);
-    await p.eval("location.reload()");
+    await p.recharger();
     await p.attendreSel("#bNext");
     await pause(500);
     ctx.verifier(await p.eval(`!document.querySelector(".alm-combat")`), "panneau présent sans jeu");

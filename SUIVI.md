@@ -324,6 +324,15 @@ Non essayé : un vrai livre scanné, et une IA autre que Claude.
 
 Levé : un type de dégâts qui ignore l'armure s'écrit en faisant de l'armure une résistance aux autres types (trouvé par l'agent du tour 4, désormais dans le guide).
 
+**Relecture des fichiers d'un jeu** (25 décembre 2026), neuf défauts corrigés, chacun avec un test :
+
+- les exemples de contrôle d'un gros jeu pouvaient occuper un serveur plusieurs minutes : recherche par index, 20 secondes au plus (`TestControleBorne`, qui vérifie aussi qu'une panne du moteur n'empêche pas l'import) ;
+- « ce qui casserait » oubliait un monstre modifié par le MJ et gardé (`TestJeuCasseMonstreGarde`), et sur une feuille les attaques saisies, résistances, bourse, emplacements, valeurs d'arme, tables, effets et recharges (`TestJeuCassePartout`) ;
+- l'ancien import du Bestiaire écrasait en silence un monstre modifié : l'écran renvoie à « Importer… », la route garde la version du MJ ; exporter puis réimporter ne fait plus oublier qu'une fiche est modifiée (`TestJeuModifieApresExport`) ;
+- un bestiaire sans `format` perdait ses exemples sans un mot (`TestJeuSansFormat`) ; le jeu entier importé avec un bestiaire perdait les siens (`TestJeuEntierEtBestiaire`) ; un extra dont il ne reste que les éléments rendait l'export non réimportable (`TestJeuExtraOrphelin`).
+
+Connu, non corrigé : si un PJ prend un élément d'un extra à l'instant même où le MJ retire cet extra, le retrait passe (la feuille garde sa copie, sans lien) ; deux postes hors connexion qui importent chacun un extra se mettent en conflit à la synchronisation (le MJ choisit).
+
 **À essayer par le MJ (lot 2)** :
 
 - Paramètres → Bestiaire et règles : télécharger le guide, le donner à une IA avec un livre à soi, importer ses fichiers ensemble, dans un univers neuf. Combien d'allers-retours ? Le compte rendu dit-il bien ce que le livre ne dit pas, et les chiffres à relire sont-ils les bons ?
