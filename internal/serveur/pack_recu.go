@@ -122,7 +122,7 @@ func situerFiche(err error) (chemin, texte string) {
 }
 
 // verifierCreature : tout ce qu'une créature désigne est dans le pack. Règles en faute (rg nil) : seulement ce
-// que cherchent leurs sections justes.
+// que jugent leurs sections justes (les formules et les paliers cités attendent).
 func verifierCreature(e *pack.Ensemble, rg *combat.Regles, m *fiches.Monstre, noter func(chemin, attendu, format string, args ...any)) {
 	p := e.Lu
 	une := func(l []string) string {
@@ -138,8 +138,14 @@ func verifierCreature(e *pack.Ensemble, rg *combat.Regles, m *fiches.Monstre, no
 			noter("valeurs."+k, une(valeurs), "le pack n'a pas de valeur « %.60s »", k)
 		}
 	}
-	var types, modes, caracs []string
+	var types, modes, caracs, sauvegardes, pertes []string
 	if c := p.Combat; c != nil {
+		for _, x := range c.Sauvegardes {
+			sauvegardes = append(sauvegardes, x.Cle)
+		}
+		for _, x := range c.Pertes {
+			pertes = append(pertes, x.Cle)
+		}
 		for _, x := range c.TypesDegats {
 			types = append(types, x.Cle)
 		}
@@ -184,8 +190,8 @@ func verifierCreature(e *pack.Ensemble, rg *combat.Regles, m *fiches.Monstre, no
 			if e.Sure("attaques") {
 				noter(ou+"type", une(attaques), "le pack n'a pas de type d'attaque « %.40s »", a.Type)
 			}
-		} else if rg == nil {
-			// les tables et les paliers se vérifient avec des règles justes
+		} else if !e.Intacte("attaques") || !e.Intacte("jets") || !e.Intacte("tables") {
+			// les tables et les paliers se vérifient avec des jets et des tables justes
 		} else if k := p.TableInconnue(a.Type, a.Tables); k != "" {
 			noter(ou+"tables", "", "le pack n'a pas de table ou de palier « %.40s » pour ce type d'attaque", k)
 		}
@@ -208,6 +214,13 @@ func verifierCreature(e *pack.Ensemble, rg *combat.Regles, m *fiches.Monstre, no
 			if err := rg.VerifierZone(a.Zone); err != nil {
 				noter(ou+"zone", "", "%s", strings.TrimSuffix(err.Error(), "."))
 			}
+		} else if z := a.Zone; z != nil {
+			if z.Sauvegarde != "" && e.Sure("combat.sauvegardes") && !slices.Contains(sauvegardes, z.Sauvegarde) {
+				noter(ou+"zone.sauvegarde", une(sauvegardes), "le pack n'a pas la sauvegarde « %.40s »", z.Sauvegarde)
+			}
+			if z.SiReussie != "" && z.SiReussie != modele.SansType && e.Sure("combat.modes_degats") && !slices.Contains(modes, z.SiReussie) {
+				noter(ou+"zone.si_reussie", une(modes), "le pack n'a pas le mode de dégâts « %.40s »", z.SiReussie)
+			}
 		}
 	}
 	for i, r := range m.Resistances {
@@ -217,17 +230,35 @@ func verifierCreature(e *pack.Ensemble, rg *combat.Regles, m *fiches.Monstre, no
 			noter(ou+".mode", une(modes), "le pack n'a pas de mode de dégâts « %.40s »", r.Mode)
 		}
 	}
-	if rg == nil {
-		return
+	vie, suivies := "", []string{}
+	if rg != nil {
+		vie, suivies = rg.Vie(), rg.Ressources()
+	} else {
+		for _, x := range p.Ressources {
+			if x.Role == pack.RoleVie {
+				vie = x.Cle
+			} else {
+				suivies = append(suivies, x.Cle)
+			}
+		}
 	}
 	for _, k := range slices.Sorted(maps.Keys(m.Ressources)) {
-		if k == rg.Vie() {
+		if rg == nil && !e.Sure("ressources") {
+			break
+		}
+		if k == vie {
 			noter("ressources."+k, "", "la vie d'une créature s'écrit dans « pv »")
-		} else if !slices.Contains(rg.Ressources(), k) {
-			noter("ressources."+k, une(rg.Ressources()), "le combat ne suit pas de ressource « %.40s » (« combat.ressources »)", k)
+		} else if !slices.Contains(suivies, k) {
+			noter("ressources."+k, une(suivies), "le combat ne suit pas de ressource « %.40s » (« combat.ressources »)", k)
 		}
 	}
 	for _, k := range slices.Sorted(maps.Keys(m.Pertes)) {
+		if rg == nil { // le reste d'une perte se vérifie avec des règles justes
+			if e.Sure("combat.pertes") && !slices.Contains(pertes, k) {
+				noter("pertes."+k, une(pertes), "le pack n'a pas la perte « %.40s »", k)
+			}
+			continue
+		}
 		if err := rg.VerifierMontants(k, m.Pertes[k]); err != nil {
 			noter("pertes."+k, "", "%s", strings.TrimSuffix(err.Error(), "."))
 		}

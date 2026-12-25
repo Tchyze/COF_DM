@@ -67,6 +67,13 @@ func (e *Ensemble) Sure(section string) bool {
 	})
 }
 
+// Intacte : aucune erreur dans cette section de Lu, ni dessous.
+func (e *Ensemble) Intacte(section string) bool {
+	return e.Lu != nil && !slices.ContainsFunc(e.fautes, func(f string) bool {
+		return f == section || strings.HasPrefix(section, f+".") || strings.HasPrefix(f, section+".")
+	})
+}
+
 // Creatures reçues avec le pack.
 func (e *Ensemble) Creatures() int { return len(e.creatures) }
 
@@ -301,6 +308,7 @@ func (e *Ensemble) rassembler(lus []fichierLu) (map[string]any, func(string) (st
 				noter(f.nom, k, "un fichier à part, « partie » : « creatures »", "", "les créatures du bestiaire vont dans un fichier à part")
 			case k != "parcours" && f.partie == PartieElements:
 				noter(f.nom, k, "« parcours » : { « elements » : […] } seulement, avec l'en-tête", "", "une partie « elements » ne porte que « parcours.elements »")
+			case k == "parcours" && v == nil: // comme absent
 			case k == "parcours":
 				parcours, ok := v.(map[string]any)
 				if !ok {

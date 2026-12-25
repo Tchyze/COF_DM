@@ -213,9 +213,9 @@ func arbreLu(data []byte, nettoyer bool, r *releve, valeurs *int) (any, []byte, 
 			}
 			ou, garder := joindre(chemin, cle), true
 			if !nomDeChamp(cle) && !valeurDeCreature(chemin, cle) {
-				r.noter(&Erreur{Chemin: chemin, Msg: fmt.Sprintf("champ %.40q : minuscules, chiffres et « _ » seulement (« constructor » et « prototype » sont réservés)", cle), Recu: cle}, true)
+				r.noter(&Erreur{Chemin: chemin, Msg: fmt.Sprintf("champ %.40q : minuscules, chiffres et « _ » seulement (« constructor » et « prototype » sont réservés)", cle), Recu: couper(cle, recuMax)}, true)
 				cle = strings.ToLower(cle)
-				ou = joindre(chemin, cle)
+				ou = joindre(chemin, couper(cle, 40)) // une clé géante ne se recopie pas dans chaque chemin
 				_, vu := objet[cle]
 				garder, changes = nomDeChamp(cle) && !vu, true
 			} else if _, vu := objet[cle]; vu {
@@ -265,7 +265,8 @@ func illisible(data []byte, d *json.Decoder, err error, chemin string) error {
 		ici = int(s.Offset) - 1
 	}
 	ici = min(max(ici, 0), len(data))
-	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || ici >= len(bytes.TrimSpace(data)) {
+	finie := func(i int) bool { return len(bytes.Trim(data[i:], " \t\r\n,:")) == 0 } // plus rien après
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || finie(ici) || finie(min(int(d.InputOffset()), len(data))) {
 		e.Msg = "JSON illisible : le fichier s'arrête avant la fin (il a été coupé ?)"
 		e.Attendu = "le fichier entier, toutes ses accolades et ses crochets refermés ; trop long, il se découpe en plusieurs fichiers"
 		ici = len(data)

@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -228,6 +229,41 @@ func TestPackHostileRapide(t *testing.T) {
 	}
 	if d := time.Since(debut); d > 5*time.Second {
 		t.Fatalf("%v pour relever les erreurs", d)
+	}
+}
+
+// Une clé géante ne se recopie ni dans chaque chemin, ni dans la réponse.
+func TestPackCleGeante(t *testing.T) {
+	var s strings.Builder
+	s.WriteString(`{` + enTeteEssai + `,"` + strings.Repeat("K", 800_000) + `":[`)
+	for i := range 20_000 {
+		if i > 0 {
+			s.WriteString(",")
+		}
+		fmt.Fprintf(&s, `{"É%d":1}`, i)
+	}
+	s.WriteString(`]}`)
+	debut := time.Now()
+	e, _ := examinerPack([]pack.Fichier{{Nom: "h.json", Data: []byte(s.String())}})
+	sortie, _ := json.Marshal(e.Erreurs())
+	if len(e.Erreurs()) == 0 || len(sortie) > 1<<20 || time.Since(debut) > 3*time.Second {
+		t.Fatalf("%d erreurs, %d octets, %v", len(e.Erreurs()), len(sortie), time.Since(debut))
+	}
+}
+
+// Des règles en faute n'empêchent pas de vérifier ce que les créatures citent dans leurs sections justes.
+func TestPackCreaturesReglesFautives(t *testing.T) {
+	c := remplacer(t, creaturesDigues, `"nerf":{"max":3}`, `"nerfs":{"max":3}`, `"type_degats":"eau"}`, `"type_degats":"eau","tables":{"net":"nulle"},"zone":{"cibles_max":2,"sauvegarde":"nulle","difficulte":"9"}}`,
+		`"pv":9`, `"pv":9,"pertes":{"nulle":{"echec":"1"}}`, `"mode":"sec"`, `"mode":"nul"`)
+	e, _ := examinerPack([]pack.Fichier{{Nom: "r", Data: []byte(remplacer(t, reglesDigues, `"nom":"Aplomb"`, `"nom":""`))}, {Nom: "c", Data: []byte(c)}})
+	var l []string
+	for _, x := range e.Erreurs() {
+		l = append(l, x.Chemin)
+	}
+	for _, x := range []string{"caracteristiques.0.nom", "monstres.0.ressources.nerfs", "monstres.0.attaques.0.tables", "monstres.0.attaques.0.zone.sauvegarde", "monstres.0.pertes.nulle", "monstres.0.resistances.0.mode"} {
+		if !slices.Contains(l, x) {
+			t.Errorf("absente : %s (%v)", x, l)
+		}
 	}
 }
 

@@ -332,9 +332,9 @@ func (v *validation) des(ou, f string) {
 		return
 	}
 	if err := v.jeu.Verifier(f, des.Table); err != nil {
-		v.echecDes(ou, err)
+		v.echecDes(ou, f, err)
 	} else if _, err := v.jeu.Lancer(f); err != nil {
-		v.echecDes(ou, err)
+		v.echecDes(ou, f, err)
 	}
 }
 

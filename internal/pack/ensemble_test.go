@@ -44,6 +44,61 @@ func TestExaminerCommeLire(t *testing.T) {
 	}
 }
 
+// Une section à « null » vaut absente, pour les deux validateurs.
+func TestExaminerSectionsNulles(t *testing.T) {
+	for _, k := range []string{"parcours", "combat", "jets", "feuille", "termes", "textes", "des", "progression"} {
+		data := []byte(`{"format":"cof-dm-pack","version":1,"cle":"nul","titre":"Nul","` + k + `":null}`)
+		_, err := Lire(data)
+		if e := Examiner(seulFichier(data)); (err == nil) != (e.Pack != nil) {
+			t.Errorf("%s : Lire %v, Examiner %v", k, err, e.Erreurs())
+		}
+	}
+}
+
+// Un fichier coupé n'importe où se dit coupé.
+func TestExaminerCoupe(t *testing.T) {
+	data, err := os.ReadFile("minimal.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data = []byte(strings.TrimSpace(string(data)))
+	for i := 1; i < len(data); i++ {
+		if data[i]&0xC0 == 0x80 { // au milieu d'un caractère accentué : mal encodé
+			continue
+		}
+		l := Examiner(seulFichier(data[:i])).Erreurs()
+		if len(l) != 1 || !strings.Contains(l[0].Msg, "coupé") {
+			t.Fatalf("coupé à %d (« %s ») : %v", i, data[max(0, i-20):i], l)
+		}
+	}
+	virgule := strings.Replace(string(data), "}", ",}", 1)
+	if l := Examiner(seulFichier([]byte(virgule))).Erreurs(); len(l) != 1 || strings.Contains(l[0].Msg, "coupé") {
+		t.Fatalf("virgule en trop : %v", l)
+	}
+}
+
+// Une erreur n'en cache pas une autre qui n'en dépend pas.
+func TestExaminerErreursIndependantes(t *testing.T) {
+	data := `{"format":"cof-dm-pack","version":1,"cle":"x","titre":"X",
+	 "champs":[{"cle":"q","nom":"Q","genre":"faux"},{"cle":"qualite","nom":"Qualité","genre":"nombre"}],
+	 "derivees":[{"cle":"a","nom":"A","formule":"champ.qualite + nul"},{"cle":"b","nom":"B","formule":"champ.q + zut"},{"cle":"c","nom":"C","formule":"champ.q + 1"}],
+	 "symboles":[{"cle":"s","nom":"S","icone":"zut"}],"des":[{"cle":"veille","nom":"V","faces":[{"symboles":{"s":1}},{"valeur":1}]}],
+	 "tables":[{"cle":"t","nom":"T","des":"1d6+mod.force","lignes":[{"texte":"x"}]},{"cle":"u","nom":"U","des":"1dnul","lignes":[{"texte":"x"}]}]}`
+	var l []string
+	for _, e := range Examiner(seulFichier([]byte(data))).Erreurs() {
+		l = append(l, e.Chemin+" "+e.Recu)
+	}
+	tout := strings.Join(l, "\n")
+	for _, x := range []string{"champs.0.genre", "derivees.0.formule nul", "derivees.1.formule zut", "symboles.0.icone", "tables.0.des"} {
+		if !strings.Contains(tout, x) {
+			t.Errorf("absente : %s\n%s", x, tout)
+		}
+	}
+	if strings.Contains(tout, "derivees.2") {
+		t.Errorf("erreur dérivée répétée :\n%s", tout)
+	}
+}
+
 // noeud : un endroit de l'arbre d'un pack, et de quoi le changer.
 type noeud struct {
 	chemin string
@@ -73,7 +128,9 @@ func noeuds(v any, chemin string, out *[]noeud) {
 }
 
 func abimer(r *rand.Rand, n noeud) {
-	switch r.IntN(7) {
+	switch r.IntN(8) {
+	case 7:
+		n.mettre(nil)
 	case 0:
 		n.oter()
 	case 1:

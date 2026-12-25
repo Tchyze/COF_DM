@@ -410,7 +410,7 @@ func (v *validation) compiler(chemin, texte string, portee formules.Portee, t fo
 			v.attendre(chemin, "une formule qui donne un "+t.String(), "la formule doit donner un %s, pas un %s", t, f.Type())
 		}
 	case !combien && reCombien.MatchString(texte):
-		v.echec(chemin, "« combien » ne s'emploie que dans la marge, les paliers et les dépenses d'un jet")
+		v.echec(chemin, "« combien » ne s'emploie que dans les résultats, le compte, la marge, les paliers et les dépenses d'un jet")
 	default:
 		v.prog[chemin] = f
 		return f
@@ -424,10 +424,25 @@ func (v *validation) formuleFausse(chemin, texte string, portee formules.Portee,
 		v.echec(chemin, "%v", err)
 		return
 	}
-	if v.litDouteux(texte) {
-		return
-	}
 	lue := portee
+	if v.litDouteux(texte) { // un champ au genre inconnu : les autres noms se vérifient quand même
+		lue = maps.Clone(portee)
+		for _, t := range []formules.Type{formules.Nombre, formules.Texte, formules.Booleen} {
+			for _, n := range v.douteux {
+				for _, avant := range []string{"", "att.", "cible."} {
+					lue[avant+n] = t
+				}
+			}
+			var nom formules.NomInconnu
+			if _, err = formules.Compiler(texte, lue); err == nil || errors.As(err, &nom) {
+				break
+			}
+			err = nil
+		}
+		if err == nil {
+			return
+		}
+	}
 	premier := true
 	for range 10 {
 		var nom formules.NomInconnu
@@ -438,7 +453,7 @@ func (v *validation) formuleFausse(chemin, texte string, portee formules.Portee,
 			v.signaler(&Erreur{Chemin: chemin, Msg: fmt.Sprintf("la formule « %s » lit un %v", couper(texte, recuMax), err), Attendu: nomsPermis(string(nom), portee), Recu: string(nom)}, !premier)
 		}
 		if premier {
-			lue, premier = maps.Clone(portee), false
+			lue, premier = maps.Clone(lue), false
 		}
 		if _, vu := lue[string(nom)]; vu {
 			return
@@ -453,8 +468,27 @@ func (v *validation) formuleFausse(chemin, texte string, portee formules.Portee,
 	}
 }
 
+// citeNom : le nom entier figure dans la formule (« champ.q » n'est pas dans « champ.qualite »).
+func citeNom(texte, nom string) bool {
+	suite := func(c byte) bool {
+		return c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+	}
+	for depuis := 0; ; {
+		i := strings.Index(texte[depuis:], nom)
+		if i < 0 {
+			return false
+		}
+		i += depuis
+		fin := i + len(nom)
+		if (i == 0 || !suite(texte[i-1])) && (fin == len(texte) || !suite(texte[fin])) {
+			return true
+		}
+		depuis = i + 1
+	}
+}
+
 func (v *validation) litDouteux(texte string) bool {
-	return slices.ContainsFunc(v.douteux, func(n string) bool { return strings.Contains(texte, n) })
+	return slices.ContainsFunc(v.douteux, func(n string) bool { return citeNom(texte, n) })
 }
 
 func (v *validation) nombre(chemin, texte string, portee formules.Portee) *formules.Formule {

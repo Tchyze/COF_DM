@@ -223,7 +223,7 @@ func (v *validation) degatsPlus(chemin, texte string) {
 		return
 	}
 	if err := v.jeu.Verifier(texte, des.Degats); err != nil {
-		v.echecDes(chemin, err)
+		v.echecDes(chemin, texte, err)
 	}
 }
 

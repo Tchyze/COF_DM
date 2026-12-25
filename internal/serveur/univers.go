@@ -813,8 +813,9 @@ func (a *Application) routeNouveau(w http.ResponseWriter, r *http.Request) {
 	}
 	a.choisi()
 	o.st.Noter("univers", "univers créé", auteurDe(r))
-	if err := choisirSysteme(o.st, p, creatures, in.Libre, auteurDe(r)); err != nil {
-		erreurStore(w, err)
+	if err := choisirSysteme(o.st, p, creatures, in.Libre, auteurDe(r)); err != nil { // une panne : le pack était vérifié
+		log.Printf("univers neuf, système de jeu : %v", err)
+		erreur(w, 500, "L'univers est créé et ouvert, mais son système de jeu n'a pas pu y être rangé : importez le pack dans Paramètres → Bestiaire et règles, ou supprimez cet univers et recommencez.")
 		return
 	}
 	a.etat(w, r)

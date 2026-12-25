@@ -2,6 +2,7 @@ package pack
 
 import (
 	"maps"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -123,9 +124,9 @@ func (v *validation) lesTables() {
 		t, ou := &v.p.Tables[i], joindre("tables", i)
 		v.nom(ou+".nom", &t.Nom)
 		if err := v.jeu.Verifier(t.Des, des.Table); err != nil {
-			v.echecDes(ou+".des", err)
+			v.echecDes(ou+".des", t.Des, err)
 		} else if _, err := v.jeu.Lancer(t.Des); err != nil {
-			v.echecDes(ou+".des", err)
+			v.echecDes(ou+".des", t.Des, err)
 		}
 		v.nombre(ou+".modificateur", t.Modificateur, v.combat)
 		if len(t.Lignes) == 0 {
@@ -154,7 +155,7 @@ func (v *validation) lesTables() {
 			}
 			if l.Degats != "" {
 				if err := v.jeu.Verifier(l.Degats, des.Degats); err != nil {
-					v.echecDes(o+".degats", err)
+					v.echecDes(o+".degats", l.Degats, err)
 				}
 			}
 			v.effets(o+".effets", l.Effets, portee, false)
@@ -172,9 +173,12 @@ func (v *validation) lesTables() {
 	}
 }
 
-// echecDes : une formule de dés illisible ; quand les dés du pack sont eux-mêmes en faute, elle n'apprend rien.
-func (v *validation) echecDes(chemin string, err error) {
-	if v.releve == nil || !v.jeuFautif {
+var reDeDuPack = regexp.MustCompile(`(^|[^a-z0-9_.])\d*d[a-z]`)
+
+// echecDes : une formule de dés illisible ; quand elle cite un dé du pack et que ces dés sont eux-mêmes en
+// faute, elle n'apprend rien.
+func (v *validation) echecDes(chemin, texte string, err error) {
+	if v.releve == nil || !v.jeuFautif || !reDeDuPack.MatchString(texte) {
 		v.echec(chemin, "%v", err)
 	}
 }

@@ -46,7 +46,21 @@ Un petit jeu : un fichier de règles avec ses éléments, et un de créatures. U
 
 **Une clé** (`cle`, et tout ce qui la cite) : minuscules sans accent, chiffres et `_`, en commençant par une lettre, 40 caractères au plus (20 pour un dé, un symbole ou un groupe de dés) ; ni `constructor`, ni `prototype`. Elle est unique dans sa liste. Les noms affichés (`nom`), eux, gardent accents et majuscules : 100 caractères au plus.
 
-**Limites** : 20 fichiers et 8 Mo en tout ; 200 entrées par liste ; 5 000 éléments, 5 000 créatures ; 2 000 formules, bonus et effets compris ; 4 Mo de textes, dont 512 Ko hors des éléments.
+**Limites** : 20 fichiers et 8 Mo en tout ; 5 000 éléments, 5 000 créatures ; 2 000 formules, bonus et effets compris ; 4 Mo de textes, dont 512 Ko hors des éléments ; 20 000 caractères par texte. Une liste a 200 entrées au plus, sauf :
+
+| Liste | Au plus |
+|---|---|
+| `tables`, zones d'une `localisation` | 50 |
+| `des`, `symboles` | 30 |
+| groupes de dés d'un jet | 10 |
+| `parametres`, `resultats` d'un jet ; `valeurs_arme` ; `combat.reserves` | 12 |
+| `effets` d'un palier, d'une attaque ou d'une ligne ; `occupe` | 6 |
+| `parts` de dégâts, `combat.egalite`, `combat.budget` | 10 |
+| `bonus` d'un rang ou d'un état, `cibles` d'un groupe | 40 |
+| `infos` d'un élément ; `immediat` ; `feuille.pages` | 20 |
+| `rangs` d'un élément | 30 |
+
+Une notation de dés : 60 caractères, 100 dés. Une table en appelle une autre, cinq à la suite au plus.
 
 ## 4. Les formules
 
@@ -55,7 +69,7 @@ Une formule est un texte : `"10 + mod.agilite"`. Elle donne un nombre, ou vrai/f
 - **Opérateurs** : `+ - * /`, `< <= > >= == !=`, `&&` (et), `||` (ou), `!` (non), `condition ? a : b`, parenthèses. Pas de `%`, de `^` ni de `if`.
 - **Fonctions, et aucune autre** : `min(a, b)`, `max(a, b)`, `abs(a)`, `div(a, b)` (division arrondie vers le bas), `ceil(a)` (arrondi vers le haut), `mod_de(champ.x)` (modificateur de la caractéristique que désigne un champ de genre `carac`), `combien(n)` (dés gardés qui montrent `n` ; seulement dans `resultats`, `compte`, `marge`, `paliers` et `depenses` d'un jet).
 - Le résultat est arrondi vers le bas. Des textes se comparent entre apostrophes : `champ.style == 'lourd'`. Une case à cocher vaut vrai ou faux : `champ.maudit ? 2 : 0`.
-- 300 caractères et 20 parenthèses imbriquées au plus. **Pas de dés dans une formule** : `"1d6 + 2"` n'est pas une formule, c'est une *notation de dés* (partie 5).
+- 300 caractères, 20 parenthèses imbriquées et une centaine de noms, nombres et opérateurs au plus. **Pas de dés dans une formule** : `"1d6 + 2"` n'est pas une formule, c'est une *notation de dés* (partie 5).
 - Pour lire un palier dans une table du livre, enchaîne : `"niveau >= 9 ? 3 : niveau >= 5 ? 2 : 1"`.
 
 **Ce qu'une formule peut lire.** Le « contexte de la feuille », commun à presque toutes :
@@ -219,7 +233,7 @@ Seules les clés marquées * sont obligatoires.
 
 **`caracteristiques[]`** : `cle`*, `nom`*, `abrege`, `min`, `max`, `defaut` (nombres), `mod` (formule de `valeur`, si le jeu a des modificateurs : `"div(valeur - 10, 2)"`). Pour une table de modificateurs, une formule à étages.
 
-**`ressources[]`**, les jauges qui montent et descendent : `cle`*, `nom`*, `abrege` ; `role` : `"vie"` pour celle qui tombe quand on est blessé (une seule, et il en faut une pour le combat) ; **soit** `max` (formule), **soit** `"max_saisi": true` avec `defaut` (le maximum d'une feuille neuve), quand le maximum se lance ou se note ; `"depart": "max"` pour partir plein. Le combat compte de haut en bas : si le jeu compte des blessures qui montent, déclare le nombre de blessures supportées comme maximum, et signale-le.
+**`ressources[]`**, les jauges qui montent et descendent : `cle`*, `nom`*, `abrege` ; `role` : `"vie"` pour celle qui tombe quand on est blessé (une seule, et il en faut une pour le combat) ; **soit** `max` (formule), **soit** `"max_saisi": true` avec `defaut` (le maximum d'une feuille neuve ; sans lui, 0, ou 1 pour la vie), quand le maximum se lance ou se note ; `"depart": "max"` pour partir plein. Le combat compte de haut en bas : si le jeu compte des blessures qui montent, déclare le nombre de blessures supportées comme maximum, et signale-le.
 
 **`competences[]`** : `cle`*, `nom`*, `carac` (celle qui lui est liée), `base` (formule du départ), `saisie` : `points` (défaut : ce que le joueur ajoute à la base), `coche` (une case ; `base` lit `saisie`) ou `aucune`. `comp.x` vaut le total. `"competences_libres": true`, à la racine, laisse chacun en ajouter.
 
@@ -311,7 +325,7 @@ Donc **un jet d'attaque a pour seuil `defense`, un jet de test `difficulte`** : 
 - `mode` : `cumule` (le nouveau résultat s'ajoute au dé), `ajoute` (un dé de plus dans la réserve), `retranche` (il se soustrait). Sans `mode`, une relance remplace, une explosion cumule. `"quand": "garde"`, sur `explose` : seulement les dés gardés, après le choix.
 - `des.x.total`, `.haut`, `.bas`, `.nombre` : le résultat d'un groupe par sa `cle`, ou d'un dé du jeu par la sienne, dés gardés seulement ; se lit dans `resultats`, `compte`, `marge`, `paliers`, `depenses`, `localisation` ; pas dans `modificateur` ni `seuil`, calculés avant le lancer.
 - Garder plus de dés qu'on n'en lance est permis : on garde tout. Un `nombre` de dés peut tomber à zéro : écris `max(1, …)` si le livre en veut toujours un.
-- **Le nombre de dés et le bonus viennent de deux valeurs** (autant de dés que la caractéristique, plus la compétence) : `bonus` ne porte que la seconde, et le jet lit la première lui-même (`"nombre": "max(1, carac.poigne)"`). Il faut alors un jet par caractéristique d'attaque. Dans un test sur une compétence, `"avec": "liee"` donne les deux : `carac` et `bonus`.
+- **Le nombre de dés et le bonus viennent de deux valeurs** (autant de dés que la caractéristique, plus la compétence) : `bonus` ne porte que la seconde, et le jet lit la première lui-même (`"nombre": "max(1, carac.poigne)"`). Il faut alors un jet par caractéristique d'attaque. Dans un test sur une compétence, `"avec": "liee"` donne les deux : `carac` et `bonus`. Pour une sauvegarde : `"bonus": "comp.escalade"`, et un jet à elle qui lance `"max(1, carac.poigne)"` dés.
 
 **Un paramètre** : `cle`*, `nom`*, `min`, `max`* (nombres), `defaut` (formule). **Un résultat** : `cle`*, `nom`*, `formule`*, `negatif` (son nom quand il est sous zéro). **La localisation** : `formule`* et `zones`*, chacune `de`*, `a`*, `nom`*, sans trou ni chevauchement.
 
@@ -433,7 +447,7 @@ Un jet lit `symb.x` : combien de symboles `x` sur les dés gardés (dans `relanc
 
 Les armes ne sont pas dans le pack : leurs dés se saisissent sur la feuille ou l'objet. Dis à la personne qu'elle les notera là, et ne les range nulle part ailleurs. `degats_plus` s'ajoute tout seul aux dés d'une arme de la feuille ; jamais aux `dm` d'une créature, ni aux `degats` d'une capacité (partie 11).
 
-**Ce qu'un palier fait aux dégâts** (`degats`) : `facteur`* (1 : inchangé) et `sur`* : `total` (tout), `des` (les dés, pas les bonus) ou `max` (les dés à leur maximum) ; `plus` (des dés ajoutés ensuite, `"1d6"`), `relance` (`fois`* : lancer les dés de l'arme autant de fois en plus ; `"bonus": true` : ses nombres fixes aussi ; `"parts": true` : les dégâts en plus aussi).
+**Ce qu'un palier fait aux dégâts** (`degats`) : `facteur`* (1 : inchangé) et `sur`* : `total` (tout), `des` (les dés de dégâts, pas leurs bonus) ou `max` (les dés à leur maximum) ; `plus` (des dés ajoutés ensuite, `"1d6"`), `relance` (`fois`* : lancer les dés de l'arme autant de fois en plus ; `"bonus": true` : ses nombres fixes aussi ; `"parts": true` : les dégâts en plus aussi).
 
 « Double les dés » : `"facteur": 2, "sur": "des"` multiplie leur résultat par deux ; `relance` avec `"fois": 1` lance deux fois plus de dés. Suis les mots du livre ; s'il n'est pas clair, prends le premier et signale-le.
 
@@ -479,19 +493,19 @@ Les armes ne sont pas dans le pack : leurs dés se saisissent sur la feuille ou 
 | Clé | |
 |---|---|
 | `initiative` | formule ; `initiative_jet` (`jet`*, `"chaque_round": true`) si elle se lance : ce jet lit la formule sous `bonus` |
-| `egalite` | qui passe d'abord à égalité : `"camp"` (les joueurs) ou une formule |
+| `egalite` | qui passe d'abord à égalité, une liste dans l'ordre : `"camp"` (les joueurs) ou une formule : `["camp"]`, `["carac.doigte", "camp"]` |
 | `budget` | les tours possibles, chacun une liste de `attaque`, `mouvement`, `limitee` : `[["attaque", "mouvement"], ["limitee"]]`. `limitee` : une action qui prend tout le tour |
 | `reduction`, `reduction_sans_jet` | ce que la cible subit vraiment, à partir de `degats` : avec un jet d'attaque, et sans |
 | `test` | le test de caractéristique : `jet`* (il a un seuil `difficulte`) ; `superieure`, la variante d'une créature dont la caractéristique est supérieure |
-| `sauvegardes` | un jet que le MJ demande contre une difficulté : `cle`*, `nom`*, `jet`* (avec un seuil), `bonus` |
-| `pertes` | un jet qui fait baisser une autre jauge que la vie (peur, folie…) : `cle`*, `nom`*, `ressource`*, `jet`*, `valeur`*. Le montant n'est pas ici : le MJ le dit, ou la créature le porte. Difficulté toujours la même : un jet à part, avec ce nombre pour `seuil` (`"seuil": "9"`) ; sinon `difficulte`, que le MJ donne |
+| `sauvegardes` | un jet que le MJ demande contre une difficulté : `cle`*, `nom`*, `jet`* (avec un seuil), `bonus` (la seule valeur donnée au jet ; le reste, il le lit lui-même : `carac.x`) |
+| `pertes` | un jet qui fait baisser une autre jauge que la vie (peur, folie…) : `cle`*, `nom`*, `ressource`*, `jet`*, `valeur`*. Le montant n'est pas ici : le MJ le dit, ou chaque créature porte le sien, en dés (`"pertes": {"effroi": {"echec": "1d6"}}`). Difficulté toujours la même : un jet à part, avec ce nombre pour `seuil` (`"seuil": "9"`) ; sinon `difficulte`, que le MJ donne |
 | `ressources` | les jauges suivies en combat, sans la vie. Absent : toutes ; `[]` : aucune |
 | `afficheur` | parmi elles, celles que montre l'écran de la table |
 | `reserves` | des compteurs communs à la table : `cle`*, `nom`*, `max`*, `"visible": true` pour les joueurs |
 | `types_degats`, `modes_degats` | feu, froid… (`cle`*, `nom`*) ; et ce qu'une résistance fait (`cle`*, `nom`*, `formule`* de `degats` et `valeur`), dans l'ordre où elles s'appliquent. La clé `aucun` est réservée |
 | `etats` | voir dessous |
 
-**Un état** : `cle`*, `nom`*, `description`, `bonus` (`cible`*, `valeur`*), `jets` (clé d'un jet → `modificateur`, `variante` à cocher, `faces_max` : le dé ne dépasse pas ce nombre de faces), `"bloque": true` (n'agit pas), `"une_action": true` (une seule action), `"critique_automatique": true` (l'attaquer touche au mieux), `action` (`attaque` ou `limitee` : ce que coûte de prendre cet état soi-même), `fin`, pour un état qui se retire toujours seul : `round` (au round suivant) ou `tour` (au prochain tour de celui qui l'a) ; sans `fin`, il dure le nombre de rounds donné en le posant (`duree` d'une table), ou jusqu'à ce que le MJ l'ôte. Un état dont le jeu ne chiffre rien n'a qu'une `description`.
+**Un état** : `cle`*, `nom`*, `description`, `bonus` (`cible`*, `valeur`*), `jets` (clé d'un jet → `modificateur`, `variante` cochée d'office : c'est ainsi qu'un état ôte ou ajoute un dé, avec une variante du jet qui redonne `des` ; `faces_max` : le dé ne dépasse pas ce nombre de faces), `"bloque": true` (n'agit pas), `"une_action": true` (une seule action), `"critique_automatique": true` (l'attaquer touche au mieux), `action` (`attaque` ou `limitee` : ce que coûte de prendre cet état soi-même), `fin`, pour un état qui se retire toujours seul : `round` (au round suivant) ou `tour` (au prochain tour de celui qui l'a) ; sans `fin`, il dure le nombre de rounds donné en le posant (`duree` d'une table), ou jusqu'à ce que le MJ l'ôte. Un état dont le jeu ne chiffre rien n'a qu'une `description`.
 
 ```json
 {
@@ -545,7 +559,7 @@ Les armes ne sont pas dans le pack : leurs dés se saisissent sur la feuille ou 
 
 **Un rang** : `nom`, `texte`, `"limitee": true` (prend tout le tour), `"sort": true`, `bonus`, `action`, `utilisations`, `effet`. Ne chiffre que ce que l'application peut compter ; le reste se lit dans `texte`.
 
-- **`bonus`** : permanent, compté dès que le rang est pris. `cible`* : `carac.x`, `comp.x`, `v.x`, `champ.x` (genre `nombre`), `groupe.x`, `ressource.x.max`, `degats` (tous), `crit`, `resiste.<type>.<mode>` ; `valeur`* : une formule (rappel : `niveau`, `rang`, `carac`, `mod`, `champ`, **jamais `v.x`**). `rang` est le rang atteint dans cet élément. Un bonus qui ne vaut que dans certains cas (« contre les morts-vivants ») n'est pas un bonus : laisse-le dans `texte`. Pour `resiste.…` dont le mode ne lit pas `valeur`, écris `"1"`.
+- **`bonus`** : permanent, compté dès que le rang est pris. `cible`* : `carac.x`, `comp.x`, `v.x`, `champ.x` (genre `nombre`), `groupe.x`, `ressource.x.max`, `degats` (tous), `crit`, `resiste.<type>.<mode>` ; `valeur`* : une formule (rappel : `niveau`, `rang`, `carac`, `mod`, `champ`, **jamais `v.x`**). `rang` est le rang atteint dans cet élément : « +1 par rang » s'écrit `"valeur": "rang"`, une seule fois. Un bonus qui ne vaut que dans certains cas (« contre les morts-vivants ») n'est pas un bonus : laisse-le dans `texte`. Pour `resiste.…` dont le mode ne lit pas `valeur`, écris `"1"`.
 - **`action`**, ce qu'on fait en combat : `genre`* : `sort`, `attaque`, `soin`, `etat`, `autre` ; `cout` (ressource → nombre) ; `attaque` (la clé d'un type d'attaque, s'il y a un jet) ; `bonus` (nombre) ; `degats`, `soin` (dés). Avec `attaque`, `degats` **remplace** les dés de l'arme et ce que `degats_plus` y ajoutait : si le livre veut qu'on l'ajoute quand même, dis-le dans `texte` ; sans `degats`, l'arme garde les siens ; `etat` (clé, posé sur la cible) ; `type_degats` ; `parts` (`dm`*, `type_degats` : des dégâts d'un autre type en plus) ; `zone`.
 - **`zone`**, si l'action vise plusieurs cibles : `cibles_max` (1 à 20), `jet` : `chaque` (défaut : un jet d'attaque par cible) ou `commun`, `degats` : `commun` (défaut : lancés une fois) ou `chaque`, `sauvegarde` avec `difficulte` (l'une ne va pas sans l'autre), `si_reussie` (un mode de dégâts, ou `aucun` : pas de dégâts), `si_palier` (palier de la sauvegarde → mode).
 - **`utilisations`** : `fois`*, `par`* : `combat`, `jour`, `repos` (n'importe lequel), `repos:<clé>`, `main`.
@@ -612,7 +626,7 @@ Un gros livre : les éléments vont dans des fichiers à part, que les règles a
 | Clé | |
 |---|---|
 | `nom`* | |
-| `ref` | référence stable et unique. Donne-la toujours, avec `"source": "officiel"` si la créature vient du livre (`"maison"` sinon) : une nouvelle version du pack la mettra à jour |
+| `ref` | référence stable et unique. Donne-la toujours, avec `"source": "officiel"` si la créature vient du livre (`"maison"` sinon) : une nouvelle version du pack la mettra à jour, et remplacera ce que la personne y aurait changé |
 | `pv`* | ses points de vie (1 au moins) : la vie s'écrit ici, jamais dans `ressources` |
 | `valeurs` | ses chiffres, sous le nom qu'ils ont dans une formule : `"v.esquive": 12`, `"champ.cuirasse": 2`, `"carac.x"`, `"mod.x"`, `"comp.x"` |
 | `attaques` | `nom`*, `type`* (la clé d'une de tes `attaques`), `bonus` (**un nombre**, tout compris), `dm` (dés, tout compris : `"1d6+4"`), `notes`, `type_degats`, `parts`, `zone`, `tables`, `valeurs_arme` (clé → nombre) |
@@ -625,7 +639,7 @@ Un gros livre : les éléments vont dans des fichiers à part, que les règles a
 | `categorie`, `taille`, `tags`, `capacites`, `notes`, `description`, `comportement`, `habitat`, `butin`, `langues`, `livre`, `page` | des textes (`tags` : une liste ; `page` : un nombre) |
 | `sbire` | `true` : simple figurant, qui disparaît une fois tombé |
 
-**Donne à chaque créature toutes les `valeurs` que le combat lit** : ce que visent les attaques (`contre`, `defenses`), ce que lisent `combat.initiative`, `egalite`, `reduction`, les sauvegardes et les pertes. Une valeur absente du livre ne s'invente pas : omets-la et signale-la (l'application la compte pour 0). Si une formule lit `carac.x` mais que le livre ne donne que le total, préfère une valeur dérivée (`v.initiative`), que la créature peut porter directement.
+**Donne à chaque créature toutes les `valeurs` que le combat lit** : ce que visent les attaques (`contre`, `defenses`), ce que lisent `combat.initiative`, `egalite`, `reduction`, les sauvegardes et les pertes. Une valeur absente du livre ne s'invente pas : omets-la et signale-la (l'application la compte pour 0). Si tes jets lisent une caractéristique que les créatures n'ont pas, mais que le livre donne leurs dés (« 4 dés, +2 »), écris ces nombres là où le jet les lit (`"carac.poigne": 4`, `"comp.escalade": 2`) et dis-le dans le compte rendu. Si une formule lit `carac.x` mais que le livre ne donne que le total, préfère une valeur dérivée (`v.initiative`), que la créature peut porter directement.
 
 ```json
 {
@@ -710,6 +724,7 @@ Avec les types, modes et pertes de la partie 10, elle porterait aussi : `"resist
 La personne te colle une liste d'erreurs. Chacune dit le fichier, l'**endroit** (`jets.0.des.1.nombre` : dans le premier jet, le deuxième groupe de dés, sa clé `nombre` ; on compte à partir de 0), ce qui a été lu et ce qui est attendu.
 
 - Corrige **toutes** les erreurs, et cherche si la même faute se répète ailleurs. Toutes sont données d'un coup, jusqu'à 200 ; un JSON illisible les cache, corrige-le d'abord.
+- **Corriger une clé n'est pas retirer une règle.** « Champ inconnu » : la valeur va sans doute ailleurs (dans le jet, dans une formule) ; cherche où dans ce guide. N'enlève une règle du livre que si le format ne sait vraiment pas l'écrire, et dis-le.
 - Avant d'ajouter ce qui manque, demande-toi si le renvoi n'a pas simplement une faute de frappe. **Une erreur ne se corrige jamais en inventant une règle** : si le livre ne dit rien, retire l'élément et signale-le.
-- Refais les contrôles de la partie 13, puis rends en entier les fichiers changés, et ce qui change dans ton compte rendu.
+- Refais les contrôles de la partie 13, puis rends en entier les fichiers changés, et ton compte rendu mis à jour.
 - Ne change jamais `cle`, ni les `ref`.
